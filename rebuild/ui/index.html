@@ -191,11 +191,12 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .formgrid{display:grid;gap:16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:start}
 .formgrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .field{display:grid;gap:4px;min-width:0}
+.check-field{display:grid;gap:4px;min-width:0;align-content:start}
 .field>label{font-size:13px;font-weight:500;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
 .field input,.field select,.field textarea,.cardbody>input{width:100%;min-width:0;min-height:var(--btn-h);background:var(--white);border:1px solid var(--line-input);border-radius:0;padding:8px 12px;color:var(--ink);font-size:15px;line-height:1.4}
 .field input:focus,.field select:focus,.field textarea:focus,.cardbody>input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:var(--sky-deep)}
 .field textarea{min-height:96px;resize:vertical;font-family:var(--font-ui)}
-.field .help{font-size:13px;color:var(--muted);line-height:1.4}
+.field .help,.check-field .help{font-size:13px;color:var(--muted);line-height:1.4}
 .field.check{display:flex;align-items:center;gap:10px;min-height:var(--btn-h);padding:0 12px;background:var(--white);border:1px solid var(--line-input);cursor:pointer;font-size:14px;line-height:1.4;color:var(--ink);font-weight:500}
 .field.check:has(input:checked){background:var(--sky-pale);border-color:var(--ink)}
 .field.check input{width:18px;height:18px;min-height:18px;padding:0;margin:0;accent-color:var(--sky-deep);flex:none;border:0;background:transparent}
@@ -614,6 +615,7 @@ function log() {
         ? h("p.okline", null, badge("ok", "good"), h("span", { text: `${what}: ${okText || "the control plane accepted the call."}` }))
         : refusal(result, what));
     },
+    notice(message) { node.replaceChildren(h("p.hint", { text: message })); },
     clear() { node.replaceChildren(); },
   };
 }
@@ -779,11 +781,16 @@ const CONFIG_FIELDS = {
   },
   "entry.liqSizeMode": {
     label: "Liquidation size mode",
-    help: "How liquidation size is judged: usd for a fixed minimum, percentile for the top share of prints, or both.",
+    help: "How liquidation order size is judged: a minimum USD amount, the top share of prints, or the two rules together.",
+    options: [
+      { value: "usd", label: "Minimum USD size" },
+      { value: "percentile", label: "Top percentile" },
+      { value: "both", label: "Both rules" },
+    ],
   },
   "entry.liqSizePercentile": {
     label: "Liquidation size percentile",
-    help: "Top percentile of liquidation prints to count, from 1 to 100.",
+    help: "Top share of liquidation prints to count, from 1 to 100.",
   },
   "entry.maxLong": { label: "Max long positions", help: "Optional cap on long positions. Leave empty to use max open per side." },
   "entry.maxShort": { label: "Max short positions", help: "Optional cap on short positions. Leave empty to use max open per side." },
@@ -791,7 +798,14 @@ const CONFIG_FIELDS = {
     label: "Minimum seconds between entries",
     help: "Wait at least this many seconds after one entry before the next. 0 turns the wait off.",
   },
-  "entry.tradeMode": { label: "Trade mode", help: "position allows one deal per pair; stacked allows more than one." },
+  "entry.tradeMode": {
+    label: "Trade mode",
+    help: "One deal per pair keeps a single open deal on each pair. Stacked deals allow more than one.",
+    options: [
+      { value: "position", label: "One deal per pair" },
+      { value: "stacked", label: "Stacked deals" },
+    ],
+  },
   "entry.blacklist": { label: "Blacklisted pairs", help: "Pairs this bot never trades, separated by commas." },
 
   "strategy.baseOrderQuote": { label: "Base order amount", help: "Size of the base order in quote currency." },
@@ -805,7 +819,10 @@ const CONFIG_FIELDS = {
   },
   "strategy.dcaMode": {
     label: "DCA mode",
-    help: "static spaces orders from the DCA levels list. Scaled ATR modes size the gaps from market volatility.",
+    help: "Static places orders at the DCA levels below. Any other mode is shown as the current choice.",
+    options: [
+      { value: "static", label: "Static" },
+    ],
   },
   "strategy.dcaMultiplier": {
     label: "DCA size multiplier",
@@ -814,7 +831,11 @@ const CONFIG_FIELDS = {
   "strategy.dcaNumOrders": { label: "Number of DCA orders", help: "How many DCA orders can be placed after the first entry." },
   "strategy.dcaSizeType": {
     label: "DCA size unit",
-    help: "Enter dollar for a fixed USD amount, or pctEntry for a percentage of the entry order.",
+    help: "Choose whether each DCA order is a percentage of the first entry order or an exact USD amount.",
+    options: [
+      { value: "pctEntry", label: "Percent of entry" },
+      { value: "dollar", label: "Fixed USD amount" },
+    ],
   },
   "strategy.dcaStepScale": {
     label: "DCA gap multiplier",
@@ -833,7 +854,10 @@ const CONFIG_FIELDS = {
   "strategy.tpPct": { label: "Take profit (%)", help: "Profit target as a percent of the entry price." },
   "strategy.tpType": {
     label: "Take-profit type",
-    help: "How the take-profit target is set. fixed uses one fixed target at the take-profit percent.",
+    help: "Closes the position at one target set by the take-profit percentage. Any other mode is shown as the current choice.",
+    options: [
+      { value: "fixed", label: "Fixed target" },
+    ],
   },
 
   "filters.blacklist": {
@@ -888,7 +912,13 @@ const CONFIG_FIELDS = {
     help: "Skip pairs without at least this market cap. Leave empty to turn the filter off.",
   },
 
-  "adoption.pairScope": { label: "Pair scope", help: "Which pairs the bot takes over. all means every eligible pair." },
+  "adoption.pairScope": {
+    label: "Pair scope",
+    help: "All eligible pairs lets the bot take over any matching position. Any other scope is shown as the current choice.",
+    options: [
+      { value: "all", label: "All eligible pairs" },
+    ],
+  },
   "adoption.pairs": { label: "Pairs to take over", help: "Pair codes to take over when the scope is limited, separated by commas." },
   "adoption.side": {
     label: "Position side",
@@ -900,7 +930,13 @@ const CONFIG_FIELDS = {
   autoAttach: { label: "Attach automatically", help: "Attach this hedge bot to eligible positions automatically." },
   cooldownSec: { label: "Cooldown (seconds)", help: "Wait this many seconds before the bot acts again." },
   evalSec: { label: "Evaluation interval (seconds)", help: "How often the strategy checks its conditions, in seconds." },
-  entryMode: { label: "Entry trigger", help: "signal means an incoming TradingView alert opens the trade." },
+  entryMode: {
+    label: "Entry trigger",
+    help: "An incoming TradingView alert opens the trade. Any other trigger is shown as the current choice.",
+    options: [
+      { value: "signal", label: "TradingView alert" },
+    ],
+  },
   pairs: { label: "Pairs to watch", help: "Pair codes the strategy watches, separated by commas." },
   blacklist: { label: "Blacklisted pairs", help: "Pairs this bot skips, separated by commas." },
 };
@@ -968,7 +1004,10 @@ function configForm(source, options = {}) {
       const checkId = domId(path);
       input = h("input", { type: "checkbox", id: checkId });
       input.checked = Boolean(original);
-      grid.append(h("label.field.check", { for: checkId, title: copy.help || null }, input, h("span", { text: copy.label })));
+      grid.append(h("div.check-field", null,
+        h("label.field.check", { for: checkId }, input, h("span", { text: copy.label })),
+        copy.help ? h("span.help", { text: copy.help }) : null,
+      ));
       return { path, type, original, input };
     }
     if (type === "number") input = h("input", { type: "number", step: "any", id: domId(path), value: String(original) });
@@ -1817,7 +1856,7 @@ screen({
     const save = async () => {
       if (!form) return;
       const { patch, touched } = form.patch();
-      if (!touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing has changed, so nothing was saved.", data: null }, "Save settings"); return; }
+      if (!touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
       const body = isRoot
         ? { contexts: { [ctx]: patch } }
         : { contexts: { [ctx]: { botConfigs: { [ns]: patch } } } };
@@ -2992,7 +3031,7 @@ screen({
 
     const saveDefaults = async () => {
       const built = form.patch();
-      if (!built.touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing has changed, so nothing was saved.", data: null }, "Save defaults"); return; }
+      if (!built.touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
       saveLog.show(result, "Save defaults", `${built.touched} field(s) saved.`);
       if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
