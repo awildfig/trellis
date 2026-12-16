@@ -1,0 +1,14 @@
+{
+  "name": "wickhunter-engine-server",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Clean-room control plane. No dependencies, no vendor imports: written from spec/ and diffed against the shipped bundle with harness/http_diff.py.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/server.ts",
+    "start:plain": "node src/server.ts"
+  }
+}

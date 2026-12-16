@@ -1,0 +1,624 @@
+{
+ "__botCtx": "bot-ctx-v1",
+ "__botFrame": "bot-frame-v1",
+ "__botFrame2": "bot-frame-v2",
+ "__contextBotSlots": "context-bot-slots-v1",
+ "__contextSlotRetiredCleanup": "context-slot-retired-cleanup-v1",
+ "__contexts": "contexts-v1",
+ "__dealOverrideRekey": "deal-override-ctx-key-v1",
+ "__etfCategory": "etf-category-v1",
+ "__hedgeBotName": "hedge-bot-name-v1",
+ "__hedgeDecisions": "hedge-decisions-v1",
+ "__isolationRetired": "isolation-retired-v1",
+ "__liqSourceOverlaySeeded": [
+  "env:futures"
+ ],
+ "__manualAdoptScope": "manual-adopt-scope-v1",
+ "__manualBot": "manual-bot-v1",
+ "__marketMarginCap": "market-margin-used-v1",
+ "__olbOwnFilters": "olb-own-filters-v1",
+ "__profile": "scalper100-v2",
+ "__retire63": true,
+ "__retireGate": "retire-dca-gate-v1",
+ "__retireHedgeLeverage": "retire-hedge-leverage-v1",
+ "__retireHedgeRetrace": "retire-hedge-retrace-v1",
+ "__retireSurfaces": "retire-surfaces-v1",
+ "__tpScaleFix": "tpscale-v1",
+ "__tpTrailingSource": "tp-trailing-source-v1",
+ "__unconfigured": true,
+ "__v": 8,
+ "botConfigs": {
+  "aiStrategy": {
+   "model": "claude-opus-4-8"
+  },
+  "credits": {
+   "dailyUsdCap": 5,
+   "enforce": true,
+   "markup": 3,
+   "mode": "owner",
+   "monthlyUsdCap": 50,
+   "packages": [
+    {
+     "credits": 500,
+     "usd": 5
+    },
+    {
+     "credits": 1100,
+     "usd": 10
+    },
+    {
+     "credits": 3000,
+     "usd": 25
+    },
+    {
+     "credits": 6500,
+     "usd": 50
+    }
+   ],
+   "rewards": {
+    "discord": 100,
+    "referral": 500,
+    "tweet": 250
+   }
+  },
+  "grid": {
+   "defaults": {
+    "levels": 12,
+    "leverage": 5,
+    "orderQuote": 20,
+    "spacing": "geometric"
+   }
+  },
+  "hedgeAttach": {
+   "autoAttach": false,
+   "blacklist": []
+  },
+  "manualBot": {
+   "__unconfigured": true,
+   "adoption": {
+    "pairScope": "all",
+    "pairs": [],
+    "side": "both"
+   },
+   "entry": {
+    "entrySizeUsd": 0,
+    "leverage": 10,
+    "longBandPct": 0,
+    "manualPairs": [],
+    "maxOpenPairs": 50,
+    "maxPerSide": 50,
+    "minLiqUsd": 0,
+    "pairMode": "manual",
+    "shortBandPct": 0,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "filters": {
+    "blacklist": []
+   },
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 8,
+    "dcaMaxResting": 3,
+    "dcaMultiplier": 2,
+    "dcaNumOrders": 3,
+    "dcaSizeType": "dollar",
+    "dcaStepScale": 2,
+    "firstDcaUsd": 10,
+    "levels": [
+     8,
+     24,
+     56
+    ],
+    "slPct": 0,
+    "takerFeePct": 0,
+    "tpPct": 0.7,
+    "tpType": "fixed"
+   }
+  },
+  "strategyBuilder": {
+   "__unconfigured": true,
+   "cooldownSec": 900,
+   "def": {
+    "long": [],
+    "short": []
+   },
+   "entry": {
+    "entrySizeUsd": 15,
+    "leverage": 10,
+    "longBandPct": 2,
+    "manualPairs": [],
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 0,
+    "pairMode": "manual",
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "evalSec": 20,
+   "filters": {
+    "blacklist": []
+   },
+   "pairs": [],
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 8,
+    "dcaMaxResting": 3,
+    "dcaMultiplier": 2,
+    "dcaNumOrders": 3,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 2,
+    "firstDcaUsd": 100,
+    "levels": [
+     8,
+     24,
+     56
+    ],
+    "slPct": 0,
+    "takerFeePct": 0,
+    "tpPct": 0.7,
+    "tpType": "fixed"
+   }
+  },
+  "tvSignal": {
+   "__unconfigured": true,
+   "cooldownSec": 300,
+   "entry": {
+    "entrySizeUsd": 15,
+    "leverage": 10,
+    "longBandPct": 2,
+    "manualPairs": [],
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 0,
+    "pairMode": "auto",
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "entryMode": "signal",
+   "filters": {
+    "blacklist": []
+   },
+   "secret": "__SECRET__",
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 8,
+    "dcaMaxResting": 3,
+    "dcaMultiplier": 2,
+    "dcaNumOrders": 3,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 2,
+    "firstDcaUsd": 100,
+    "levels": [
+     8,
+     24,
+     56
+    ],
+    "slPct": 0,
+    "takerFeePct": 0,
+    "tpPct": 0.7,
+    "tpType": "fixed"
+   }
+  }
+ },
+ "bots": [
+  {
+   "configNamespace": "root",
+   "created": true,
+   "ctx": "env:futures",
+   "enabled": true,
+   "id": "bot1",
+   "name": "Liq Scalper",
+   "symbolScope": {
+    "kind": "watched"
+   },
+   "type": "liq-scalper"
+  },
+  {
+   "configNamespace": "tvSignal",
+   "created": false,
+   "enabled": false,
+   "id": "bot2",
+   "name": "TV Signal",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "tv-signal"
+  },
+  {
+   "configNamespace": "hedgeAttach",
+   "created": false,
+   "enabled": false,
+   "id": "bot3",
+   "name": "Hedge Bot",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "hedge-attach"
+  },
+  {
+   "configNamespace": "aiStrategy",
+   "created": false,
+   "enabled": false,
+   "id": "bot4",
+   "name": "AI Strategy",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "ai-strategy"
+  },
+  {
+   "configNamespace": "grid",
+   "created": false,
+   "enabled": false,
+   "id": "bot5",
+   "name": "Grid",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "grid"
+  },
+  {
+   "configNamespace": "strategyBuilder",
+   "created": false,
+   "enabled": false,
+   "id": "bot6",
+   "name": "Strategy Builder",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "strategy-builder"
+  },
+  {
+   "configNamespace": "manualBot",
+   "created": false,
+   "enabled": false,
+   "id": "bot90",
+   "name": "Manual Bot",
+   "symbolScope": {
+    "kind": "none"
+   },
+   "type": "manual"
+  }
+ ],
+ "contexts": {
+  "env:futures": {
+   "botConfigs": {
+    "hedgeAttach": {
+     "autoAttach": false,
+     "blacklist": []
+    },
+    "manualBot": {
+     "__unconfigured": true,
+     "adoption": {
+      "pairScope": "all",
+      "pairs": [],
+      "side": "both"
+     },
+     "entry": {
+      "entrySizeUsd": 0,
+      "leverage": 10,
+      "longBandPct": 0,
+      "manualPairs": [],
+      "maxOpenPairs": 50,
+      "maxPerSide": 50,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 0,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": []
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "dollar",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 10,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 0,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "strategyBuilder": {
+     "__unconfigured": true,
+     "cooldownSec": 900,
+     "def": {
+      "long": [],
+      "short": []
+     },
+     "entry": {
+      "entrySizeUsd": 15,
+      "leverage": 10,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "evalSec": 20,
+     "filters": {
+      "blacklist": []
+     },
+     "pairs": [],
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 0,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "tvSignal": {
+     "entry": {
+      "entrySizeUsd": 15,
+      "leverage": 10,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "auto",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": []
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 0,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    }
+   },
+   "botSlots": {
+    "bot1": {
+     "created": true,
+     "enabled": true,
+     "name": "Liq Scalper"
+    }
+   },
+   "entry": {
+    "entrySizeUsd": 1,
+    "leverage": 12,
+    "liqSources": [
+     "bybit-usdt"
+    ],
+    "longBandPct": 2,
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 300,
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "percent",
+    "vwmaIncludeForming": false,
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "filters": {
+    "blacklist": [
+     "LUNAUSDT",
+     "HMSTRUSDT"
+    ],
+    "excludeDelisting": true,
+    "excludeStTagged": true,
+    "excludedCategories": [],
+    "max30dMovePct": 60,
+    "max4hCandles": 1,
+    "max4hMovePct": 30,
+    "maxFundingAbs": 0.1,
+    "minLeverage": 12,
+    "minMarketOrderSizeUsd": 5000,
+    "minPositionSizeUsd": 15000,
+    "minRolling24hVolumeUsdt": 0,
+    "refreshMin": 60
+   },
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 12,
+    "dcaMaxResting": 3,
+    "dcaMode": "static",
+    "dcaMultiplier": 1.5,
+    "dcaNumOrders": 4,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 1.9,
+    "firstDcaUsd": 100,
+    "levels": [
+     12,
+     26,
+     45,
+     70
+    ],
+    "slPct": 0,
+    "takerFeePct": 0,
+    "tpPct": 0.5,
+    "tpType": "fixed"
+   }
+  }
+ },
+ "dealOverrides": {},
+ "entry": {
+  "entrySizeUsd": 1,
+  "leverage": 12,
+  "liqSources": [
+   "bybit-usdt"
+  ],
+  "longBandPct": 2,
+  "maxOpenPairs": 2,
+  "maxPerSide": 2,
+  "minLiqUsd": 300,
+  "shortBandPct": 2,
+  "side": "both",
+  "sizeType": "percent",
+  "vwmaIncludeForming": false,
+  "vwmaPeriod": 5,
+  "vwmaTimeframe": "1m"
+ },
+ "filters": {
+  "blacklist": [
+   "LUNAUSDT",
+   "HMSTRUSDT"
+  ],
+  "excludeDelisting": true,
+  "excludeStTagged": true,
+  "excludedCategories": [],
+  "max30dMovePct": 60,
+  "max4hCandles": 1,
+  "max4hMovePct": 30,
+  "maxFundingAbs": 0.1,
+  "minLeverage": 12,
+  "minMarketOrderSizeUsd": 5000,
+  "minPositionSizeUsd": 15000,
+  "minRolling24hVolumeUsdt": 0,
+  "refreshMin": 60
+ },
+ "hedge": {
+  "enabled": true,
+  "hedgeTrailAdvancePct": 2,
+  "hedgeTrailCooldownMs": 3600000,
+  "hedgeTrailEnabled": true,
+  "hedgeTrailTriggerProfit": 10,
+  "levels": [
+   {
+    "distance": 8,
+    "maxWithoutStop": 20,
+    "size": 20
+   },
+   {
+    "distance": 12,
+    "maxWithoutStop": 25,
+    "size": 40
+   },
+   {
+    "distance": 16,
+    "maxWithoutStop": 25,
+    "size": 60
+   },
+   {
+    "distance": 20,
+    "maxWithoutStop": 30,
+    "size": 100
+   },
+   {
+    "distance": 24,
+    "maxWithoutStop": 35,
+    "size": 150
+   },
+   {
+    "distance": 28,
+    "maxWithoutStop": 40,
+    "size": 200
+   },
+   {
+    "distance": 32,
+    "maxWithoutStop": 45,
+    "size": 250
+   }
+  ],
+  "liqTiers": [],
+  "maxWithoutStop": 35,
+  "minTranchePct": 10,
+  "pairedTP": 0.7,
+  "pairedTPDenominator": "combined",
+  "safeZone": 0.4,
+  "tpActivation": 4,
+  "tpActivationCap": 0,
+  "tpActivationScale": 0,
+  "tpOffset": 1,
+  "tpOffsetCap": 0,
+  "tpOffsetScale": 0
+ },
+ "hedgeOverrides": {},
+ "hedgeSideMode": "one",
+ "notifications": {
+  "closeDayPnl": false,
+  "closeTotalPnl": false,
+  "closeWallet": false,
+  "enabled": false,
+  "onClose": true,
+  "onDca": true,
+  "onHedge": true,
+  "onOpen": true,
+  "onSystem": true,
+  "webhookUrl": ""
+ },
+ "runMarkets": {},
+ "strategy": {
+  "baseOrderQuote": 10,
+  "dcaDeviation": 12,
+  "dcaMaxResting": 3,
+  "dcaMode": "static",
+  "dcaMultiplier": 1.5,
+  "dcaNumOrders": 4,
+  "dcaSizeType": "pctEntry",
+  "dcaStepScale": 1.9,
+  "firstDcaUsd": 100,
+  "levels": [
+   12,
+   26,
+   45,
+   70
+  ],
+  "slPct": 0,
+  "takerFeePct": 0,
+  "tpPct": 0.5,
+  "tpType": "fixed"
+ }
+}

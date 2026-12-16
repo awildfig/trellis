@@ -1,0 +1,3278 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wickhunter · control plane</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:dark;
+  --ground:#0a0c12; --raised:#11141d; --inset:#0d1017; --overlay:#161a26;
+  --line:#212736; --line-soft:#1a1f2c;
+  --ink:#e9ecf5; --muted:#96a0b8; --dim:#7d8798;
+  --accent:#8f86ff; --accent-fill:#6259ee;
+  --accent-dim:rgba(111,104,242,.14); --accent-line:rgba(111,104,242,.38);
+  --long:#2fd08a; --long-dim:rgba(47,208,138,.12);
+  --short:#f0556e; --short-dim:rgba(240,85,110,.12);
+  --warn:#f2a93b; --warn-dim:rgba(242,169,59,.12);
+  --r:14px; --r-sm:10px;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,select,textarea{font:inherit}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.app{display:flex;min-height:100vh}
+/* ---------------- side ---------------- */
+.side{width:218px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#0e1119,#0a0c12);border-right:1px solid var(--line-soft);padding:16px 10px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;border-bottom:1px solid var(--line-soft);margin-bottom:12px;color:var(--ink)}
+.brand:hover{text-decoration:none}
+.brand .mark{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(160deg,var(--accent-fill),#3b34a8);color:#fff;font:800 15px var(--sans);box-shadow:0 8px 20px #0007}
+.brand b{display:block;font-size:14.5px;line-height:1.2;letter-spacing:-.01em}
+.brand small{display:block;font-size:9px;letter-spacing:2.2px;text-transform:uppercase;color:var(--dim);margin-top:1px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.navgroup{margin-top:10px}
+.navgroup:first-child{margin-top:0}
+.navlabel{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650;padding:0 10px 4px}
+.nitem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:9px;
+  color:var(--muted);font-size:13px;font-weight:550;border:1px solid transparent}
+.nitem:hover{background:#ffffff07;color:var(--ink);text-decoration:none}
+.nitem[aria-current="page"]{background:var(--raised);border-color:var(--line);color:var(--ink)}
+.nitem .dotmark{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;flex:none}
+.nitem[aria-current="page"] .dotmark{opacity:1;color:var(--accent)}
+.sidefoot{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--line-soft);font:500 10px var(--mono);color:var(--dim);line-height:1.6;overflow-wrap:anywhere}
+/* ---------------- main ---------------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20;
+  padding:10px 24px;border-bottom:1px solid var(--line-soft);background:rgba(10,12,18,.9);backdrop-filter:blur(8px)}
+.ctxwrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ctxwrap .lbl{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:650}
+.topright{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono);letter-spacing:.02em;
+  padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.on{color:var(--long);border-color:rgba(47,208,138,.35);background:var(--long-dim)}
+.chip.bad{color:var(--short);border-color:rgba(240,85,110,.35);background:var(--short-dim)}
+.chip.warn{color:var(--warn);border-color:rgba(242,169,59,.35);background:var(--warn-dim)}
+.chip.mute{color:var(--dim)}
+.chip.tap{cursor:pointer}
+#licbar:empty{display:none}
+.licbar{margin:0;padding:9px 24px;border-bottom:1px solid var(--line-soft);background:var(--warn-dim);color:var(--warn);
+  font-size:12.5px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.licbar b{font-weight:700}
+#view{padding:20px 24px 64px;width:100%;max-width:1220px;margin:0 auto;display:grid;gap:14px;align-content:start;min-height:50vh}
+.hero{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:0 0 2px}
+.hero h1{font-size:21px;line-height:1.2;margin:0;letter-spacing:-.02em}
+.hero p{margin:0;color:var(--muted);font-size:13px;max-width:74ch}
+.hero .spacer{flex:1}
+.foot{padding:0 24px 26px;max-width:1220px;width:100%;margin:0 auto;color:var(--dim);font-size:11px;font-family:var(--mono);display:flex;gap:12px;flex-wrap:wrap}
+/* ---------------- cards & tiles ---------------- */
+.card{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
+.card>h2{font-size:13px;letter-spacing:.02em;margin:0;font-weight:700}
+.card>.sub{margin:3px 0 0;color:var(--muted);font-size:12.5px;max-width:82ch}
+.cardbody{margin-top:13px;min-width:0}
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:start}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.tile{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-width:0}
+.tile .k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:650}
+.tile .v{font:650 20px/1.25 var(--mono);margin-top:5px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.tile .d{font-size:11.5px;color:var(--muted);margin-top:3px}
+.kv{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:7px 18px;margin:0;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+/* ---------------- tables ---------------- */
+.tw{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:650;
+  padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:140px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.nil{color:var(--dim);font-family:var(--mono);cursor:help}
+.up{color:var(--long)}
+.down{color:var(--short)}
+/* ---------------- states ---------------- */
+.load{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;padding:16px 2px}
+.spin{width:13px;height:13px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .7s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.refusal{border:1px solid rgba(240,85,110,.28);background:var(--short-dim);border-radius:var(--r-sm);padding:12px 14px;display:grid;gap:6px}
+.refusal.warn{border-color:rgba(242,169,59,.3);background:var(--warn-dim)}
+.rhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.rhead strong{font-size:13px}
+.rkind{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
+.rsay{margin:0;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.rreq{margin:0;font:11.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.hint{margin:0;color:var(--muted);font-size:12px;max-width:80ch}
+.badge{display:inline-flex;align-items:center;font:700 10px var(--mono);letter-spacing:.04em;
+  padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.badge.bad{color:var(--short);border-color:rgba(240,85,110,.4);background:rgba(240,85,110,.1)}
+.badge.warn{color:var(--warn);border-color:rgba(242,169,59,.4);background:rgba(242,169,59,.1)}
+.badge.good{color:var(--long);border-color:rgba(47,208,138,.4);background:rgba(47,208,138,.1)}
+.badge.mute{color:var(--dim)}
+.empty{border:1px dashed var(--line);border-radius:var(--r-sm);padding:22px 18px;text-align:center}
+.empty .big{font-weight:650;font-size:13.5px;margin:0 auto 4px;max-width:70ch}
+.empty p{margin:0;color:var(--muted);font-size:12.5px;max-width:70ch;margin-inline:auto}
+details{border-top:1px solid var(--line-soft);padding-top:8px;margin-top:8px}
+details>summary{cursor:pointer;color:var(--muted);font-size:11.5px;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary:before{content:"▸ ";color:var(--dim)}
+details[open]>summary:before{content:"▾ "}
+pre{margin:8px 0 0;padding:10px;background:var(--inset);border:1px solid var(--line);border-radius:8px;
+  font:11.5px/1.5 var(--mono);color:var(--muted);overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
+.log{display:grid;gap:8px}
+.log:empty{display:none}
+.okline{display:flex;gap:8px;align-items:baseline;margin:0;font-size:12.5px;color:var(--ink)}
+/* ---------------- forms ---------------- */
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.btn{display:inline-flex;align-items:center;gap:7px;font-weight:650;font-size:12.5px;color:#fff;
+  background:var(--accent-fill);border-radius:9px;padding:8px 14px;border:1px solid transparent}
+.btn:hover{filter:brightness(1.1);text-decoration:none}
+.btn.ghost{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-line)}
+.btn.quiet{color:var(--muted);background:transparent;border-color:var(--line)}
+.btn.quiet:hover{color:var(--ink);background:#ffffff08}
+.btn.danger{color:var(--short);background:var(--short-dim);border-color:rgba(240,85,110,.35)}
+.btn.sm{padding:5px 10px;font-size:11.5px;border-radius:8px}
+.btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}
+.formgrid{display:grid;gap:10px 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.formgrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.field{display:grid;gap:4px;min-width:0}
+.field>label{font-size:11px;font-weight:650;color:var(--muted);overflow-wrap:anywhere}
+.field input,.field select,.field textarea{width:100%;background:var(--inset);border:1px solid var(--line);
+  border-radius:8px;padding:7px 9px;color:var(--ink);font-size:13px;min-width:0}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent-line);outline:none;box-shadow:0 0 0 3px var(--accent-dim)}
+.field textarea{font-family:var(--mono);font-size:12px;min-height:64px;resize:vertical}
+.field .help{font-size:11px;color:var(--dim)}
+.field.check{display:flex;align-items:center;gap:8px}
+.field.check label{font-size:12.5px;color:var(--ink);font-weight:550}
+.field.check input{width:auto}
+.sectionhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:16px 0 8px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.sectionhead:first-child{margin-top:0;padding-top:0;border-top:0}
+.sectionhead h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;font-weight:700}
+.sectionhead .path{font:10.5px var(--mono);color:var(--dim)}
+.sectionhead .spacer{flex:1}
+.dirty{color:var(--warn);font-size:11.5px}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.list li{display:flex;gap:9px;align-items:baseline;font-size:12.5px;color:var(--ink)}
+.list li .k{color:var(--muted);min-width:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--inset)}
+.seg button{padding:5px 11px;font-size:11.5px;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-dim);color:var(--ink)}
+.cardlink{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+@media (max-width:900px){
+  .app{flex-direction:column}
+  .side{width:auto;position:static;height:auto;border-right:0;border-bottom:1px solid var(--line-soft);padding:12px}
+  .nav{flex-direction:row;flex-wrap:wrap;gap:4px}
+  .navgroup{display:contents}
+  .navlabel{display:none}
+  .sidefoot{margin-top:10px;border-top:0;padding:4px 2px 0}
+  .top{padding:9px 14px}
+  #view{padding:14px 14px 50px}
+  .foot{padding:0 14px 20px}
+  .licbar{padding:9px 14px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#/dashboard">
+      <span class="mark" aria-hidden="true">W</span>
+      <span><b>Wickhunter</b><small>control plane</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Screens"></nav>
+    <div class="sidefoot" id="sidefoot">reading the control plane…</div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <div class="ctxwrap" id="ctxwrap"></div>
+      <div class="topright" id="topright">
+        <button class="btn quiet sm" id="reloadBtn" type="button">Reload</button>
+      </div>
+    </header>
+    <div id="licbar"></div>
+    <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the control plane…</div></main>
+    <footer class="foot" id="foot"></footer>
+  </div>
+</div>
+<noscript><p style="padding:20px">This console is a JavaScript application: it reads the local control plane over HTTP. Without JavaScript it can show nothing.</p></noscript>
+
+<script type="module" id="core">
+"use strict";
+
+/* =========================================================================
+   Core runtime: DOM builder, the one fetch client, render states and router.
+   Every screen module below this block registers itself with WH.screen().
+   The shell is a single document on purpose: this build's control plane
+   serves exactly one document route (GET /), and answers every other static
+   path with its 404 tail. Nothing here may depend on a second request for
+   code or CSS.
+   ========================================================================= */
+
+/* ------------------------------------------------------------ DOM builder */
+function h(spec, props, ...kids) {
+  const parts = String(spec).split(".");
+  const node = document.createElement(parts[0] || "div");
+  if (parts.length > 1) node.className = parts.slice(1).join(" ");
+  if (props !== null && props !== undefined &&
+      (typeof props !== "object" || Array.isArray(props) || props instanceof Node)) {
+    kids.unshift(props);
+    props = null;
+  }
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "text") { node.textContent = String(value); continue; }
+    if (key === "cls") { node.className = (node.className ? node.className + " " : "") + value; continue; }
+    if (key === "on") { for (const [name, fn] of Object.entries(value)) node.addEventListener(name, fn); continue; }
+    if (key === "data") { for (const [name, val] of Object.entries(value)) node.dataset[name] = String(val); continue; }
+    node.setAttribute(key, value === true ? "" : String(value));
+  }
+  append(node, kids);
+  return node;
+}
+
+function append(node, kids) {
+  for (const kid of kids.flat(6)) {
+    if (kid === null || kid === undefined || kid === false || kid === "") continue;
+    node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return node;
+}
+
+/* --------------------------------------------------------------- fetch - */
+/**
+ * The only place this UI talks to the control plane.
+ *
+ * It never throws: a browser-level failure, a text refusal, a JSON refusal and
+ * the dispatcher's content-type-less 404 tail each come back as a result the
+ * screen can render. `message` is always a sentence fit to show a person.
+ */
+async function api(path, options = {}) {
+  const method = options.method || "GET";
+  const init = { method, headers: { accept: "application/json" } };
+  if (options.body !== undefined) {
+    init.headers["content-type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+  }
+  const short = String(path).split("?")[0];
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    return {
+      path, method, status: 0, ok: false, kind: "offline", data: null, text: "", type: "",
+      message: "No answer from the control plane: the request failed before a response arrived.",
+      detail: String((error && error.message) || error),
+    };
+  }
+  const type = response.headers.get("content-type") || "";
+  let data = null;
+  let body = "";
+  if (type.includes("json")) {
+    try { data = await response.json(); } catch { data = null; }
+  } else {
+    try { body = await response.text(); } catch { body = ""; }
+  }
+  const result = { path, method, status: response.status, ok: response.ok, type, data, text: body, kind: "json", message: null };
+
+  if (response.ok) return result;
+
+  if (!type) {
+    // The dispatcher tail writes "not found" with no content-type at all.
+    result.kind = "tail";
+    result.message = `This build's control plane does not serve ${method} ${short}: the dispatcher answered its plain tail, 404 "not found" with no content type.`;
+    return result;
+  }
+  if (data && typeof data === "object") {
+    const parts = [];
+    for (const field of ["error", "reason", "message", "note"]) {
+      if (typeof data[field] === "string" && data[field].trim()) parts.push(data[field].trim());
+    }
+    if (Array.isArray(data.errors)) {
+      for (const item of data.errors) if (typeof item === "string" && item.trim()) parts.push(item.trim());
+    }
+    result.message = parts.join(" ");
+    if (!result.message) result.message = `The control plane refused ${method} ${short} with ${response.status}.`;
+    if (result.message === "not found") result.message = `${method} ${short} answers 404 "not found" on this install.`;
+    return result;
+  }
+  const sentence = body.trim();
+  if (/^not found$/i.test(sentence)) {
+    result.kind = "denied";
+    result.message = `${method} ${short} is closed on this build: the deny branch answers "not found" as text/plain.`;
+    return result;
+  }
+  result.kind = "text";
+  result.message = sentence || `The control plane refused ${method} ${short} with ${response.status}.`;
+  return result;
+}
+
+/* -------------------------------------------------------- render states - */
+function loading(label) {
+  return h("div.load", { role: "status" }, h("span.spin", null, ), label || "Reading…");
+}
+
+const KIND_LABEL = {
+  tail: "not served by this build",
+  denied: "closed by the deny branch",
+  offline: "no answer",
+  json: "refused",
+  text: "refused",
+};
+
+function refusal(result, what, hint) {
+  const status = result.status === 0 ? "no answer" : `HTTP ${result.status}`;
+  const tone = result.status === 0 || result.status >= 500 ? "bad" : "warn";
+  const node = h("div.refusal", { role: "alert", cls: tone === "warn" ? "warn" : "" },
+    h("div.rhead", null,
+      h("span.badge." + tone, { text: status }),
+      h("strong", { text: what }),
+      h("span.rkind", { text: KIND_LABEL[result.kind] || "refused" })),
+    h("p.rsay", { text: result.message }),
+    h("p.rreq", null, h("code", { text: `${result.method} ${result.path}` })),
+    hint ? h("p.hint", { text: hint }) : null,
+  );
+  const payload = result.data !== null && result.data !== undefined
+    ? JSON.stringify(result.data, null, 1)
+    : (result.text || result.detail || "");
+  if (payload) {
+    node.append(h("details", null,
+      h("summary", { text: "What the server answered" }),
+      h("pre", { text: payload }),
+    ));
+  }
+  return node;
+}
+
+function empty(title, sub) {
+  return h("div.empty", null,
+    h("p.big", { text: title }),
+    sub ? h("p", { text: sub }) : null,
+  );
+}
+
+function nil(title) {
+  return h("span.nil", {
+    text: "\u2014",
+    title: title || "null from the API: nothing has been read, measured or recorded yet",
+  });
+}
+
+function badge(text, tone) {
+  return h("span.badge" + (tone ? "." + tone : ""), { text });
+}
+
+/**
+ * A read panel for a route that can answer either way: the renderer when it
+ * answered, the refusal when it did not. Nothing on this console may render a
+ * refusal for a successful read, or an empty state for a refused one.
+ */
+function show(result, what, renderer, hint) {
+  if (result && result.ok) {
+    return renderer ? renderer(result.data || {}) : kv([["Answer", JSON.stringify(result.data)]]);
+  }
+  return refusal(result || { method: "GET", path: what, status: 0, kind: "offline", message: "The read did not answer." }, what, hint);
+}
+
+/* ------------------------------------------------------------ structure - */
+function card(options, ...body) {
+  const opts = options || {};
+  const section = h("section.card" + (opts.cls ? "." + opts.cls : ""), null,
+    opts.title ? h("div.cardlink", null,
+      h("h2", { text: opts.title }),
+      opts.aside || null,
+    ) : null,
+    opts.sub ? h("p.sub", { text: opts.sub }) : null,
+    h("div.cardbody", null, ...body),
+  );
+  return section;
+}
+
+function tiles(items) {
+  return h("div.tiles", null, items.map((item) =>
+    h("div.tile", null,
+      h("div.k", { text: item.k }),
+      h("div.v", { cls: item.tone ? item.tone : "" }, item.v instanceof Node ? item.v : String(item.v)),
+      item.d ? h("div.d", { text: item.d }) : null,
+    )));
+}
+
+function kv(pairs) {
+  const dl = h("dl.kv");
+  for (const [key, value] of pairs) {
+    dl.append(h("dt", { text: key }));
+    const dd = h("dd");
+    if (value === null || value === undefined) dd.append(nil());
+    else if (value instanceof Node) dd.append(value);
+    else dd.textContent = String(value);
+    dl.append(dd);
+  }
+  return dl;
+}
+
+function table(spec) {
+  const cols = spec.cols || [];
+  const rows = spec.rows || [];
+  if (!rows.length) {
+    return empty(
+      (spec.empty && spec.empty.title) || "Nothing recorded yet.",
+      spec.empty && spec.empty.sub,
+    );
+  }
+  const head = h("tr", null, cols.map((col) => h("th" + (col.num ? ".num" : ""), { scope: "col", text: col.label })));
+  const body = rows.map((row) => h("tr", null, cols.map((col) => {
+    const value = col.get ? col.get(row) : row[col.k];
+    const cell = h("td" + (col.num ? ".num" : "") + (col.wrap ? ".wrap" : ""));
+    if (value === null || value === undefined) cell.append(nil(col.nilTitle));
+    else if (value instanceof Node) cell.append(value);
+    else cell.textContent = col.fmt ? col.fmt(value) : String(value);
+    return cell;
+  })));
+  return h("div.tw", null, h("table", null, h("thead", null, head), h("tbody", null, body)));
+}
+
+/** An action result panel: success line or refusal, never a silent click. */
+function log() {
+  const node = h("div.log", { "aria-live": "polite" });
+  return {
+    node,
+    show(result, what, okText) {
+      node.replaceChildren(result.ok
+        ? h("p.okline", null, badge("ok", "good"), h("span", { text: `${what}: ${okText || "the control plane accepted the call."}` }))
+        : refusal(result, what));
+    },
+    clear() { node.replaceChildren(); },
+  };
+}
+
+function button(label, handler, options = {}) {
+  const btn = h("button.btn" + (options.kind ? "." + options.kind : "") + (options.sm ? ".sm" : ""),
+    { type: "button", text: label });
+  if (handler) btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { await handler(); } catch (error) { report(error, label); } finally { btn.disabled = false; }
+  });
+  return btn;
+}
+
+/* ----------------------------------------------------------- formatting - */
+const DASH = "\u2014";
+const usdFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 2 });
+const numFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const whenFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+
+const fmt = {
+  // Formatters return plain text, never a DOM node: they are used inside
+  // template strings as well as in cells, and a node there reads [object …].
+  // A null becomes an em dash; the panels handle nulls themselves when they
+  // want the explanatory tooltip.
+  usd(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? DASH : usdFormat.format(Number(value)); },
+  num(value, digits) {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return DASH;
+    if (digits !== undefined) return Number(value).toFixed(digits);
+    return numFormat.format(Number(value));
+  },
+  pct(value) {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return DASH;
+    return `${numFormat.format(Number(value))}%`;
+  },
+  int(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? DASH : String(Math.trunc(Number(value))); },
+  when(ms) {
+    if (ms === null || ms === undefined || ms === "") return DASH;
+    const date = typeof ms === "number" ? new Date(ms) : new Date(String(ms));
+    return Number.isNaN(date.getTime()) ? DASH : whenFormat.format(date);
+  },
+  clock(ms) {
+    const date = typeof ms === "number" ? new Date(ms) : new Date(String(ms || Date.now()));
+    return Number.isNaN(date.getTime()) ? "" : clockFormat.format(date);
+  },
+  dur(ms) {
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return DASH;
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    if (hours) return `${hours}h ${minutes}m`;
+    if (minutes) return `${minutes}m ${seconds}s`;
+    return `${seconds}s`;
+  },
+  bool(value) { return value === null || value === undefined ? nil() : (value ? "yes" : "no"); },
+  json(value) { return JSON.stringify(value, null, 1); },
+  title(text) { return String(text || "").replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); },
+};
+
+/* ------------------------------------------------------ config editor -- */
+/**
+ * Renders the primitive leaves of a stored settings object as a form and
+ * returns only what the operator changed, so a save is a patch rather than a
+ * rewrite. Arrays of objects stay JSON, because inventing a row editor for
+ * shapes this build never writes would be a guess.
+ */
+function configForm(source, options = {}) {
+  const skip = new Set(options.skip || []);
+  const fields = [];
+  const sections = [];
+  const root = h("div");
+  const domId = (path) => "f-" + path.join("-").replace(/[^a-zA-Z0-9_-]/g, "_");
+
+  const newSection = (title, path) => {
+    const node = h("div.sectionhead", null,
+      h("h3", { text: title }),
+      h("span.path", { text: path.length ? path.join(".") : "(document root)" }),
+    );
+    root.append(node);
+    const grid = h("div.formgrid");
+    root.append(grid);
+    sections.push({ path, grid });
+    return grid;
+  };
+
+  const gridFor = (path) => {
+    const last = sections[sections.length - 1];
+    if (last && last.path.join(".") === path.slice(0, -1).join(".")) return last.grid;
+    return newSection(fmt.title(path[path.length - 2] || "Settings"), path.slice(0, -1));
+  };
+
+  const walk = (object, path) => {
+    for (const [key, value] of Object.entries(object)) {
+      if (skip.has(key) || key.startsWith("__")) continue;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        newSection(fmt.title(key), [...path, key]);
+        walk(value, [...path, key]);
+        continue;
+      }
+      const grid = gridFor([...path, key]);
+      fields.push(field(grid, [...path, key], value));
+    }
+  };
+  walk(source, []);
+
+  function field(grid, path, original) {
+    const key = path[path.length - 1];
+    const type = Array.isArray(original) ? (original.some((v) => v && typeof v === "object") ? "json" : "list")
+      : original === null ? "null"
+      : typeof original;
+    let input;
+    if (type === "boolean") {
+      input = h("input", { type: "checkbox", id: domId(path) });
+      input.checked = Boolean(original);
+      grid.append(h("div.field.check", null, input, h("label", { for: domId(path), text: fmt.title(key) })));
+      return { path, type, original, input };
+    }
+    if (type === "number") input = h("input", { type: "number", step: "any", id: domId(path), value: String(original) });
+    else if (type === "list") input = h("input", { type: "text", id: domId(path), value: original.join(", ") });
+    else if (type === "json") input = h("textarea", { id: domId(path), spellcheck: "false" });
+    else input = h("input", { type: "text", id: domId(path), value: original === null ? "" : String(original) });
+    if (type === "json") input.value = JSON.stringify(original, null, 1);
+    const help = type === "json" ? "JSON array, saved as typed" : type === "list" ? "comma separated" : type === "null" ? "null now" : "";
+    grid.append(h("div.field", null,
+      h("label", { for: domId(path), text: fmt.title(key) }),
+      input,
+      help ? h("span.help", { text: help }) : null,
+    ));
+    return { path, type, original, input };
+  }
+
+  function patch() {
+    const out = {};
+    let touched = 0;
+    for (const item of fields) {
+      let next;
+      if (item.type === "boolean") next = item.input.checked;
+      else if (item.type === "number") {
+        if (item.input.value === "") continue;
+        next = Number(item.input.value);
+        if (!Number.isFinite(next)) continue;
+      } else if (item.type === "list") {
+        next = item.input.value.split(",").map((part) => part.trim()).filter(Boolean)
+          .map((part) => (item.original.length && typeof item.original[0] === "number" && Number.isFinite(Number(part)) ? Number(part) : part));
+      } else if (item.type === "json") {
+        try { next = JSON.parse(item.input.value); } catch { continue; }
+      } else {
+        next = item.input.value;
+      }
+      if (JSON.stringify(next) === JSON.stringify(item.original)) continue;
+      setPath(out, item.path, next);
+      touched += 1;
+    }
+    return { patch: out, touched };
+  }
+
+  return { node: root, patch, fields };
+}
+
+function setPath(target, path, value) {
+  let node = target;
+  for (const key of path.slice(0, -1)) {
+    if (!node[key] || typeof node[key] !== "object") node[key] = {};
+    node = node[key];
+  }
+  node[path[path.length - 1]] = value;
+}
+
+/* ------------------------------------------------------------- gateway - */
+const gateway = {
+  health: null, session: null, accounts: null, state: null, license: null,
+  ctx: null, loadedAt: null, lastError: null,
+};
+
+const screens = [];
+const byId = new Map();
+
+function screen(definition) {
+  screens.push(definition);
+  byId.set(definition.id, definition);
+}
+
+function ctxPath(path) {
+  if (!gateway.ctx) return path;
+  return path + (path.includes("?") ? "&" : "?") + "ctx=" + encodeURIComponent(gateway.ctx);
+}
+
+/**
+ * Registrations for one context.
+ *
+ * The state document carries a global twin of the slots beside the
+ * context-scoped ones (the seed ships both bot1 rows). Showing both would look
+ * like two bots; the scoped copy is the one that belongs to this market, so it
+ * wins and the unscoped twin of the same id is dropped.
+ */
+function registrations(list, ctx) {
+  const rows = Array.isArray(list) ? list.filter((bot) => bot && bot.id) : [];
+  const scoped = rows.filter((bot) => bot.ctx === ctx);
+  const scopedIds = new Set(scoped.map((bot) => bot.id));
+  const unscoped = rows.filter((bot) => !bot.ctx && !scopedIds.has(bot.id));
+  return [...scoped, ...unscoped];
+}
+
+/** True when a context exists; otherwise paints the honest reason and returns false. */
+function needContext(root, what) {
+  if (gateway.ctx) return true;
+  const accounts = gateway.accounts;
+  root.replaceChildren(
+    card({ title: what || "Trading context", sub: "Every route on this screen is read for one account and market." },
+      refusal(accounts || { method: "GET", path: "/api/accounts", status: 0, kind: "offline", message: "The accounts read did not answer, so no context could be chosen." },
+        "No trading context on this install",
+        "Connect an exchange account first: the control plane answers every context-bound read with a refusal until one exists."),
+    ),
+  );
+  return false;
+}
+
+/* --------------------------------------------------------------- chrome - */
+function buildNav() {
+  const nav = document.getElementById("nav");
+  const groups = new Map();
+  for (const item of screens) {
+    if (item.hidden) continue;
+    const group = item.group || "Other";
+    if (!groups.has(group)) {
+      const wrapper = h("div.navgroup", null, h("div.navlabel", { text: group }));
+      groups.set(group, wrapper);
+      nav.append(wrapper);
+    }
+    const link = h("a.nitem", { href: `#/${item.id}` },
+      h("span.dotmark", { "aria-hidden": "true" }),
+      h("span", { text: item.title }),
+    );
+    link.dataset.screen = item.id;
+    groups.get(group).append(link);
+  }
+}
+
+function setActiveNav(id) {
+  for (const link of document.querySelectorAll(".nitem[data-screen]")) {
+    if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+async function loadChrome() {
+  const [health, session, accounts, license] = await Promise.all([
+    api("/api/health"),
+    api("/api/auth/session"),
+    api("/api/accounts"),
+    api("/api/license"),
+  ]);
+  gateway.health = health;
+  gateway.session = session;
+  gateway.accounts = accounts;
+  gateway.license = license;
+  if (accounts.ok && accounts.data) {
+    gateway.ctx = accounts.data.primaryContext || (accounts.data.accounts && accounts.data.accounts[0] && accounts.data.accounts[0].ctx) || null;
+  }
+  gateway.state = gateway.ctx
+    ? await api(`/api/state?ctx=${encodeURIComponent(gateway.ctx)}`)
+    : null;
+  gateway.loadedAt = Date.now();
+}
+
+function renderChrome() {
+  const context = document.getElementById("ctxwrap");
+  context.replaceChildren();
+  context.append(h("span.lbl", { text: "Market" }));
+  if (gateway.accounts && gateway.accounts.ok && gateway.accounts.data) {
+    const data = gateway.accounts.data;
+    const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    context.append(h("span.chip.on", { text: data.primaryContext || "no context" }));
+    context.append(accounts.length
+      ? h("span.chip", { text: `${accounts.length} account${accounts.length === 1 ? "" : "s"}: ${accounts.map((a) => a.label || a.id).join(", ")}` })
+      : h("span.chip.mute", { text: "no exchange account connected" }));
+  } else {
+    context.append(h("span.chip.bad", {
+      text: "accounts read refused",
+      title: gateway.accounts ? gateway.accounts.message : "no reading yet",
+    }));
+  }
+
+  const right = document.getElementById("topright");
+  right.replaceChildren();
+  const health = gateway.health;
+  if (health && health.ok && health.data) {
+    right.append(h("span.chip.on", { text: `api ${health.data.version}`, title: "GET /api/health answered ok" }));
+  } else {
+    right.append(h("span.chip.bad", {
+      text: "api unreachable",
+      title: health ? health.message : "health has not answered",
+    }));
+  }
+  const session = gateway.session;
+  if (session && session.ok && session.data) {
+    right.append(h("span.chip", {
+      text: session.data.localOnly ? "loopback · no sign-in" : (session.data.authed ? "signed in" : "signed out"),
+      title: session.data.enabled === false ? "This server has no login: it answers loopback requests only." : "GET /api/auth/session",
+    }));
+  } else if (session) {
+    right.append(h("span.chip.bad", { text: `session ${session.status || "?"}`, title: session.message }));
+  }
+  const state = gateway.state;
+  if (state && state.ok && state.data) {
+    const blocked = state.data.tradingBlocked;
+    if (blocked && blocked.chip) {
+      right.append(h("span.chip.warn", { text: blocked.chip, title: blocked.sentence || "" }));
+    }
+    right.append(h("span.chip", { text: `equity ${state.data.equity === null ? "null" : fmt.usd(state.data.equity)}` }));
+  } else if (state) {
+    right.append(h("span.chip.bad", { text: `state ${state.status}`, title: state.message }));
+  }
+  const reload = button("Reload", () => refresh(), { kind: "quiet", sm: true });
+  right.append(reload);
+
+  const bar = document.getElementById("licbar");
+  bar.replaceChildren();
+  const license = gateway.license;
+  if (license && license.ok && license.data && license.data.banner && license.data.exitOnly) {
+    bar.append(h("div.licbar", null,
+      h("b", { text: "Licence" }),
+      h("span", { text: license.data.banner }),
+      h("a", { href: "#/settings", text: "Licence and updates" }),
+    ));
+  } else if (license && !license.ok) {
+    bar.append(h("div.licbar", null,
+      h("b", { text: "Licence" }),
+      h("span", { text: `the status read was refused: ${license.message}` }),
+    ));
+  }
+
+  const foot = document.getElementById("sidefoot");
+  foot.replaceChildren();
+  const version = health && health.ok && health.data ? health.data.version : "unknown";
+  foot.append(
+    h("div", { text: `build ${version}` }),
+    h("div", { text: gateway.ctx ? `ctx ${gateway.ctx}` : "ctx none" }),
+    h("div", { text: gateway.loadedAt ? `read ${fmt.clock(gateway.loadedAt)}` : "" }),
+  );
+}
+
+function renderFoot() {
+  const foot = document.getElementById("foot");
+  foot.replaceChildren();
+  const parts = [
+    gateway.health && gateway.health.ok ? "control plane ok" : "control plane not confirmed",
+    gateway.session && gateway.session.ok && gateway.session.data && gateway.session.data.localOnly ? "loopback-only, no login" : null,
+    gateway.ctx ? `GET /api/state?ctx=${gateway.ctx}` : null,
+    gateway.loadedAt ? `last read ${fmt.clock(gateway.loadedAt)}` : null,
+  ].filter(Boolean);
+  for (const part of parts) foot.append(h("span", { text: part }));
+}
+
+function report(error, where) {
+  const target = document.getElementById("view");
+  if (target) {
+    target.prepend(refusal({
+      method: "UI", path: where || "screen", status: 0, kind: "offline", data: null, text: "",
+      message: `The screen could not finish: ${String((error && error.message) || error)}`,
+    }, "Rendering stopped"));
+  }
+}
+
+/* ---------------------------------------------------------------- router */
+function parsedHash() {
+  const raw = location.hash.replace(/^#\/?/, "");
+  return raw.split("/").filter(Boolean).map((part) => decodeURIComponent(part));
+}
+
+function currentScreen(parts) {
+  // A screen with its own match() wins over a plain id match, so #/bots/bot1 is
+  // the detail screen rather than the list that shares its first segment.
+  const candidates = [];
+  for (const item of screens) {
+    if (item.match) {
+      if (item.match(parts)) candidates.push({ item, rank: 2 });
+    } else if (parts[0] === item.id) {
+      candidates.push({ item, rank: 1 });
+    }
+  }
+  candidates.sort((a, b) => b.rank - a.rank);
+  return candidates.length ? candidates[0].item : (byId.get("dashboard") || screens[0]);
+}
+
+async function route() {
+  const parts = parsedHash();
+  const item = currentScreen(parts);
+  const view = document.getElementById("view");
+  setActiveNav(item.navId || item.id);
+  document.title = `${item.title} · Wickhunter`;
+  view.replaceChildren(loading(`Opening ${item.title.toLowerCase()}…`));
+  try {
+    await item.render(view, gateway, parts);
+  } catch (error) {
+    view.replaceChildren(
+      card({ title: item.title },
+        refusal({
+          method: "UI", path: location.hash || "#/", status: 0, kind: "offline", data: null, text: "",
+          message: `This screen stopped while rendering: ${String((error && error.message) || error)}`,
+        }, "Screen failed", "The rest of the console still works: pick another screen from the sidebar."),
+      ),
+    );
+  }
+  if (parsedHash()[0] !== parts[0]) return;
+  window.scrollTo(0, 0);
+}
+
+async function refresh() {
+  await loadChrome();
+  renderChrome();
+  renderFoot();
+  await route();
+}
+
+async function start() {
+  buildNav();
+  if (!location.hash) history.replaceState(null, "", "#/dashboard");
+  document.addEventListener("click", (event) => {
+    const reload = event.target.closest("#reloadBtn");
+    if (reload) { event.preventDefault(); refresh().catch((error) => report(error, "reload")); }
+  });
+  window.addEventListener("hashchange", () => { route().catch((error) => report(error, "route")); });
+  try {
+    await refresh();
+  } catch (error) {
+    report(error, "boot");
+  }
+}
+
+globalThis.WH = {
+  api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
+  configForm, setPath, fmt, screen, gateway, ctxPath, registrations, needContext, refresh, route, report, start,
+  screens, go(hash) { location.hash = hash; },
+};
+</script>
+
+<script type="module" data-screen="dashboard">
+const { h, card, tiles, kv, table, badge, refusal, show, empty, nil, button, fmt, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "dashboard", title: "Dashboard", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const state = g.state;
+    if (!state || !state.ok || !state.data) {
+      root.replaceChildren(
+        card({ title: "State document", sub: "The dashboard is one document: GET /api/state answers it whole or refuses it whole." },
+          refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+      return;
+    }
+    const d = state.data;
+    const blocked = d.tradingBlocked || null;
+    const gate = d.entryGate || {};
+    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const running = bots.filter((bot) => bot && bot.running).length;
+    const created = bots.filter((bot) => bot && bot.created).length;
+    const context = (d.contexts && d.contexts[0]) || {};
+    const pnl = d.pnl || {};
+    const licenceStatus = g.license && g.license.ok ? g.license.data : null;
+    const accountsMissing = !g.accounts || !g.accounts.ok || !g.accounts.data || !(g.accounts.data.accounts || []).length;
+
+    const hero = h("div.hero", null,
+      h("div", null,
+        h("h1", { text: "Dashboard" }),
+        h("p", { text: `One state document for ${d.runMarketLabel || d.runCtx || g.ctx}: equity, the entry gate, the bots and the licence, as the control plane just answered it.` }),
+      ),
+      h("div.spacer"),
+      button("Reload state", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
+    );
+
+    const notice = blocked && blocked.sentence
+      ? card({ title: "Trading is blocked", aside: badge(blocked.chip || blocked.code || "blocked", "warn") },
+          h("p.hint", { text: blocked.sentence }),
+          accountsMissing ? h("div.actions", null,
+            h("a.btn.ghost.sm", { href: "#/accounts", text: "Open Accounts" }),
+            h("a.btn.quiet.sm", { href: "#/login", text: "First-run checklist" })) : null)
+      : card({ title: "Trading gate", aside: badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good") },
+          h("p.hint", { text: gate.state === "blocked" ? "Entries are refused; closings and protection keep running." : "No blocking reason was reported for this context." }));
+
+    const metrics = tiles([
+      { k: "Equity", v: d.equity === null ? nil() : fmt.usd(d.equity), d: d.usdtEquity === null ? "no USDT equity read yet" : `USDT ${fmt.num(d.usdtEquity)}` },
+      { k: "Day P&L", v: d.dayPnl === null ? nil() : fmt.usd(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} unpriced` : "priced from cached marks" },
+      { k: "Open deals", v: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}`, d: d.openCount >= d.maxOpen ? "at the configured cap" : "below the cap" },
+      { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `${fmt.int(d.universeCount)} in the venue universe` },
+      { k: "Bots running", v: `${running}/${bots.length}`, d: `${created} created on this market` },
+      { k: "Licence", v: licenceStatus ? (licenceStatus.exitOnly ? "exit-only" : (licenceStatus.valid ? "valid" : "invalid")) : "unread", d: licenceStatus ? (licenceStatus.present ? `plan ${licenceStatus.plan || "unnamed"}` : "no key pasted") : "status read refused" },
+    ]);
+
+    const gateItems = Array.isArray(gate.reasons) ? gate.reasons : [];
+    const gateCard = card({ title: "Entry gate", sub: gate.state === "blocked" ? "Why nothing new opens right now." : "The gate the engine checks before every entry." },
+      h("div.sectionhead", null, h("h3", { text: "State" }), badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good")),
+      gateItems.length
+        ? h("ul.list", null, gateItems.map((reason) => h("li", null,
+            h("span", null,
+              h("strong", { text: reason.code || "reason" }),
+              h("br"),
+              h("span.k", { text: reason.sentence || reason.reason || "" }),
+              reason.nextStep ? h("span", { text: ` ${reason.nextStep}` }) : null,
+              h("br"),
+              h("span.k", { text: `account ${reason.accountLabel || "(none)"} · since ${reason.since ? fmt.when(reason.since) : "not recorded"}` }),
+            ))))
+        : empty("The gate reports no reasons.", "An unblocked gate is not measured here: it is the absence of a reason."),
+      gate.managingExisting !== undefined
+        ? h("p.hint", { text: `Existing positions are still managed: ${gate.managingExisting ? "yes" : "no"}.` })
+        : null,
+    );
+
+    const botsCard = card({ title: "Bots on this market", sub: "Registrations from the state document. The list is per context, so a slot can exist on another market and not here." },
+      table({
+        cols: [
+          { k: "name", label: "Bot", get: (row) => h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }) },
+          { k: "type", label: "Type", get: (row) => badge(row.type || "?", "mute") },
+          { k: "created", label: "Created", get: (row) => (row.created ? "yes" : "no") },
+          { k: "enabled", label: "Enabled", get: (row) => (row.enabled ? "yes" : "no") },
+          { k: "running", label: "Running", get: (row) => (row.running ? badge("live", "good") : badge("stopped", "mute")) },
+          { k: "ctx", label: "Context", get: (row) => row.ctx || (Array.isArray(row.ctxs) && row.ctxs[0]) || null },
+        ],
+        rows: bots,
+        empty: { title: "The state document carries no bots.", sub: "That is different from a bot list that loaded and was empty: the document has no registrations at all." },
+      }),
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/bots", text: "Manage bots" })),
+    );
+
+    const contextCard = card({ title: "Context", sub: "The account and market this document is scoped to." },
+      kv([
+        ["Context key", context.key || d.ctx],
+        ["Market", `${context.market || d.runMarket || "?"} · ${context.label || d.runMarketLabel || "?"}`],
+        ["Account", `${context.accountId || d.runAccountId} (${context.accountLabel || "no venue"})`],
+        ["Venue", context.venue || "none connected"],
+        ["Equity", context.equity === null || context.equity === undefined ? nil() : fmt.usd(context.equity)],
+        ["Feed health", context.feedHealth || null],
+        ["Liquidation prints", fmt.int(context.liqPrints)],
+        ["Bots on it", `${fmt.int(context.botsRunning)} running of ${fmt.int(context.bots)}`],
+        ["Deals", fmt.int(context.deals)],
+        ["Universe refresh", fmt.when(context.lastUniverseRefresh)],
+        ["Next refresh", fmt.when(d.nextUniverseRefresh)],
+      ]),
+      h("div.actions", null,
+        h("a.btn.quiet.sm", { href: "#/terminal", text: "Terminal" }),
+        h("a.btn.quiet.sm", { href: "#/accounts", text: "Accounts" })),
+    );
+
+    const runtime = d.posStream || {};
+    const tick = d.tickPacing || {};
+    const core = d.nativeCoreAuthority || {};
+    const runtimeCard = card({ title: "Runtime", sub: "What the process says about itself in this document." },
+      kv([
+        ["Version", d.version],
+        ["Document timestamp", fmt.when(d.ts)],
+        ["Position stream", `${runtime.health || "?"} · ${runtime.why || "no reason given"}`],
+        ["Tick pacing", tick.enabled ? `${tick.reason || "normal"} · ${fmt.num(tick.intervalMs)} ms` : "off"],
+        ["Compiled core", core.ready ? badge("ready", "good") : badge("not ready", "warn")],
+        ["Core reason", core.reason || null],
+        ["Hedge engine", d.hedgeStubbed ? "stubbed" : "available"],
+        ["Hedge note", d.hedgeUnavailableReason || null],
+        ["Markets on this install", `${fmt.int((d.contexts || []).length)} of ${fmt.int(d.maxContexts)}`],
+      ]),
+    );
+
+    const pnlCard = card({ title: "Closed trading", sub: "Lifetime numbers the document carries; the full report is on Positions & P&L." },
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Net profit" }), h("div.v", { text: pnl.netProfit === null || pnl.netProfit === undefined ? "—" : fmt.usd(pnl.netProfit) })),
+        h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "—" : fmt.num(pnl.closedTrades) })),
+        h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "—" })),
+        h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", { text: pnl.deployed === null ? "—" : fmt.usd(pnl.deployed) })),
+      ),
+      h("p.hint", { text: `Best ${d.best === null || d.best === undefined ? "—" : fmt.usd(d.best)} · worst ${d.worst === null || d.worst === undefined ? "—" : fmt.usd(d.worst)} · average hold ${fmt.dur(d.avgDurMs)}. A dash means the document holds null, not zero.` }),
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions & P&L" })),
+    );
+
+    const firstRun = accountsMissing || (licenceStatus && licenceStatus.exitOnly)
+      ? card({ title: "First run", sub: "Three things stand between this install and a trade, in the order the control plane enforces them." },
+          h("ul.list", null,
+            h("li", null, badge(accountsMissing ? "blocked" : "done", accountsMissing ? "warn" : "good"),
+              h("span.k", { text: "Connect an exchange account. Until one exists, bot creation and every context-bound write is refused." })),
+            h("li", null, badge(licenceStatus && licenceStatus.exitOnly ? "blocked" : "done", licenceStatus && licenceStatus.exitOnly ? "warn" : "good"),
+              h("span.k", { text: "A valid Hub licence. Without one the install runs in exit-only mode: closings continue, entries do not." })),
+            h("li", null, badge(created ? "done" : "open", created ? "good" : "mute"),
+              h("span.k", { text: `${created} bot registration(s) exist on this market.` })),
+          ),
+          h("div.actions", null,
+            h("a.btn.ghost.sm", { href: "#/accounts", text: "Add an account" }),
+            h("a.btn.quiet.sm", { href: "#/login", text: "Full checklist" })))
+      : null;
+
+    root.replaceChildren(hero, notice, metrics, h("div.cols", null, gateCard, contextCard), h("div.cols", null, botsCard, runtimeCard), pnlCard, firstRun);
+  },
+});
+</script>
+
+<script type="module" data-screen="bots">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext, ctxPath } = globalThis.WH;
+
+screen({
+  id: "bots", title: "My Bots", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const state = g.state;
+    if (!state || !state.ok || !state.data) {
+      root.replaceChildren(card({ title: "Bot registrations" },
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read", "Bot registrations live in the state document; there is no separate list route in this build.")));
+      return;
+    }
+    const d = state.data;
+    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const instances = Array.isArray(d.botInstances) ? d.botInstances : [];
+    const outcome = log();
+
+    const rows = bots.map((bot) => {
+      const cardLog = log();
+      const instance = instances.find((item) => item && item.botId === bot.id && item.ctx === (bot.ctx || d.ctx));
+      const id = bot.id;
+      const send = async (what, path, body, okText) => {
+        const result = await api(path, { method: "POST", body });
+        cardLog.show(result, what, okText);
+        if (result.ok) setTimeout(() => globalThis.WH.refresh(), 400);
+      };
+      return h("div.card", null,
+        h("div.cardlink", null,
+          h("div", null,
+            h("h2", { text: bot.name || id }),
+            h("p.sub", { text: bot.note || "" }),
+          ),
+          h("div.actions", { style: "margin:0" },
+            badge(bot.type || "?", "mute"),
+            bot.running ? badge("running", "good") : badge(bot.created ? "created" : "not created", bot.created ? "mute" : "warn"),
+          ),
+        ),
+        h("div.cardbody", null,
+          h("div.tiles", { style: "margin-bottom:10px" },
+            h("div.tile", null, h("div.k", { text: "Enabled" }), h("div.v", { text: bot.enabled ? "yes" : "no" })),
+            h("div.tile", null, h("div.k", { text: "Created here" }), h("div.v", { text: bot.created ? "yes" : "no" })),
+            h("div.tile", null, h("div.k", { text: "Open positions" }), h("div.v", { text: bot.stats && bot.stats.openPositions !== undefined ? String(bot.stats.openPositions) : "—" })),
+            h("div.tile", null, h("div.k", { text: "Direction" }), h("div.v", { text: (bot.side && bot.side.label) || "—" })),
+          ),
+          bot.stats && bot.stats.pnlHistory
+            ? h("p.hint", { text: `P&L source ${bot.stats.pnlHistory.source || "none"} · available ${bot.stats.pnlHistory.available ? "yes" : "no"} · withheld symbols ${(bot.stats.pnlHistory.withheldSymbols || []).length}.` })
+            : null,
+          h("div.actions", null,
+            h("a.btn.quiet.sm", { href: `#/bots/${id}`, text: "Settings" }),
+            button(bot.enabled ? "Disable" : "Enable", () => send("Bot update", "/api/bots/update", { id, ctx: d.ctx, enabled: !bot.enabled }), { kind: "ghost", sm: true }),
+            button("Pre-flight", () => send("Pre-flight", "/api/bots/preflight", { ctx: d.ctx, type: bot.type, patch: {} }), { kind: "quiet", sm: true }),
+            button("Retire", () => send("Retire", "/api/bots/retire", { id }), { kind: "quiet", sm: true }),
+            button("Delete", () => send("Delete", "/api/bots/delete", { id, ctx: d.ctx }), { kind: "danger", sm: true }),
+          ),
+          cardLog.node,
+          instance ? h("p.hint", { text: `Live instance: ${instance.type || instance.botId} on ${instance.ctx}${instance.virtual ? ", virtual" : ""}.` }) : null,
+        ),
+      );
+    });
+
+    const orderBox = h("div.card", null,
+      h("h2", { text: "Display order" }),
+      h("p.sub", { text: "Stored per context. This is the one bot write on the screen that a credential-free install can complete: it only records what you want to see first." }),
+      h("div.cardbody", null,
+        h("div.actions", null,
+          button("Save current order", async () => {
+            outcome.show(await api("/api/bots/order", { method: "POST", body: { ctx: d.ctx, order: bots.map((bot) => bot.id) } }), "Bot order", "the order for this context is stored.");
+          }, { kind: "ghost", sm: true }),
+        ),
+        outcome.node,
+        h("p.hint", { text: "IDs that are not registered are dropped by the server rather than refused; duplicates and malformed ids are refused." }),
+      ),
+    );
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "My Bots" }),
+          h("p", { text: `Registrations on ${d.ctx}. A card is a slot: created, enabled and running are three different facts and the card shows all three.` })),
+        h("div.spacer"),
+        h("a.btn.ghost.sm", { href: "#/create", text: "Create a bot" }),
+      ),
+      ...(rows.length ? rows : [card({ title: "No bot registrations" }, empty("The state document lists no bots on this market.", "That is an empty document, not a failed read: the registrations would be here."))]),
+      orderBox,
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="create">
+const { h, api, card, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
+
+const TYPES = [
+  { type: "liq-scalper", name: "Liq Scalper", note: "Fades a liquidation cascade with its own entry filters, then runs the shared deal engine." },
+  { type: "tv-signal", name: "TV Signal", note: "TradingView alerts open the deal; the DCA, take-profit and stop engine manages it." },
+  { type: "hedge-attach", name: "Hedge Bot", note: "Hedges an exchange position, including ones you opened by hand." },
+  { type: "grid", name: "Grid", note: "Classic grid on the frame's shared order and attribution rails." },
+  { type: "strategy-builder", name: "Strategy Builder", note: "Stacks indicator conditions into an entry rule set." },
+  { type: "manual", name: "Manual Bot", note: "Manages positions you opened on the exchange yourself." },
+  { type: "opt-liq", name: "Optimized Liquidation", note: "Band-based entries around liquidation levels; created from the runtime, not a fixed slot." },
+  { type: "ai-strategy", name: "AI Strategy", note: "Drafts a strategy with a hosted model. This build closes the /api/ai family." },
+];
+
+screen({
+  id: "create", title: "Create a bot", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const outcome = log();
+    const state = g.state && g.state.ok ? g.state.data : null;
+    const bots = state && Array.isArray(state.bots) ? globalThis.WH.registrations(state.bots, state.ctx) : [];
+    const byType = new Map();
+    for (const bot of bots) if (bot && bot.type && !byType.has(bot.type)) byType.set(bot.type, bot);
+
+    const attempt = async (type) => {
+      const result = await api("/api/bots/create", { method: "POST", body: { ctx: g.ctx, type, name: TYPES.find((t) => t.type === type)?.name || type } });
+      outcome.show(result, `Create ${type}`, "the registration was accepted.");
+    };
+
+    const cards = TYPES.map((entry) => {
+      const existing = byType.get(entry.type);
+      return h("div.card", null,
+        h("div.cardlink", null,
+          h("h2", { text: entry.name }),
+          existing ? badge(existing.created ? "created" : "not created", existing.created ? "good" : "mute") : badge("no slot", "mute"),
+        ),
+        h("p.sub", { text: entry.note }),
+        h("div.cardbody", null,
+          h("div.tiles", { style: "margin-bottom:10px" },
+            h("div.tile", null, h("div.k", { text: "Slot" }), h("div.v", { text: existing ? existing.id : "runtime" })),
+            h("div.tile", null, h("div.k", { text: "Enabled" }), h("div.v", { text: existing ? (existing.enabled ? "yes" : "no") : "—" })),
+          ),
+          h("div.actions", null,
+            button(entry.type === "ai-strategy" ? "Ask the API" : "Create", () => entry.type === "ai-strategy"
+              ? api("/api/ai/status").then((result) => outcome.show(result, "AI strategy"))
+              : attempt(entry.type), { kind: entry.type === "ai-strategy" ? "quiet" : "ghost", sm: true }),
+            existing ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: "Open settings" }) : null,
+          ),
+        ),
+      );
+    });
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Create a bot" }),
+          h("p", { text: `Every create on this screen is a real call to ${g.ctx} with the type you picked. On an install with no exchange account the control plane refuses before it validates anything, and that refusal is the answer.` })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/bots", text: "My Bots" }),
+      ),
+      card({ title: "What a create needs", sub: "The order the control plane checks, as the refusal sentences describe it." },
+        h("ul.list", null,
+          h("li", null, h("span.k", { text: "1 · An exchange account. Without one, nothing can be traded and the create is refused with that sentence." })),
+          h("li", null, h("span.k", { text: "2 · The bot type and its slot. Fixed slots are bot1, bot2, bot3, bot5, bot6 and bot90." })),
+          h("li", null, h("span.k", { text: "3 · Pre-flight, which reads the venue's instrument facts before anything is stored." })),
+        ),
+        outcome.node),
+      h("div.cols", null, ...cards),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="accounts">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "accounts", title: "Accounts", group: "Account",
+  async render(root, g) {
+    const [accounts, connect, venues] = await Promise.all([
+      api("/api/accounts"),
+      api("/api/accounts/connect-info"),
+      api("/api/venues"),
+    ]);
+    const outcome = log();
+
+    const hero = h("div.hero", null,
+      h("div", null,
+        h("h1", { text: "Accounts" }),
+        h("p", { text: "Where the keys live, which market the console is looking at, and what this build will and will not do with them." })),
+      h("div.spacer"),
+      h("a.btn.quiet.sm", { href: "#/login", text: "First-run checklist" }),
+    );
+
+    const storeCard = card({ title: "Connected accounts", sub: "The list is the key store's own answer. Capacity nulls mean no cap, not zero remaining." },
+      accounts.ok && accounts.data
+        ? h("div", null,
+            h("div.tiles", { style: "margin-bottom:12px" },
+              h("div.tile", null, h("div.k", { text: "Accounts" }), h("div.v", { text: fmt.int(accounts.data.accountCapacity?.used) })),
+              h("div.tile", null, h("div.k", { text: "Limit" }), h("div.v", null, accounts.data.accountCapacity?.limit === null ? nil("null: no licence cap on this install") : fmt.int(accounts.data.accountCapacity?.limit))),
+              h("div.tile", null, h("div.k", { text: "Remaining" }), h("div.v", null, accounts.data.accountCapacity?.remaining === null ? nil("null: nothing to count down") : fmt.int(accounts.data.accountCapacity?.remaining))),
+              h("div.tile", null, h("div.k", { text: "Active view" }), h("div.v", { text: accounts.data.primaryContext || "none" })),
+            ),
+            table({
+              cols: [
+                { k: "label", label: "Label" },
+                { k: "venue", label: "Venue" },
+                { k: "ctx", label: "Context" },
+                { k: "id", label: "Id" },
+              ],
+              rows: accounts.data.accounts || [],
+              empty: { title: "No exchange account is connected.", sub: "The key store is empty. Until one exists, bot creation and every context-bound write is refused with a sentence naming this screen." },
+            }))
+        : refusal(accounts, "Accounts read"),
+      h("div.actions", null,
+        button("Adopt a first-boot offer", async () => {
+          outcome.show(await api("/api/accounts/adopt", { method: "POST", body: { accountId: "" } }), "Adoption");
+        }, { kind: "quiet", sm: true }),
+        button("Remove an account", async () => {
+          outcome.show(await api("/api/accounts/remove", { method: "POST", body: { id: "" } }), "Remove");
+        }, { kind: "quiet", sm: true }),
+        button("Move the view", async () => {
+          outcome.show(await api("/api/accounts/active", { method: "PATCH", body: { id: "" } }), "Active account");
+        }, { kind: "quiet", sm: true }),
+      ),
+      outcome.node,
+      h("p.hint", { text: "Those three buttons send an empty id on purpose: with no account stored, the refusal is the only honest answer and it names the rule that refused." }),
+    );
+
+    /* ---------------------------------------------------- add account form */
+    const venueRows = venues.ok && venues.data && Array.isArray(venues.data.venues) ? venues.data.venues : [];
+    const venueSelect = h("select", { id: "venueSelect" });
+    for (const venue of venueRows) {
+      venueSelect.append(h("option", { value: venue.id, text: `${venue.label}${venue.live ? "" : " (not offered)"}` }));
+    }
+    const credentialBox = h("div.formgrid.wide");
+    const addLog = log();
+
+    const fieldsFor = (venue) => {
+      if (!venue) return [];
+      if (Array.isArray(venue.credentialFields) && venue.credentialFields.length) return venue.credentialFields;
+      const fields = [
+        { slot: "apiKey", label: "API key", placeholder: "the key the venue issued", required: true },
+        { slot: "apiSecret", label: "API secret", placeholder: "the secret shown once", required: true },
+      ];
+      if (venue.needsPassphrase) fields.push({ slot: "passphrase", label: "Passphrase", placeholder: "the trading password", required: true });
+      return fields;
+    };
+
+    const paintCredentials = () => {
+      credentialBox.replaceChildren();
+      const venue = venueRows.find((item) => item.id === venueSelect.value);
+      for (const field of fieldsFor(venue)) {
+        credentialBox.append(h("div.field", null,
+          h("label", { for: `cred-${field.slot}`, text: field.label + (field.required ? "" : " (optional)") }),
+          h("input", { id: `cred-${field.slot}`, type: field.slot === "apiSecret" || field.slot === "passphrase" ? "password" : "text", placeholder: field.placeholder || "", autocomplete: "off" }),
+          field.where ? h("span.help", { text: field.where }) : null,
+        ));
+      }
+      if (venue && venue.note) credentialBox.append(h("p.hint", { style: "grid-column:1/-1", text: venue.note }));
+    };
+    venueSelect.addEventListener("change", paintCredentials);
+    if (venueRows.length) { venueSelect.value = venueRows[0].id; paintCredentials(); }
+
+    const addCard = card({
+      title: "Add an account",
+      sub: "The shipped screen posts a new key pair to an account-create route. This control plane has no such route: the form is kept so the refusal is visible instead of the feature being hidden.",
+    },
+      h("div.formgrid.wide", null,
+        h("div.field", null, h("label", { for: "venueSelect", text: "Exchange" }), venueSelect),
+      ),
+      credentialBox,
+      h("div.actions", null,
+        button("Add this account", async () => {
+          const venue = venueRows.find((item) => item.id === venueSelect.value);
+          const body = { venue: venue ? venue.id : "", market: "futures", label: venue ? venue.label : "" };
+          for (const field of fieldsFor(venue)) {
+            const input = document.getElementById(`cred-${field.slot}`);
+            if (input && input.value.trim()) body[field.slot] = input.value.trim();
+          }
+          const result = await api("/api/accounts/create", { method: "POST", body });
+          addLog.show(result, "Add account", "the key pair was stored.");
+        }, { kind: "ghost" }),
+        button("Try the documented edit route", async () => {
+          addLog.show(await api("/api/accounts/update", { method: "POST", body: { id: "", apiKey: "x", apiSecret: "y" } }), "Account edit");
+        }, { kind: "quiet" }),
+      ),
+      addLog.node,
+      h("p.hint", { text: "Neither call is faked: the first answers the dispatcher tail, the second the key store's own unknown-account sentence. A rebuild that invented a success here would strand a credential." }),
+    );
+
+    const venueCard = card({ title: "Exchange registry", sub: "All seven venues, in registry order, whatever is connected. The flags decide which credential fields the form above shows." },
+      table({
+        cols: [
+          { k: "label", label: "Venue" },
+          { k: "id", label: "Id" },
+          { k: "live", label: "Offered", get: (row) => (row.live ? badge("live", "good") : badge("no", "warn")) },
+          { k: "hasDemo", label: "Demo" },
+          { k: "hasLiqFeed", label: "Liq feed" },
+          { k: "needsPassphrase", label: "Passphrase" },
+          { k: "note", label: "Note", wrap: true },
+        ],
+        rows: venueRows,
+        empty: { title: "The venue registry answered with no venues.", sub: "That would be a broken registry, not an empty one: it always carries seven." },
+      }),
+    );
+
+    const connectCard = card({ title: "Reaching this server from a phone", sub: "The answer exists so the UI can show where a phone should point." },
+      connect.ok && connect.data
+        ? h("div", null,
+            kvPairs(connect.data))
+        : refusal(connect, "Connect info"));
+
+    function kvPairs(data) {
+      const address = data.serverAddress || {};
+      const list = h("dl.kv");
+      list.append(h("dt", { text: "Addresses" }));
+      const dd = h("dd");
+      if (Array.isArray(address.addresses) && address.addresses.length) {
+        for (const item of address.addresses) dd.append(h("div.mono", { text: typeof item === "string" ? item : JSON.stringify(item) }));
+      } else dd.append(nil("an empty list: this machine has no public address on its own interface"));
+      list.append(dd);
+      list.append(h("dt", { text: "Source" }), h("dd", { text: address.source || "(none)" }));
+      list.append(h("dt", { text: "Note" }), h("dd", { text: address.note || "" }));
+      return list;
+    }
+
+    root.replaceChildren(hero, storeCard, h("div.cols", null, addCard, venueCard), connectCard);
+  },
+});
+</script>
+
+<script type="module" data-screen="bot-detail">
+const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, fmt, screen, configForm } = globalThis.WH;
+
+screen({
+  id: "bot", navId: "bots", hidden: true, title: "Bot settings", group: "Trading",
+  match(parts) { return parts[0] === "bots" && parts.length > 1; },
+  async render(root, g, parts) {
+    const id = parts[1];
+    const state = g.state;
+    const back = h("a.btn.quiet.sm", { href: "#/bots", text: "← My Bots" });
+    if (!state || !state.ok || !state.data) {
+      root.replaceChildren(card({ title: `Bot ${id}` },
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+      return;
+    }
+    const d = state.data;
+    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const bot = bots.find((item) => item && item.id === id) || null;
+    if (!bot) {
+      root.replaceChildren(
+        h("div.hero", null, h("div", null, h("h1", { text: id }), h("p", { text: "No bot registration with that id is in this state document." })), h("div.spacer"), back),
+        card({ title: "Unknown bot id" },
+          empty(`The state document has no registration for "${id}".`,
+            `It lists ${bots.length} registration(s): ${bots.map((item) => item.id).join(", ") || "none"}. A bot that exists on another account or market is not here either: registrations are per context.`),
+          h("div.actions", null, h("a.btn.ghost.sm", { href: "#/bots", text: "Back to My Bots" }))),
+      );
+      return;
+    }
+
+    const ctx = g.ctx;
+    const settings = d.settings || {};
+    const contextSettings = (settings.contexts && settings.contexts[ctx]) || {};
+    const ns = bot.configNamespace || "root";
+    const isRoot = ns === "root";
+    const namespaceConfig = (contextSettings.botConfigs && contextSettings.botConfigs[ns]) || null;
+    const source = isRoot
+      ? { entry: contextSettings.entry || {}, strategy: contextSettings.strategy || {}, filters: contextSettings.filters || {} }
+      : (namespaceConfig || {});
+    const hasConfig = isRoot ? Boolean(contextSettings.entry) : Boolean(namespaceConfig);
+
+    const saveLog = log();
+    const actionLog = log();
+    const form = hasConfig
+      ? configForm(source, { skip: ["__unconfigured", "secret", "webhookUrl", "apiKey", "apiSecret", "botCommandWebhooks"] })
+      : null;
+
+    const save = async () => {
+      if (!form) return;
+      const { patch, touched } = form.patch();
+      if (!touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing in the form differs from what the server sent, so no write was sent.", data: null }, "Save settings"); return; }
+      const body = isRoot
+        ? { contexts: { [ctx]: patch } }
+        : { contexts: { [ctx]: { botConfigs: { [ns]: patch } } } };
+      const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body });
+      saveLog.show(result, "Save settings", `${touched} field(s) stored; the server answered with the whole settings document.`);
+      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
+    };
+
+    const registration = card({
+      title: bot.name || id,
+      aside: h("div.actions", { style: "margin:0" },
+        badge(bot.type || "?", "mute"),
+        bot.enabled ? badge("enabled", "good") : badge("disabled", "mute"),
+        bot.running ? badge("running", "good") : badge("stopped", "mute")),
+      sub: bot.note || "",
+    },
+      kv([
+        ["Id", bot.id],
+        ["Type", bot.type || null],
+        ["Config namespace", ns],
+        ["Context", bot.ctx || (Array.isArray(bot.ctxs) ? bot.ctxs.join(", ") : null)],
+        ["Created on this market", bot.created ? "yes" : "no"],
+        ["Enabled", bot.enabled ? "yes" : "no"],
+        ["Direction", (bot.side && bot.side.label) || "—"],
+        ["Direction note", (bot.side && bot.side.title) || null],
+        ["Halted in", Array.isArray(bot.haltedIn) && bot.haltedIn.length ? bot.haltedIn.join(", ") : "no"],
+        ["Halt reason", bot.haltReason || null],
+        ["Stats", bot.stats ? `${bot.stats.running ? "running" : "stopped"} · ${bot.stats.openPositions ?? "—"} open · ${bot.stats.closedTrades ?? "—"} closed` : "none reported"],
+      ]),
+      h("div.actions", null,
+        button(bot.enabled ? "Disable this bot" : "Enable this bot", async () => {
+          actionLog.show(await api("/api/bots/update", { method: "POST", body: { id, ctx, enabled: !bot.enabled } }), bot.enabled ? "Disable" : "Enable");
+        }, { kind: "ghost", sm: true }),
+        button("Pre-flight with these settings", async () => {
+          const draft = form ? form.patch().patch : {};
+          actionLog.show(await api("/api/bots/preflight", { method: "POST", body: { ctx, type: bot.type, patch: draft } }), "Pre-flight");
+        }, { kind: "quiet", sm: true }),
+        bot.type === "tv-signal" ? button("Rotate the TradingView secret", async () => {
+          actionLog.show(await api("/api/bots/tv-secret/rotate", { method: "POST", body: { id, confirmation: "ROTATE" } }), "Rotate secret", "the new secret is printed in the answer above.");
+        }, { kind: "quiet", sm: true }) : null,
+        button("Retire", async () => {
+          actionLog.show(await api("/api/bots/retire", { method: "POST", body: { id } }), "Retire");
+        }, { kind: "quiet", sm: true }),
+        button("Delete", async () => {
+          actionLog.show(await api("/api/bots/delete", { method: "POST", body: { id, ctx } }), "Delete");
+        }, { kind: "danger", sm: true }),
+      ),
+      actionLog.node,
+    );
+
+    const editor = card({
+      title: "Configuration editor",
+      sub: hasConfig
+        ? `Live values for ${ctx}${isRoot ? " (the root slot's entry, strategy and filters)" : ` · namespace ${ns}`}. A save sends only the fields you changed, and the server answers with the merged document.`
+        : `This slot has no stored configuration on ${ctx}. A first save would create it, which this build refuses because the per-field validators live with the engine.`,
+      aside: form ? h("span.dirty", { text: "changed fields are sent as a patch" }) : null,
+    },
+      form ? form.node : empty("No configuration block for this slot in the document.",
+        "The state document carries no entry, strategy or filters object for this namespace, so there is nothing to edit rather than an empty form to fill."),
+      form ? h("div.actions", null,
+        button("Save settings", save, { kind: "ghost" }),
+        button("Reset the form", () => globalThis.WH.route(), { kind: "quiet" }),
+      ) : null,
+      saveLog.node,
+      h("p.hint", { text: "Secrets and webhook addresses are never part of this form: the control plane refuses a settings write that carries one and points at the bot's own controls instead." }),
+    );
+
+    const extra = [];
+    if (bot.type === "strategy-builder") {
+      const strategy = await api(`/api/strategy?ctx=${encodeURIComponent(ctx)}`);
+      extra.push(card({ title: "Strategy document", sub: "The rule set this slot evaluates. The double underscore marker is the original's flag for never saved." },
+        strategy.ok && strategy.data
+          ? h("div", null,
+              h("div.tiles", { style: "margin-bottom:12px" },
+                h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((strategy.data.def?.long || []).length) })),
+                h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((strategy.data.def?.short || []).length) })),
+                h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((strategy.data.pairs || []).length) })),
+                h("div.tile", null, h("div.k", { text: "Never saved" }), h("div.v", { text: strategy.data.__unconfigured ? "yes" : "no" })),
+              ),
+              h("a.btn.ghost.sm", { href: "#/strategies", text: "Open the Strategy Builder" }),
+              h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicator catalogue" }))
+          : refusal(strategy, "Strategy document")),
+      );
+    }
+    if (bot.type === "liq-scalper" || bot.type === "manual" || bot.type === "strategy-builder" || bot.type === "tv-signal") {
+      const ladder = await api(`/api/dca/atr-preview?ctx=${encodeURIComponent(ctx)}`);
+      extra.push(card({ title: "DCA ladder", sub: "What the ladder would look like for this bot's stored strategy." },
+        ladder.ok && ladder.data
+          ? h("div", null,
+              h("div.tiles", { style: "margin-bottom:12px" },
+                h("div.tile", null, h("div.k", { text: "Style" }), h("div.v", { text: ladder.data.style || "—" })),
+                h("div.tile", null, h("div.k", { text: "Orders" }), h("div.v", { text: fmt.int(ladder.data.orders) })),
+                h("div.tile", null, h("div.k", { text: "Step scale" }), h("div.v", { text: fmt.num(ladder.data.stepScale) })),
+                h("div.tile", null, h("div.k", { text: "Side" }), h("div.v", { text: ladder.data.side || "—" })),
+              ),
+              ladder.data.note ? h("p.hint", { text: ladder.data.note }) : null,
+              table({
+                cols: [{ k: "pair", label: "Pair" }, { k: "level", label: "Level", num: true }, { k: "price", label: "Price", num: true }],
+                rows: Array.isArray(ladder.data.rows) ? ladder.data.rows : [],
+                empty: { title: "No per-pair rows.", sub: "The table only means anything for a Scaled ATR ladder, and this bot is on a static one." },
+              }),
+              h("p.hint", { text: `Counts ${ladder.data.counts === null ? "null: no candles were read" : JSON.stringify(ladder.data.counts)} · timeframe ${ladder.data.timeframe} · source ${ladder.data.source}.` }))
+          : refusal(ladder, "DCA ladder preview")),
+      );
+    }
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings for one bot on ${ctx}. Registration facts come from the state document; the editor writes the same document through PATCH /api/config.` })),
+        h("div.spacer"), back),
+      registration,
+      editor,
+      ...extra,
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="deals">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "deals", title: "Deals", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const state = g.state;
+    if (!state || !state.ok || !state.data) {
+      root.replaceChildren(card({ title: "Open deals" },
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+      return;
+    }
+    const d = state.data;
+    const positions = Array.isArray(d.positions) ? d.positions : [];
+    const hedgeOnly = Array.isArray(d.hedgeOnlyPositions) ? d.hedgeOnlyPositions : [];
+    const exchangeOnly = Array.isArray(d.exchangeOnlyPositions) ? d.exchangeOnlyPositions : [];
+    const pending = Array.isArray(d.pendingEntries) ? d.pendingEntries : [];
+    const closed = Array.isArray(d.closed) ? d.closed : [];
+    const actionLog = log();
+    const symbolInput = h("input", { id: "dealSymbol", type: "text", placeholder: "BTCUSDT", spellcheck: "false" });
+    const usdInput = h("input", { id: "dealUsd", type: "number", step: "1", min: "0", value: "10" });
+
+    const act = async (what, path, body) => {
+      const result = await api(path, { method: "POST", body });
+      actionLog.show(result, what, "the deal engine accepted the request.");
+    };
+    const bodyWith = (extra) => {
+      const symbol = symbolInput.value.trim().toUpperCase();
+      return { ctx: d.ctx, ...(symbol ? { symbol, dealId: symbol } : {}), ...extra };
+    };
+
+    const dealTable = (rows, emptyTitle, emptySub) => table({
+      cols: [
+        { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || row.id || null },
+        { k: "side", label: "Side", get: (row) => row.side || row.dir || null },
+        { k: "size", label: "Size", num: true, get: (row) => row.size ?? row.qty ?? null },
+        { k: "entry", label: "Entry", num: true, get: (row) => row.entry ?? row.avgEntry ?? null },
+        { k: "mark", label: "Mark", num: true, get: (row) => row.mark ?? row.markPrice ?? null },
+        { k: "pnl", label: "P&L", num: true, get: (row) => (row.pnl === null || row.pnl === undefined ? nil() : fmt.usd(row.pnl)) },
+        { k: "bot", label: "Bot", get: (row) => row.botId || row.bot || null },
+      ],
+      rows,
+      empty: { title: emptyTitle, sub: emptySub },
+    });
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Deals" }),
+          h("p", { text: `Open and closed deals on ${d.ctx}. The state document is the list; the deal routes are actions on a deal that already exists.` })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/positions", text: "Positions & P&L" }),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Open" }), h("div.v", { text: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}` }), h("div.d", { text: "open count / configured cap" })),
+        h("div.tile", null, h("div.k", { text: "Pending entries" }), h("div.v", { text: fmt.int(pending.length) }), h("div.d", { text: "waiting on the entry gate" })),
+        h("div.tile", null, h("div.k", { text: "Hedge-only" }), h("div.v", { text: fmt.int(hedgeOnly.length) }), h("div.d", { text: "positions the hedge engine holds" })),
+        h("div.tile", null, h("div.k", { text: "Exchange-only" }), h("div.v", { text: fmt.int(exchangeOnly.length) }), h("div.d", { text: "positions no bot opened" })),
+        h("div.tile", null, h("div.k", { text: "Closed" }), h("div.v", { text: fmt.int(closed.length) }), h("div.d", { text: "from the document's closed list" })),
+      ),
+      card({ title: "Positions the deal engine manages", sub: "Each row is one open deal. The empty answer here is a real empty document, not a failed read." },
+        dealTable(positions, "No open deal on this market.", "The document carries an empty positions list and openCount is 0. A deal appears here once an entry fills."),
+      ),
+      h("div.cols", null,
+        card({ title: "Pending entries" },
+          dealTable(pending, "Nothing waiting to enter.", "The entry gate is blocked, so an entry would not be queued anyway."),
+        ),
+        card({ title: "Held by the hedge engine" },
+          dealTable(hedgeOnly, "No hedge-only position.", "The hedge service is not running on this build, so it holds nothing."),
+        ),
+      ),
+      card({ title: "Act on a deal", sub: "Every route here needs a target first and an owner second, which is why the empty form answers with the identifier refusal." },
+        h("div.formgrid", null,
+          h("div.field", null, h("label", { for: "dealSymbol", text: "Symbol or deal id" }), symbolInput),
+          h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USD)" }), usdInput),
+        ),
+        h("div.actions", null,
+          button("Close it", () => act("Deal close", `/api/deals/close?${new URLSearchParams(bodyWith({})).toString()}`, undefined), { kind: "danger", sm: true }),
+          button("DCA one rung now", () => act("Deal DCA", "/api/deals/dca-now", bodyWith({})), { kind: "ghost", sm: true }),
+          button("Retry the DCA ladder", () => act("Deal DCA retry", "/api/deals/dca-retry", bodyWith({})), { kind: "quiet", sm: true }),
+          button("Add funds", () => act("Deal add funds", "/api/deals/add-funds", bodyWith({ usd: Number(usdInput.value) })), { kind: "quiet", sm: true }),
+          button("Edit take-profit / stop", () => act("Deal edit", "/api/deals/override", bodyWith({})), { kind: "quiet", sm: true }),
+        ),
+        actionLog.node,
+        h("p.hint", { text: "Close takes its target on the query string (symbol or dealId); the other four take it in the body. Sending neither is answered with the identifier refusal, not with a guess." }),
+      ),
+      card({ title: "Closed deals", sub: "The document's own closed list, newest first as it stores them." },
+        table({
+          cols: [
+            { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+            { k: "side", label: "Side", get: (row) => row.side || null },
+            { k: "closedPnl", label: "P&L", num: true, get: (row) => (row.closedPnl === null || row.closedPnl === undefined ? nil() : fmt.usd(row.closedPnl)) },
+            { k: "closedAt", label: "Closed", get: (row) => (row.closedAt ? fmt.when(row.closedAt) : null) },
+            { k: "bot", label: "Bot", get: (row) => row.botId || row.bot || null },
+          ],
+          rows: closed,
+          empty: { title: "No closed deal in the document.", sub: "Zero closed trades is what an install that has never traded holds; the P&L screen shows the same fact from the exchange side." },
+        }),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="positions">
+const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "positions", title: "Positions & P&L", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [summary, trades, futures] = await Promise.all([
+      api(`/api/pnl/summary?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/pnl/trades?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/pnl/trades?ctx=${encodeURIComponent(ctx)}&mkt=futures`),
+    ]);
+    const state = g.state;
+    const d = state && state.ok ? state.data : null;
+    const positions = d && Array.isArray(d.positions) ? d.positions : [];
+    const pnl = (d && d.pnl) || {};
+    const s = summary.ok && summary.data ? summary.data : null;
+    const t = trades.ok && trades.data ? trades.data : null;
+
+    const tilesRow = h("div.tiles", null,
+      h("div.tile", null, h("div.k", { text: "Equity" }), h("div.v", null, d && d.equity !== null ? fmt.usd(d.equity) : nil())),
+      h("div.tile", null, h("div.k", { text: "Realised (net)" }), h("div.v", null, s ? fmt.usd(pnl.netProfit) : nil())),
+      h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", null, s ? fmt.int(pnl.closedTrades) : nil())),
+      h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", null, s && pnl.winRate ? fmt.pct(pnl.winRate) : nil())),
+      h("div.tile", null, h("div.k", { text: "Profit factor" }), h("div.v", null, s && pnl.profitFactor ? fmt.num(pnl.profitFactor) : nil())),
+      h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", null, s ? fmt.usd(pnl.deployed) : nil())),
+    );
+
+    const positionCard = card({ title: "Open positions", sub: "From the state document, which is the only list of open deals this build carries." },
+      table({
+        cols: [
+          { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+          { k: "side", label: "Side", get: (row) => row.side || null },
+          { k: "size", label: "Size", num: true, get: (row) => row.size ?? row.qty ?? null },
+          { k: "entry", label: "Entry", num: true, get: (row) => row.entry ?? row.avgEntry ?? null },
+          { k: "mark", label: "Mark", num: true, get: (row) => row.mark ?? row.markPrice ?? null },
+          { k: "pnl", label: "Unrealised", num: true, get: (row) => (row.pnl === null || row.pnl === undefined ? nil() : fmt.usd(row.pnl)) },
+        ],
+        rows: positions,
+        empty: { title: "No open position.", sub: "openCount is 0 in the document. That is a measured empty, not a missing read: the same document reports equity and the deal count." },
+      }),
+    );
+
+    const reportCard = card({ title: "P&L summary", sub: "The report the control plane computes for this context. Empty arrays are the answer for an install that has not traded." },
+      !s ? refusal(summary, "P&L summary") : h("div", null,
+        h("div.sectionhead", null, h("h3", { text: "Per pair" })),
+        table({
+          cols: [
+            { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+            { k: "trades", label: "Trades", num: true, get: (row) => row.trades ?? row.count ?? null },
+            { k: "net", label: "Net", num: true, get: (row) => (row.net === undefined ? null : fmt.usd(row.net)) },
+            { k: "winRate", label: "Win rate", num: true, get: (row) => (row.winRate === undefined ? null : fmt.pct(row.winRate)) },
+          ],
+          rows: s.perPair || [],
+          empty: { title: "No pair has a closed trade.", sub: "The summary is computed, and it found nothing to aggregate." },
+        }),
+        h("div.sectionhead", null, h("h3", { text: "Daily" })),
+        table({
+          cols: [
+            { k: "day", label: "Day", get: (row) => row.day || row.date || null },
+            { k: "net", label: "Net", num: true, get: (row) => (row.net === undefined ? null : fmt.usd(row.net)) },
+            { k: "trades", label: "Trades", num: true, get: (row) => row.trades ?? null },
+          ],
+          rows: s.daily || [],
+          empty: { title: "No daily bucket.", sub: "Nothing has closed, so no day has a row." },
+        }),
+        h("div.sectionhead", null, h("h3", { text: "DCA depth histogram" })),
+        table({
+          cols: [
+            { k: "bucket", label: "DCA orders", get: (row) => row.bucket },
+            { k: "count", label: "Deals", num: true, get: (row) => row.count },
+          ],
+          rows: Object.entries(s.dcaHisto || {}).map(([bucket, count]) => ({ bucket, count })),
+        }),
+        h("p.hint", { text: `Source ${s.source} · episodes ${fmt.int(s.episodes)} · unpriced trades ${fmt.int(s.unpricedTrades)} · average hold ${fmt.dur(s.avgHoldMs)} · read status ${s.readStatus === null ? "null (the exchange read has not run)" : s.readStatus}.` }),
+        s.gridQuotes && s.gridQuotes.length ? table({ cols: [{ k: "pair", label: "Grid quote" }], rows: s.gridQuotes }) : null,
+      ),
+    );
+
+    const tradesCard = card({ title: "Closed trades", sub: "The exchange-side ledger. Nulls are deliberate: they mean the read has not happened, where zero would claim it had and found nothing." },
+      !t ? refusal(trades, "Closed trades") : h("div", null,
+        table({
+          cols: [
+            { k: "symbol", label: "Symbol", get: (row) => row.symbol || row.pair || null },
+            { k: "side", label: "Side", get: (row) => row.side || null },
+            { k: "qty", label: "Qty", num: true, get: (row) => row.qty ?? row.size ?? null },
+            { k: "entry", label: "Entry", num: true, get: (row) => row.entry ?? null },
+            { k: "exit", label: "Exit", num: true, get: (row) => row.exit ?? null },
+            { k: "pnl", label: "P&L", num: true, get: (row) => (row.pnl === undefined ? null : row.pnl) },
+            { k: "closedAt", label: "Closed", get: (row) => (row.closedAt ? fmt.when(row.closedAt) : null) },
+          ],
+          rows: t.trades || [],
+          empty: { title: "No closed trade in the ledger.", sub: "The list is empty because nothing has synced from the exchange yet; the notes below say so in the server's own words." },
+        }),
+        h("div.sectionhead", null, h("h3", { text: "History" })),
+        kv([
+          ["Rows read", fmt.int(t.history && t.history.rows)],
+          ["Oldest row", t.history ? fmt.when(t.history.oldestRowTs) : null],
+          ["Complete", t.history ? (t.history.complete ? "yes" : "no") : null],
+          ["Backfilled to", t.history && t.history.backfilledToTs ? fmt.when(t.history.backfilledToTs) : null],
+          ["Venue lookback", t.history ? `${fmt.int(t.history.venueLookbackDays)} days` : null],
+          ["Note", t.history ? t.history.note : null],
+          ["Withheld symbols", t.history && t.history.withheldSymbols && t.history.withheldSymbols.length ? t.history.withheldSymbols.join(", ") : "none"],
+        ]),
+        h("div.sectionhead", null, h("h3", { text: "Verification" })),
+        kv([
+          ["Line", t.verify ? t.verify.line : null],
+          ["Detail", t.verify ? t.verify.detail : null],
+          ["Windows verified", t.verify ? fmt.int(t.verify.windowsVerified) : null],
+          ["Gaps", t.verify ? fmt.int(t.verify.gaps) : null],
+          ["Blocked at", t.verify ? (t.verify.blockedAt ? fmt.when(t.verify.blockedAt) : "not blocked") : null],
+        ]),
+        h("div.sectionhead", null, h("h3", { text: "Funding and fees" })),
+        kv([
+          ["Funding excluded", t.fundingExcluded === null ? nil("null: no funding read has run") : fmt.usd(t.fundingExcluded)],
+          ["Funding residual", t.fundingResidual === null ? nil("null: no funding read has run") : fmt.usd(t.fundingResidual)],
+          ["Fees excluded", t.feesExcluded === null ? nil("null: no fee read has run") : fmt.usd(t.feesExcluded)],
+        ]),
+        h("p.hint", { text: "A null here is the product being careful: zero would overstate profit on an install whose exchange read never ran." }),
+      ),
+    );
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Positions & P&L" }),
+          h("p", { text: `Open exposure from the state document, and the closed-trade report from the P&L routes, both for ${ctx}.` })),
+        h("div.spacer"),
+        badge(futures.ok ? "futures read ok" : `futures read ${futures.status}`, futures.ok ? "good" : "warn"),
+      ),
+      tilesRow,
+      positionCard,
+      h("div.cols", null, reportCard, tradesCard),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="terminal">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "terminal", title: "Terminal", group: "Trading",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const owners = await api(`/api/terminal/order/owners?ctx=${encodeURIComponent(ctx)}`);
+    const pairInput = h("input", { id: "terminalPair", type: "text", value: "BTCUSDT", spellcheck: "false" });
+    const pairLog = log();
+    const bookLog = log();
+    const planLog = log();
+    const pair = () => pairInput.value.trim().toUpperCase();
+
+    const chartBox = h("div", {
+      style: "position:relative;height:230px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;text-align:center;padding:18px;background:repeating-linear-gradient(0deg,transparent,transparent 27px,rgba(255,255,255,.03) 27px,rgba(255,255,255,.03) 28px),repeating-linear-gradient(90deg,transparent,transparent 43px,rgba(255,255,255,.03) 43px,rgba(255,255,255,.03) 44px)",
+    });
+    const chartNote = h("div", { style: "max-width:60ch" });
+
+    const loadPair = async (symbol) => {
+      const target = symbol || pair();
+      const [info, candles] = await Promise.all([
+        api(`/api/pair-info?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(target)}`),
+        api(`/api/kline/${encodeURIComponent(target)}?ctx=${encodeURIComponent(ctx)}&tf=5m`),
+      ]);
+      chartBox.replaceChildren(chartNote);
+      chartNote.replaceChildren(
+        h("div", { style: "font-weight:650;margin-bottom:6px", text: `${target} · candle read` }),
+        refusal(candles, "Candles", "A chart is drawn from candles. This build answers the candle read with a refusal, so the frame stays empty rather than showing invented prices."),
+      );
+      pairLog.node.replaceChildren();
+      pairLog.node.append(
+        card({ title: "Pair info" }, info.ok ? kv([["Symbol", target], ["Info", JSON.stringify(info.data)]]) : refusal(info, "Pair info")),
+      );
+    };
+
+    const readBook = async () => {
+      const book = await api(`/api/terminal/book?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(pair())}`);
+      bookLog.show(book, "Order book");
+    };
+
+    const pairCard = card({ title: "Pair", sub: "One symbol at a time. The three reads behind the chart are attempted together so the screen can say which one refused." },
+      h("div.formgrid", null,
+        h("div.field", null, h("label", { for: "terminalPair", text: "Symbol" }), pairInput),
+      ),
+      h("div.actions", null,
+        button("Load this pair", () => loadPair(), { kind: "ghost", sm: true }),
+        button("Read the order book", () => readBook(), { kind: "quiet", sm: true }),
+        h("a.btn.quiet.sm", { href: "#/liquidity", text: "Screener" }),
+      ),
+      bookLog.node,
+    );
+
+    const ownersCard = card({ title: "Who would own an order here", sub: "The owner list the ticket uses. This route answers with real registrations, which is why it is the one populated panel on the screen." },
+      owners.ok && owners.data
+        ? h("div", null,
+            kv([
+              ["Context", owners.data.ctx],
+              ["Managed", owners.data.managed ? "yes" : "no"],
+              ["Default owner", `${owners.data.ownerName || owners.data.owner || "—"} (${owners.data.owner || "—"})`],
+              ["Owner note", owners.data.ownerNote || null],
+            ]),
+            h("div.sectionhead", null, h("h3", { text: "Candidates" })),
+            table({
+              cols: [
+                { k: "id", label: "Slot" },
+                { k: "name", label: "Bot" },
+                { k: "type", label: "Type" },
+                { k: "eligible", label: "Eligible", get: (row) => (row.eligible ? badge("yes", "good") : badge("no", "mute")) },
+                { k: "reason", label: "Why not", wrap: true, get: (row) => row.reason || "—" },
+              ],
+              rows: owners.data.owners || [],
+              empty: { title: "No candidate owner.", sub: "The list is built from the seeded slots; an empty list would mean no slot exists at all." },
+            }))
+        : refusal(owners, "Order owners"),
+    );
+
+    const planCard = card({ title: "Plan and preview", sub: "Both routes preview an action without sending anything; both need a live venue to price it." },
+      h("div.actions", null,
+        button("Preview a ticket", async () => {
+          planLog.show(await api("/api/terminal/order/plan", { method: "POST", body: { ctx, symbol: pair() } }), "Order preview");
+        }, { kind: "ghost", sm: true }),
+        button("Plan a deal exit", async () => {
+          planLog.show(await api("/api/terminal/plan", { method: "POST", body: { ctx, symbol: pair() } }), "Terminal plan");
+        }, { kind: "quiet", sm: true }),
+        button("Look up a deal", async () => {
+          planLog.show(await api(`/api/terminal/deal?ctx=${encodeURIComponent(ctx)}&dealId=${encodeURIComponent(pair())}`), "Deal lookup");
+        }, { kind: "quiet", sm: true }),
+        button("Look up an exchange position", async () => {
+          planLog.show(await api("/api/terminal/exchange-position"), "Exchange position");
+        }, { kind: "quiet", sm: true }),
+        button("Look up a hedge position", async () => {
+          planLog.show(await api(`/api/terminal/hedge-position?positionId=${encodeURIComponent(pair())}`), "Hedge position");
+        }, { kind: "quiet", sm: true }),
+      ),
+      planLog.node,
+      h("p.hint", { text: "The ticket route answers with an empty owner list alongside its refusal, because the panel that shows owners has to render something either way." }),
+    );
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Terminal" }),
+          h("p", { text: `Chart, book and ticket for ${ctx}. Read the refusals as the contract: a rebuild that drew a chart from nothing would be lying about the feed.` })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicators" }),
+      ),
+      h("div.cols", null,
+        card({ title: "Chart", sub: "The frame is real; the candles are not there." }, chartBox),
+        ownersCard,
+      ),
+      pairCard,
+      pairLog.node,
+      planCard,
+    );
+
+    await loadPair(pair());
+  },
+});
+</script>
+
+<script type="module" data-screen="liquidity">
+const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "liquidity", title: "Screener", group: "Tools",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [sources, screener, percentiles] = await Promise.all([
+      api(`/api/liq/sources?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/liq/screener?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/liq/percentiles?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const s = screener.ok && screener.data ? screener.data : null;
+    const p = percentiles.ok && percentiles.data ? percentiles.data : null;
+    const src = sources.ok && sources.data ? sources.data : null;
+
+    const selected = src && Array.isArray(src.selected) ? src.selected : [];
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Screener" }),
+          h("p", { text: `Liquidation prints for ${ctx}: which feeds it listens to, the five-minute aggregate, and the size percentiles the screener is calibrated against.` })),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Prints (5m)" }), h("div.v", null, s ? fmt.int(s.agg5m && s.agg5m.count) : nil()), h("div.d", { text: "since the aggregator started" })),
+        h("div.tile", null, h("div.k", { text: "Long liquidated" }), h("div.v", null, s ? fmt.usd(s.agg5m && s.agg5m.longUsd) : nil()), h("div.d", { text: "USD, five minute window" })),
+        h("div.tile", null, h("div.k", { text: "Short liquidated" }), h("div.v", null, s ? fmt.usd(s.agg5m && s.agg5m.shortUsd) : nil()), h("div.d", { text: "USD, five minute window" })),
+        h("div.tile", null, h("div.k", { text: "Biggest" }), h("div.v", null, s && s.agg5m && s.agg5m.biggest !== null ? JSON.stringify(s.agg5m.biggest) : nil("null: no print has been recorded"))),
+        h("div.tile", null, h("div.k", { text: "Watched contexts" }), h("div.v", null, s ? fmt.int(s.watchedContexts) : nil()), h("div.d", { text: "contexts in the screener, not pairs" })),
+      ),
+      h("div.cols", null,
+        card({ title: "Feeds this context listens to", sub: "The selection is stored per context; the catalogue is what the venue advertises, and a fresh install has an empty catalogue." },
+          !src ? refusal(sources, "Liquidation sources") : h("div", null,
+            h("div.actions", { style: "margin-top:0" }, selected.length ? selected.map((id) => badge(id, "good")) : badge("nothing selected", "warn")),
+            h("div.sectionhead", null, h("h3", { text: "Catalogue" })),
+            table({
+              cols: [{ k: "id", label: "Source" }, { k: "label", label: "Label" }],
+              rows: Array.isArray(src.sources) ? src.sources : [],
+              empty: { title: "The venue advertises no sources yet.", sub: "An empty catalogue is why the screener shows waiting rather than a stream of older prints." },
+            }),
+            h("p.hint", { text: `Market ${src.market || "?"}.` }),
+          ),
+        ),
+        card({ title: "Screener rows", sub: "One row per pair the screener is watching, with the prints that matter for the entry bands." },
+          !s ? refusal(screener, "Screener") : table({
+            cols: [
+              { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+              { k: "count", label: "Prints", num: true, get: (row) => row.count ?? null },
+              { k: "longUsd", label: "Long USD", num: true, get: (row) => (row.longUsd === undefined ? null : fmt.usd(row.longUsd)) },
+              { k: "shortUsd", label: "Short USD", num: true, get: (row) => (row.shortUsd === undefined ? null : fmt.usd(row.shortUsd)) },
+            ],
+            rows: s.rows || [],
+            empty: { title: "The screener is watching nothing yet.", sub: "No pair has produced a print since the process started, so there is no row to show. The aggregate above is the same fact from the other side." },
+          }),
+        ),
+      ),
+      h("div.cols", null,
+        card({ title: "Size percentiles", sub: "The thresholds the screener uses to call a print large. They are configured even when no print exists to rank." },
+          !p ? refusal(percentiles, "Percentiles") : h("div", null,
+            h("div.actions", { style: "margin-top:0" },
+              (p.stops || []).map((stop) => badge(`p${stop}`, "mute")),
+            ),
+            kv([
+              ["Window", `${fmt.int(p.windowDays)} days`],
+              ["Target prints", fmt.int(p.targetPrints)],
+              ["Source", p.source],
+              ["Source labels", Object.entries(p.sourceLabels || {}).map(([key, label]) => `${key} → ${label}`).join(", ") || "none"],
+              ["Generated", fmt.when(p.generatedAtMs)],
+            ]),
+            h("div.sectionhead", null, h("h3", { text: "Ranked rows" })),
+            table({
+              cols: [{ k: "pair", label: "Pair" }, { k: "p50", label: "p50", num: true }, { k: "p90", label: "p90", num: true }, { k: "p99", label: "p99", num: true }],
+              rows: p.rows || [],
+              empty: { title: "No ranked print.", sub: "Percentiles need prints to rank, and the local source holds none on a fresh install." },
+            })),
+        ),
+        card({ title: "Where this screen's numbers come from" },
+          h("ul.list", null,
+            h("li", null, h("span.k", { text: "Sources" }), h("span", { text: "GET /api/liq/sources, scoped to the exact context." })),
+            h("li", null, h("span.k", { text: "Aggregate" }), h("span", { text: "GET /api/liq/screener, always present and zeroed when nothing printed." })),
+            h("li", null, h("span.k", { text: "Percentiles" }), h("span", { text: "GET /api/liq/percentiles, computed locally over the window." })),
+            h("li", null, h("span.k", { text: "Not here" }), h("span", { text: "The unscoped screener read is unreachable: the admin gate answers before it." })),
+          )),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="bands">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "bands", title: "Optimized bands", group: "Tools",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [scope, values] = await Promise.all([
+      api(`/api/olb/scope?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/olb/values?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const chartLog = log();
+    const pairInput = h("input", { id: "bandPair", type: "text", value: "BTCUSDT", spellcheck: "false" });
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Optimized bands" }),
+          h("p", { text: `The liquidation-band engine on ${ctx}: which pairs it watches, the values it publishes, and the chart a band bot would draw.` })),
+      ),
+      h("div.cols", null,
+        card({ title: "Scope", sub: "A context without an Optimized Liquidation bot answers with an empty scope rather than a refusal." },
+          scope.ok && scope.data
+            ? h("div", null,
+                h("div.actions", { style: "margin-top:0" },
+                  scope.data.running ? badge("running", "good") : badge("not running", "mute"),
+                  scope.data.cold ? badge("cold", "warn") : null,
+                  scope.data.id ? badge(scope.data.id, "mute") : null),
+                kv([
+                  ["Context", scope.data.ctx],
+                  ["Watched pairs", (scope.data.watched || []).length],
+                  ["Rejected pairs", (scope.data.rejected || []).length],
+                ]),
+                h("div.sectionhead", null, h("h3", { text: "Watched" })),
+                table({
+                  cols: [{ k: "pair", label: "Pair" }, { k: "bands", label: "Bands", num: true }],
+                  rows: Array.isArray(scope.data.watched) ? scope.data.watched : [],
+                  empty: { title: "No pair is watched by a band bot here.", sub: "The scope is empty because no Optimized Liquidation bot exists in this context." },
+                }),
+                h("div.sectionhead", null, h("h3", { text: "Rejected" })),
+                table({
+                  cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Reason", wrap: true }],
+                  rows: Array.isArray(scope.data.rejected) ? scope.data.rejected : [],
+                  empty: { title: "Nothing was rejected.", sub: "An empty list here means the filter never refused a pair, not that it passed one." },
+                }))
+            : refusal(scope, "Band scope")),
+        card({ title: "Instances", sub: "Each running band bot publishes the levels it currently holds." },
+          values.ok && values.data
+            ? table({
+                cols: [
+                  { k: "id", label: "Instance", get: (row) => row.id || row.name || null },
+                  { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+                  { k: "bands", label: "Bands", num: true, get: (row) => (Array.isArray(row.bands) ? row.bands.length : null) },
+                  { k: "updated", label: "Updated", get: (row) => (row.updatedAt ? fmt.when(row.updatedAt) : null) },
+                ],
+                rows: Array.isArray(values.data.instances) ? values.data.instances : [],
+                empty: { title: "No band instance publishes values.", sub: "With no Optimized Liquidation bot on this market there is nothing to publish." },
+              })
+            : refusal(values, "Band values")),
+      ),
+      card({ title: "Band chart", sub: "The chart belongs to a band bot on a named pair: both are required before it can answer." },
+        h("div.formgrid", null,
+          h("div.field", null, h("label", { for: "bandPair", text: "Pair" }), pairInput),
+        ),
+        h("div.actions", null,
+          button("Read the chart", async () => {
+            chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}&pair=${encodeURIComponent(pairInput.value.trim().toUpperCase())}`), "Band chart");
+          }, { kind: "ghost", sm: true }),
+          button("Read it with no pair", async () => {
+            chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}`), "Band chart without a pair");
+          }, { kind: "quiet", sm: true }),
+        ),
+        chartLog.node,
+        h("p.hint", { text: "Two different refusals guard this route: naming no pair is a bad request, and naming one with no bot behind it is a not-found. Both are shown as answered." }),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="hedge">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "hedge", title: "Hedge Bot", group: "Tools",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [status, owners] = await Promise.all([
+      api(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/hedge-attach/tp-owners?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const state = g.state;
+    const d = state && state.ok ? state.data : null;
+    const settings = (d && d.settings) || {};
+    const hedge = settings.hedge || {};
+    const actionLog = log();
+    const symbolInput = h("input", { id: "hedgeSymbol", type: "text", value: "BTCUSDT", spellcheck: "false" });
+
+    const act = async (what, path, body) => {
+      actionLog.show(await api(path, { method: "POST", body }), what, "the hedge engine accepted it.");
+    };
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Hedge Bot" }),
+          h("p", { text: `Attach, status and take-profit ownership for ${ctx}. The status route is where the UI learns whether a hedge service exists at all.` })),
+      ),
+      card({ title: "Status", sub: "A 503 with a sentence, not an empty status object: an empty object would render as available with nothing attached." },
+        show(status, "Hedge Bot status", (data) => kv([
+          ["Available", data.ok === false ? "no" : "yes"],
+          ["Answer", JSON.stringify(data)],
+        ]), "The sentence is the product's own, and it names the reason: the hedge service is compiled but not running in this context."),
+        d && d.hedgeUnavailableReason ? h("p.hint", { text: d.hedgeUnavailableReason }) : null,
+        d && d.hedgeCaution ? h("p.hint", { text: d.hedgeCaution }) : null,
+      ),
+      h("div.cols", null,
+        card({ title: "Take-profit owners", sub: "Which actor owns each TP rung. The list is live only when a hedge service is attached." },
+          owners.ok && owners.data
+            ? h("div", null,
+                h("div.actions", { style: "margin-top:0" }, owners.data.live ? badge("live", "good") : badge("not live", "mute")),
+                table({
+                  cols: [
+                    { k: "symbol", label: "Symbol", get: (row) => row.symbol || row.pair || null },
+                    { k: "owner", label: "Owner", get: (row) => row.owner || row.botId || null },
+                    { k: "rung", label: "Rung", num: true, get: (row) => row.rung ?? row.index ?? null },
+                  ],
+                  rows: Array.isArray(owners.data.owners) ? owners.data.owners : [],
+                  empty: { title: "No TP owner is registered.", sub: "Nothing is attached, so no rung has an owner to report." },
+                }),
+                h("p.hint", { text: `Context ${owners.data.ctx}.` }))
+            : refusal(owners, "TP owners")),
+        card({ title: "Hedge levels from the stored settings", sub: "The ladder a hedge would use, read from the settings document rather than from a running service." },
+          Array.isArray(hedge.levels) && hedge.levels.length
+            ? table({
+                cols: [
+                  { k: "distance", label: "Distance %", num: true },
+                  { k: "size", label: "Size %", num: true },
+                  { k: "maxWithoutStop", label: "Max without stop %", num: true },
+                ],
+                rows: hedge.levels,
+              })
+            : empty("No hedge ladder is stored.", "The settings document carries no levels, so there is nothing a hedge could step through."),
+          kv([
+            ["Enabled in settings", hedge.enabled ? "yes" : "no"],
+            ["Side mode", settings.hedgeSideMode || null],
+            ["Paired TP", hedge.pairedTP === undefined ? null : fmt.num(hedge.pairedTP)],
+            ["Safe zone", hedge.safeZone === undefined ? null : fmt.num(hedge.safeZone)],
+            ["Max without stop", hedge.maxWithoutStop === undefined ? null : fmt.num(hedge.maxWithoutStop)],
+          ])),
+      ),
+      card({ title: "Commands", sub: "Each of these needs a live hedge service; the refusal is the answer on this build, and it names the context or the account." },
+        h("div.formgrid", null,
+          h("div.field", null, h("label", { for: "hedgeSymbol", text: "Symbol" }), symbolInput),
+        ),
+        h("div.actions", null,
+          button("Attach to a position", () => act("Attach", "/api/hedge-attach/attach", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "ghost", sm: true }),
+          button("Detach", () => act("Detach", "/api/hedge-attach/detach", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
+          button("Close tranches", () => act("Close tranches", "/api/hedge-attach/close-tranches", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
+          button("Retry stops", () => act("Retry stops", "/api/hedge-attach/retry-stops", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
+          button("Resolve close accounting", () => act("Resolve accounting", "/api/hedge-attach/resolve-close-accounting", { ctx }), { kind: "quiet", sm: true }),
+        ),
+        actionLog.node,
+        h("div.sectionhead", null, h("h3", { text: "Simulator" })),
+        h("div.actions", null,
+          button("Simulate on this context", async () => {
+            actionLog.show(await api(`/api/hedge/simulate?ctx=${encodeURIComponent(ctx)}`, { method: "POST", body: { symbol: symbolInput.value.trim().toUpperCase() } }), "Simulator");
+          }, { kind: "quiet", sm: true }),
+          button("Simulate with no context", async () => {
+            actionLog.show(await api("/api/hedge/simulate", { method: "POST", body: {} }), "Simulator without a context");
+          }, { kind: "quiet", sm: true }),
+        ),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="grids">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "grids", title: "Grids", group: "Tools",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [pairs, stored, fills] = await Promise.all([
+      api(`/api/grids/pairs?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/grids?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/grids/fills?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const state = g.state;
+    const d = state && state.ok ? state.data : null;
+    const settings = (d && d.settings) || {};
+    const defaults = (settings.botConfigs && settings.botConfigs.grid && settings.botConfigs.grid.defaults) || {};
+    const actionLog = log();
+    const symbolInput = h("input", { id: "gridSymbol", type: "text", value: "BTCUSDT", spellcheck: "false" });
+    const gridIdInput = h("input", { id: "gridId", type: "text", value: "", spellcheck: "false", placeholder: "the grid's id" });
+
+    const act = async (what, path, body) => {
+      actionLog.show(await api(path, { method: "POST", body }), what, "the grid service accepted it.");
+    };
+
+    const pairRows = pairs.ok && pairs.data && Array.isArray(pairs.data.pairs) ? pairs.data.pairs : [];
+    const lev = pairs.ok && pairs.data ? pairs.data.lev || {} : {};
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Grids" }),
+          h("p", { text: `Grid bots on ${ctx}: the pair catalogue with its leverage table, the per-grid edit checks, and the fill ledger.` })),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Grids in the document" }), h("div.v", { text: d ? fmt.int(d.gridListCount) : nil() }), h("div.d", { text: "gridListCount, not a list" })),
+        h("div.tile", null, h("div.k", { text: "Pairs offered" }), h("div.v", { text: fmt.int(pairRows.length) }), h("div.d", { text: "from the venue instrument table" })),
+        h("div.tile", null, h("div.k", { text: "Default levels" }), h("div.v", { text: fmt.int(defaults.levels) }), h("div.d", { text: defaults.spacing || "no spacing rule stored" })),
+        h("div.tile", null, h("div.k", { text: "Default leverage" }), h("div.v", { text: fmt.int(defaults.leverage) }), h("div.d", { text: `order quote ${defaults.orderQuote === undefined ? "—" : defaults.orderQuote}` })),
+      ),
+      h("div.cols", null,
+        card({ title: "The grid list", sub: "The inventory names /api/grids as the list route. This build does not serve it, so the screen shows that instead of an empty grid list." },
+          refusal(stored, "Grid list", "A grid list that was never read looks exactly like a list with no grids in it. The refusal keeps those two apart."),
+          h("p.hint", { text: `The state document counts ${d ? fmt.int(d.gridListCount) : "an unknown number of"} grid(s) on this market.` }),
+        ),
+        card({ title: "Tradable pairs", sub: "Leverage per pair comes from the venue's instrument table; the note is printed instead of a guessed number." },
+          show(pairs, "Pair catalogue", (data) => kv([
+            ["Pairs offered", fmt.int((data.pairs || []).length)],
+            ["Traded exchange", data.tradedExchange || null],
+            ["Strict catalogue", data.strictCatalogue ? "yes" : "no"],
+            ["Leverage note", data.levNote || null],
+          ]))),
+      ),
+      card({ title: "Pair table", sub: "Empty is the honest answer before the venue table loads, and the server says why." },
+        table({
+          cols: [
+            { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+            { k: "lev", label: "Max leverage", num: true, get: (row) => row.lev ?? lev[row.pair] ?? null },
+            { k: "minQty", label: "Min qty", num: true, get: (row) => row.minQty ?? null },
+          ],
+          rows: pairRows,
+          empty: { title: "No pair in the catalogue.", sub: pairs.ok && pairs.data ? pairs.data.levNote || "The catalogue is empty." : "The pair read was refused." },
+        }),
+        pairs.ok && pairs.data ? h("p.hint", { text: `Traded exchange ${pairs.data.tradedExchange} · strict catalogue ${pairs.data.strictCatalogue ? "yes" : "no"}.` }) : null,
+      ),
+      h("div.cols", null,
+        card({ title: "Check a grid", sub: "Editability tells the UI whether a grid can be changed where it stands, and why not." },
+          h("div.formgrid", null,
+            h("div.field", null, h("label", { for: "gridId", text: "Grid id" }), gridIdInput),
+          ),
+          h("div.actions", null,
+            button("Check editability", async () => {
+              const id = gridIdInput.value.trim();
+              actionLog.show(await api(`/api/grids/editability?ctx=${encodeURIComponent(ctx)}&gridId=${encodeURIComponent(id)}`), "Editability");
+            }, { kind: "ghost", sm: true }),
+            button("Read fills", async () => {
+              actionLog.show(await api(`/api/grids/fills?ctx=${encodeURIComponent(ctx)}`), "Fills");
+            }, { kind: "quiet", sm: true }),
+          ),
+          refusal(fills, "Fills read", "The fills route refuses before it looks anything up when the id is missing, which is why an empty id is a bad request and not an empty ledger."),
+        ),
+        card({ title: "Create and backtest", sub: "The suggest and backtest routes both need a symbol first; both stop where the grid service would start." },
+          h("div.formgrid", null,
+            h("div.field", null, h("label", { for: "gridSymbol", text: "Symbol" }), symbolInput),
+          ),
+          h("div.actions", null,
+            button("Suggest a grid", async () => {
+              actionLog.show(await api(`/api/grids/suggest?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(symbolInput.value.trim().toUpperCase())}`), "Grid suggestion");
+            }, { kind: "ghost", sm: true }),
+            button("Backtest", () => act("Grid backtest", "/api/grids/backtest", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
+            button("Update a grid", () => act("Grid update", "/api/grids/update", { ctx, gridId: gridIdInput.value.trim() }), { kind: "quiet", sm: true }),
+            button("Stop a grid", () => act("Grid stop", "/api/grids/stop", { ctx, gridId: gridIdInput.value.trim() }), { kind: "quiet", sm: true }),
+            button("Restart a grid", () => act("Grid restart", "/api/grids/restart", { ctx, gridId: gridIdInput.value.trim() }), { kind: "quiet", sm: true }),
+            button("Delete a grid", () => act("Grid delete", "/api/grids/delete", { ctx, gridId: gridIdInput.value.trim() }), { kind: "danger", sm: true }),
+          ),
+        ),
+      ),
+      card({ title: "Answers", sub: "Each button reports the server's own sentence here." }, actionLog.node),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="strategies">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "strategies", title: "Strategy Builder", group: "Tools",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [strategy, gallery, catalogue, evaluation] = await Promise.all([
+      api(`/api/strategy?ctx=${encodeURIComponent(ctx)}`),
+      api("/api/strategies/gallery"),
+      api("/api/strategy/indicators"),
+      api(`/api/strategy/eval?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const doc = strategy.ok && strategy.data ? strategy.data : null;
+    const saveLog = log();
+    const actionLog = log();
+
+    // The rule set is a document of groups, so it is edited as JSON rather than
+    // as a comma list: a list would let the form send a shape the server's
+    // validator rejects for the wrong reason.
+    const pairsInput = h("input", {
+      id: "strategyPairs",
+      type: "text",
+      value: doc && Array.isArray(doc.pairs) ? doc.pairs.join(", ") : "",
+      placeholder: "BTCUSDT, ETHUSDT",
+      spellcheck: "false",
+    });
+    const defInput = h("textarea", { id: "strategyDef", spellcheck: "false" });
+    defInput.value = JSON.stringify((doc && doc.def) || { long: [], short: [] }, null, 1);
+    const local = h("p.hint");
+
+    const form = doc
+      ? h("div", null,
+          h("div.sectionhead", null, h("h3", { text: "Pairs to watch" }), h("span.path", { text: "max 30, upper-cased by the route" })),
+          h("div.field", null, h("label", { for: "strategyPairs", text: "Pairs" }), pairsInput, h("span.help", { text: "comma separated" })),
+          h("div.sectionhead", null, h("h3", { text: "Rule groups" }), h("span.path", { text: "long / short, each an array of groups with conditions" })),
+          h("div.field", null, h("label", { for: "strategyDef", text: "Rule document (JSON)" }), defInput),
+          local)
+      : null;
+
+    const save = async () => {
+      if (!doc) return;
+      let def;
+      try {
+        def = JSON.parse(defInput.value);
+      } catch (error) {
+        local.textContent = `The rule document is not valid JSON, so nothing was sent: ${String((error && error.message) || error)}`;
+        defInput.setAttribute("aria-invalid", "true");
+        return;
+      }
+      defInput.removeAttribute("aria-invalid");
+      local.textContent = "";
+      const pairs = pairsInput.value.split(",").map((part) => part.trim().toUpperCase()).filter(Boolean);
+      const result = await api("/api/strategy/save", { method: "POST", body: { ctx, def, pairs } });
+      saveLog.show(result, "Save strategy", "the rule set was stored and the bot restarted.");
+    };
+
+    const groups = (side) => {
+      const list = (doc && doc.def && Array.isArray(doc.def[side])) ? doc.def[side] : [];
+      if (!list.length) return empty(`No ${side} conditions.`, "A rule set with no groups on this side cannot open anything in that direction.");
+      return h("div", null, list.map((group, index) => h("div.card", { style: "margin-bottom:8px;background:var(--inset)" },
+        h("div.cardlink", null, h("h2", { text: `${side} group ${index + 1}` }), badge(`${(group.conditions || []).length} condition(s)`, "mute")),
+        h("div.cardbody", null,
+          table({
+            cols: [
+              { k: "ind", label: "Indicator" },
+              { k: "tf", label: "Timeframe" },
+              { k: "op", label: "Operator" },
+              { k: "value", label: "Value", num: true },
+            ],
+            rows: group.conditions || [],
+            empty: { title: "This group has no conditions.", sub: "A group with no conditions is not a rule the engine can evaluate." },
+          })),
+      )));
+    };
+
+    const galleryRows = gallery.ok && gallery.data && Array.isArray(gallery.data.strategies) ? gallery.data.strategies : [];
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Strategy Builder" }),
+          h("p", { text: `The rule set for bot6 on ${ctx}: condition groups, the pairs it watches, and the community gallery it would publish to.` })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicator catalogue" }),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.long || []).length) })),
+        h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.short || []).length) })),
+        h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((doc && doc.pairs || []).length) })),
+        h("div.tile", null, h("div.k", { text: "Never saved" }), h("div.v", { text: doc ? (doc.__unconfigured ? "yes" : "no") : "—" })),
+        h("div.tile", null, h("div.k", { text: "Evaluation" }), h("div.v", null, evaluation.ok && evaluation.data ? (evaluation.data.evaluating ? "evaluating" : "idle") : nil()), h("div.d", { text: evaluation.ok ? "rows read: " + fmt.int((evaluation.data.rows || []).length) : "read refused" })),
+      ),
+      h("div.cols", null,
+        card({ title: "Rule document", sub: "Read from the server, never persisted here. The double underscore marker says no save has ever landed." },
+          !doc ? refusal(strategy, "Strategy document") : h("div", null,
+            h("div.sectionhead", null, h("h3", { text: "Long" })),
+            groups("long"),
+            h("div.sectionhead", null, h("h3", { text: "Short" })),
+            groups("short"),
+            kv([
+              ["Cooldown", `${fmt.int(doc.cooldownSec)} s`],
+              ["Evaluation interval", `${fmt.int(doc.evalSec)} s`],
+              ["Entry size", doc.entry ? `${doc.entry.entrySizeUsd} ${doc.entry.sizeType || ""}` : null],
+              ["Leverage", doc.entry ? doc.entry.leverage : null],
+              ["Max open pairs", doc.entry ? doc.entry.maxOpenPairs : null],
+              ["TP", doc.strategy ? `${fmt.num(doc.strategy.tpPct)}% ${doc.strategy.tpType || ""}` : null],
+            ])),
+        ),
+        card({ title: "Save", sub: "The save route validates the rule set and the pair list before it would persist anything." },
+          form ? form.node : empty("No rule document to edit.", "The strategy read was refused, so there is nothing to save."),
+          h("div.actions", null, button("Save this strategy", save, { kind: "ghost" })),
+          saveLog.node,
+          h("p.hint", { text: "Cooldown and evaluation interval are not part of this route; they are stored through the bot's own settings editor." }),
+        ),
+      ),
+      h("div.cols", null,
+        card({ title: "Run it", sub: "Evaluation is a real read; the visualiser and backtest need candles and the replay engine." },
+          h("div.actions", { style: "margin-top:0" },
+            h("a.btn.quiet.sm", { href: "#/bots/bot6", text: "Bot settings" }),
+            button("Visualise on BTCUSDT", async () => {
+              actionLog.show(await api("/api/strategy/visualize", { method: "POST", body: { ctx, symbol: "BTCUSDT", def: doc ? doc.def : undefined } }), "Visualiser");
+            }, { kind: "ghost", sm: true }),
+            button("Backtest BTCUSDT", async () => {
+              actionLog.show(await api("/api/strategy/backtest", { method: "POST", body: { ctx, symbol: "BTCUSDT", def: doc ? doc.def : undefined, side: "both" } }), "Backtest");
+            }, { kind: "quiet", sm: true }),
+            button("Re-read evaluation", async () => {
+              actionLog.show(await api(`/api/strategy/eval?ctx=${encodeURIComponent(ctx)}`), "Evaluation", "the evaluator answered.");
+            }, { kind: "quiet", sm: true }),
+          ),
+          actionLog.node,
+          evaluation.ok
+            ? h("p.hint", { text: `The evaluator reports ${evaluation.data.evaluating ? "that it is evaluating" : "that it is idle"} with ${(evaluation.data.rows || []).length} row(s): no candle has been read yet, which is why the list is empty rather than missing.` })
+            : refusal(evaluation, "Evaluation"),
+        ),
+        card({ title: "Community gallery", sub: "The gallery proxies the community hub. With no hub linked the list is empty and the source still says where it came from." },
+          !gallery.ok ? refusal(gallery, "Gallery") : h("div", null,
+            h("div.actions", { style: "margin-top:0" }, badge(`source ${gallery.data.source || "?"}`, "mute"), badge(`${galleryRows.length} published`, "mute")),
+            table({
+              cols: [
+                { k: "name", label: "Name", get: (row) => row.name || row.title || null },
+                { k: "author", label: "Author", get: (row) => row.author || row.owner || null },
+                { k: "votes", label: "Votes", num: true, get: (row) => row.votes ?? null },
+              ],
+              rows: galleryRows,
+              empty: { title: "No strategy has been published to this install.", sub: "The hub is not linked, so the proxy answers with an empty list and names its source." },
+            }),
+            h("div.actions", null,
+              button("Publish a rule set", async () => {
+                actionLog.show(await api("/api/strategies/publish", { method: "POST", body: { ctx, def: doc ? doc.def : {} } }), "Publish");
+              }, { kind: "quiet", sm: true }),
+              button("Vote", async () => {
+                actionLog.show(await api("/api/strategies/vote", { method: "POST", body: { id: "first" } }), "Vote");
+              }, { kind: "quiet", sm: true }),
+              button("Delete a copy", async () => {
+                actionLog.show(await api("/api/strategies/delete", { method: "POST", body: { id: "first" } }), "Delete");
+              }, { kind: "quiet", sm: true }),
+            ),
+          ),
+        ),
+      ),
+      card({ title: "Condition vocabulary", sub: "What a condition may name. The catalogue route is the same one the indicator screen reads." },
+        catalogue.ok && catalogue.data
+          ? h("div", null,
+              h("div.actions", { style: "margin-top:0" }, (catalogue.data.timeframes || []).map((tf) => badge(tf, "mute"))),
+              h("p.hint", { text: `Operators are lt, gt, cross_up and cross_down. ${(catalogue.data.indicators || []).length} indicators are available, in ${new Set((catalogue.data.indicators || []).map((item) => item.cat)).size} categories.` }),
+              h("a.btn.quiet.sm", { href: "#/indicators", text: "Open the catalogue" }))
+          : refusal(catalogue, "Indicator catalogue")),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="indicators">
+const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen } = globalThis.WH;
+
+screen({
+  id: "indicators", title: "Indicators", group: "Tools",
+  async render(root) {
+    const catalogue = await api("/api/strategy/indicators");
+    if (!catalogue.ok || !catalogue.data) {
+      root.replaceChildren(card({ title: "Indicator catalogue" }, refusal(catalogue, "Catalogue read")));
+      return;
+    }
+    const items = Array.isArray(catalogue.data.indicators) ? catalogue.data.indicators : [];
+    const search = h("input", { id: "indSearch", type: "search", placeholder: "Filter by name, id or category", "aria-label": "Filter indicators" });
+    const list = h("div", { style: "display:grid;gap:12px" });
+    const count = h("span.hint", { text: "" });
+
+    const categories = [...new Set(items.map((item) => item.cat))].sort();
+
+    const draw = () => {
+      const term = search.value.trim().toLowerCase();
+      const shown = items.filter((item) => !term
+        || String(item.name).toLowerCase().includes(term)
+        || String(item.id).toLowerCase().includes(term)
+        || String(item.cat).toLowerCase().includes(term));
+      count.textContent = `${shown.length} of ${items.length} indicators.`;
+      list.replaceChildren();
+      if (!shown.length) {
+        list.append(empty("No indicator matches that filter.", "The catalogue itself is not empty: the filter excluded everything."));
+        return;
+      }
+      for (const category of [...new Set(shown.map((item) => item.cat))]) {
+        const group = shown.filter((item) => item.cat === category);
+        list.append(h("div.card", null,
+          h("div.cardlink", null,
+            h("h2", { text: fmt.title(category) }),
+            h("div.actions", { style: "margin:0" }, badge(`${group.length}`, "mute")),
+          ),
+          h("div.cardbody", null,
+            h("div", { style: "display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))" },
+              group.map((item) => h("div.card", { style: "background:var(--inset)" },
+                h("div.cardlink", null,
+                  h("h2", { text: item.name }),
+                  badge(item.id, "mute"),
+                ),
+                h("div.cardbody", null,
+                  kvLine("Unit", item.unit || "no unit"),
+                  kvLine("Default threshold", item.defThreshold === undefined ? null : String(item.defThreshold)),
+                  item.liq ? badge("liquidation feed", "warn") : null,
+                  table({
+                    cols: [
+                      { k: "label", label: "Parameter" },
+                      { k: "key", label: "Key" },
+                      { k: "def", label: "Default", num: true },
+                      { k: "min", label: "Min", num: true },
+                      { k: "max", label: "Max", num: true },
+                    ],
+                    rows: Array.isArray(item.params) ? item.params : [],
+                    empty: { title: "No parameters.", sub: "This indicator takes no settings." },
+                  }),
+                  item.edu ? h("details", null,
+                    h("summary", { text: "How to read it" }),
+                    kv([
+                      ["What it measures", item.edu.what || null],
+                      ["Settings", item.edu.settings || null],
+                      ["Use", item.edu.use || null],
+                      ["Caveats", item.edu.caveats || null],
+                      ["Pairs with", item.edu.pairs || null],
+                    ]),
+                  ) : null,
+                ),
+              ))),
+          ),
+        ));
+      }
+    };
+
+    function kvLine(label, value) {
+      return h("p.hint", null, h("strong", { text: label + ": " }), value === null ? nil() : String(value));
+    }
+
+    search.addEventListener("input", draw);
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Indicator catalogue" }),
+          h("p", { text: "Every indicator a condition may name, with its parameters and the reading notes the control plane serves beside it." })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/strategies", text: "Strategy Builder" }),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Indicators" }), h("div.v", { text: fmt.int(items.length) })),
+        h("div.tile", null, h("div.k", { text: "Categories" }), h("div.v", { text: fmt.int(categories.length) })),
+        h("div.tile", null, h("div.k", { text: "Timeframes" }), h("div.v", { text: fmt.int((catalogue.data.timeframes || []).length) }), h("div.d", { text: (catalogue.data.timeframes || []).join(" · ") })),
+        h("div.tile", null, h("div.k", { text: "Liquidation-only" }), h("div.v", { text: fmt.int(items.filter((item) => item.liq).length) })),
+      ),
+      card({ title: "Search", sub: "The catalogue is served whole; this filter runs in the page." },
+        search,
+        h("div.actions", null, count),
+      ),
+      list,
+    );
+    draw();
+  },
+});
+</script>
+
+<script type="module" data-screen="settings">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "settings", title: "Settings", group: "Account",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const state = g.state;
+    const [license, session, channel, routing, exportBundle] = await Promise.all([
+      api("/api/license"),
+      api("/api/auth/session"),
+      api("/api/support/release-channel"),
+      api(`/api/notify/routing?ctx=${encodeURIComponent(ctx)}`),
+      api("/api/settings/export-bundle"),
+    ]);
+    const d = state && state.ok ? state.data : null;
+    const settings = (d && d.settings) || {};
+    const licence = license.ok && license.data ? license.data : null;
+
+    const saveLog = log();
+    const licenceLog = log();
+    const notifyLog = log();
+    const sessionLog = log();
+    const channelLog = log();
+    const bundleLog = log();
+    const contextLog = log();
+
+    const form = configForm({
+      entry: settings.entry || {},
+      strategy: settings.strategy || {},
+      filters: settings.filters || {},
+    }, { skip: ["liqSources"] });
+
+    const saveDefaults = async () => {
+      const built = form.patch();
+      if (!built.touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing differs from the stored document, so no write was sent.", data: null }, "Save defaults"); return; }
+      const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
+      saveLog.show(result, "Save root defaults", `${built.touched} field(s) stored.`);
+      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
+    };
+
+    const tokenInput = h("input", { id: "licenceToken", type: "text", placeholder: "LHK1.…", spellcheck: "false", autocomplete: "off" });
+    const passwordInput = h("input", { id: "newPassword", type: "password", autocomplete: "new-password", placeholder: "new password" });
+    const webhookInput = h("input", { id: "notifyUrl", type: "url", placeholder: "https://discord.com/api/webhooks/…", spellcheck: "false" });
+    const channelSelect = h("select", { id: "channelSelect" },
+      h("option", { value: "production", text: "Production" }),
+      h("option", { value: "beta", text: "Early Access (beta)" }),
+    );
+    if (channel.ok && channel.data && channel.data.channel) channelSelect.value = channel.data.channel;
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Settings" }),
+          h("p", { text: `Licence, notifications, session, release channel and the trading defaults this install stores for ${ctx}.` })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Diagnostics" }),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Licence" }), h("div.v", { text: licence ? (licence.valid ? "valid" : "invalid") : "unread" }), h("div.d", { text: licence && licence.exitOnly ? "exit-only mode" : "entries allowed" })),
+        h("div.tile", null, h("div.k", { text: "Session" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "loopback" : (session.data.authed ? "signed in" : "signed out")) : "unread" })),
+        h("div.tile", null, h("div.k", { text: "Channel" }), h("div.v", { text: channel.ok && channel.data ? channel.data.channel : "unread" }), h("div.d", { text: channel.ok && channel.data ? (channel.data.explicit ? "chosen here" : "installed channel") : "read refused" })),
+        h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) }), h("div.d", { text: "the document's own version tag" })),
+      ),
+      h("div.cols", null,
+        card({ title: "Licence", sub: "Status computation and the paste-a-key route. Exit-only is not a stop: closings and protection keep running." },
+          !licence ? refusal(license, "Licence status") : h("div", null,
+            kv([
+              ["Present", licence.present ? "yes" : "no"],
+              ["Valid", licence.valid ? "yes" : "no"],
+              ["Plan", licence.plan || null],
+              ["Name", licence.name || null],
+              ["Days left", fmt.int(licence.daysLeft)],
+              ["Expires", licence.expiresAt ? fmt.when(licence.expiresAt) : null],
+              ["Enforced", licence.enforced ? "yes" : "no"],
+              ["Exit only", licence.exitOnly ? "yes" : "no"],
+              ["Revoked", licence.revoked ? "yes" : "no"],
+              ["Banner", licence.banner || null],
+            ]),
+            licence.checkout && licence.checkout.disabledReason ? h("p.hint", { text: licence.checkout.disabledReason }) : null,
+          ),
+          h("div.sectionhead", null, h("h3", { text: "Paste a key" })),
+          h("div.field", null, h("label", { for: "licenceToken", text: "Licence key" }), tokenInput),
+          h("div.actions", null,
+            button("Check this key", async () => {
+              licenceLog.show(await api("/api/license", { method: "POST", body: { token: tokenInput.value.trim() } }), "Licence key");
+            }, { kind: "ghost", sm: true }),
+            button("Manage the subscription", async () => {
+              licenceLog.show(await api("/api/license/portal", { method: "POST", body: {} }), "Subscription portal");
+            }, { kind: "quiet", sm: true }),
+          ),
+          licenceLog.node,
+        ),
+        card({ title: "Notifications", sub: "Routing is per account and stored encrypted. Without that store the read and the write both say so." },
+          routing.ok ? kv([["Routing", JSON.stringify(routing.data)]]) : refusal(routing, "Notification routing"),
+          h("div.sectionhead", null, h("h3", { text: "Test and save" })),
+          h("div.field", null, h("label", { for: "notifyUrl", text: "Discord webhook URL" }), webhookInput),
+          h("div.actions", null,
+            button("Send a test", async () => {
+              notifyLog.show(await api("/api/notify/test", { method: "POST", body: { ctx, scope: "shared" } }), "Notification test", "the notifier answered.");
+            }, { kind: "ghost", sm: true }),
+            button("Save a custom route", async () => {
+              notifyLog.show(await api("/api/notify/routing", { method: "PATCH", body: { ctx, scope: "custom", webhookUrl: webhookInput.value.trim() } }), "Notification routing");
+            }, { kind: "quiet", sm: true }),
+          ),
+          notifyLog.node,
+        ),
+      ),
+      h("div.cols", null,
+        card({ title: "Session and password", sub: "A loopback-only install has no login at all, so it has no password to change." },
+          session.ok && session.data
+            ? kv([
+                ["Authed", session.data.authed ? "yes" : "no"],
+                ["Login enabled", session.data.enabled === false ? "no (loopback-only)" : "yes"],
+                ["Local only", session.data.localOnly ? "yes" : "no"],
+              ])
+            : refusal(session, "Session"),
+          h("div.sectionhead", null, h("h3", { text: "Change the password" })),
+          h("div.field", null, h("label", { for: "newPassword", text: "New password" }), passwordInput),
+          h("div.actions", null,
+            button("Change it", async () => {
+              sessionLog.show(await api("/api/auth/password", { method: "POST", body: { newPassword: passwordInput.value } }), "Password change");
+            }, { kind: "ghost", sm: true }),
+          ),
+          sessionLog.node,
+        ),
+        card({ title: "Release channel", sub: "Choosing a channel records a preference. It does not install anything: this build has no release feed." },
+          channel.ok && channel.data
+            ? kv([
+                ["Channel", channel.data.channel],
+                ["Explicit", channel.data.explicit ? "yes, chosen here" : "no, the installed channel"],
+                ["Beta opt-in", channel.data.betaOptIn ? "yes" : "no"],
+                ["Current version", channel.data.current],
+                ["Updated", fmt.when(channel.data.updatedAt)],
+              ])
+            : refusal(channel, "Release channel"),
+          h("div.formgrid", null,
+            h("div.field", null, h("label", { for: "channelSelect", text: "Channel" }), channelSelect),
+          ),
+          h("div.actions", null,
+            button("Save the preference", async () => {
+              const value = channelSelect.value;
+              channelLog.show(await api("/api/support/release-channel", { method: "POST", body: { channel: value, betaOptIn: value === "beta" } }), "Channel preference", "the preference was stored; nothing was installed.");
+            }, { kind: "ghost", sm: true }),
+            button("Check for an update", async () => {
+              channelLog.show(await api("/api/support/self-update", { method: "POST", body: { channel: channel.ok && channel.data ? channel.data.channel : undefined } }), "Self update");
+            }, { kind: "quiet", sm: true }),
+            button("Ask the hub", async () => {
+              channelLog.show(await api("/api/support/release-channel/refresh", { method: "POST", body: {} }), "Release check");
+            }, { kind: "quiet", sm: true }),
+          ),
+          channelLog.node,
+        ),
+      ),
+      card({ title: "Trading defaults", sub: "The root document's fallback for a context that has no copy of its own. This install's context carries its own copy, edited from the bot's settings screen, so a change here is a default rather than a live number." },
+        form.node,
+        h("div.actions", null,
+          button("Save defaults", saveDefaults, { kind: "ghost" }),
+          h("a.btn.quiet", { href: `#/bots/bot1`, text: "Edit the live bot instead" }),
+        ),
+        saveLog.node,
+      ),
+      h("div.cols", null,
+        card({ title: "Settings bundle", sub: "Export and import move a whole install between machines. This build does not serve the export and refuses the import before it writes." },
+          show(exportBundle, "Export bundle", (data) => kv([["Bundle", JSON.stringify(data)]])),
+          h("div.actions", null,
+            button("Import an empty bundle", async () => {
+              bundleLog.show(await api("/api/settings/import-bundle", { method: "POST", body: {} }), "Import");
+            }, { kind: "quiet", sm: true }),
+            button("Import with replace", async () => {
+              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "liqhunter-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import with replace");
+            }, { kind: "quiet", sm: true }),
+          ),
+          bundleLog.node,
+        ),
+        card({ title: "Contexts and universe", sub: "What the install plans to run, and the venue universe behind the pair filters." },
+          h("div.actions", { style: "margin-top:0" },
+            button("Plan the markets", async () => {
+              contextLog.show(await api("/api/contexts/run-markets", { method: "POST", body: { ctx } }), "Run markets", "the plan was saved.");
+            }, { kind: "ghost", sm: true }),
+            button("Refresh the universe", async () => {
+              contextLog.show(await api("/api/refresh-universe", { method: "POST", body: { ctx } }), "Universe refresh", "the refresh answered.");
+            }, { kind: "quiet", sm: true }),
+            button("Preview pairs", async () => {
+              contextLog.show(await api("/api/universe/preview", { method: "POST", body: { ctx } }), "Pair preview");
+            }, { kind: "quiet", sm: true }),
+            button("Set hedge position mode", async () => {
+              contextLog.show(await api("/api/venue/position-mode", { method: "POST", body: { mode: "HEDGE" } }), "Position mode");
+            }, { kind: "quiet", sm: true }),
+          ),
+          contextLog.node,
+          kv([
+            ["Contexts", fmt.int((settings.contexts ? Object.keys(settings.contexts) : []).length)],
+            ["Max contexts", d ? fmt.int(d.maxContexts) : null],
+            ["Pair filter venue", d ? d.pairFilterVenue : null],
+            ["Filter categories", d && Array.isArray(d.pairFilterCategories) ? d.pairFilterCategories.join(", ") : null],
+            ["Filter capability", d && d.pairFilterCapability ? d.pairFilterCapability.summary : null],
+          ]),
+        ),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="diagnostics">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+
+screen({
+  id: "diagnostics", title: "Diagnostics", group: "Account",
+  async render(root, g) {
+    if (!needContext(root)) return;
+    const ctx = g.ctx;
+    const [health, ws, exported, limits, logs] = await Promise.all([
+      api("/api/health"),
+      api(`/api/diag/ws?ctx=${encodeURIComponent(ctx)}&limit=300`),
+      api(`/api/diag/export?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/diag/rate-limits?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/logs?ctx=${encodeURIComponent(ctx)}`),
+    ]);
+    const d = g.state && g.state.ok ? g.state.data : null;
+    const stream = (d && d.posStream) || {};
+    const tick = (d && d.tickPacing) || {};
+    const authority = (d && d.nativeCoreAuthority) || {};
+    const shadow = (d && d.nativeCoreShadow) || {};
+    const counts = authority.counts || {};
+    const logBox = log();
+
+    const coreRows = Object.entries(counts).map(([name, pair]) => ({ name, core: pair.core, unavailable: pair.unavailable }));
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Diagnostics" }),
+          h("p", { text: `What the process reports about itself on ${ctx}: health, the socket ring buffer, the compiled core and the activity log.` })),
+        h("div.spacer"),
+        button("Reload", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
+      ),
+      h("div.tiles", null,
+        h("div.tile", null, h("div.k", { text: "Health" }), h("div.v", null, health.ok ? badge("ok", "good") : badge(`${health.status}`, "bad")), h("div.d", { text: health.ok ? `version ${health.data.version}` : health.message })),
+        h("div.tile", null, h("div.k", { text: "Position stream" }), h("div.v", { text: stream.health || "—" }), h("div.d", { text: stream.why || "no reason given" })),
+        h("div.tile", null, h("div.k", { text: "Socket rows" }), h("div.v", null, ws.ok ? fmt.int((ws.data.rows || []).length) : nil()), h("div.d", { text: ws.ok ? `dropped ${fmt.int(ws.data.dropped)} of ${fmt.int(ws.data.max)}` : "read refused" })),
+        h("div.tile", null, h("div.k", { text: "Compiled core" }), h("div.v", null, authority.ready ? badge("ready", "good") : badge("not ready", "warn")), h("div.d", { text: authority.reason ? "reason below" : "no reason reported" })),
+        h("div.tile", null, h("div.k", { text: "Tick pacing" }), h("div.v", { text: tick.enabled ? fmt.num(tick.intervalMs) + " ms" : "off" }), h("div.d", { text: `${tick.reason || "no reason"} · level ${fmt.int(tick.level)}` })),
+      ),
+      card({ title: "Compiled core", sub: "The Go worker this build requires. Its refusal to be ready is the most consequential line on the screen." },
+        kv([
+          ["Enabled", authority.enabled ? "yes" : "no"],
+          ["Ready", authority.ready ? "yes" : "no"],
+          ["Reason", authority.reason || null],
+          ["Protocol version", authority.protocolVersion || null],
+          ["Build", authority.build || null],
+          ["Restarts", fmt.int(authority.restartCount)],
+          ["Shadow worker", shadow.enabled ? `enabled, ${fmt.int(shadow.compared)} compared` : `disabled (${shadow.workerState || "unknown"})`],
+        ]),
+        h("div.sectionhead", null, h("h3", { text: "Per-call counts" })),
+        table({
+          cols: [
+            { k: "name", label: "Call" },
+            { k: "core", label: "From the core", num: true },
+            { k: "unavailable", label: "Unavailable", num: true },
+          ],
+          rows: coreRows,
+          empty: { title: "No call has been counted.", sub: "The counters are zero-initialised and nothing has asked the core for a decision." },
+        }),
+      ),
+      h("div.cols", null,
+        card({ title: "WebSocket diagnostic", sub: "A ring buffer of the last socket frames. `max` is the buffer size, not a limit on the read." },
+          !ws.ok ? refusal(ws, "Socket diagnostic") : h("div", null,
+            kv([
+              ["Recording", ws.data.on ? "on" : "off"],
+              ["Rows", fmt.int((ws.data.rows || []).length)],
+              ["Dropped", fmt.int(ws.data.dropped)],
+              ["Ring buffer", fmt.int(ws.data.max)],
+              ["Topics", stream.topics && stream.topics.length ? stream.topics.join(", ") : "none subscribed"],
+              ["Last message", fmt.when(stream.lastMsgAt)],
+            ]),
+            table({
+              cols: [
+                { k: "at", label: "At", get: (row) => (row.at || row.ts ? fmt.when(row.at || row.ts) : null) },
+                { k: "topic", label: "Topic", get: (row) => row.topic || row.channel || null },
+                { k: "kind", label: "Kind", get: (row) => row.kind || row.type || null },
+              ],
+              rows: Array.isArray(ws.data.rows) ? ws.data.rows : [],
+              empty: { title: "No frame recorded.", sub: "The buffer is empty because nothing has arrived on the socket since the process started." },
+            })),
+        ),
+        card({ title: "Activity log", sub: "The operator-facing log read. It needs a context before it needs anything else." },
+          show(logs, "Activity read", (data) => table({
+            cols: [
+              { k: "at", label: "At", get: (row) => (row.at || row.ts ? fmt.when(row.at || row.ts) : null) },
+              { k: "level", label: "Level", get: (row) => row.level || null },
+              { k: "message", label: "Message", wrap: true, get: (row) => row.message || row.text || null },
+            ],
+            rows: Array.isArray(data.rows) ? data.rows : [],
+            empty: { title: "The log read answered with no rows.", sub: "An empty log is a real answer: the process has recorded nothing." },
+          }), "The log read refuses with the context it was given. A blank table would suggest the log was read and found empty."),
+          h("div.sectionhead", null, h("h3", { text: "Export and rate limits" })),
+          show(exported, "Diagnostic export", (data) => kv([["Export", JSON.stringify(data)]])),
+          show(limits, "Rate limits", (data) => kv([["Limits", JSON.stringify(data)]])),
+          h("p.hint", { text: "Both of those paths are called by the shipped UI and answered by this build's dispatcher tail, so the screen shows that rather than a file that does not exist." }),
+        ),
+      ),
+      card({ title: "Runtime flags", sub: "What this build says it can do, straight from the state document." },
+        table({
+          cols: [
+            { k: "flag", label: "Flag" },
+            { k: "value", label: "On", get: (row) => (row.value ? badge("yes", "good") : badge("no", "mute")) },
+          ],
+          rows: Object.entries((d && d.flags) || {}).map(([flag, value]) => ({ flag, value })),
+          empty: { title: "No flags in the document.", sub: "The state document would carry them; an empty set means the build reported none." },
+        }),
+        kv([
+          ["Mode", d ? d.mode : null],
+          ["Version", d ? d.version : null],
+          ["Document timestamp", d ? fmt.when(d.ts) : null],
+          ["Reboot recovery", d && d.rebootRecovery ? JSON.stringify(d.rebootRecovery) : "none pending"],
+          ["Switching", d ? (d.switching ? "yes" : "no") : null],
+          ["Pending adoptions", d ? fmt.int((d.pendingAdoptions || []).length) : null],
+          ["Stranded bots", d ? fmt.int((d.strandedBots || []).length) : null],
+          ["API health", d && d.apiHealth ? JSON.stringify(d.apiHealth) : "not reported"],
+        ]),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="marketplace">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, fmt, kv, screen } = globalThis.WH;
+
+screen({
+  id: "marketplace", title: "Marketplace", group: "Account",
+  async render(root, g) {
+    const [status, local, catalogue] = await Promise.all([
+      api("/api/marketplace/status"),
+      api("/api/marketplace/local/status"),
+      api("/api/marketplace/catalogue"),
+    ]);
+    const flags = (g.state && g.state.ok && g.state.data && g.state.data.flags) || {};
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Marketplace" }),
+          h("p", { text: "Following, copying and publishing other operators' bots. Two families share the prefix: a reverse proxy to the Hub, and a local dispatcher behind a licence feature." })),
+        h("div.spacer"),
+        badge(flags.marketplace ? "flag on" : "flag off", flags.marketplace ? "good" : "warn"),
+      ),
+      card({ title: "State of this install", sub: "The status flag in the state document is the first answer: the feature is off, so no local path is reachable." },
+        kv([
+          ["Marketplace flag", flags.marketplace ? "on" : "off"],
+          ["Licence features", flags.subscription ? "subscription on" : "subscription off"],
+          ["Behind the flag", "a licence feature named marketplace, then MARKETPLACE_ENABLED=1"],
+          ["What that means", "the gate answers before the local dispatcher, so every local path returns the same envelope"],
+        ]),
+      ),
+      h("div.cols", null,
+        card({ title: "Proxy routes", sub: "The canonical spellings are a reverse proxy to the Hub. With no hub client the local prefix answers first and the canonical ones fall through to the same refusal." },
+          show(status, "Marketplace status", (data) => kv([["Status", JSON.stringify(data)]])),
+          show(catalogue, "Marketplace catalogue", (data) => kv([["Catalogue", JSON.stringify(data)]]), "The envelope is JSON with ok:false, not a plain 404, because the UI parses it."),
+        ),
+        card({ title: "Local routes", sub: "Twelve local paths exist on the route table. All of them answer the caller's licence gate on this install." },
+          show(local, "Local status", (data) => kv([["Status", JSON.stringify(data)]])),
+          h("p.hint", { text: "The other eleven local paths answer with the same envelope, because the gate runs before the local dispatcher and the route table never sees the request." }),
+        ),
+      ),
+      card({ title: "What the local family would do", sub: "Read from the route table, shown so the empty screen still says what is missing rather than nothing." },
+        table({
+          cols: [
+            { k: "path", label: "Path" },
+            { k: "method", label: "Methods" },
+            { k: "purpose", label: "Purpose", wrap: true },
+          ],
+          rows: [
+            { path: "/api/marketplace/local/capabilities", method: "GET", purpose: "What this install may do with copied bots." },
+            { path: "/api/marketplace/local/copy-bots", method: "GET", purpose: "The bots copied onto this account." },
+            { path: "/api/marketplace/local/follow", method: "GET, POST", purpose: "Follow an operator's bot." },
+            { path: "/api/marketplace/local/follows", method: "GET", purpose: "The follows in force." },
+            { path: "/api/marketplace/local/multiplier", method: "GET, POST", purpose: "Scale a copied bot's size." },
+            { path: "/api/marketplace/local/pause", method: "GET, POST", purpose: "Pause copying without unfollowing." },
+            { path: "/api/marketplace/local/policy", method: "GET, PATCH", purpose: "The risk policy a copy must satisfy." },
+            { path: "/api/marketplace/local/unfollow", method: "GET, POST", purpose: "Stop following." },
+            { path: "/api/marketplace/local/hedge-ownership/handoff", method: "GET, POST", purpose: "Hand hedge ownership between accounts." },
+            { path: "/api/marketplace/local/copy-bots/ensure", method: "GET, POST", purpose: "Make sure a copy exists and is current." },
+            { path: "/api/marketplace/local/health", method: "GET", purpose: "Local marketplace health." },
+            { path: "/api/marketplace/local/status", method: "GET", purpose: "Local marketplace status." },
+          ],
+        }),
+        h("p.hint", { text: "Every row above is answered by one handler on this build, because the gate rather than the route is what a fresh install can observe." }),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="support">
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen } = globalThis.WH;
+
+screen({
+  id: "support", title: "Support", group: "Help",
+  async render(root) {
+    const [faq, revert, channel] = await Promise.all([
+      api("/api/support/faq"),
+      api("/api/support/revert"),
+      api("/api/support/release-channel"),
+    ]);
+    const chatLog = log();
+    const revertLog = log();
+    const question = h("textarea", { id: "supportQuestion", placeholder: "What is going wrong, and what did you expect?", "aria-label": "Your question" });
+    const faqs = faq.ok && faq.data && Array.isArray(faq.data.faqs) ? faq.data.faqs : [];
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Support" }),
+          h("p", { text: "The local FAQ shelf, the operator chat relay and the update controls. Each of them answers honestly about what this install can reach." })),
+        h("div.spacer"),
+        h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Diagnostics" }),
+      ),
+      h("div.cols", null,
+        card({ title: "Frequently asked", sub: "Served from the local shelf. A fresh install has an empty shelf, and an empty list is the answer, not a 404." },
+          !faq.ok ? refusal(faq, "FAQ shelf") : table({
+            cols: [
+              { k: "question", label: "Question", get: (row) => row.question || row.q || row.title || null },
+              { k: "answer", label: "Answer", wrap: true, get: (row) => row.answer || row.a || null },
+            ],
+            rows: faqs,
+            empty: { title: "The shelf is empty.", sub: "Nothing has been published to this install's FAQ shelf. The route answered with an empty list, which is not the same as a failed read." },
+          }),
+        ),
+        card({ title: "Ask the operator", sub: "The chat is a relay to the operator's Hub and needs both a licence key and an origin." },
+          h("div.field", null, h("label", { for: "supportQuestion", text: "Your question" }), question),
+          h("div.actions", null,
+            button("Send", async () => {
+              chatLog.show(await api("/api/support/chat", { method: "POST", body: { ctx: globalThis.WH.gateway.ctx, text: question.value } }), "Support chat");
+            }, { kind: "ghost", sm: true }),
+            button("Read the chat channel", async () => {
+              chatLog.show(await api("/api/support/chat"), "Support chat");
+            }, { kind: "quiet", sm: true }),
+          ),
+          chatLog.node,
+          h("p.hint", { text: "A streamed answer that stops mid-sentence would be worse than this refusal, so a licensed-but-unimplemented call is refused by name." }),
+        ),
+      ),
+      h("div.cols", null,
+        card({ title: "Installed release", sub: "The revert document names the channel, the version and whether anything is pinned." },
+          revert.ok && revert.data
+            ? h("div", null,
+                kv([
+                  ["Current", revert.data.current],
+                  ["Installed channel", revert.data.installedChannel],
+                  ["Revert enabled", revert.data.enabled ? "yes" : "no"],
+                  ["Busy", revert.data.busy ? "yes" : "no"],
+                  ["Approved target", revert.data.target === null ? nil("null: this build has no revert tooling to name one") : revert.data.target],
+                  ["Pin", revert.data.pin === null ? nil("null: nothing is pinned") : JSON.stringify(revert.data.pin)],
+                  ["Reason", revert.data.reason || null],
+                  ["State", revert.data.state === null ? nil("null: no revert has run") : JSON.stringify(revert.data.state)],
+                ]),
+                h("div.actions", null,
+                  button("Start a revert", async () => {
+                    revertLog.show(await api("/api/support/revert", { method: "POST", body: {} }), "Revert");
+                  }, { kind: "ghost", sm: true }),
+                  button("Unpin the rejected release", async () => {
+                    revertLog.show(await api("/api/support/revert/unpin", { method: "POST", body: {} }), "Unpin", "the release is allowed again.");
+                  }, { kind: "quiet", sm: true }),
+                ),
+                revertLog.node)
+            : refusal(revert, "Revert document")),
+        card({ title: "Channel and updates", sub: "The channel read works; the update routes refuse because there is no feed to check." },
+          channel.ok && channel.data
+            ? kv([
+                ["Channel", channel.data.channel],
+                ["Chosen here", channel.data.explicit ? "yes" : "no"],
+                ["Current", channel.data.current],
+              ])
+            : refusal(channel, "Release channel"),
+          h("div.actions", null,
+            button("Check for a customer release", async () => {
+              revertLog.show(await api("/api/support/release-channel/refresh", { method: "POST", body: {} }), "Release check");
+            }, { kind: "quiet", sm: true }),
+            button("Run the self updater", async () => {
+              revertLog.show(await api("/api/support/self-update", { method: "POST", body: {} }), "Self update");
+            }, { kind: "quiet", sm: true }),
+            h("a.btn.quiet.sm", { href: "#/settings", text: "Change channel" }),
+          ),
+          h("p.hint", { text: "A refusal here is a feature working: no release feed means nothing can be newer than what is running." }),
+        ),
+      ),
+      card({ title: "Report a problem", sub: "The local feedback ledger is a file on this machine; a report is never acknowledged before it is on disk." },
+        h("div.field", null, h("label", { for: "feedbackText", text: "What happened" }), h("textarea", { id: "feedbackText", placeholder: "Steps, what you saw, what you expected." })),
+        h("div.actions", null,
+          button("Send a report", async () => {
+            const box = document.getElementById("feedbackText");
+            chatLog.show(await api("/api/feedback", { method: "POST", body: { kind: "bug", text: box ? box.value : "" } }), "Feedback");
+          }, { kind: "quiet" }),
+        ),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="earn">
+const { h, api, card, badge, refusal, show, empty, nil, fmt, kv, screen } = globalThis.WH;
+
+screen({
+  id: "earn", title: "Earn", group: "Account",
+  async render(root) {
+    const [earn, customer] = await Promise.all([
+      api("/api/earn"),
+      api("/api/customer/earn"),
+    ]);
+    const data = earn.ok && earn.data ? earn.data : null;
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Earn" }),
+          h("p", { text: "The referral and rebate programme. It is gated on an active Hub licence, and the gate's sentence is the whole page on this install." })),
+      ),
+      card({ title: "The gate", sub: "A 503 with the reason, not an empty earnings table: an empty table would read as a programme with no activity." },
+        show(earn, "Earn programme", (data) => kv([["Programme", JSON.stringify(data)]]), "Everything on this page - partner offers, referral subscriptions, payouts - reads through this gate."),
+      ),
+      h("div.cols", null,
+        card({ title: "What the page would show", sub: "From the shipped screen's own structure, listed so the absence is legible." },
+          h("ul.list", null,
+            h("li", null, h("span.k", { text: "Payout destination: where manually arranged payouts go, processed a few business days after month end." })),
+            h("li", null, h("span.k", { text: "Partner offers: the exchanges and plans this install is eligible for." })),
+            h("li", null, h("span.k", { text: "Referred subscriptions: counts and status, with customer labels rather than personal data." })),
+            h("li", null, h("span.k", { text: "Referral balance: available to pay out, and the history behind it." })),
+          )),
+        card({ title: "The customer mirror", sub: "The page also calls a customer-scoped earn route. This build does not serve it." },
+          refusal(customer, "Customer earn read"),
+          h("p.hint", { text: "Two different refusals in the same screen is the honest state: the licence gate is implemented, the customer mirror is not served." }),
+        ),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="ai">
+const { h, api, card, badge, refusal, show, nil, kv, fmt, screen } = globalThis.WH;
+
+screen({
+  id: "ai", title: "AI & credits", group: "Account",
+  async render(root, g) {
+    const [status, credits] = await Promise.all([
+      api("/api/ai/status"),
+      api("/api/credits"),
+    ]);
+    const settings = (g.state && g.state.ok && g.state.data && g.state.data.settings) || {};
+    const botConfigs = settings.botConfigs || {};
+    const ai = botConfigs.aiStrategy || {};
+    const creditConfig = botConfigs.credits || {};
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "AI & credits" }),
+          h("p", { text: "Strategy drafting, critique and the credit ledger. Both families sit behind the same deny branch on this build, so the screen names that instead of showing an empty balance." })),
+      ),
+      h("div.cols", null,
+        card({ title: "AI drafting", sub: "The deny branch answers before any drafting route is reached, which is why every call reports the same four words." },
+          refusal(status, "AI status", "A zero balance or an empty draft list would imply the family is reachable. It is not."),
+          kv([
+            ["Configured model", ai.model || nil("no model is configured")],
+            ["Reachable", "no: the deny branch answers /api/ai/*"],
+          ]),
+        ),
+        card({ title: "Credits", sub: "The ledger and its packages are stored in the settings document, which is readable even though the routes are closed." },
+          show(credits, "Credit balance", (data) => kv([["Balance", JSON.stringify(data)]])),
+          kv([
+            ["Mode", creditConfig.mode || nil()],
+            ["Enforced", creditConfig.enforce === undefined ? nil() : (creditConfig.enforce ? "yes" : "no")],
+            ["Markup", creditConfig.markup === undefined ? nil() : `${creditConfig.markup}x`],
+            ["Daily cap", creditConfig.dailyUsdCap === undefined ? nil() : `${fmt.usd(creditConfig.dailyUsdCap)}`],
+            ["Monthly cap", creditConfig.monthlyUsdCap === undefined ? nil() : `${fmt.usd(creditConfig.monthlyUsdCap)}`],
+          ]),
+          creditConfig.packages && creditConfig.packages.length
+            ? h("div", null,
+                h("div.sectionhead", null, h("h3", { text: "Packages in the document" })),
+                h("div.actions", { style: "margin-top:0" }, creditConfig.packages.map((pack) => badge(`${fmt.int(pack.credits)} credits · ${fmt.usd(pack.usd)}`, "mute"))))
+            : null,
+          creditConfig.rewards
+            ? h("p.hint", { text: `Rewards stored: ${Object.entries(creditConfig.rewards).map(([name, value]) => `${name} ${value}`).join(", ")}.` })
+            : null,
+        ),
+      ),
+      card({ title: "Why the screen still shows numbers", sub: "Read this as the difference between stored configuration and a reachable feature." },
+        h("p.hint", { text: "The settings document carries the model name and the credit packages even though the routes that would spend them are closed. Showing the stored values and the refusal together is the only honest rendering: a hidden page would look like a missing feature, and a rendered balance would be a fake one." }),
+      ),
+    );
+  },
+});
+</script>
+
+<script type="module" data-screen="login">
+const { h, api, card, badge, refusal, show, nil, button, log, kv, fmt, screen } = globalThis.WH;
+
+screen({
+  id: "login", title: "Sign-in & first run", group: "Help",
+  async render(root, g) {
+    const [session, health] = await Promise.all([
+      api("/api/auth/session"),
+      api("/api/health"),
+    ]);
+    const sessionLog = log();
+    const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "the password configured on this server" });
+
+    const s = session.ok && session.data ? session.data : null;
+    const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
+    const licence = g.license && g.license.ok ? g.license.data : null;
+    const state = g.state && g.state.ok ? g.state.data : null;
+    const bots = state && Array.isArray(state.bots) ? globalThis.WH.registrations(state.bots, state.ctx) : [];
+
+    const steps = [
+      {
+        title: "Reach the control plane",
+        done: Boolean(health.ok),
+        detail: health.ok ? `GET /api/health answered ok on version ${health.data.version}.` : `Health did not answer: ${health.message}`,
+      },
+      {
+        title: "Know whether this install has a login",
+        done: Boolean(s),
+        detail: s
+          ? (s.enabled === false
+              ? "Loopback-only install: no login exists, and the session route says so rather than pretending somebody signed in."
+              : `Login enabled; authed ${s.authed ? "yes" : "no"}.`)
+          : "The session read was refused.",
+      },
+      {
+        title: "Connect an exchange account",
+        done: Boolean(accounts && (accounts.accounts || []).length),
+        detail: accounts && (accounts.accounts || []).length
+          ? `${accounts.accounts.length} account(s) stored; the view is on ${accounts.primaryContext}.`
+          : "The key store is empty. Bot creation and every context-bound write is refused until one exists.",
+        link: "#/accounts",
+        linkText: "Open Accounts",
+      },
+      {
+        title: "Activate a licence",
+        done: Boolean(licence && licence.valid),
+        detail: licence
+          ? (licence.valid ? `Valid, ${licence.daysLeft === null ? "no expiry reported" : licence.daysLeft + " days left"}.` : (licence.banner || "No valid licence is stored."))
+          : "The licence read was refused.",
+        link: "#/settings",
+        linkText: "Licence settings",
+      },
+      {
+        title: "Create the bots you want",
+        done: bots.some((bot) => bot && bot.created),
+        detail: `${bots.filter((bot) => bot && bot.created).length} of ${bots.length} registrations are created on this market.`,
+        link: "#/create",
+        linkText: "Create a bot",
+      },
+    ];
+
+    root.replaceChildren(
+      h("div.hero", null,
+        h("div", null,
+          h("h1", { text: "Sign-in & first run" }),
+          h("p", { text: "How this install authenticates, and the four things that stand between it and a live trade." })),
+        h("div.spacer"),
+        h("a.btn.ghost.sm", { href: "#/dashboard", text: "Go to the dashboard" }),
+      ),
+      h("div.cols", null,
+        card({ title: "Session", sub: "One route answers this, and its answer decides whether a sign-in form should exist at all." },
+          !s ? refusal(session, "Session read") : h("div", null,
+            kv([
+              ["Authenticated", s.authed ? "yes" : "no"],
+              ["Login enabled", s.enabled === false ? "no" : "yes"],
+              ["Loopback only", s.localOnly ? "yes" : "no"],
+              ["Status", s.ok ? "ok" : "not ok"],
+            ]),
+            s.enabled === false
+              ? h("p.hint", { text: "This server answers loopback requests only and has no session store, so there is no password to enter. A sign-in form here would be a prop." })
+              : null,
+            h("div.sectionhead", null, h("h3", { text: "Try the routes anyway" })),
+            h("div.field", null, h("label", { for: "loginPassword", text: "Password" }), passwordInput),
+            h("div.actions", null,
+              button("Sign in", async () => {
+                sessionLog.show(await api("/api/auth/login", { method: "POST", body: { password: passwordInput.value } }), "Sign in");
+              }, { kind: "ghost", sm: true }),
+              button("Change the password", async () => {
+                sessionLog.show(await api("/api/auth/password", { method: "POST", body: { newPassword: passwordInput.value } }), "Password change");
+              }, { kind: "quiet", sm: true }),
+              button("Sign out", async () => {
+                sessionLog.show(await api("/api/auth/logout", { method: "POST", body: {} }), "Sign out");
+              }, { kind: "quiet", sm: true }),
+            ),
+            sessionLog.node,
+            h("p.hint", { text: "Sign-in and sign-out are the dispatcher tail on this build; the password route refuses with the mode. All three answers are shown as they arrive." }),
+          )),
+        card({ title: "First run", sub: "In the order the control plane enforces them." },
+          h("ul.list", null, steps.map((step) => h("li", null,
+            badge(step.done ? "done" : "open", step.done ? "good" : "warn"),
+            h("span", null,
+              h("strong", { text: step.title }),
+              h("br"),
+              h("span.k", { text: step.detail }),
+              step.link ? h("span", null, " ", h("a", { href: step.link, text: step.linkText })) : null,
+            ),
+          ))),
+          h("p.hint", { text: "No step is inferred: each one reads the route that owns it, and a refused read shows as open rather than done." }),
+        ),
+      ),
+      card({ title: "About this console", sub: "What you are looking at, in one paragraph." },
+        h("p.hint", { text: "A rebuild of the control plane's operator console. Every screen renders the answers the rebuilt server actually gives, including refusals: where a route is unimplemented the panel says so, and where a list is genuinely empty it says that instead. Nothing here is a mock." }),
+      ),
+    );
+  },
+});
+</script>
+
+<!-- SCREEN MODULES -->
+<script type="module" id="boot">globalThis.WH.start();</script>
+</body>
+</html>
