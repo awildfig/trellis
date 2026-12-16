@@ -188,7 +188,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .btn.quiet[disabled],.btn.quiet[aria-busy="true"]{background:transparent}
 
 /* Forms */
-.formgrid{display:grid;gap:16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.formgrid{display:grid;gap:16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:start}
 .formgrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .field{display:grid;gap:4px;min-width:0}
 .field>label{font-size:13px;font-weight:500;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
@@ -206,6 +206,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .sectionhead h3{font-family:var(--font-ui);font-size:18px;font-weight:600;line-height:1.3;color:var(--ink);margin:0}
 .sectionhead .path{font-family:var(--font-code);font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .sectionhead .spacer{flex:1}
+.sectionnote{margin:-8px 0 12px}
 .dirty{background:var(--gold-pale);color:var(--brown);font-size:13px;font-weight:500;line-height:1.35;padding:3px 8px;border:1px solid var(--gold)}
 .list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .list li{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;font-size:14px;line-height:1.5;color:var(--ink)}
@@ -678,6 +679,242 @@ const fmt = {
 
 /* ------------------------------------------------------ config editor -- */
 /**
+ * Plain-language copy for the settings form. Stored setting keys never change;
+ * only the words and controls the reader sees are translated here. Help text
+ * describes what each setting does and which unit it uses.
+ */
+function configWords(text) {
+  return String(text ?? "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (char) => char.toUpperCase());
+}
+
+const CONFIG_SECTIONS = {
+  entry: { title: "Entry settings", intro: "How the bot opens a trade and how large it can get." },
+  strategy: { title: "DCA and exits", intro: "How the bot averages into a trade, takes profit and cuts losses." },
+  filters: { title: "Pair filters", intro: "Which pairs the bot may trade and how often that list refreshes." },
+  adoption: { title: "Manual positions", intro: "Which positions you open by hand on the exchange this bot takes over." },
+  def: { title: "Rule groups", intro: "Conditions the strategy checks before it opens a trade." },
+};
+
+const CONFIG_SIDE_OPTIONS = [
+  { value: "both", label: "Long and short" },
+  { value: "long", label: "Long only" },
+  { value: "short", label: "Short only" },
+];
+
+const CONFIG_TIMEFRAME_OPTIONS = [
+  { value: "1m", label: "1 minute" },
+  { value: "3m", label: "3 minutes" },
+  { value: "5m", label: "5 minutes" },
+  { value: "15m", label: "15 minutes" },
+  { value: "30m", label: "30 minutes" },
+  { value: "1h", label: "1 hour" },
+  { value: "2h", label: "2 hours" },
+  { value: "3h", label: "3 hours" },
+  { value: "4h", label: "4 hours" },
+  { value: "6h", label: "6 hours" },
+  { value: "12h", label: "12 hours" },
+  { value: "1d", label: "1 day" },
+];
+
+const CONFIG_FIELDS = {
+  "entry.entrySizeUsd": {
+    label: "Entry size",
+    help: "Amount for the first order. It is read as a percent of equity or as a USD amount, depending on the entry size unit below.",
+  },
+  "entry.leverage": {
+    label: "Leverage",
+    help: "Leverage multiple for entries. Pair filters also require pairs to offer at least this much leverage.",
+  },
+  "entry.liqSources": {
+    label: "Liquidation sources",
+    help: "Liquidation feed names to read, separated by commas.",
+  },
+  "entry.longBandPct": {
+    label: "Long band width (%)",
+    help: "How far below the rolling VWMA the price must be for a long entry.",
+  },
+  "entry.shortBandPct": {
+    label: "Short band width (%)",
+    help: "How far above the rolling VWMA the price must be for a short entry.",
+  },
+  "entry.maxOpenPairs": { label: "Max open pairs", help: "Most pairs this bot can hold open at once." },
+  "entry.maxPerSide": { label: "Max open per side", help: "Most long positions, or short positions, open at once." },
+  "entry.minLiqUsd": { label: "Minimum liquidation (USD)", help: "Ignore liquidation prints smaller than this USD amount." },
+  "entry.side": { label: "Trade side", help: "Which direction this bot may trade.", options: CONFIG_SIDE_OPTIONS },
+  "entry.sizeType": {
+    label: "Entry size unit",
+    help: "How the entry size is read.",
+    options: [
+      { value: "percent", label: "Percent of equity" },
+      { value: "dollar", label: "Fixed USD amount" },
+    ],
+  },
+  "entry.vwmaIncludeForming": {
+    label: "Include the forming candle",
+    help: "Count the candle that is still forming in the VWMA.",
+  },
+  "entry.vwmaPeriod": { label: "VWMA period", help: "Number of candles used for the volume-weighted moving average." },
+  "entry.vwmaTimeframe": {
+    label: "VWMA timeframe",
+    help: "Candle length used for the volume-weighted moving average.",
+    options: CONFIG_TIMEFRAME_OPTIONS,
+  },
+  "entry.pairMode": {
+    label: "Pair selection",
+    help: "Automatic follows the pair filters. Manual watches only your pair list.",
+    options: [
+      { value: "auto", label: "From pair filters" },
+      { value: "manual", label: "From my pair list" },
+    ],
+  },
+  "entry.manualPairs": {
+    label: "My pair list",
+    help: "Pair codes to watch in manual mode, separated by commas. For example BTCUSDT, ETHUSDT.",
+  },
+  "entry.liqSizeMode": {
+    label: "Liquidation size mode",
+    help: "How liquidation size is judged: usd for a fixed minimum, percentile for the top share of prints, or both.",
+  },
+  "entry.liqSizePercentile": {
+    label: "Liquidation size percentile",
+    help: "Top percentile of liquidation prints to count, from 1 to 100.",
+  },
+  "entry.maxLong": { label: "Max long positions", help: "Optional cap on long positions. Leave empty to use max open per side." },
+  "entry.maxShort": { label: "Max short positions", help: "Optional cap on short positions. Leave empty to use max open per side." },
+  "entry.minEntryIntervalSec": {
+    label: "Minimum seconds between entries",
+    help: "Wait at least this many seconds after one entry before the next. 0 turns the wait off.",
+  },
+  "entry.tradeMode": { label: "Trade mode", help: "position allows one deal per pair; stacked allows more than one." },
+  "entry.blacklist": { label: "Blacklisted pairs", help: "Pairs this bot never trades, separated by commas." },
+
+  "strategy.baseOrderQuote": { label: "Base order amount", help: "Size of the base order in quote currency." },
+  "strategy.dcaDeviation": {
+    label: "First DCA gap (%)",
+    help: "Percent the price must move against the entry before the first DCA order.",
+  },
+  "strategy.dcaMaxResting": {
+    label: "Max active DCA orders",
+    help: "Most DCA orders allowed to rest on the exchange at once. Each one fills before the next is placed.",
+  },
+  "strategy.dcaMode": {
+    label: "DCA mode",
+    help: "static spaces orders from the DCA levels list. Scaled ATR modes size the gaps from market volatility.",
+  },
+  "strategy.dcaMultiplier": {
+    label: "DCA size multiplier",
+    help: "Each next DCA order is this many times the size of the one before.",
+  },
+  "strategy.dcaNumOrders": { label: "Number of DCA orders", help: "How many DCA orders can be placed after the first entry." },
+  "strategy.dcaSizeType": {
+    label: "DCA size unit",
+    help: "Enter dollar for a fixed USD amount, or pctEntry for a percentage of the entry order.",
+  },
+  "strategy.dcaStepScale": {
+    label: "DCA gap multiplier",
+    help: "Each next gap is this many times wider than the one before. 1 keeps gaps equal.",
+  },
+  "strategy.firstDcaUsd": { label: "First DCA order size", help: "Starting size for the DCA ladder, read in the DCA size unit." },
+  "strategy.levels": {
+    label: "DCA levels (%)",
+    help: "Price move from entry for each DCA order, in percent, separated by commas.",
+  },
+  "strategy.slPct": { label: "Stop loss (%)", help: "Close the position at this percent loss from entry. 0 leaves stop loss off." },
+  "strategy.takerFeePct": {
+    label: "Taker fee (%)",
+    help: "Exchange taker fee, in percent, used to work out entry cost and profit.",
+  },
+  "strategy.tpPct": { label: "Take profit (%)", help: "Profit target as a percent of the entry price." },
+  "strategy.tpType": {
+    label: "Take-profit type",
+    help: "How the take-profit target is set. fixed uses one fixed target at the take-profit percent.",
+  },
+
+  "filters.blacklist": {
+    label: "Blacklisted pairs",
+    help: "Pairs the bot never trades, separated by commas. For example BTCUSDT, ETHUSDT.",
+  },
+  "filters.excludeDelisting": {
+    label: "Skip pairs being delisted",
+    help: "Leave out pairs with a delisting announced or scheduled on the exchange.",
+  },
+  "filters.excludeStTagged": {
+    label: "Skip ST-tagged pairs",
+    help: "Leave out pairs marked ST (Special Treatment) on the exchange.",
+  },
+  "filters.excludedCategories": {
+    label: "Excluded categories",
+    help: "Market categories to skip, separated by commas. Use these exact names: Main (regular crypto), Innovation Zone, Commodity, Stock, Forex, ETF, Pre-Market, New listing (≤30d).",
+  },
+  "filters.max30dMovePct": { label: "Max 30-day move (%)", help: "Largest price change to allow over 30 days, in percent." },
+  "filters.max4hCandles": { label: "4-hour candles measured", help: "How many 4-hour candles the short-term move is measured over." },
+  "filters.max4hMovePct": { label: "Max 4-hour move (%)", help: "Largest price change to allow over the 4-hour window, in percent." },
+  "filters.maxFundingAbs": {
+    label: "Max funding rate (%)",
+    help: "Skip pairs whose funding rate is larger than this in either direction, in percent per 8 hours.",
+  },
+  "filters.minLeverage": {
+    label: "Minimum pair leverage",
+    help: "Pairs must offer at least this much leverage. The entry leverage can raise this floor.",
+  },
+  "filters.minMarketOrderSizeUsd": {
+    label: "Minimum market order size (USD)",
+    help: "Skip pairs that cannot fill a market order this large, in US dollars.",
+  },
+  "filters.minPositionSizeUsd": {
+    label: "Minimum position size (USD)",
+    help: "Skip pairs whose largest limit order is smaller than this USD amount.",
+  },
+  "filters.minRolling24hVolumeUsdt": {
+    label: "Minimum 24h volume (USDT)",
+    help: "Skip pairs with less than this 24-hour trading volume. 0 turns the filter off.",
+  },
+  "filters.refreshMin": {
+    label: "Refresh pairs every (minutes)",
+    help: "How often the pair list is rebuilt. The minimum is 10 minutes; 0 stops automatic refreshes.",
+  },
+  "filters.maxRolling24hVolumeUsdt": {
+    label: "Maximum 24h volume (USDT)",
+    help: "Skip pairs with more than this 24-hour trading volume. 0 turns the filter off.",
+  },
+  "filters.minAssetMarketCapUsd": {
+    label: "Minimum market cap (USD)",
+    help: "Skip pairs without at least this market cap. Leave empty to turn the filter off.",
+  },
+
+  "adoption.pairScope": { label: "Pair scope", help: "Which pairs the bot takes over. all means every eligible pair." },
+  "adoption.pairs": { label: "Pairs to take over", help: "Pair codes to take over when the scope is limited, separated by commas." },
+  "adoption.side": {
+    label: "Position side",
+    help: "Which side of manual positions the bot may take over.",
+    options: CONFIG_SIDE_OPTIONS,
+  },
+  "def.long": { label: "Long rule groups", help: "Rule groups for long entries." },
+  "def.short": { label: "Short rule groups", help: "Rule groups for short entries." },
+  autoAttach: { label: "Attach automatically", help: "Attach this hedge bot to eligible positions automatically." },
+  cooldownSec: { label: "Cooldown (seconds)", help: "Wait this many seconds before the bot acts again." },
+  evalSec: { label: "Evaluation interval (seconds)", help: "How often the strategy checks its conditions, in seconds." },
+  entryMode: { label: "Entry trigger", help: "signal means an incoming TradingView alert opens the trade." },
+  pairs: { label: "Pairs to watch", help: "Pair codes the strategy watches, separated by commas." },
+  blacklist: { label: "Blacklisted pairs", help: "Pairs this bot skips, separated by commas." },
+};
+
+function configSectionCopy(key) {
+  if (!key) return { title: "Bot options", intro: "" };
+  return CONFIG_SECTIONS[key] || { title: configWords(key), intro: "" };
+}
+
+function configFieldCopy(path, key) {
+  return CONFIG_FIELDS[path.join(".")] || CONFIG_FIELDS[key] || { label: configWords(key), help: "" };
+}
+
+/**
  * Renders the primitive leaves of a stored settings object as a form and
  * returns only what the operator changed, so a save is a patch rather than a
  * rewrite. Arrays of objects stay JSON, because inventing a row editor for
@@ -686,33 +923,31 @@ const fmt = {
 function configForm(source, options = {}) {
   const skip = new Set(options.skip || []);
   const fields = [];
-  const sections = [];
+  const sectionGrids = new Map();
   const root = h("div");
   const domId = (path) => "f-" + path.join("-").replace(/[^a-zA-Z0-9_-]/g, "_");
 
-  const newSection = (title, path) => {
-    const node = h("div.sectionhead", null,
-      h("h3", { text: title }),
-      h("span.path", { text: path.length ? path.join(".") : "(document root)" }),
-    );
-    root.append(node);
+  const newSection = (titleKey, path) => {
+    const copy = configSectionCopy(titleKey);
+    root.append(h("div.sectionhead", null, h("h3", { text: copy.title })));
+    if (copy.intro) root.append(h("p.hint.sectionnote", { text: copy.intro }));
     const grid = h("div.formgrid");
     root.append(grid);
-    sections.push({ path, grid });
+    sectionGrids.set(path.join("."), grid);
     return grid;
   };
 
   const gridFor = (path) => {
-    const last = sections[sections.length - 1];
-    if (last && last.path.join(".") === path.slice(0, -1).join(".")) return last.grid;
-    return newSection(fmt.title(path[path.length - 2] || "Settings"), path.slice(0, -1));
+    const parentKey = path.slice(0, -1).join(".");
+    if (sectionGrids.has(parentKey)) return sectionGrids.get(parentKey);
+    return newSection(path.length > 1 ? path[path.length - 2] : null, path.slice(0, -1));
   };
 
   const walk = (object, path) => {
     for (const [key, value] of Object.entries(object)) {
       if (skip.has(key) || key.startsWith("__")) continue;
       if (value && typeof value === "object" && !Array.isArray(value)) {
-        newSection(fmt.title(key), [...path, key]);
+        newSection(key, [...path, key]);
         walk(value, [...path, key]);
         continue;
       }
@@ -724,6 +959,7 @@ function configForm(source, options = {}) {
 
   function field(grid, path, original) {
     const key = path[path.length - 1];
+    const copy = configFieldCopy(path, key);
     const type = Array.isArray(original) ? (original.some((v) => v && typeof v === "object") ? "json" : "list")
       : original === null ? "null"
       : typeof original;
@@ -732,17 +968,27 @@ function configForm(source, options = {}) {
       const checkId = domId(path);
       input = h("input", { type: "checkbox", id: checkId });
       input.checked = Boolean(original);
-      grid.append(h("label.field.check", { for: checkId }, input, h("span", { text: fmt.title(key) })));
+      grid.append(h("label.field.check", { for: checkId, title: copy.help || null }, input, h("span", { text: copy.label })));
       return { path, type, original, input };
     }
     if (type === "number") input = h("input", { type: "number", step: "any", id: domId(path), value: String(original) });
     else if (type === "list") input = h("input", { type: "text", id: domId(path), value: original.join(", ") });
     else if (type === "json") input = h("textarea", { id: domId(path), spellcheck: "false" });
+    else if (type === "string" && Array.isArray(copy.options) && copy.options.length) {
+      input = h("select", { id: domId(path) },
+        copy.options.map((option) => h("option", { value: option.value, text: option.label })));
+      const stored = String(original ?? "");
+      if (!copy.options.some((option) => option.value === stored)) {
+        input.append(h("option", { value: stored, text: stored === "" ? "Not set (current)" : `${configWords(stored)} (current)` }));
+      }
+      input.value = stored;
+    }
     else input = h("input", { type: "text", id: domId(path), value: original === null ? "" : String(original) });
     if (type === "json") input.value = JSON.stringify(original, null, 1);
-    const help = type === "json" ? "JSON array, saved as typed" : type === "list" ? "comma separated" : type === "null" ? "null now" : "";
+    const fallbackHelp = type === "json" ? "JSON, saved as typed." : type === "list" ? "Separate values with commas." : type === "null" ? "No value stored yet. Type one to set it." : "";
+    const help = copy.help || fallbackHelp;
     grid.append(h("div.field", null,
-      h("label", { for: domId(path), text: fmt.title(key) }),
+      h("label", { for: domId(path), text: copy.label }),
       input,
       help ? h("span.help", { text: help }) : null,
     ));
@@ -1571,12 +1817,12 @@ screen({
     const save = async () => {
       if (!form) return;
       const { patch, touched } = form.patch();
-      if (!touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing in the form differs from what the server sent, so no write was sent.", data: null }, "Save settings"); return; }
+      if (!touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing has changed, so nothing was saved.", data: null }, "Save settings"); return; }
       const body = isRoot
         ? { contexts: { [ctx]: patch } }
         : { contexts: { [ctx]: { botConfigs: { [ns]: patch } } } };
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body });
-      saveLog.show(result, "Save settings", `${touched} field(s) stored; the server answered with the whole settings document.`);
+      saveLog.show(result, "Save settings", `${touched} field(s) saved.`);
       if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
     };
 
@@ -1626,18 +1872,18 @@ screen({
       title: "Configuration editor",
       focal: true,
       sub: hasConfig
-        ? `Live values for ${ctx}${isRoot ? " (the root slot's entry, strategy and filters)" : `, namespace ${ns}`}. A save sends only the fields you changed, and the server answers with the merged document.`
-        : `This slot has no stored configuration on ${ctx}. A first save would create it, which this build refuses because the per-field validators live with the engine.`,
-      aside: form ? h("span.dirty", { text: "changed fields are sent as a patch" }) : null,
+        ? `Settings for this bot on ${ctx}. Only the fields you change are saved.`
+        : `This bot has no saved settings on ${ctx} yet. A first save would create them, and this build refuses because its field checks are not wired yet.`,
+      aside: form ? h("span.dirty", { text: "Only changed fields are saved" }) : null,
     },
-      form ? form.node : empty("No configuration block for this slot in the document.",
-        "The document carries no entry, strategy or filters object for this namespace, so there is nothing to edit rather than an empty form to fill."),
+      form ? form.node : empty("No settings saved for this bot yet.",
+        "There is no entry, DCA or pair-filter block to edit for this bot on this account and market."),
       form ? h("div.actions", null,
         button("Save settings", save, { kind: "primary" }),
         button("Reset the form", () => globalThis.WH.route(), { kind: "quiet" }),
       ) : null,
       saveLog.node,
-      h("p.hint", { text: "Secrets and webhook addresses are never part of this form: the control plane refuses a settings write that carries one and points at the bot's own controls instead." }),
+      h("p.hint", { text: "Secrets and webhook addresses are not edited here. Manage them from the bot's own controls." }),
     );
 
     const extra = [];
@@ -1681,7 +1927,7 @@ screen({
 
     root.replaceChildren(
       h("div.hero", null,
-        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings for one bot on ${ctx}. Registration facts come from the document; the editor writes the same document through PATCH /api/config.` })),
+        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings and controls for this bot on ${ctx}.` })),
         h("div.spacer"), back),
       registration,
       editor,
@@ -2746,9 +2992,9 @@ screen({
 
     const saveDefaults = async () => {
       const built = form.patch();
-      if (!built.touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing differs from the stored document, so no write was sent.", data: null }, "Save defaults"); return; }
+      if (!built.touched) { saveLog.show({ ok: false, status: 0, kind: "text", method: "PATCH", path: "/api/config", message: "Nothing has changed, so nothing was saved.", data: null }, "Save defaults"); return; }
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
-      saveLog.show(result, "Save root defaults", `${built.touched} field(s) stored.`);
+      saveLog.show(result, "Save defaults", `${built.touched} field(s) saved.`);
       if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
     };
 
@@ -2865,7 +3111,7 @@ screen({
           channelLog.node,
         ),
       ),
-      card({ title: "Trading defaults", focal: true, sub: "The root document's fallback for a context that has no copy of its own. This install's context carries its own copy, edited from the bot's settings screen, so a change here is a default rather than a live number." },
+      card({ title: "Trading defaults", focal: true, sub: "Fallback entry, strategy and pair-filter values for accounts that do not have their own copy. Your bot keeps its own copy, edited from My bots, so saving here stores defaults rather than changing that bot." },
         form.node,
         h("div.actions", null,
           button("Save defaults", saveDefaults, { kind: "primary" }),
