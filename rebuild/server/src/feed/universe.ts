@@ -20,6 +20,8 @@
  *     and counts a failure; it never invents a universe.
  */
 
+import { withBybitBrokerHeaders } from "../bybit-broker.ts";
+
 /* ------------------------------------------------------------------ */
 /* The payload shapes the venue publishes                              */
 /* ------------------------------------------------------------------ */
@@ -731,7 +733,7 @@ export type FetchJson = (url: string) => Promise<any>;
 /** The default fetch: global `fetch`, no dependency, 15 s timeout (`Qye`, `:14147`). */
 export const defaultFetchJson: FetchJson = async (url) => {
   const response = await fetch(url, {
-    headers: { accept: "application/json" },
+    headers: withBybitBrokerHeaders({ accept: "application/json" }),
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`bybit ${url.split("?")[0]} ${response.status}`);

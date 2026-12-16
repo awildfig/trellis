@@ -17,6 +17,7 @@
  *     using a clock that subtracts a full second (183975-183977).
  */
 
+import { withBybitBrokerHeaders } from "../bybit-broker.ts";
 import { createHash, createHmac } from "node:crypto";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -313,6 +314,9 @@ export class Transport {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     if (typeof timer === "object" && "unref" in timer) timer.unref();
+    const headers = this.venue.toLowerCase() === "bybit"
+      ? withBybitBrokerHeaders(request.headers)
+      : request.headers;
     let response: Response;
     let redirected: boolean;
     let text: string;
@@ -320,7 +324,7 @@ export class Transport {
       response = await this.fetchFn(url, {
         method,
         ...(refuseRedirect ? { redirect: "manual" as const } : {}),
-        headers: request.headers,
+        headers,
         body: request.body ? request.body : undefined,
         signal: controller.signal,
       });
