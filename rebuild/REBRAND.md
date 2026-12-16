@@ -67,6 +67,50 @@ These are contract or compatibility names, not visible branding:
 - **Local storage keys and request identifiers** stay unchanged; renaming them
   would break existing saves or wire compatibility.
 
+## Layout adaptations and publication approval
+
+The guide was written around a small six-tab trading desk. This product is a
+21-screen operator console, so the following are deliberate adaptations rather
+than accidental drift. Nathan's acceptance of them is part of publication
+approval; they are not self-approved.
+
+- **Sidebar instead of top-bar tabs.** The ink top bar carries the Currents mark
+  and the brand lock-up, and the paper left sidebar holds the grouped screen
+  navigation. The ink facts bar carries the market, account, API, session,
+  equity and licence facts that the guide would put in the middle of its top
+  bar. A paper sidebar can list 21 screens; a row of folder tabs cannot.
+- **Phone navigation strip instead of a fixed bottom tab bar.** At 900px and
+  narrower the sidebar becomes a 44px horizontal scrolling nav strip with the
+  active screen kept in view. A fixed bottom ink tab bar cannot hold 21 screens
+  without hiding destinations behind another menu. On a phone the brand words
+  `Currents Desk` stay visible beside the mark instead of hiding, because the
+  strip has no tab-bar space to trade for them.
+- **Lock-up wording.** The lock-up reads `Currents` with the small `Desk`
+  descriptor, matching the product name Currents Desk, rather than the guide's
+  optional `Trading desk` descriptor.
+- **Non-sticky table headers.** Header cells are 13px muted with the 1px rule
+  under them, but they are not sticky. The tables sit inside a native inner
+  horizontal scroll wrapper, and making headers viewport-sticky inside that
+  wrapper would add a nested vertical scroll trap. This is kept as a recorded
+  limit rather than a structural rewrite.
+- **Tile rows of five or six on wide desktop.** Summary rows on the Dashboard,
+  Deals, Positions and P&L, Screener, Strategy builder and Diagnostics keep
+  all measured figures visible and can show five or six tiles across at 1440px
+  rather than folding the remainder into a sentence. Narrower widths reflow
+  them. Folding the extra figures would hide numbers the screen exists to show.
+- **Native inner table scrolling without a right-edge fade.** Wide tables
+  scroll horizontally inside their white wrapper so the page never scrolls
+  sideways at 390px. The guide asks for a right-edge fade but also forbids
+  gradients; the gradient ban wins, so there is no fade. A non-gradient edge
+  affordance remains an open polish item.
+- **Phone chrome height.** On a phone the brand header, nav strip, facts bar and
+  licence notice stack above the page content. That is taller than the guide's
+  mock chrome, and is accepted here as the cost of keeping 21 destinations and
+  the market facts visible.
+
+These adaptations are part of the publication decision for Nathan. Until that
+acceptance is recorded, the candidate remains local and unpublished.
+
 ## Checklist
 
 - [x] **Name and slug.** Currents Desk is the product name, `currents-desk-server`
@@ -98,6 +142,18 @@ These are contract or compatibility names, not visible branding:
 - [x] **Docs and metadata.** The root README, `rebuild/README.md`,
       `rebuild/REBRAND.md` and `rebuild/server/package.json` name Currents Desk,
       keep the honest limits and point to the non-MIT brand notice.
+- [x] **Hit areas.** Checkbox rows are wrapping labels with a 40px desktop and
+      44px phone/touch target; the audit includes native checkbox and radio
+      inputs, their labels and a click test outside the 18px box.
+- [x] **Primary actions.** Each actionable screen has one ink-filled primary
+      action; read-only screens have none. The render audit records the count
+      and label of visible primary buttons on every page.
+- [x] **Focal cards.** Each screen declares its focal card explicitly; the
+      first-card helper is only a fallback for error paths. The render audit
+      records the focal card title on every page.
+- [x] **Hover and copy polish.** Selected rows, pressed segments and checked
+      rows keep their sky-pale fill on hover. Authored UI copy uses local-only
+      wording; server sentences and contract keys are left untouched.
 - [ ] **Env prefix rename.** Deliberately not done in this pass. Renaming every
       `LIQHUNTER_` variable needs a compatibility shim and more tests; it is not
       required for the visible rebrand.

@@ -195,9 +195,10 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .field input:focus,.field select:focus,.field textarea:focus,.cardbody>input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:var(--sky-deep)}
 .field textarea{min-height:96px;resize:vertical;font-family:var(--font-ui)}
 .field .help{font-size:13px;color:var(--muted);line-height:1.4}
-.field.check{display:flex;align-items:center;gap:10px;min-height:var(--btn-h)}
-.field.check input{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--sky-deep);flex:none}
-.field.check label{font-size:14px;color:var(--ink);font-weight:500}
+.field.check{display:flex;align-items:center;gap:10px;min-height:var(--btn-h);padding:0 12px;background:var(--white);border:1px solid var(--line-input);cursor:pointer;font-size:14px;line-height:1.4;color:var(--ink);font-weight:500}
+.field.check:has(input:checked){background:var(--sky-pale);border-color:var(--ink)}
+.field.check input{width:18px;height:18px;min-height:18px;padding:0;margin:0;accent-color:var(--sky-deep);flex:none;border:0;background:transparent}
+.field.check span{font-size:14px;color:var(--ink);font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 .span-all{grid-column:1/-1}
 .sectionhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 16px;padding-top:16px;border-top:1px solid var(--line-row)}
 .sectionhead:first-child{margin-top:0;padding-top:0;border-top:0}
@@ -216,6 +217,10 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--sky-pale);color:var(--ink);font-weight:600}
 .grid-list{display:grid;gap:16px}
 .mini-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.indgroup{padding-top:16px;border-top:1px solid var(--line-row);min-width:0}
+.indgroup:first-child{padding-top:0;border-top:0}
+.card .indgroup h2{font-size:20px;font-weight:600}
+.indgroup .cardbody{margin-top:12px}
 .chart-box{position:relative;min-height:230px;border:1px solid var(--line-card);background:var(--white);display:grid;place-items:center;text-align:center;padding:24px}
 .chart-note{max-width:60ch;min-width:0}
 .chart-note-title{font-weight:600;margin-bottom:8px;font-size:15px}
@@ -233,7 +238,11 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .btn.danger:hover{background:var(--danger-pale);border-color:var(--danger);color:var(--danger)}
   .top .btn.quiet:hover{background:var(--ink-soft);border-color:var(--on-ink-line);color:var(--paper);text-decoration:none}
   tbody tr:hover td{background:var(--paper-inset)}
+  tbody tr[aria-selected="true"]:hover td{background:var(--sky-pale)}
   .seg button:hover{background:var(--paper-inset);color:var(--ink)}
+  .seg button[aria-pressed="true"]:hover{background:var(--sky-pale)}
+  .field.check:hover{background:var(--paper-inset)}
+  .field.check:has(input:checked):hover{background:var(--sky-pale)}
 }
 
 /* Narrow desktop and phone */
@@ -273,7 +282,6 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   :root{--btn-h:44px}
   .btn,.nitem,summary,.seg button,.field input,.field select,.field textarea,.cardbody>input{min-height:44px}
   .field.check{min-height:44px}
-  .field.check input{min-height:0}
   .brand{min-height:44px}
   #view a:not(.btn),.licbar a,.foot a{display:inline-flex;align-items:center;min-height:44px}
 }
@@ -517,7 +525,7 @@ function show(result, what, renderer, hint) {
 /* ------------------------------------------------------------ structure - */
 function card(options, ...body) {
   const opts = options || {};
-  const section = h("section.card" + (opts.cls ? "." + opts.cls : ""), null,
+  const section = h("section.card" + (opts.cls ? "." + opts.cls : "") + (opts.focal ? ".focal" : ""), null,
     opts.title ? h("div.cardlink", null,
       h("h2", { text: opts.title }),
       opts.aside || null,
@@ -525,6 +533,7 @@ function card(options, ...body) {
     opts.sub ? h("p.sub", { text: opts.sub }) : null,
     h("div.cardbody", null, ...body),
   );
+  if (opts.focal) section.dataset.focal = "explicit";
   return section;
 }
 
@@ -586,7 +595,8 @@ function log() {
 }
 
 function button(label, handler, options = {}) {
-  const btn = h("button.btn" + (options.kind ? "." + options.kind : "") + (options.sm ? ".sm" : ""),
+  const kind = options.kind && options.kind !== "primary" ? "." + options.kind : "";
+  const btn = h("button.btn" + kind + (options.sm ? ".sm" : ""),
     { type: "button", text: label });
   if (handler) btn.addEventListener("click", async () => {
     if (btn.disabled) return;
@@ -696,9 +706,10 @@ function configForm(source, options = {}) {
       : typeof original;
     let input;
     if (type === "boolean") {
-      input = h("input", { type: "checkbox", id: domId(path) });
+      const checkId = domId(path);
+      input = h("input", { type: "checkbox", id: checkId });
       input.checked = Boolean(original);
-      grid.append(h("div.field.check", null, input, h("label", { for: domId(path), text: fmt.title(key) })));
+      grid.append(h("label.field.check", { for: checkId }, input, h("span", { text: fmt.title(key) })));
       return { path, type, original, input };
     }
     if (type === "number") input = h("input", { type: "number", step: "any", id: domId(path), value: String(original) });
@@ -961,7 +972,10 @@ function markFocalCard() {
   const view = document.getElementById("view");
   if (!view || view.querySelector(".card.focal")) return;
   const first = [...view.querySelectorAll(".card")].find((el) => !el.classList.contains("inset"));
-  if (first) first.classList.add("focal");
+  if (first) {
+    first.classList.add("focal");
+    first.dataset.focal = "fallback";
+  }
 }
 
 /* ---------------------------------------------------------------- router */
@@ -1074,12 +1088,12 @@ screen({
     );
 
     const notice = blocked && blocked.sentence
-      ? card({ title: "Trading is blocked", aside: badge(blocked.chip || blocked.code || "blocked", "warn") },
+      ? card({ title: "Trading is blocked", focal: true, aside: badge(blocked.chip || blocked.code || "blocked", "warn") },
           h("p.hint", { text: blocked.sentence }),
           accountsMissing ? h("div.actions", null,
-            h("a.btn.ghost.sm", { href: "#/accounts", text: "Open Accounts" }),
+            h("a.btn.sm", { href: "#/accounts", text: "Open Accounts" }),
             h("a.btn.quiet.sm", { href: "#/login", text: "First-run checklist" })) : null)
-      : card({ title: "Trading gate", aside: badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good") },
+      : card({ title: "Trading gate", focal: true, aside: badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good") },
           h("p.hint", { text: gate.state === "blocked" ? "Entries are refused; closings and protection keep running." : "No blocking reason was reported for this context." }));
 
     const metrics = tiles([
@@ -1211,7 +1225,7 @@ screen({
     const instances = Array.isArray(d.botInstances) ? d.botInstances : [];
     const outcome = log();
 
-    const rows = bots.map((bot) => {
+    const rows = bots.map((bot, index) => {
       const cardLog = log();
       const instance = instances.find((item) => item && item.botId === bot.id && item.ctx === (bot.ctx || d.ctx));
       const id = bot.id;
@@ -1220,7 +1234,7 @@ screen({
         cardLog.show(result, what, okText);
         if (result.ok) setTimeout(() => globalThis.WH.refresh(), 400);
       };
-      return h("div.card", null,
+      return h("div.card" + (index === 0 ? ".focal" : ""), index === 0 ? { data: { focal: "explicit" } } : null,
         h("div.cardlink", null,
           h("div", null,
             h("h2", { text: bot.name || id }),
@@ -1274,9 +1288,9 @@ screen({
           h("h1", { text: "My bots" }),
           h("p", { text: `Registrations on ${d.ctx}. A card is a slot: created, switched on and running are three different facts, and the card shows all three.` })),
         h("div.spacer"),
-        h("a.btn.ghost.sm", { href: "#/create", text: "Create a bot" }),
+        h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
-      ...(rows.length ? rows : [card({ title: "No bot registrations" }, empty("The document lists no bots on this market.", "That is an empty document, not a failed read: the registrations would be here."))]),
+      ...(rows.length ? rows : [card({ title: "No bot registrations", focal: true }, empty("The document lists no bots on this market.", "That is an empty document, not a failed read: the registrations would be here."))]),
       orderBox,
     );
   },
@@ -1312,9 +1326,9 @@ screen({
       outcome.show(result, `Create ${type}`, "the registration was accepted.");
     };
 
-    const cards = TYPES.map((entry) => {
+    const cards = TYPES.map((entry, index) => {
       const existing = byType.get(entry.type);
-      return h("div.card", null,
+      return h("div.card" + (index === 0 ? ".focal" : ""), index === 0 ? { data: { focal: "explicit" } } : null,
         h("div.cardlink", null,
           h("h2", { text: entry.label || entry.name }),
           existing ? badge(existing.created ? "created" : "not created", existing.created ? "good" : "mute") : badge("no slot", "mute"),
@@ -1328,7 +1342,7 @@ screen({
           h("div.actions", null,
             button(entry.type === "ai-strategy" ? "Ask the API" : "Create", () => entry.type === "ai-strategy"
               ? api("/api/ai/status").then((result) => outcome.show(result, "AI strategy"))
-              : attempt(entry.type), { kind: entry.type === "ai-strategy" ? "quiet" : "ghost", sm: true }),
+              : attempt(entry.type), { kind: entry.type === "ai-strategy" ? "quiet" : (index === 0 ? "primary" : "ghost"), sm: true }),
             existing ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: "Open settings" }) : null,
           ),
         ),
@@ -1449,6 +1463,7 @@ screen({
 
     const addCard = card({
       title: "Add an account",
+      focal: true,
       sub: "The shipped screen posts a new key pair to an account-create route. This control plane has no such route: the form is kept so the refusal is visible instead of the feature being hidden.",
     },
       h("div.formgrid.wide", null,
@@ -1465,7 +1480,7 @@ screen({
           }
           const result = await api("/api/accounts/create", { method: "POST", body });
           addLog.show(result, "Add account", "the key pair was stored.");
-        }, { kind: "ghost" }),
+        }, { kind: "primary" }),
         button("Try the documented edit route", async () => {
           addLog.show(await api("/api/accounts/update", { method: "POST", body: { id: "", apiKey: "x", apiSecret: "y" } }), "Account edit");
         }, { kind: "quiet" }),
@@ -1526,7 +1541,7 @@ screen({
     const state = g.state;
     const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
     if (!state || !state.ok || !state.data) {
-      root.replaceChildren(card({ title: `Bot ${id}` },
+      root.replaceChildren(card({ title: `Bot ${id}`, focal: true },
         refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The document read has not answered." }, "Document read")));
       return;
     }
@@ -1536,7 +1551,7 @@ screen({
     if (!bot) {
       root.replaceChildren(
         h("div.hero", null, h("div", null, h("h1", { text: id }), h("p", { text: "No bot registration with that id is in this document." })), h("div.spacer"), back),
-        card({ title: "Unknown bot id" },
+        card({ title: "Unknown bot id", focal: true },
           empty(`The document has no registration for "${id}".`,
             `It lists ${bots.length} registration(s): ${bots.map((item) => item.id).join(", ") || "none"}. A bot that exists on another account or market is not here either: registrations are per context.`),
           h("div.actions", null, h("a.btn.ghost.sm", { href: "#/bots", text: "Back to my bots" }))),
@@ -1617,6 +1632,7 @@ screen({
 
     const editor = card({
       title: "Configuration editor",
+      focal: true,
       sub: hasConfig
         ? `Live values for ${ctx}${isRoot ? " (the root slot's entry, strategy and filters)" : `, namespace ${ns}`}. A save sends only the fields you changed, and the server answers with the merged document.`
         : `This slot has no stored configuration on ${ctx}. A first save would create it, which this build refuses because the per-field validators live with the engine.`,
@@ -1625,7 +1641,7 @@ screen({
       form ? form.node : empty("No configuration block for this slot in the document.",
         "The document carries no entry, strategy or filters object for this namespace, so there is nothing to edit rather than an empty form to fill."),
       form ? h("div.actions", null,
-        button("Save settings", save, { kind: "ghost" }),
+        button("Save settings", save, { kind: "primary" }),
         button("Reset the form", () => globalThis.WH.route(), { kind: "quiet" }),
       ) : null,
       saveLog.node,
@@ -1744,7 +1760,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Exchange-only" }), h("div.v", { text: fmt.int(exchangeOnly.length) }), h("div.d", { text: "positions no bot opened" })),
         h("div.tile", null, h("div.k", { text: "Closed" }), h("div.v", { text: fmt.int(closed.length) }), h("div.d", { text: "from the document's closed list" })),
       ),
-      card({ title: "Positions the deal engine manages", sub: "Each row is one open deal. The empty answer here is a real empty document, not a failed read." },
+      card({ title: "Positions the deal engine manages", focal: true, sub: "Each row is one open deal. The empty answer here is a real empty document, not a failed read." },
         dealTable(positions, "No open deal on this market.", "The document carries an empty positions list and openCount is 0. A deal appears here once an entry fills."),
       ),
       h("div.cols", null,
@@ -1762,7 +1778,7 @@ screen({
         ),
         h("div.actions", null,
           button("Close it", () => act("Deal close", `/api/deals/close?${new URLSearchParams(bodyWith({})).toString()}`, undefined), { kind: "danger", sm: true }),
-          button("DCA one rung now", () => act("Deal DCA", "/api/deals/dca-now", bodyWith({})), { kind: "ghost", sm: true }),
+          button("DCA one rung now", () => act("Deal DCA", "/api/deals/dca-now", bodyWith({})), { kind: "primary", sm: true }),
           button("Retry the DCA ladder", () => act("Deal DCA retry", "/api/deals/dca-retry", bodyWith({})), { kind: "quiet", sm: true }),
           button("Add funds", () => act("Deal add funds", "/api/deals/add-funds", bodyWith({ usd: Number(usdInput.value) })), { kind: "quiet", sm: true }),
           button("Edit take-profit / stop", () => act("Deal edit", "/api/deals/override", bodyWith({})), { kind: "quiet", sm: true }),
@@ -1817,7 +1833,7 @@ screen({
       h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", null, s ? fmt.usd(pnl.deployed) : nil())),
     );
 
-    const positionCard = card({ title: "Open positions", sub: "From the document, which is the only list of open deals this build carries." },
+    const positionCard = card({ title: "Open positions", focal: true, sub: "From the document, which is the only list of open deals this build carries." },
       table({
         cols: [
           { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -1972,7 +1988,7 @@ screen({
         h("div.field", null, h("label", { for: "terminalPair", text: "Symbol" }), pairInput),
       ),
       h("div.actions", null,
-        button("Load this pair", () => loadPair(), { kind: "ghost", sm: true }),
+        button("Load this pair", () => loadPair(), { kind: "primary", sm: true }),
         button("Read the order book", () => readBook(), { kind: "quiet", sm: true }),
         h("a.btn.quiet.sm", { href: "#/liquidity", text: "Screener" }),
       ),
@@ -2034,7 +2050,7 @@ screen({
         h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicators" }),
       ),
       h("div.cols", null,
-        card({ title: "Chart", sub: "The frame is real; the candles are not there." }, chartBox),
+        card({ title: "Chart", focal: true, sub: "The frame is real; the candles are not there." }, chartBox),
         ownersCard,
       ),
       pairCard,
@@ -2092,7 +2108,7 @@ screen({
             h("p.hint", { text: `Market ${src.market || "?"}.` }),
           ),
         ),
-        card({ title: "Screener rows", sub: "One row per pair the screener is watching, with the prints that matter for the entry bands." },
+        card({ title: "Screener rows", focal: true, sub: "One row per pair the screener is watching, with the prints that matter for the entry bands." },
           !s ? refusal(screener, "Screener") : table({
             cols: [
               { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -2199,14 +2215,14 @@ screen({
               })
             : refusal(values, "Band values")),
       ),
-      card({ title: "Band chart", sub: "The chart belongs to a band bot on a named pair: both are required before it can answer." },
+      card({ title: "Band chart", focal: true, sub: "The chart belongs to a band bot on a named pair: both are required before it can answer." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "bandPair", text: "Pair" }), pairInput),
         ),
         h("div.actions", null,
           button("Read the chart", async () => {
             chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}&pair=${encodeURIComponent(pairInput.value.trim().toUpperCase())}`), "Band chart");
-          }, { kind: "ghost", sm: true }),
+          }, { kind: "primary", sm: true }),
           button("Read it with no pair", async () => {
             chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}`), "Band chart without a pair");
           }, { kind: "quiet", sm: true }),
@@ -2291,12 +2307,12 @@ screen({
             ["Max without stop", hedge.maxWithoutStop === undefined ? null : fmt.num(hedge.maxWithoutStop)],
           ])),
       ),
-      card({ title: "Commands", sub: "Each of these needs a live hedge service; the refusal is the answer on this build, and it names the context or the account." },
+      card({ title: "Commands", focal: true, sub: "Each of these needs a live hedge service; the refusal is the answer on this build, and it names the context or the account." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "hedgeSymbol", text: "Symbol" }), symbolInput),
         ),
         h("div.actions", null,
-          button("Attach to a position", () => act("Attach", "/api/hedge-attach/attach", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "ghost", sm: true }),
+          button("Attach to a position", () => act("Attach", "/api/hedge-attach/attach", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "primary", sm: true }),
           button("Detach", () => act("Detach", "/api/hedge-attach/detach", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
           button("Close tranches", () => act("Close tranches", "/api/hedge-attach/close-tranches", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
           button("Retry stops", () => act("Retry stops", "/api/hedge-attach/retry-stops", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
@@ -2371,7 +2387,7 @@ screen({
             ["Leverage note", data.levNote || null],
           ]))),
       ),
-      card({ title: "Pair table", sub: "Empty is the honest answer before the venue table loads, and the server says why." },
+      card({ title: "Pair table", focal: true, sub: "Empty is the honest answer before the venue table loads, and the server says why." },
         table({
           cols: [
             { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -2406,7 +2422,7 @@ screen({
           h("div.actions", null,
             button("Suggest a grid", async () => {
               actionLog.show(await api(`/api/grids/suggest?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(symbolInput.value.trim().toUpperCase())}`), "Grid suggestion");
-            }, { kind: "ghost", sm: true }),
+            }, { kind: "primary", sm: true }),
             button("Backtest", () => act("Grid backtest", "/api/grids/backtest", { ctx, symbol: symbolInput.value.trim().toUpperCase() }), { kind: "quiet", sm: true }),
             button("Update a grid", () => act("Grid update", "/api/grids/update", { ctx, gridId: gridIdInput.value.trim() }), { kind: "quiet", sm: true }),
             button("Stop a grid", () => act("Grid stop", "/api/grids/stop", { ctx, gridId: gridIdInput.value.trim() }), { kind: "quiet", sm: true }),
@@ -2516,7 +2532,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Evaluation" }), h("div.v", null, evaluation.ok && evaluation.data ? (evaluation.data.evaluating ? "evaluating" : "idle") : nil()), h("div.d", { text: evaluation.ok ? "rows read: " + fmt.int((evaluation.data.rows || []).length) : "read refused" })),
       ),
       h("div.cols", null,
-        card({ title: "Rule document", sub: "Read from the server, never persisted here. The double underscore marker says no save has ever landed." },
+        card({ title: "Rule document", focal: true, sub: "Read from the server, never persisted here. The double underscore marker says no save has ever landed." },
           !doc ? refusal(strategy, "Strategy document") : h("div", null,
             h("div.sectionhead", null, h("h3", { text: "Long" })),
             groups("long"),
@@ -2533,7 +2549,7 @@ screen({
         ),
         card({ title: "Save", sub: "The save route validates the rule set and the pair list before it would persist anything." },
           form ? form.node : empty("No rule document to edit.", "The strategy read was refused, so there is nothing to save."),
-          h("div.actions", null, button("Save this strategy", save, { kind: "ghost" })),
+          h("div.actions", null, button("Save this strategy", save, { kind: "primary" })),
           saveLog.node,
           h("p.hint", { text: "Cooldown and evaluation interval are not part of this route; they are stored through the bot's own settings editor." }),
         ),
@@ -2627,7 +2643,7 @@ screen({
       }
       for (const category of [...new Set(shown.map((item) => item.cat))]) {
         const group = shown.filter((item) => item.cat === category);
-        list.append(h("div.card", null,
+        list.append(h("section.indgroup", null,
           h("div.cardlink", null,
             h("h2", { text: fmt.title(category) }),
             h("div.actions", null, badge(`${group.length}`, "mute")),
@@ -2695,7 +2711,7 @@ screen({
         search,
         h("div.actions", null, count),
       ),
-      list,
+      card({ title: "Indicator catalogue", focal: true, sub: "Every indicator a condition may name, grouped by category. The filter above runs in the page." }, list),
     );
     draw();
   },
@@ -2763,7 +2779,7 @@ screen({
       ),
       h("div.tiles", null,
         h("div.tile", null, h("div.k", { text: "Licence" }), h("div.v", { text: licence ? (licence.valid ? "valid" : "invalid") : "unread" }), h("div.d", { text: licence && licence.exitOnly ? "exit-only mode" : "entries allowed" })),
-        h("div.tile", null, h("div.k", { text: "Session" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "loopback" : (session.data.authed ? "signed in" : "signed out")) : "unread" })),
+        h("div.tile", null, h("div.k", { text: "Session" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "local only" : (session.data.authed ? "signed in" : "signed out")) : "unread" })),
         h("div.tile", null, h("div.k", { text: "Channel" }), h("div.v", { text: channel.ok && channel.data ? channel.data.channel : "unread" }), h("div.d", { text: channel.ok && channel.data ? (channel.data.explicit ? "chosen here" : "installed channel") : "read refused" })),
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) }), h("div.d", { text: "the document's own version tag" })),
       ),
@@ -2812,7 +2828,7 @@ screen({
         ),
       ),
       h("div.cols", null,
-        card({ title: "Session and password", sub: "A loopback-only install has no login at all, so it has no password to change." },
+        card({ title: "Session and password", sub: "A local-only install has no login at all, so it has no password to change." },
           session.ok && session.data
             ? kv([
                 ["Signed in", session.data.authed ? "yes" : "no"],
@@ -2857,10 +2873,10 @@ screen({
           channelLog.node,
         ),
       ),
-      card({ title: "Trading defaults", sub: "The root document's fallback for a context that has no copy of its own. This install's context carries its own copy, edited from the bot's settings screen, so a change here is a default rather than a live number." },
+      card({ title: "Trading defaults", focal: true, sub: "The root document's fallback for a context that has no copy of its own. This install's context carries its own copy, edited from the bot's settings screen, so a change here is a default rather than a live number." },
         form.node,
         h("div.actions", null,
-          button("Save defaults", saveDefaults, { kind: "ghost" }),
+          button("Save defaults", saveDefaults, { kind: "primary" }),
           h("a.btn.quiet", { href: `#/bots/bot1`, text: "Edit the live bot instead" }),
         ),
         saveLog.node,
@@ -2948,7 +2964,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Compiled core" }), h("div.v", null, authority.ready ? badge("ready", "good") : badge("not ready", "warn")), h("div.d", { text: authority.reason ? "reason below" : "no reason reported" })),
         h("div.tile", null, h("div.k", { text: "Tick pacing" }), h("div.v", { text: tick.enabled ? fmt.num(tick.intervalMs) + " ms" : "off" }), h("div.d", { text: `${tick.reason || "no reason"}, level ${fmt.int(tick.level)}` })),
       ),
-      card({ title: "Compiled core", sub: "The Go worker this build requires. Its refusal to be ready is the most consequential line on the screen." },
+      card({ title: "Compiled core", focal: true, sub: "The Go worker this build requires. Its refusal to be ready is the most consequential line on the screen." },
         kv([
           ["On", authority.enabled ? "yes" : "no"],
           ["Ready", authority.ready ? "yes" : "no"],
@@ -3052,7 +3068,7 @@ screen({
         h("div.spacer"),
         badge(flags.marketplace ? "flag on" : "flag off", flags.marketplace ? "good" : "warn"),
       ),
-      card({ title: "This install", sub: "The feature flag in the document is the first answer: the feature is off, so no local path is reachable." },
+      card({ title: "This install", focal: true, sub: "The feature flag in the document is the first answer: the feature is off, so no local path is reachable." },
         kv([
           ["Marketplace flag", flags.marketplace ? "on" : "off"],
           ["Licence features", flags.subscription ? "subscription on" : "subscription off"],
@@ -3134,12 +3150,12 @@ screen({
             empty: { title: "The shelf is empty.", sub: "Nothing has been published to this install's FAQ shelf. The route answered with an empty list, which is not the same as a failed read." },
           }),
         ),
-        card({ title: "Ask the operator", sub: "The chat is a relay to the operator's Hub and needs both a licence key and an origin." },
+        card({ title: "Ask the operator", focal: true, sub: "The chat is a relay to the operator's Hub and needs both a licence key and an origin." },
           h("div.field", null, h("label", { for: "supportQuestion", text: "Your question" }), question),
           h("div.actions", null,
             button("Send", async () => {
               chatLog.show(await api("/api/support/chat", { method: "POST", body: { ctx: globalThis.WH.gateway.ctx, text: question.value } }), "Support chat");
-            }, { kind: "ghost", sm: true }),
+            }, { kind: "primary", sm: true }),
             button("Read the chat channel", async () => {
               chatLog.show(await api("/api/support/chat"), "Support chat");
             }, { kind: "quiet", sm: true }),
@@ -3224,7 +3240,7 @@ screen({
           h("h1", { text: "Earn" }),
           h("p", { text: "The referral and rebate programme. It is gated on an active Hub licence, and the gate's sentence is the whole page on this install." })),
       ),
-      card({ title: "The gate", sub: "A 503 with the reason, not an empty earnings table: an empty table would read as a programme with no activity." },
+      card({ title: "The gate", focal: true, sub: "A 503 with the reason, not an empty earnings table: an empty table would read as a programme with no activity." },
         show(earn, "Earn programme", (data) => kv([["Programme", JSON.stringify(data)]]), "Everything on this page - partner offers, referral subscriptions, payouts - reads through this gate."),
       ),
       h("div.cols", null,
@@ -3267,7 +3283,7 @@ screen({
           h("p", { text: "Strategy drafting, critique and the credit ledger. Both families sit behind the same deny branch on this build, so the screen names that instead of showing an empty balance." })),
       ),
       h("div.cols", null,
-        card({ title: "AI drafting", sub: "The deny branch answers before any drafting route is reached, which is why every call reports the same four words." },
+        card({ title: "AI drafting", focal: true, sub: "The deny branch answers before any drafting route is reached, which is why every call reports the same four words." },
           refusal(status, "AI health read", "A zero balance or an empty draft list would imply the family is reachable. It is not."),
           kv([
             ["Model", ai.model || nil("no model is set")],
@@ -3331,7 +3347,7 @@ screen({
         done: Boolean(s),
         detail: s
           ? (s.enabled === false
-              ? "Loopback-only install: no login exists, and the session route says so rather than pretending somebody signed in."
+              ? "Local-only install: no login exists, and the session route says so rather than pretending somebody signed in."
               : `Password sign-in: ${s.enabled === false ? "no" : "yes"}; signed in: ${s.authed ? "yes" : "no"}.`)
           : "The session read was refused.",
       },
@@ -3371,12 +3387,12 @@ screen({
         h("a.btn.ghost.sm", { href: "#/dashboard", text: "Go to the dashboard" }),
       ),
       h("div.cols", null,
-        card({ title: "Session", sub: "One route answers this, and its answer decides whether a sign-in form should exist at all." },
+        card({ title: "Session", focal: true, sub: "One route answers this, and its answer decides whether a sign-in form should exist at all." },
           !s ? refusal(session, "Session read") : h("div", null,
             kv([
               ["Signed in", s.authed ? "yes" : "no"],
               ["Password sign-in", s.enabled === false ? "no" : "yes"],
-              ["Loopback only", s.localOnly ? "yes" : "no"],
+              ["Local only", s.localOnly ? "yes" : "no"],
               ["Answer", s.ok ? "ok" : "not ok"],
             ]),
             s.enabled === false
@@ -3387,7 +3403,7 @@ screen({
             h("div.actions", null,
               button("Sign in", async () => {
                 sessionLog.show(await api("/api/auth/login", { method: "POST", body: { password: passwordInput.value } }), "Sign in");
-              }, { kind: "ghost", sm: true }),
+              }, { kind: "primary", sm: true }),
               button("Change the password", async () => {
                 sessionLog.show(await api("/api/auth/password", { method: "POST", body: { newPassword: passwordInput.value } }), "Password change");
               }, { kind: "quiet", sm: true }),
