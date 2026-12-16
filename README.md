@@ -4,6 +4,16 @@ Currents Desk is an independent, clean-room rebuild of a perpetual-futures tradi
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026. The Currents name, the Currents mark and Currents Desk branding are not covered by MIT; see [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md).
 
+## Screenshots
+
+The interface uses the Currents Desk brand guide: an ink header with the Currents Desk lock-up, unboxed trading facts, paper-folder tabs, an explicit focal card on every screen, and a fixed phone tab bar. These captures come from the local-only review build with disposable data, so the blocked and exit-only banners reflect that test state.
+
+| Desktop | Phone |
+| --- | --- |
+| [![Currents Desk dashboard on desktop](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | [![Currents Desk dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) |
+
+More views of strategy building, accounts, terminal, the indicator catalogue and sign-in are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+
 ## What this is
 
 This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, licence tokens, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
