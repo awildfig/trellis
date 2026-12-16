@@ -3,7 +3,7 @@
   Single-file installer for the rebuild, on Windows.
 
 .DESCRIPTION
-  ./install.ps1                    install to %LOCALAPPDATA%\<brand> and start it at logon
+  ./install.ps1                    install to %LOCALAPPDATA%\currents-desk and start it at logon
   ./install.ps1 -Prefix D:\wh      install somewhere else
   ./install.ps1 -Port 8790         choose the port
   ./install.ps1 -NoTask            install the files, do not register the logon task
@@ -32,7 +32,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "wickhunter" }
+$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "currents-desk" }
+$DisplayName = if ($env:WH_DISPLAY_NAME) { $env:WH_DISPLAY_NAME } else { "Currents Desk" }
 if (-not $Prefix) { $Prefix = Join-Path $env:LOCALAPPDATA $Brand }
 $App = Join-Path $Prefix "app"
 $AppPrev = Join-Path $Prefix "app.prev"
@@ -93,7 +94,7 @@ function Remove-Tree($path) {
 }
 
 if ($Uninstall) {
-  Write-Host "Uninstalling $Brand from $Prefix"
+  Write-Host "Uninstalling $DisplayName from $Prefix"
   Stop-App
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
@@ -109,7 +110,7 @@ if ($Uninstall) {
   exit 0
 }
 
-Write-Host "Installing $Brand"
+Write-Host "Installing $DisplayName"
 Write-Host ""
 
 # 1. Preflight
@@ -196,7 +197,7 @@ if ($useTask) {
   $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$runCmd`"" -WorkingDirectory $App
   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force -Description "$Brand local control plane" | Out-Null
+  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force -Description "$DisplayName local trading desk service" | Out-Null
   Say "logon task registered as $TaskName"
   Start-ScheduledTask -TaskName $TaskName
 } else {

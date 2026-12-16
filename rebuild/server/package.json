@@ -1,9 +1,9 @@
 {
-  "name": "wickhunter-engine-server",
+  "name": "currents-desk-server",
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Clean-room control plane. No dependencies, no vendor imports: written from spec/ and diffed against the shipped bundle with harness/http_diff.py.",
+  "description": "Own-code control plane for Currents Desk. No dependencies and no vendor imports; built from the documented HTTP contract.",
   "engines": {
     "node": ">=22"
   },

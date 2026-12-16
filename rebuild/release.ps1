@@ -32,7 +32,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "wickhunter" }
+$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "currents-desk" }
+$DisplayName = if ($env:WH_DISPLAY_NAME) { $env:WH_DISPLAY_NAME } else { "Currents Desk" }
 
 if (-not $Version) {
   $package = Get-Content (Join-Path $PSScriptRoot "server/package.json") -Raw | ConvertFrom-Json
@@ -87,7 +88,7 @@ if (-not $linuxEngine) {
 }
 
 $readme = @"
-$Brand $Version
+$DisplayName $Version
 
 Install on Windows:
   Right-click install.ps1, Run with PowerShell, or:

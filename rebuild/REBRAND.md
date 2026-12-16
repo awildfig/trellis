@@ -1,99 +1,112 @@
-# Rebranding: the complete surface
+# Rebranding: the Currents Desk surface
 
 The rebrand is deliberately shallow. The original keeps the `LIQHUNTER` prefix
 internally even though the product is called WickHunter, so the internal names
-are the codename and the visible names are the brand. A rebuild gets to pick both
-once and then stop thinking about it.
+are the codename and the visible names are the brand. This rebuild keeps those
+internal names where they are part of the contract and uses Currents Desk for the
+visible product.
 
 ## Where this stands
 
-The licence-critical part is finished. The prose that came out of the shipped
-product has been rewritten in this tree's own words: the 100 indicator
-explanations in `rebuild/server/src/domain/indicators.ts` and the venue notes and
-credential help in `rebuild/server/src/domain/venues.ts`. Every structural field
-in those files (identifiers, parameters, ranges, defaults, capability flags,
-catalogue order) is untouched, because those are the interface. `rebuild/NOTICE.md`
-records the split and the date.
+**Brand decision, 16 December 2026:** the product is **Currents Desk**. The name,
+palette, typography and mark come from the Currents Trading Desk Brand and Design
+Guide v1.0 dated 11 December 2026. The supplied mark is used as supplied and is
+stored at `rebuild/ui/assets/current-mark.svg`. The Currents name, mark and
+Currents Desk branding are not covered by MIT; see `rebuild/ui/assets/NOTICE.md`.
 
-**Step 10 of the original checklist, the legal one, is done** (10 December 2026):
-the prose is rewritten, `rebuild/LICENSE` is MIT for this code, and
-`rebuild/NOTICE.md` states what is not ours and what was replaced.
+The interface and the brand-facing documentation are done in this pass:
 
-What is left is naming and appearance, and none of it blocks anything: the
-product runs, answers and tests correctly while still carrying working-title
-strings. Nothing below has to be decided before the code is read or run.
+- `rebuild/ui/index.html` and `rebuild/ui/login.html` use the guide tokens,
+  Fraunces and Bricolage Grotesque, square corners, token-only colour, a single
+  focal card pattern and the Currents Desk lock-up and favicon.
+- Static UI copy has been reviewed for sentence case, plain wording and the
+  guide's punctuation and banned-word rules. Server refusal sentences, recorded
+  error messages, protocol keys, engine strings and vendor-facing wording were
+  not edited.
+- `README.md`, `rebuild/README.md`, `rebuild/server/package.json` and the
+  installer and release defaults now use Currents Desk and the `currents-desk`
+  slug, unit and task name.
+- The code stays MIT licensed. The brand assets are excluded from that licence.
 
-## The decisions that come first
+This pass did not change parity, live-trading approval, wire format, gate chain,
+refusal sentences, numeric constants or state document keys.
 
-Pick the name, the slug, and the data directory. Everything else follows.
+## Final decisions
 
-| Setting | Placeholder in the tree | Where it is read |
+| Setting | Value | Where it is read |
 |---|---|---|
-| product name | `wickhunter` | service name, installer banner, page title |
+| product name | `Currents Desk` | page titles, lock-up, installer banners, unit and task descriptions, README headings |
+| package name | `currents-desk-server` | `rebuild/server/package.json` |
+| brand and slug | `currents-desk` | `WH_BRAND` default in `rebuild/install.sh`, `rebuild/install.ps1`, `rebuild/release.sh`, `rebuild/release.ps1` |
+| service and task | `currents-desk.service`, logon task `currents-desk` | both installers |
 | env prefix | `LIQHUNTER_` | `rebuild/server/src/env.ts`, both installers |
-| data directory | `data/` | the `LIQHUNTER_DATA` default |
+| data file | `./data/liqhunter.json` | the `LIQHUNTER_DATA` default |
+| mark | `rebuild/ui/assets/current-mark.svg` | favicon data URI and inline mark in both HTML pages |
 
-The env prefix is the one genuinely awkward choice. Renaming it changes every
-documented variable (`LIQHUNTER_DATA`, `_PUBLIC_ORIGIN`, `_LOGIN_PASSWORD`,
-`_LOGIN_PASSWORD_HASH`, `_LOGIN_USERNAME`, `_TLS_CERT`, `_TLS_KEY`,
-`_ALLOW_INSECURE_HTTP`, `_GRID_CREATE_TEST`, `_HUB_URL`, `_HUB_ORIGIN`,
-`_HUB_KEY`). Keep it and nobody can tell the rebuild from a leaked build; change
-it and every guide the original published stops applying. The middle way, and the
-recommendation: change it, and keep a small compatibility shim that reads the old
-names when the new ones are absent, for one release.
+`WH_BRAND` and `WH_DISPLAY_NAME` can still override the defaults for a local
+install. The default paths are `~/.local/share/currents-desk` on Linux and
+`%LOCALAPPDATA%\currents-desk` on Windows.
 
-## Remaining, as a checklist
+## Internal strings kept on purpose
 
-- [ ] **Name and slug.** Set the package name (`rebuild/server/package.json`) and
-      the `WH_BRAND` default in `rebuild/install.sh` and `rebuild/install.ps1`.
-      Then check the result:
-      `git grep -n -i -e liqhunter -e wickhunter -e "wick hunter" -- rebuild/`
-- [ ] **Env prefix.** Rename in `rebuild/server/src/env.ts`, add the compatibility
-      shim if the old names should keep working for a release, and update the
-      `Environment=` lines in the installer unit alongside it.
-- [ ] **Data file and directory.** `./data/liqhunter.json` becomes
-      `<slug>/state.json`. First boot must migrate an existing file rather than
-      start empty, or an upgrade silently loses settings.
-- [ ] **Service and task names.** The installer writes `<brand>.service` on Linux
-      and a logon task of the same name on Windows; check the `Description=`
-      line and the task description too.
-- [ ] **Colours.** `rebuild/ui/index.html` already holds a dark palette as custom
-      properties in one `:root` block (`--ground`, `--raised`, `--ink`, `--accent`,
-      `--long`, `--short`, `--warn`). Keep the structure and replace the values, or
-      keep the values and treat the palette as decided.
-- [ ] **Logo and icons.** None exist: the page declares an empty data-URI favicon
-      and the header is a wordmark. Needed when the name is fixed: one mark, a
-      favicon, and the manifest sizes the UI will ask for.
-- [ ] **Installer strings.** Banner, health-check messages and failure sentences
-      in `install.sh` and `install.ps1` are neutral already but say
-      `wickhunter`; they follow the name.
-- [ ] **Version string.** `WH_VERSION` currently defaults to `0.1.0` in
-      `rebuild/server/src/env.ts`. Decide the first public version and whether it
-      should echo the original's numbering at all; the harness compares shape,
-      not value, so any string works.
-- [ ] **Repository URLs.** None are written into the tree yet. Add the real ones
-      to `package.json`, `README.md` and any documentation that links to the
-      source, and check that no guide still points at the original's pages.
-- [ ] **Webhook and notification prefixes.** `/api/webhook-recorder/` keeps its
-      shape. The user-visible notification titles (`BOT ·`, `DEAL EDIT ·`,
-      `MANUAL CLOSE ·`) are renamed once, deliberately, when the interface copy is
-      finalised.
-- [ ] **UI copy.** The screens exist and their copy is ours, written against the
-      API contract. Three places carry the name literally: the `<title>`, the
-      header wordmark and the document title suffix in `rebuild/ui/index.html`.
+These are contract or compatibility names, not visible branding:
 
-## Files that carry the brand
+- **`LIQHUNTER_` environment names**, including `LIQHUNTER_DATA`, stay for
+  compatibility with existing installs and documented configuration. No
+  compatibility shim was added in this pass.
+- **`./data/liqhunter.json`**, the seeded data filename and the state document
+  keys, stay unchanged so saved data and clients keep working. No migration to a
+  new filename was added.
+- **Wire, lease and integrity strings**, route paths such as `/api/state`, and
+  server refusal sentences stay unchanged. They are the recorded interface
+  contract and the recorded answers in tests.
+- **Engine constants, engine binary names and `WH_*` runtime variables** stay
+  unchanged. They are internal compatibility names, not product branding.
+- **Historical reference names** in `NOTICE.md`, provenance notes and tests stay
+  where they identify the product being reimplemented or the original corpus.
+- **Local storage keys and request identifiers** stay unchanged; renaming them
+  would break existing saves or wire compatibility.
 
-```
-rebuild/server/src/env.ts                env prefix, data file default, version default
-rebuild/install.sh                       brand default, unit name, banner text
-rebuild/install.ps1                      brand default, task name, banner text
-rebuild/server/package.json              name and description
-rebuild/server/src/domain/venues.ts      venue labels and notes
-rebuild/server/src/domain/indicators.ts  indicator prose
-rebuild/ui/index.html                    page title, header wordmark, palette
-rebuild/README.md                        the product description
-```
+## Checklist
+
+- [x] **Name and slug.** Currents Desk is the product name, `currents-desk-server`
+      is the package name and `currents-desk` is the default slug in all four
+      installer and release scripts.
+- [x] **Service and task names.** The default systemd unit is
+      `currents-desk.service`; the default Windows logon task is `currents-desk`.
+      Their descriptions name Currents Desk.
+- [x] **Colours.** Both HTML pages use the guide token block: warm paper, white
+      working surfaces, dark ink, sky guidance, gold attention, navy gain, rust
+      loss, green healthy and red danger. No raw colours remain outside the token
+      block and the supplied mark.
+- [x] **Typography.** Both pages load Fraunces and Bricolage Grotesque from the
+      guide's Google Fonts URL. Fraunces is limited to headings of 18px or more;
+      all figures use tabular Bricolage and nothing visible is below 13px.
+- [x] **Shape, depth and motion.** Corners are square, borders are 1px, there
+      are no gradients, blur filters or soft shadows, and only the focal card has
+      the flat offset shadow. Motion uses only transform and opacity and is
+      disabled for reduced-motion preferences.
+- [x] **Logo and icons.** The supplied Currents mark is the page mark and the
+      favicon in `index.html` and `login.html`. The mark and brand licence are
+      recorded in `rebuild/ui/assets/NOTICE.md`.
+- [x] **Installer and release strings.** Banners, help text, unit and task
+      descriptions and release README files use Currents Desk. `LIQHUNTER_DATA`
+      and other `LIQHUNTER_` variables remain for compatibility.
+- [x] **UI copy.** Static wording in `index.html` and `login.html` was reviewed
+      for sentence case, plain wording, no em or en dashes, no middle dot and no
+      banned visible words. Server-supplied refusals are left as received.
+- [x] **Docs and metadata.** The root README, `rebuild/README.md`,
+      `rebuild/REBRAND.md` and `rebuild/server/package.json` name Currents Desk,
+      keep the honest limits and point to the non-MIT brand notice.
+- [ ] **Env prefix rename.** Deliberately not done in this pass. Renaming every
+      `LIQHUNTER_` variable needs a compatibility shim and more tests; it is not
+      required for the visible rebrand.
+- [ ] **Data file rename and migration.** Deliberately not done in this pass.
+      Keep `./data/liqhunter.json` so existing installs do not start empty.
+- [ ] **Version string.** `rebuild/server/package.json` stays at `0.1.1` and the
+      server's `WH_VERSION` default stays at `0.1.0` in this pass.
+- [ ] **Webhook and notification wire shapes.** Left unchanged because they are
+      part of the API contract, not visible chrome.
 
 ## What the rebrand must not change
 

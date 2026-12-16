@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Single-file installer for the rebuild.
 #
-#   ./install.sh                     install to ~/.local/share/wickhunter and start it
+#   ./install.sh                     install to ~/.local/share/currents-desk and start it
 #   ./install.sh --prefix /opt/wh    install somewhere else
 #   ./install.sh --no-service        install the files, do not create a unit
 #   ./install.sh --uninstall         stop, remove the unit, keep the data directory
@@ -19,7 +19,8 @@
 # prefix that needs it.
 set -euo pipefail
 
-BRAND="${WH_BRAND:-wickhunter}"
+BRAND="${WH_BRAND:-currents-desk}"
+DISPLAY_NAME="${WH_DISPLAY_NAME:-Currents Desk}"
 PREFIX="${WH_PREFIX:-$HOME/.local/share/$BRAND}"
 PORT="${WH_PORT:-8790}"
 HOST="${WH_HOST:-127.0.0.1}"
@@ -81,7 +82,7 @@ health() {
 }
 
 if [ "$MODE" = "uninstall" ]; then
-  echo "Uninstalling $BRAND from $PREFIX"
+  echo "Uninstalling $DISPLAY_NAME from $PREFIX"
   stop_unit
   if [ -f "$UNIT_DIR/$UNIT_NAME" ]; then
     rm -f "$UNIT_DIR/$UNIT_NAME"
@@ -98,7 +99,7 @@ if [ "$MODE" = "uninstall" ]; then
   exit 0
 fi
 
-echo "Installing $BRAND"
+echo "Installing $DISPLAY_NAME"
 echo
 
 # 1. Preflight
@@ -155,7 +156,7 @@ if [ "$SERVICE" = "1" ]; then
     mkdir -p "$UNIT_DIR"
     cat > "$UNIT_DIR/$UNIT_NAME" <<UNIT
 [Unit]
-Description=$BRAND
+Description=$DISPLAY_NAME local trading desk service
 After=network-online.target
 
 [Service]

@@ -3,74 +3,159 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<title>Sign in · Wickhunter</title>
-<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light">
+<title>Sign in | Currents Desk</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDdXJyZW50cyBtYXJrIj4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzEzMjAyQSIvPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKC00IDY0IDY0KSI+CiAgICA8cGF0aAogICAgICBkPSJNMjUgNDdINDBMNTEgMzlINjVMNzggNDlIMTAzIgogICAgICBzdHJva2U9IiNGRkY5RUMiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjEgNjRIMzhMNTAgNTZINjRMNzggNjZIMTA3IgogICAgICBzdHJva2U9IiM3MkJERTgiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjUgODFINDNMNTMgNzNINjhMODIgODNIMTAzIgogICAgICBzdHJva2U9IiNEQ0E3MzkiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..650&family=Fraunces:opsz,wght@9..144,520..700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    color-scheme:dark;
-    --ground:#0a0c12; --raised:#11141d; --inset:#0d1017; --line:#212736; --line-soft:#1a1f2c;
-    --ink:#e9ecf5; --muted:#96a0b8; --dim:#7d8798;
-    --accent:#8f86ff; --accent-fill:#6259ee; --accent-dim:rgba(111,104,242,.14); --accent-line:rgba(111,104,242,.38);
-    --long:#2fd08a; --long-dim:rgba(47,208,138,.12);
-    --short:#f0556e; --short-dim:rgba(240,85,110,.12);
-    --warn:#f2a93b; --warn-dim:rgba(242,169,59,.12);
-    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;min-height:100%;background:var(--ground);color:var(--ink);font:14px/1.5 var(--sans)}
-  body{min-height:100svh;display:grid;place-items:center;padding:28px 18px}
-  .wrap{width:min(100%,460px);display:grid;gap:14px}
-  .brand{display:flex;align-items:center;gap:11px;padding:0 2px 4px}
-  .mark{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;
-    background:linear-gradient(160deg,var(--accent-fill),#3b34a8);color:#fff;font:800 16px var(--sans);box-shadow:0 8px 22px #0007}
-  .brand b{display:block;font-size:15px;letter-spacing:-.01em}
-  .brand small{display:block;font-size:9px;letter-spacing:2.2px;text-transform:uppercase;color:var(--dim)}
-  .card{background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:20px}
-  h1{font-size:19px;line-height:1.25;margin:0 0 5px;letter-spacing:-.02em}
-  .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
-  label{display:block;font-size:11px;font-weight:650;color:var(--muted);margin-bottom:5px}
-  input{width:100%;background:var(--inset);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--ink);font:14px var(--sans)}
-  input:focus{border-color:var(--accent-line);outline:none;box-shadow:0 0 0 3px var(--accent-dim)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:650;font-size:13px;color:#fff;
-    background:var(--accent-fill);border-radius:9px;padding:9px 15px;border:1px solid transparent;cursor:pointer;width:100%}
-  .btn:hover{filter:brightness(1.1)}
-  .btn.quiet{background:transparent;border-color:var(--line);color:var(--muted);width:auto}
-  .btn.quiet:hover{color:var(--ink)}
-  .btn[disabled]{opacity:.5;cursor:not-allowed;filter:none}
-  .actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
-  .kv{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;margin:0;font-size:12.5px}
-  .kv dt{color:var(--muted)}
-  .kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-  .refusal{border:1px solid rgba(240,85,110,.28);background:var(--short-dim);border-radius:10px;padding:11px 12px;margin-top:12px}
-  .refusal.warn{border-color:rgba(242,169,59,.3);background:var(--warn-dim)}
-  .refusal .head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:5px}
-  .refusal strong{font-size:12.5px}
-  .refusal p{margin:0;font-size:12.5px;overflow-wrap:anywhere}
-  .refusal code{font:11px var(--mono);color:var(--muted);display:block;margin-top:5px;overflow-wrap:anywhere}
-  .badge{display:inline-flex;font:700 10px var(--mono);padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-  .badge.bad{color:var(--short);border-color:rgba(240,85,110,.4);background:rgba(240,85,110,.1)}
-  .badge.warn{color:var(--warn);border-color:rgba(242,169,59,.4);background:rgba(242,169,59,.1)}
-  .badge.good{color:var(--long);border-color:rgba(47,208,138,.4);background:rgba(47,208,138,.1)}
-  .hint{color:var(--muted);font-size:11.5px;margin:10px 0 0}
-  .foot{text-align:center;color:var(--dim);font-size:10.5px;font-family:var(--mono)}
-  .foot a{color:var(--muted);text-underline-offset:2px}
-  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
-  .list{display:grid;gap:7px;margin:0;padding:0;list-style:none;font-size:12.5px}
-  .list li{display:flex;gap:8px;align-items:baseline}
+:root{
+  color-scheme:light;
+  --paper:#fff9ec; --paper-inset:#f8efe0; --white:#ffffff;
+  --ink:#13202a; --ink-soft:#344550; --muted:#4e5c62; --ink-faint:#858f92; --rule:#d6d8d1;
+  --line-card:#ada695; --line-row:#ece6db; --line-input:#87857a; --line-quiet:#d4c8b0; --line-control:var(--ink);
+  --on-ink-line:#73868b; --on-ink-soft:#b9c8cc;
+  --sky:#72bde8; --sky-pale:#d7f0ff; --sky-deep:#1d6f9d;
+  --gold:#dca739; --gold-pale:#fff1b9; --brown:#72521d;
+  --gain:#1f4f8a; --gain-pale:#e8eef6; --loss:#a14400; --loss-pale:#fbeadf;
+  --ok:#236747; --danger:#9b2c2c; --danger-pale:#fce8e6;
+  --gain-1:#c9d9ec; --gain-2:#a3bfdf; --gain-3:#7ea3cf;
+  --loss-1:#f6d3bb; --loss-2:#efb48c; --loss-3:#e0905d;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px;
+  --font-display:Fraunces, Georgia, serif;
+  --font-ui:'Bricolage Grotesque', 'Avenir Next', system-ui, sans-serif;
+  --font-num:'Bricolage Grotesque', 'Avenir Next', system-ui, sans-serif;
+  --font-code:ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --fs-display-xl:4.5rem; --fs-display:2.5rem; --fs-h2:1.5rem; --fs-h3:1.125rem;
+  --fs-body:0.9375rem; --fs-meta:13px; --fs-micro:13px;
+  --lh-tight:1; --lh-head:1.12; --lh-body:1.5; --track-hero:-0.03em; --track-head:-0.015em;
+  --shadow-focal:4px 4px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  --btn-h:40px;
+  --m-micro:120ms; --m-short:160ms; --m-macro:200ms; --m-long:280ms;
+  --m-event:320ms; --m-reveal:360ms; --m-fade:600ms;
+  --ease-enter:cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-move:cubic-bezier(0.3, 0, 0, 1);
+  --ease-exit:cubic-bezier(0.4, 0, 1, 1);
+}
+*{box-sizing:border-box;border-radius:0}
+html,body{margin:0;max-width:100%;min-height:100%;background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+body{min-height:100svh;display:grid;place-items:center;padding:32px 16px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,select,textarea{font:inherit;color:inherit}
+a{color:var(--sky-deep);text-decoration:underline;text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--sky-deep);outline-offset:2px}
+::placeholder{color:var(--muted);opacity:1}
+h1{text-wrap:balance}
+svg{display:block}
+.wrap{width:min(100%,460px);display:grid;gap:24px;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 0 8px;color:var(--ink);text-decoration:none}
+.brand .mark{width:36px;height:36px;flex:none;display:block}
+.brand .mark svg{width:36px;height:36px;display:block}
+.brandtext{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.brand b{font-family:var(--font-display);font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-0.01em;color:var(--ink)}
+.brand small{font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;color:var(--muted)}
+.card{background:var(--white);border:1px solid var(--line-card);padding:24px;min-width:0;overflow-wrap:anywhere}
+.card.focal{border-color:var(--ink);box-shadow:var(--shadow-focal)}
+h1{font-family:var(--font-display);font-size:24px;font-weight:620;line-height:1.2;letter-spacing:-0.01em;color:var(--ink);margin:0 0 6px}
+.sub{color:var(--muted);font-size:13px;line-height:1.45;margin:0 0 16px;max-width:68ch;overflow-wrap:anywhere}
+label{display:block;font-size:13px;font-weight:500;color:var(--muted);line-height:1.4;margin-bottom:4px}
+input{width:100%;min-height:var(--btn-h);background:var(--white);border:1px solid var(--line-input);border-radius:0;padding:8px 12px;color:var(--ink);font-size:15px;line-height:1.4}
+input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:var(--sky-deep)}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--btn-h);padding:0 16px;border:1px solid var(--ink);border-radius:0;background:var(--ink);color:var(--paper);font-family:var(--font-ui);font-weight:600;font-size:14px;line-height:1.25;text-align:center;text-decoration:none;cursor:pointer;transition:transform var(--m-micro) var(--ease-enter),opacity var(--m-micro) var(--ease-enter)}
+#form .btn{width:100%}
+.btn.ghost{background:var(--white);color:var(--ink);border-color:var(--ink);font-weight:600}
+.btn.quiet{background:transparent;color:var(--ink-soft);border-color:transparent;font-weight:500}
+.btn:active{transform:translateY(1px)}
+.btn[disabled],.btn[aria-busy="true"]{background:var(--white);color:var(--muted);border:1px dashed var(--line-card);cursor:not-allowed;opacity:1;transform:none}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0;font-size:14px;line-height:1.45}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.refusal{border:1px solid var(--danger);background:var(--danger-pale);padding:12px 16px;margin-top:12px;display:grid;gap:8px;min-width:0}
+.refusal.warn{border-color:var(--gold);background:var(--gold-pale);color:var(--brown)}
+.refusal.success{border-color:var(--ok);background:color-mix(in srgb, var(--ok) 10%, var(--white));color:var(--ink)}
+.refusal .head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:0}
+.refusal strong{font-size:14px;font-weight:600}
+.refusal.success strong{color:var(--ok)}
+.refusal p{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.refusal.warn p{color:var(--brown)}
+.refusal code{font-family:var(--font-code);font-size:13px;line-height:1.5;color:var(--muted);display:block;margin-top:0;overflow-wrap:anywhere}
+.refusal.warn code{color:var(--brown)}
+.refusal .btn{margin-top:4px}
+.badge{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;padding:3px 8px;border:1px solid var(--line-quiet);border-radius:0;background:var(--paper-inset);color:var(--ink-soft);white-space:nowrap}
+.badge.bad{color:var(--danger);border-color:var(--danger);background:var(--danger-pale)}
+.badge.warn{color:var(--brown);border-color:var(--gold);background:var(--gold-pale)}
+.badge.good{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb, var(--ok) 10%, var(--white))}
+.badge.good::before{content:"\2713";font-weight:600}
+.badge.warn::before{content:"\26A0";font-weight:600}
+.badge.bad::before{content:"\2715";font-weight:600}
+.hint{color:var(--muted);font-size:13px;line-height:1.45;margin:12px 0 0;max-width:68ch}
+.foot{text-align:center;color:var(--muted);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.foot a{display:inline-flex;align-items:center;min-height:var(--btn-h);color:var(--muted);text-underline-offset:2px}
+.list{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.5}
+.list li{display:flex;gap:8px;align-items:flex-start}
+.list li>span:not(.badge){min-width:0;overflow-wrap:anywhere}
+@media (hover:hover){
+  a:hover{text-decoration:underline}
+  .brand:hover{text-decoration:none}
+  .btn:hover{background:var(--ink-soft);border-color:var(--ink-soft);color:var(--paper);text-decoration:none}
+  .btn.ghost:hover{background:var(--paper-inset);border-color:var(--ink);color:var(--ink)}
+  .btn.quiet:hover{background:transparent;border-color:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+}
+@media (max-width:600px){
+  :root{--fs-display-xl:3rem;--fs-display:2rem;--btn-h:44px}
+  body{padding:24px 16px;align-items:start}
+  .card{padding:16px}
+  .actions .btn{flex:1 1 auto}
+  .foot a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media (max-width:600px),(pointer:coarse){
+  :root{--btn-h:44px}
+  .btn,input{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
 <main class="wrap">
   <div class="brand">
-    <span class="mark" aria-hidden="true">W</span>
-    <span><b>Wickhunter</b><small>control plane</small></span>
+    <span class="mark">
+      <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
+        <circle cx="64" cy="64" r="60" fill="#13202A"/>
+        <g transform="rotate(-4 64 64)">
+          <path
+            d="M25 47H40L51 39H65L78 49H103"
+            stroke="#FFF9EC"
+            stroke-width="8"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+          />
+          <path
+            d="M21 64H38L50 56H64L78 66H107"
+            stroke="#72BDE8"
+            stroke-width="8"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+          />
+          <path
+            d="M25 81H43L53 73H68L82 83H103"
+            stroke="#DCA739"
+            stroke-width="8"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+          />
+        </g>
+      </svg>
+    </span>
+    <span class="brandtext"><b>Currents</b><small>Desk</small></span>
   </div>
 
-  <section class="card" aria-labelledby="title">
+  <section class="card focal" aria-labelledby="title">
     <h1 id="title">Sign in</h1>
-    <p class="sub" id="sub">Checking how this server authenticates…</p>
+    <p class="sub" id="sub">Checking how sign-in works on this server…</p>
     <div id="sessionBox"></div>
     <form id="form" hidden>
       <label for="password">Password</label>
@@ -80,20 +165,20 @@
       </div>
     </form>
     <div id="outcome" aria-live="polite"></div>
-    <p class="hint">This page and the console read the same routes. A loopback-only server answers loopback requests without a session, and it says so here rather than showing a password box that cannot work.</p>
+    <p class="hint">This page and the console read the same routes. A server on this computer answers local requests without a session, so this page says so instead of showing a password box that cannot work.</p>
   </section>
 
   <section class="card" aria-labelledby="runTitle">
-    <h1 id="runTitle" style="font-size:16px">First run</h1>
-    <p class="sub">The same four steps the console shows, read from the routes that own them.</p>
+    <h1 id="runTitle">First run</h1>
+    <p class="sub">The same steps the console shows, read from the routes that own them.</p>
     <ul class="list" id="steps"></ul>
     <div class="actions">
-      <a class="btn quiet" href="/#/login">Open the console checklist</a>
-      <a class="btn quiet" href="/#/dashboard">Go to the dashboard</a>
+      <a class="btn ghost" href="/#/login">Open the console checklist</a>
+      <a class="btn ghost" href="/#/dashboard">Go to the dashboard</a>
     </div>
   </section>
 
-  <div class="foot" id="foot">reading this server…</div>
+  <div class="foot" id="foot">Reading this server…</div>
 </main>
 
 <script type="module">
@@ -165,7 +250,7 @@ function refusal(result, what) {
 function kv(pairs) {
   const dl = node("dl", { cls: "kv" });
   for (const [key, value] of pairs) {
-    dl.append(node("dt", { text: key }), node("dd", { text: value === null || value === undefined ? "—" : String(value) }));
+    dl.append(node("dt", { text: key }), node("dd", { text: value === null || value === undefined ? "Not read" : String(value) }));
   }
   return dl;
 }
@@ -190,22 +275,22 @@ const bots = document_ && Array.isArray(document_.bots)
   : [];
 
 el("foot").textContent = health.ok
-  ? `build ${health.data.version} · ${session.ok && session.data && session.data.localOnly ? "loopback-only · no login" : "session read ok"}`
+  ? `build ${health.data.version}, ${session.ok && session.data && session.data.localOnly ? "local only, no login" : "session read ok"}`
   : "the health route did not answer";
 
 const box = el("sessionBox");
 if (!session.ok) {
-  el("sub").textContent = "The session route was refused, so this page cannot tell how the server authenticates.";
+  el("sub").textContent = "The session route was refused, so this page cannot tell how sign-in works on this server.";
   box.append(refusal(session, "Session read"));
 } else {
   const data = session.data;
   el("sub").textContent = data.enabled === false
-    ? "This server answers loopback requests only and has no session store, so there is no password to enter."
-    : "Enter the dashboard password configured on this server.";
+    ? "This server answers requests from this computer only and has no session store, so there is no password to enter."
+    : "Enter the dashboard password set on this server.";
   box.append(kv([
-    ["Authenticated", data.authed ? "yes" : "no"],
-    ["Login enabled", data.enabled === false ? "no" : "yes"],
-    ["Loopback only", data.localOnly ? "yes" : "no"],
+    ["Signed in", data.authed ? "yes" : "no"],
+    ["Password sign-in", data.enabled === false ? "no" : "yes"],
+    ["Local only", data.localOnly ? "yes" : "no"],
   ]));
   if (data.enabled !== false) el("form").hidden = false;
 }
@@ -217,10 +302,10 @@ el("form").addEventListener("submit", async (event) => {
   submit.textContent = "Signing in…";
   const result = await api("/api/auth/login", { method: "POST", body: { password: el("password").value } });
   outcome.replaceChildren(result.ok
-    ? node("div", { cls: "refusal", style: "border-color:rgba(47,208,138,.35);background:rgba(47,208,138,.1)" },
+    ? node("div", { cls: "refusal success" },
         node("strong", { text: "The server accepted the sign-in." }),
         node("p", { text: "Open the console to continue." }),
-        node("a", { cls: "btn quiet", href: "/#/dashboard", text: "Open the console" }))
+        node("a", { cls: "btn ghost", href: "/#/dashboard", text: "Open the console" }))
     : refusal(result, "Sign in"));
   submit.disabled = false;
   submit.textContent = "Sign in";
@@ -229,25 +314,25 @@ el("form").addEventListener("submit", async (event) => {
 const stepsData = [
   {
     done: health.ok,
-    text: health.ok ? `Control plane reachable, version ${health.data.version}.` : `Control plane unreachable: ${health.message}`,
+    text: health.ok ? `Desk server reachable, version ${health.data.version}.` : `Desk server unreachable: ${health.message}`,
   },
   {
     done: Boolean(session.ok),
     text: session.ok && session.data.enabled === false
-      ? "No login exists on this install; the session route reports loopback only."
+      ? "No login exists on this install; the session route reports local only."
       : "Session read answered.",
   },
   {
     done: Boolean(state && (state.accounts || []).length),
     text: (state && (state.accounts || []).length)
-      ? `${state.accounts.length} exchange account(s) stored.`
+      ? `${state.accounts.length} exchange account${state.accounts.length === 1 ? "" : "s"} stored.`
       : "No exchange account is connected, so nothing can be traded yet.",
   },
   {
     done: Boolean(license.ok && license.data.valid),
     text: license.ok && license.data.valid
       ? "Licence valid."
-      : (license.ok && license.data.banner ? license.data.banner : "The licence status could not be read."),
+      : (license.ok && license.data.banner ? license.data.banner : "The licence could not be read."),
   },
   {
     done: bots.some((bot) => bot.created),

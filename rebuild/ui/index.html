@@ -1,184 +1,288 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Wickhunter · control plane</title>
-<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light">
+<title>Currents Desk</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDdXJyZW50cyBtYXJrIj4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzEzMjAyQSIvPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKC00IDY0IDY0KSI+CiAgICA8cGF0aAogICAgICBkPSJNMjUgNDdINDBMNTEgMzlINjVMNzggNDlIMTAzIgogICAgICBzdHJva2U9IiNGRkY5RUMiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjEgNjRIMzhMNTAgNTZINjRMNzggNjZIMTA3IgogICAgICBzdHJva2U9IiM3MkJERTgiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjUgODFINDNMNTMgNzNINjhMODIgODNIMTAzIgogICAgICBzdHJva2U9IiNEQ0E3MzkiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..650&family=Fraunces:opsz,wght@9..144,520..700&display=swap" rel="stylesheet">
 <style>
 :root{
-  color-scheme:dark;
-  --ground:#0a0c12; --raised:#11141d; --inset:#0d1017; --overlay:#161a26;
-  --line:#212736; --line-soft:#1a1f2c;
-  --ink:#e9ecf5; --muted:#96a0b8; --dim:#7d8798;
-  --accent:#8f86ff; --accent-fill:#6259ee;
-  --accent-dim:rgba(111,104,242,.14); --accent-line:rgba(111,104,242,.38);
-  --long:#2fd08a; --long-dim:rgba(47,208,138,.12);
-  --short:#f0556e; --short-dim:rgba(240,85,110,.12);
-  --warn:#f2a93b; --warn-dim:rgba(242,169,59,.12);
-  --r:14px; --r-sm:10px;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+  --paper:#fff9ec; --paper-inset:#f8efe0; --white:#ffffff;
+  --ink:#13202a; --ink-soft:#344550; --muted:#4e5c62; --ink-faint:#858f92; --rule:#d6d8d1;
+  --line-card:#ada695; --line-row:#ece6db; --line-input:#87857a; --line-quiet:#d4c8b0; --line-control:var(--ink);
+  --on-ink-line:#73868b; --on-ink-soft:#b9c8cc;
+  --sky:#72bde8; --sky-pale:#d7f0ff; --sky-deep:#1d6f9d;
+  --gold:#dca739; --gold-pale:#fff1b9; --brown:#72521d;
+  --gain:#1f4f8a; --gain-pale:#e8eef6; --loss:#a14400; --loss-pale:#fbeadf;
+  --ok:#236747; --danger:#9b2c2c; --danger-pale:#fce8e6;
+  --gain-1:#c9d9ec; --gain-2:#a3bfdf; --gain-3:#7ea3cf;
+  --loss-1:#f6d3bb; --loss-2:#efb48c; --loss-3:#e0905d;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px;
+  --font-display:Fraunces, Georgia, serif;
+  --font-ui:'Bricolage Grotesque', 'Avenir Next', system-ui, sans-serif;
+  --font-num:'Bricolage Grotesque', 'Avenir Next', system-ui, sans-serif;
+  --font-code:ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --fs-display-xl:4.5rem; --fs-display:2.5rem; --fs-h2:1.5rem; --fs-h3:1.125rem;
+  --fs-body:0.9375rem; --fs-meta:13px; --fs-micro:13px;
+  --lh-tight:1; --lh-head:1.12; --lh-body:1.5; --track-hero:-0.03em; --track-head:-0.015em;
+  --shadow-focal:4px 4px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  --btn-h:40px;
+  --m-micro:120ms; --m-short:160ms; --m-macro:200ms; --m-long:280ms;
+  --m-event:320ms; --m-reveal:360ms; --m-fade:600ms;
+  --ease-enter:cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-move:cubic-bezier(0.3, 0, 0, 1);
+  --ease-exit:cubic-bezier(0.4, 0, 1, 1);
 }
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box;border-radius:0}
+html,body{margin:0;max-width:100%;background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+body{min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
-input,select,textarea{font:inherit}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+input,select,textarea{font:inherit;color:inherit}
+a{color:var(--sky-deep);text-decoration:underline;text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--sky-deep);outline-offset:2px}
+::placeholder{color:var(--muted);opacity:1}
+h1,h2,h3{text-wrap:balance}
+svg{display:block}
 .app{display:flex;min-height:100vh}
-/* ---------------- side ---------------- */
-.side{width:218px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;
-  background:linear-gradient(180deg,#0e1119,#0a0c12);border-right:1px solid var(--line-soft);padding:16px 10px 12px}
-.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;border-bottom:1px solid var(--line-soft);margin-bottom:12px;color:var(--ink)}
-.brand:hover{text-decoration:none}
-.brand .mark{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;
-  background:linear-gradient(160deg,var(--accent-fill),#3b34a8);color:#fff;font:800 15px var(--sans);box-shadow:0 8px 20px #0007}
-.brand b{display:block;font-size:14.5px;line-height:1.2;letter-spacing:-.01em}
-.brand small{display:block;font-size:9px;letter-spacing:2.2px;text-transform:uppercase;color:var(--dim);margin-top:1px}
+
+/* Sidebar */
+.side{width:244px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;background:var(--paper);border-right:1px solid var(--line-card);padding:16px 12px 12px}
+.brand{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 8px 16px;border-bottom:1px solid var(--line-card);margin-bottom:16px;color:var(--ink);text-decoration:none}
+.brand .mark{width:36px;height:36px;flex:none;display:block}
+.brand .mark svg{width:36px;height:36px;display:block}
+.brandtext{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.brand b{font-family:var(--font-display);font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-0.01em;color:var(--ink)}
+.brand small{font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;color:var(--muted)}
 .nav{display:flex;flex-direction:column;gap:2px}
-.navgroup{margin-top:10px}
+.navgroup{margin-top:16px}
 .navgroup:first-child{margin-top:0}
-.navlabel{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650;padding:0 10px 4px}
-.nitem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:9px;
-  color:var(--muted);font-size:13px;font-weight:550;border:1px solid transparent}
-.nitem:hover{background:#ffffff07;color:var(--ink);text-decoration:none}
-.nitem[aria-current="page"]{background:var(--raised);border-color:var(--line);color:var(--ink)}
-.nitem .dotmark{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;flex:none}
-.nitem[aria-current="page"] .dotmark{opacity:1;color:var(--accent)}
-.sidefoot{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--line-soft);font:500 10px var(--mono);color:var(--dim);line-height:1.6;overflow-wrap:anywhere}
-/* ---------------- main ---------------- */
+.navlabel{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35;padding:0 12px 4px}
+.nitem{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;padding:8px 12px;border:1px solid transparent;border-left:4px solid transparent;color:var(--ink-soft);font-size:14px;font-weight:500;line-height:1.35;text-decoration:none;overflow-wrap:anywhere}
+.nitem .dotmark{width:6px;height:6px;background:currentColor;opacity:0.45;flex:none}
+.nitem[aria-current="page"]{background:var(--sky-pale);border-left-color:var(--ink);color:var(--ink);font-weight:600}
+.nitem[aria-current="page"] .dotmark{opacity:1;color:var(--ink)}
+.sidefoot{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line-row);font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+
+/* Main and ink top bar */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20;
-  padding:10px 24px;border-bottom:1px solid var(--line-soft);background:rgba(10,12,18,.9);backdrop-filter:blur(8px)}
-.ctxwrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
-.ctxwrap .lbl{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:650}
-.topright{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono);letter-spacing:.02em;
-  padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.chip.on{color:var(--long);border-color:rgba(47,208,138,.35);background:var(--long-dim)}
-.chip.bad{color:var(--short);border-color:rgba(240,85,110,.35);background:var(--short-dim)}
-.chip.warn{color:var(--warn);border-color:rgba(242,169,59,.35);background:var(--warn-dim)}
-.chip.mute{color:var(--dim)}
+.top{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;position:sticky;top:0;z-index:20;padding:12px 24px;background:var(--ink);color:var(--paper);border-bottom:1px solid var(--ink)}
+.ctxwrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+.ctxwrap .lbl{font-size:13px;font-weight:500;color:var(--on-ink-soft);line-height:1.35}
+.topright{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;max-width:100%;padding:6px 10px;border:1px solid var(--on-ink-line);background:transparent;color:var(--on-ink-soft);font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;letter-spacing:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.chip.on{border-color:var(--sky);color:var(--paper)}
+.chip.on::before{content:"";width:8px;height:8px;background:var(--sky);flex:none}
+.chip.bad{border-color:var(--danger);background:var(--danger-pale);color:var(--danger)}
+.chip.warn{border-color:var(--gold);background:var(--gold-pale);color:var(--brown)}
+.chip.mute{color:var(--on-ink-soft);border-color:var(--on-ink-line)}
 .chip.tap{cursor:pointer}
 #licbar:empty{display:none}
-.licbar{margin:0;padding:9px 24px;border-bottom:1px solid var(--line-soft);background:var(--warn-dim);color:var(--warn);
-  font-size:12.5px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.licbar b{font-weight:700}
-#view{padding:20px 24px 64px;width:100%;max-width:1220px;margin:0 auto;display:grid;gap:14px;align-content:start;min-height:50vh}
-.hero{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:0 0 2px}
-.hero h1{font-size:21px;line-height:1.2;margin:0;letter-spacing:-.02em}
-.hero p{margin:0;color:var(--muted);font-size:13px;max-width:74ch}
+.licbar{margin:0;padding:12px 24px;border-bottom:1px solid var(--gold);background:var(--gold-pale);color:var(--brown);font-size:13px;line-height:1.45;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
+.licbar b{font-weight:600}
+.licbar a{color:var(--brown);font-weight:600}
+#view a:not(.btn),.licbar a,.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn-h);min-width:var(--btn-h)}
+
+#view{padding:24px 24px 64px;width:100%;max-width:1248px;margin:0 auto;display:grid;gap:24px;align-content:start;min-height:50vh;min-width:0}
+.hero{display:flex;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin:0}
+.hero>div:first-child{min-width:0}
+.hero h1{font-family:var(--font-display);font-size:40px;font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
+.hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.5;max-width:68ch;overflow-wrap:anywhere}
 .hero .spacer{flex:1}
-.foot{padding:0 24px 26px;max-width:1220px;width:100%;margin:0 auto;color:var(--dim);font-size:11px;font-family:var(--mono);display:flex;gap:12px;flex-wrap:wrap}
-/* ---------------- cards & tiles ---------------- */
-.card{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
-.card>h2{font-size:13px;letter-spacing:.02em;margin:0;font-weight:700}
-.card>.sub{margin:3px 0 0;color:var(--muted);font-size:12.5px;max-width:82ch}
-.cardbody{margin-top:13px;min-width:0}
-.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:start}
-.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
-.tile{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-width:0}
-.tile .k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:650}
-.tile .v{font:650 20px/1.25 var(--mono);margin-top:5px;letter-spacing:-.02em;overflow-wrap:anywhere}
-.tile .d{font-size:11.5px;color:var(--muted);margin-top:3px}
-.kv{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:7px 18px;margin:0;font-size:13px}
-.kv dt{color:var(--muted)}
-.kv dd{margin:0;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-/* ---------------- tables ---------------- */
-.tw{overflow-x:auto;max-width:100%}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th{text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:650;
-  padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top;white-space:nowrap}
-tr:last-child td{border-bottom:none}
+.foot{padding:0 24px 32px;max-width:1248px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
+
+/* Cards, grid and tiles */
+.card{background:var(--white);border:1px solid var(--line-card);padding:24px;min-width:0;overflow-wrap:anywhere}
+.card.focal{border-color:var(--ink);box-shadow:var(--shadow-focal)}
+.card.focal:has(> .cardlink){padding-top:0}
+.card.focal>.cardlink{background:var(--sky-pale);margin:0 -24px 16px;padding:12px 24px;border-bottom:1px solid var(--ink)}
+.card h2,.card>h2,.cardlink h2{font-family:var(--font-display);font-size:24px;font-weight:620;line-height:1.2;letter-spacing:-0.01em;color:var(--ink);margin:0}
+.card .card h2{font-size:20px;font-weight:600}
+.card>.sub,.card .sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45;max-width:82ch;overflow-wrap:anywhere}
+.cardbody{margin-top:16px;min-width:0}
+.cardlink{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
+.cardlink>div{min-width:0}
+.cardlink .actions{margin-top:0}
+.card.inset{background:var(--paper-inset);border:0;border-left:2px solid var(--line-card);padding:16px;box-shadow:none}
+.card.inset h2{font-size:20px;font-weight:600}
+.card.inset th,.card.inset td{padding:8px}
+.cols{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start}
+.tiles{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.tiles.spaced{margin-bottom:16px}
+.tile{background:var(--white);border:1px solid var(--line-card);padding:16px;min-width:0}
+.tile .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
+.tile .v{font-family:var(--font-num);font-size:28px;font-weight:600;line-height:1.1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
+.tile .v.up{color:var(--gain)}
+.tile .v.down{color:var(--loss)}
+.tile .d{font-size:13px;line-height:1.4;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:8px 24px;margin:0;font-size:14px;line-height:1.45}
+.kv dt{color:var(--muted);font-weight:400}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+
+/* Tables */
+.tw{background:var(--white);border:1px solid var(--line-row);overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
+thead{background:var(--white)}
+th{text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line-card);white-space:nowrap;vertical-align:bottom}
+td{padding:10px 12px;border-bottom:1px solid var(--line-row);vertical-align:top;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
 th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
-td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:140px}
-.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.nil{color:var(--dim);font-family:var(--mono);cursor:help}
-.up{color:var(--long)}
-.down{color:var(--short)}
-/* ---------------- states ---------------- */
-.load{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;padding:16px 2px}
-.spin{width:13px;height:13px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .7s linear infinite;flex:none}
-@keyframes spin{to{transform:rotate(360deg)}}
-.refusal{border:1px solid rgba(240,85,110,.28);background:var(--short-dim);border-radius:var(--r-sm);padding:12px 14px;display:grid;gap:6px}
-.refusal.warn{border-color:rgba(242,169,59,.3);background:var(--warn-dim)}
-.rhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.rhead strong{font-size:13px}
-.rkind{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
-.rsay{margin:0;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
-.rreq{margin:0;font:11.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
-.hint{margin:0;color:var(--muted);font-size:12px;max-width:80ch}
-.badge{display:inline-flex;align-items:center;font:700 10px var(--mono);letter-spacing:.04em;
-  padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.badge.bad{color:var(--short);border-color:rgba(240,85,110,.4);background:rgba(240,85,110,.1)}
-.badge.warn{color:var(--warn);border-color:rgba(242,169,59,.4);background:rgba(242,169,59,.1)}
-.badge.good{color:var(--long);border-color:rgba(47,208,138,.4);background:rgba(47,208,138,.1)}
-.badge.mute{color:var(--dim)}
-.empty{border:1px dashed var(--line);border-radius:var(--r-sm);padding:22px 18px;text-align:center}
-.empty .big{font-weight:650;font-size:13.5px;margin:0 auto 4px;max-width:70ch}
-.empty p{margin:0;color:var(--muted);font-size:12.5px;max-width:70ch;margin-inline:auto}
-details{border-top:1px solid var(--line-soft);padding-top:8px;margin-top:8px}
-details>summary{cursor:pointer;color:var(--muted);font-size:11.5px;list-style:none}
-details>summary::-webkit-details-marker{display:none}
-details>summary:before{content:"▸ ";color:var(--dim)}
-details[open]>summary:before{content:"▾ "}
-pre{margin:8px 0 0;padding:10px;background:var(--inset);border:1px solid var(--line);border-radius:8px;
-  font:11.5px/1.5 var(--mono);color:var(--muted);overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
-.log{display:grid;gap:8px}
+td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:200px}
+td a{color:var(--sky-deep);font-weight:500}
+tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
+.mono{font-family:var(--font-code);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.nil{color:var(--muted);cursor:help}
+.up{color:var(--gain)}
+.down{color:var(--loss)}
+
+/* States */
+.load{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:15px;padding:16px 0}
+.spin{width:14px;height:14px;background:var(--sky-deep);border:2px solid var(--ink);flex:none}
+.refusal{border:1px solid var(--danger);background:var(--danger-pale);padding:16px;display:grid;gap:8px;min-width:0}
+.refusal.warn{border-color:var(--gold);background:var(--gold-pale);color:var(--brown)}
+.rhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rhead strong{font-size:15px;font-weight:600}
+.refusal.warn .rhead strong,.refusal.warn .rsay,.refusal.warn .rkind,.refusal.warn .hint{color:var(--brown)}
+.rkind{font-size:13px;color:var(--muted)}
+.rsay{margin:0;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+.rreq{margin:0;font-family:var(--font-code);font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.refusal.warn .rreq{color:var(--brown)}
+.hint{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:82ch;overflow-wrap:anywhere}
+.badge{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;padding:3px 8px;border:1px solid var(--line-quiet);border-radius:0;background:var(--paper-inset);color:var(--ink-soft);white-space:nowrap}
+.badge.bad{color:var(--danger);border-color:var(--danger);background:var(--danger-pale)}
+.badge.warn{color:var(--brown);border-color:var(--gold);background:var(--gold-pale)}
+.badge.good{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb, var(--ok) 10%, var(--white))}
+.badge.mute{color:var(--muted);border-color:var(--line-quiet);background:var(--paper-inset)}
+.badge.good::before{content:"\2713";font-weight:600}
+.badge.warn::before{content:"\26A0";font-weight:600}
+.badge.bad::before{content:"\2715";font-weight:600}
+.empty{border-left:2px solid var(--line-card);padding:4px 0 4px 12px;color:var(--muted);max-width:82ch}
+.empty .big{font-weight:600;font-size:15px;color:var(--ink-soft);margin:0 0 4px;max-width:70ch}
+.empty p{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:70ch}
+#view details{border-top:1px solid var(--line-row);padding-top:8px;margin-top:12px}
+#view details>summary{display:flex;align-items:center;gap:8px;min-height:var(--btn-h);cursor:pointer;color:var(--ink-soft);font-size:13px;font-weight:500;list-style:none}
+#view details>summary::-webkit-details-marker{display:none}
+#view details>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform var(--m-macro) var(--ease-enter);flex:none;margin-left:2px}
+#view details[open]>summary::before{transform:rotate(45deg)}
+#view pre{margin:8px 0 0;padding:12px;background:var(--paper-inset);border:1px solid var(--line-card);font-family:var(--font-code);font-size:13px;line-height:1.5;color:var(--ink-soft);overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
+.log{display:grid;gap:12px}
 .log:empty{display:none}
-.okline{display:flex;gap:8px;align-items:baseline;margin:0;font-size:12.5px;color:var(--ink)}
-/* ---------------- forms ---------------- */
-.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.btn{display:inline-flex;align-items:center;gap:7px;font-weight:650;font-size:12.5px;color:#fff;
-  background:var(--accent-fill);border-radius:9px;padding:8px 14px;border:1px solid transparent}
-.btn:hover{filter:brightness(1.1);text-decoration:none}
-.btn.ghost{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-line)}
-.btn.quiet{color:var(--muted);background:transparent;border-color:var(--line)}
-.btn.quiet:hover{color:var(--ink);background:#ffffff08}
-.btn.danger{color:var(--short);background:var(--short-dim);border-color:rgba(240,85,110,.35)}
-.btn.sm{padding:5px 10px;font-size:11.5px;border-radius:8px}
-.btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}
-.formgrid{display:grid;gap:10px 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
-.formgrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.okline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;font-size:14px;color:var(--ink)}
+
+/* Actions and controls */
+.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.actions.flush{margin-top:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--btn-h);padding:0 16px;border:1px solid var(--ink);border-radius:0;background:var(--ink);color:var(--paper);font-family:var(--font-ui);font-weight:600;font-size:14px;line-height:1.25;text-align:center;text-decoration:none;cursor:pointer;transition:transform var(--m-micro) var(--ease-enter),opacity var(--m-micro) var(--ease-enter)}
+.btn.ghost{background:var(--white);color:var(--ink);border-color:var(--ink);font-weight:600}
+.btn.quiet{background:transparent;color:var(--ink-soft);border-color:transparent;font-weight:500}
+.btn.danger{background:var(--white);color:var(--danger);border-color:var(--danger);font-weight:600}
+.btn.sm{padding:0 12px;font-size:13px}
+.top .btn.quiet{color:var(--paper);border-color:var(--on-ink-line);font-weight:500}
+.btn:active{transform:translateY(1px)}
+.btn[disabled],.btn[aria-busy="true"]{background:var(--white);color:var(--muted);border:1px dashed var(--line-card);cursor:not-allowed;opacity:1;transform:none}
+.btn.quiet[disabled],.btn.quiet[aria-busy="true"]{background:transparent}
+
+/* Forms */
+.formgrid{display:grid;gap:16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.formgrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .field{display:grid;gap:4px;min-width:0}
-.field>label{font-size:11px;font-weight:650;color:var(--muted);overflow-wrap:anywhere}
-.field input,.field select,.field textarea{width:100%;background:var(--inset);border:1px solid var(--line);
-  border-radius:8px;padding:7px 9px;color:var(--ink);font-size:13px;min-width:0}
-.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent-line);outline:none;box-shadow:0 0 0 3px var(--accent-dim)}
-.field textarea{font-family:var(--mono);font-size:12px;min-height:64px;resize:vertical}
-.field .help{font-size:11px;color:var(--dim)}
-.field.check{display:flex;align-items:center;gap:8px}
-.field.check label{font-size:12.5px;color:var(--ink);font-weight:550}
-.field.check input{width:auto}
-.sectionhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:16px 0 8px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.field>label{font-size:13px;font-weight:500;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+.field input,.field select,.field textarea,.cardbody>input{width:100%;min-width:0;min-height:var(--btn-h);background:var(--white);border:1px solid var(--line-input);border-radius:0;padding:8px 12px;color:var(--ink);font-size:15px;line-height:1.4}
+.field input:focus,.field select:focus,.field textarea:focus,.cardbody>input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:var(--sky-deep)}
+.field textarea{min-height:96px;resize:vertical;font-family:var(--font-ui)}
+.field .help{font-size:13px;color:var(--muted);line-height:1.4}
+.field.check{display:flex;align-items:center;gap:10px;min-height:var(--btn-h)}
+.field.check input{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--sky-deep);flex:none}
+.field.check label{font-size:14px;color:var(--ink);font-weight:500}
+.span-all{grid-column:1/-1}
+.sectionhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 16px;padding-top:16px;border-top:1px solid var(--line-row)}
 .sectionhead:first-child{margin-top:0;padding-top:0;border-top:0}
-.sectionhead h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;font-weight:700}
-.sectionhead .path{font:10.5px var(--mono);color:var(--dim)}
+.sectionhead h3{font-family:var(--font-ui);font-size:18px;font-weight:600;line-height:1.3;color:var(--ink);margin:0}
+.sectionhead .path{font-family:var(--font-code);font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .sectionhead .spacer{flex:1}
-.dirty{color:var(--warn);font-size:11.5px}
-.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.list li{display:flex;gap:9px;align-items:baseline;font-size:12.5px;color:var(--ink)}
-.list li .k{color:var(--muted);min-width:0}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--inset)}
-.seg button{padding:5px 11px;font-size:11.5px;color:var(--muted);border-right:1px solid var(--line)}
+.dirty{background:var(--gold-pale);color:var(--brown);font-size:13px;font-weight:500;line-height:1.35;padding:3px 8px;border:1px solid var(--gold)}
+.list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.list li{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;font-size:14px;line-height:1.5;color:var(--ink)}
+.list li>span:not(.badge){min-width:0;overflow-wrap:anywhere}
+.list li .k{color:var(--muted)}
+.list li strong{font-weight:600;color:var(--ink)}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-card);background:var(--white)}
+.seg button{min-height:var(--btn-h);padding:0 12px;font-size:14px;color:var(--ink-soft);border-right:1px solid var(--line-row);background:var(--white)}
 .seg button:last-child{border-right:0}
-.seg button[aria-pressed="true"]{background:var(--accent-dim);color:var(--ink)}
-.cardlink{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.seg button[aria-pressed="true"]{background:var(--sky-pale);color:var(--ink);font-weight:600}
+.grid-list{display:grid;gap:16px}
+.mini-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.chart-box{position:relative;min-height:230px;border:1px solid var(--line-card);background:var(--white);display:grid;place-items:center;text-align:center;padding:24px}
+.chart-note{max-width:60ch;min-width:0}
+.chart-note-title{font-weight:600;margin-bottom:8px;font-size:15px}
+.noscript-note{padding:20px;margin:0;font-size:15px}
+
+/* Hover only on capable pointers */
+@media (hover:hover){
+  a:hover{text-decoration:underline}
+  .brand:hover{text-decoration:none}
+  .nitem:hover{background:var(--paper-inset);color:var(--ink);text-decoration:none}
+  .nitem[aria-current="page"]:hover{background:var(--sky-pale)}
+  .btn:hover{background:var(--ink-soft);border-color:var(--ink-soft);color:var(--paper);text-decoration:none}
+  .btn.ghost:hover{background:var(--paper-inset);border-color:var(--ink);color:var(--ink)}
+  .btn.quiet:hover{background:transparent;border-color:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  .btn.danger:hover{background:var(--danger-pale);border-color:var(--danger);color:var(--danger)}
+  .top .btn.quiet:hover{background:var(--ink-soft);border-color:var(--on-ink-line);color:var(--paper);text-decoration:none}
+  tbody tr:hover td{background:var(--paper-inset)}
+  .seg button:hover{background:var(--paper-inset);color:var(--ink)}
+}
+
+/* Narrow desktop and phone */
 @media (max-width:900px){
   .app{flex-direction:column}
-  .side{width:auto;position:static;height:auto;border-right:0;border-bottom:1px solid var(--line-soft);padding:12px}
-  .nav{flex-direction:row;flex-wrap:wrap;gap:4px}
+  .side{width:100%;height:auto;position:static;overflow:visible;border-right:0;border-bottom:1px solid var(--line-card);padding:12px 16px}
+  .brand{padding:0 0 8px;border-bottom:0;margin:0;width:fit-content}
+  .nav{flex-direction:row;flex-wrap:nowrap;gap:4px;overflow-x:auto;max-width:100%;padding:4px 0;scrollbar-width:thin;overscroll-behavior-inline:contain}
   .navgroup{display:contents}
   .navlabel{display:none}
-  .sidefoot{margin-top:10px;border-top:0;padding:4px 2px 0}
-  .top{padding:9px 14px}
-  #view{padding:14px 14px 50px}
-  .foot{padding:0 14px 20px}
-  .licbar{padding:9px 14px}
+  .nitem{flex:0 0 auto;width:auto;min-height:44px;padding:8px 12px;white-space:nowrap}
+  .sidefoot{margin-top:4px;border-top:1px solid var(--line-row);padding:8px 0 0;display:flex;gap:4px 12px;flex-wrap:wrap}
+  .top{position:static;padding:12px 16px;gap:8px 12px}
+  .topright{margin-left:0}
+  .licbar{padding:12px 16px}
+  #view{padding:24px 16px 48px;gap:20px}
+  .foot{padding:0 16px 24px}
+  .card{padding:16px}
+  .card.focal:has(> .cardlink){padding-top:0}
+  .card.focal>.cardlink{margin:0 -16px 16px;padding:12px 16px}
+  .cols{gap:20px}
+  .hero h1{font-size:36px}
+}
+@media (max-width:600px){
+  :root{--fs-display-xl:3rem;--fs-display:2rem;--btn-h:44px}
+  .hero{flex-direction:column;align-items:flex-start;gap:12px}
+  .hero h1{font-size:32px}
+  .hero .spacer{display:none}
+  .kv{grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 16px}
+  .actions{gap:10px}
+  .chart-box{padding:16px}
+  .top{padding:10px 16px;gap:6px 8px}
+  .ctxwrap,.topright{display:contents}
+  .chip{min-height:28px;padding:4px 8px}
+}
+@media (max-width:600px),(pointer:coarse){
+  :root{--btn-h:44px}
+  .btn,.nitem,summary,.seg button,.field input,.field select,.field textarea,.cardbody>input{min-height:44px}
+  .field.check{min-height:44px}
+  .field.check input{min-height:0}
+  .brand{min-height:44px}
+  #view a:not(.btn),.licbar a,.foot a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media (forced-colors:active){
+  .card.focal{outline:1px solid CanvasText}
+  .nitem[aria-current="page"]{border-left-color:Highlight}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
 </head>
@@ -186,11 +290,38 @@ pre{margin:8px 0 0;padding:10px;background:var(--inset);border:1px solid var(--l
 <div class="app">
   <aside class="side">
     <a class="brand" href="#/dashboard">
-      <span class="mark" aria-hidden="true">W</span>
-      <span><b>Wickhunter</b><small>control plane</small></span>
+      <span class="mark" aria-hidden="true">
+        <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
+          <circle cx="64" cy="64" r="60" fill="#13202A"/>
+          <g transform="rotate(-4 64 64)">
+            <path
+              d="M25 47H40L51 39H65L78 49H103"
+              stroke="#FFF9EC"
+              stroke-width="8"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+            />
+            <path
+              d="M21 64H38L50 56H64L78 66H107"
+              stroke="#72BDE8"
+              stroke-width="8"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+            />
+            <path
+              d="M25 81H43L53 73H68L82 83H103"
+              stroke="#DCA739"
+              stroke-width="8"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+            />
+          </g>
+        </svg>
+      </span>
+      <span class="brandtext"><b>Currents</b><small>Desk</small></span>
     </a>
     <nav class="nav" id="nav" aria-label="Screens"></nav>
-    <div class="sidefoot" id="sidefoot">reading the control plane…</div>
+    <div class="sidefoot" id="sidefoot">Reading the desk…</div>
   </aside>
   <div class="main">
     <header class="top">
@@ -200,11 +331,11 @@ pre{margin:8px 0 0;padding:10px;background:var(--inset);border:1px solid var(--l
       </div>
     </header>
     <div id="licbar"></div>
-    <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the control plane…</div></main>
+    <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the desk…</div></main>
     <footer class="foot" id="foot"></footer>
   </div>
 </div>
-<noscript><p style="padding:20px">This console is a JavaScript application: it reads the local control plane over HTTP. Without JavaScript it can show nothing.</p></noscript>
+<noscript><p class="noscript-note">This console is a JavaScript application: it reads the local server over HTTP. Without JavaScript it can show nothing.</p></noscript>
 
 <script type="module" id="core">
 "use strict";
@@ -362,7 +493,7 @@ function empty(title, sub) {
 
 function nil(title) {
   return h("span.nil", {
-    text: "\u2014",
+    text: "Not read",
     title: title || "null from the API: nothing has been read, measured or recorded yet",
   });
 }
@@ -466,7 +597,7 @@ function button(label, handler, options = {}) {
 }
 
 /* ----------------------------------------------------------- formatting - */
-const DASH = "\u2014";
+const NOT_READ = "Not read";
 const usdFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 2 });
 const numFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const whenFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -475,30 +606,30 @@ const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 const fmt = {
   // Formatters return plain text, never a DOM node: they are used inside
   // template strings as well as in cells, and a node there reads [object …].
-  // A null becomes an em dash; the panels handle nulls themselves when they
+  // A null becomes a plain not-read label; the panels handle nulls themselves when they
   // want the explanatory tooltip.
-  usd(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? DASH : usdFormat.format(Number(value)); },
+  usd(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? NOT_READ : usdFormat.format(Number(value)); },
   num(value, digits) {
-    if (value === null || value === undefined || !Number.isFinite(Number(value))) return DASH;
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return NOT_READ;
     if (digits !== undefined) return Number(value).toFixed(digits);
     return numFormat.format(Number(value));
   },
   pct(value) {
-    if (value === null || value === undefined || !Number.isFinite(Number(value))) return DASH;
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return NOT_READ;
     return `${numFormat.format(Number(value))}%`;
   },
-  int(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? DASH : String(Math.trunc(Number(value))); },
+  int(value) { return value === null || value === undefined || !Number.isFinite(Number(value)) ? NOT_READ : String(Math.trunc(Number(value))); },
   when(ms) {
-    if (ms === null || ms === undefined || ms === "") return DASH;
+    if (ms === null || ms === undefined || ms === "") return NOT_READ;
     const date = typeof ms === "number" ? new Date(ms) : new Date(String(ms));
-    return Number.isNaN(date.getTime()) ? DASH : whenFormat.format(date);
+    return Number.isNaN(date.getTime()) ? NOT_READ : whenFormat.format(date);
   },
   clock(ms) {
     const date = typeof ms === "number" ? new Date(ms) : new Date(String(ms || Date.now()));
     return Number.isNaN(date.getTime()) ? "" : clockFormat.format(date);
   },
   dur(ms) {
-    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return DASH;
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return NOT_READ;
     const total = Math.max(0, Math.round(Number(ms) / 1000));
     const hours = Math.floor(total / 3600);
     const minutes = Math.floor((total % 3600) / 60);
@@ -696,6 +827,15 @@ function setActiveNav(id) {
     if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  const nav = document.getElementById("nav");
+  const active = nav ? nav.querySelector('.nitem[aria-current="page"]') : null;
+  if (nav && active && nav.scrollWidth > nav.clientWidth) {
+    const navRect = nav.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    if (activeRect.left < navRect.left || activeRect.right > navRect.right) {
+      nav.scrollLeft += (activeRect.left - navRect.left) - (nav.clientWidth - activeRect.width) / 2;
+    }
+  }
 }
 
 async function loadChrome() {
@@ -750,11 +890,11 @@ function renderChrome() {
   const session = gateway.session;
   if (session && session.ok && session.data) {
     right.append(h("span.chip", {
-      text: session.data.localOnly ? "loopback · no sign-in" : (session.data.authed ? "signed in" : "signed out"),
-      title: session.data.enabled === false ? "This server has no login: it answers loopback requests only." : "GET /api/auth/session",
+      text: session.data.localOnly ? "local only, no sign-in" : (session.data.authed ? "signed in" : "signed out"),
+      title: session.data.enabled === false ? "This server has no login; it answers requests from this computer only." : "GET /api/auth/session",
     }));
   } else if (session) {
-    right.append(h("span.chip.bad", { text: `session ${session.status || "?"}`, title: session.message }));
+    right.append(h("span.chip.bad", { text: `session read refused (${session.status || "?"})`, title: session.message }));
   }
   const state = gateway.state;
   if (state && state.ok && state.data) {
@@ -764,7 +904,7 @@ function renderChrome() {
     }
     right.append(h("span.chip", { text: `equity ${state.data.equity === null ? "null" : fmt.usd(state.data.equity)}` }));
   } else if (state) {
-    right.append(h("span.chip.bad", { text: `state ${state.status}`, title: state.message }));
+    right.append(h("span.chip.bad", { text: `desk read refused (${state.status})`, title: state.message }));
   }
   const reload = button("Reload", () => refresh(), { kind: "quiet", sm: true });
   right.append(reload);
@@ -781,7 +921,7 @@ function renderChrome() {
   } else if (license && !license.ok) {
     bar.append(h("div.licbar", null,
       h("b", { text: "Licence" }),
-      h("span", { text: `the status read was refused: ${license.message}` }),
+      h("span", { text: `the licence read was refused: ${license.message}` }),
     ));
   }
 
@@ -799,8 +939,8 @@ function renderFoot() {
   const foot = document.getElementById("foot");
   foot.replaceChildren();
   const parts = [
-    gateway.health && gateway.health.ok ? "control plane ok" : "control plane not confirmed",
-    gateway.session && gateway.session.ok && gateway.session.data && gateway.session.data.localOnly ? "loopback-only, no login" : null,
+    gateway.health && gateway.health.ok ? "server ok" : "server not confirmed",
+    gateway.session && gateway.session.ok && gateway.session.data && gateway.session.data.localOnly ? "local only, no sign-in" : null,
     gateway.ctx ? `GET /api/state?ctx=${gateway.ctx}` : null,
     gateway.loadedAt ? `last read ${fmt.clock(gateway.loadedAt)}` : null,
   ].filter(Boolean);
@@ -815,6 +955,13 @@ function report(error, where) {
       message: `The screen could not finish: ${String((error && error.message) || error)}`,
     }, "Rendering stopped"));
   }
+}
+
+function markFocalCard() {
+  const view = document.getElementById("view");
+  if (!view || view.querySelector(".card.focal")) return;
+  const first = [...view.querySelectorAll(".card")].find((el) => !el.classList.contains("inset"));
+  if (first) first.classList.add("focal");
 }
 
 /* ---------------------------------------------------------------- router */
@@ -843,10 +990,11 @@ async function route() {
   const item = currentScreen(parts);
   const view = document.getElementById("view");
   setActiveNav(item.navId || item.id);
-  document.title = `${item.title} · Wickhunter`;
+  document.title = `${item.title} | Currents Desk`;
   view.replaceChildren(loading(`Opening ${item.title.toLowerCase()}…`));
   try {
     await item.render(view, gateway, parts);
+    markFocalCard();
   } catch (error) {
     view.replaceChildren(
       card({ title: item.title },
@@ -856,6 +1004,7 @@ async function route() {
         }, "Screen failed", "The rest of the console still works: pick another screen from the sidebar."),
       ),
     );
+    markFocalCard();
   }
   if (parsedHash()[0] !== parts[0]) return;
   window.scrollTo(0, 0);
@@ -900,8 +1049,8 @@ screen({
     const state = g.state;
     if (!state || !state.ok || !state.data) {
       root.replaceChildren(
-        card({ title: "State document", sub: "The dashboard is one document: GET /api/state answers it whole or refuses it whole." },
-          refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+        card({ title: "Desk document", sub: "The dashboard is one document: GET /api/state answers it whole or refuses it whole." },
+          refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The document read has not answered." }, "Document read")));
       return;
     }
     const d = state.data;
@@ -918,10 +1067,10 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Dashboard" }),
-        h("p", { text: `One state document for ${d.runMarketLabel || d.runCtx || g.ctx}: equity, the entry gate, the bots and the licence, as the control plane just answered it.` }),
+        h("p", { text: `One document for ${d.runMarketLabel || d.runCtx || g.ctx}: equity, the entry gate, the bots and the licence, as the server just answered it.` }),
       ),
       h("div.spacer"),
-      button("Reload state", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
+      button("Reload desk", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
     );
 
     const notice = blocked && blocked.sentence
@@ -936,15 +1085,15 @@ screen({
     const metrics = tiles([
       { k: "Equity", v: d.equity === null ? nil() : fmt.usd(d.equity), d: d.usdtEquity === null ? "no USDT equity read yet" : `USDT ${fmt.num(d.usdtEquity)}` },
       { k: "Day P&L", v: d.dayPnl === null ? nil() : fmt.usd(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} unpriced` : "priced from cached marks" },
-      { k: "Open deals", v: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}`, d: d.openCount >= d.maxOpen ? "at the configured cap" : "below the cap" },
+      { k: "Open deals", v: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}`, d: d.openCount >= d.maxOpen ? "at the cap" : "below the cap" },
       { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `${fmt.int(d.universeCount)} in the venue universe` },
       { k: "Bots running", v: `${running}/${bots.length}`, d: `${created} created on this market` },
-      { k: "Licence", v: licenceStatus ? (licenceStatus.exitOnly ? "exit-only" : (licenceStatus.valid ? "valid" : "invalid")) : "unread", d: licenceStatus ? (licenceStatus.present ? `plan ${licenceStatus.plan || "unnamed"}` : "no key pasted") : "status read refused" },
+      { k: "Licence", v: licenceStatus ? (licenceStatus.exitOnly ? "exit-only" : (licenceStatus.valid ? "valid" : "invalid")) : "unread", d: licenceStatus ? (licenceStatus.present ? `plan ${licenceStatus.plan || "unnamed"}` : "no key pasted") : "licence read refused" },
     ]);
 
     const gateItems = Array.isArray(gate.reasons) ? gate.reasons : [];
     const gateCard = card({ title: "Entry gate", sub: gate.state === "blocked" ? "Why nothing new opens right now." : "The gate the engine checks before every entry." },
-      h("div.sectionhead", null, h("h3", { text: "State" }), badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good")),
+      h("div.sectionhead", null, h("h3", { text: "Gate" }), badge(gate.state || "unknown", gate.state === "blocked" ? "warn" : "good")),
       gateItems.length
         ? h("ul.list", null, gateItems.map((reason) => h("li", null,
             h("span", null,
@@ -953,7 +1102,7 @@ screen({
               h("span.k", { text: reason.sentence || reason.reason || "" }),
               reason.nextStep ? h("span", { text: ` ${reason.nextStep}` }) : null,
               h("br"),
-              h("span.k", { text: `account ${reason.accountLabel || "(none)"} · since ${reason.since ? fmt.when(reason.since) : "not recorded"}` }),
+              h("span.k", { text: `account ${reason.accountLabel || "(none)"}, since ${reason.since ? fmt.when(reason.since) : "not recorded"}` }),
             ))))
         : empty("The gate reports no reasons.", "An unblocked gate is not measured here: it is the absence of a reason."),
       gate.managingExisting !== undefined
@@ -961,18 +1110,18 @@ screen({
         : null,
     );
 
-    const botsCard = card({ title: "Bots on this market", sub: "Registrations from the state document. The list is per context, so a slot can exist on another market and not here." },
+    const botsCard = card({ title: "Bots on this market", sub: "Registrations from the document. The list is per context, so a slot can exist on another market and not here." },
       table({
         cols: [
           { k: "name", label: "Bot", get: (row) => h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }) },
           { k: "type", label: "Type", get: (row) => badge(row.type || "?", "mute") },
           { k: "created", label: "Created", get: (row) => (row.created ? "yes" : "no") },
-          { k: "enabled", label: "Enabled", get: (row) => (row.enabled ? "yes" : "no") },
+          { k: "enabled", label: "On", get: (row) => (row.enabled ? "yes" : "no") },
           { k: "running", label: "Running", get: (row) => (row.running ? badge("live", "good") : badge("stopped", "mute")) },
           { k: "ctx", label: "Context", get: (row) => row.ctx || (Array.isArray(row.ctxs) && row.ctxs[0]) || null },
         ],
         rows: bots,
-        empty: { title: "The state document carries no bots.", sub: "That is different from a bot list that loaded and was empty: the document has no registrations at all." },
+        empty: { title: "The document carries no bots.", sub: "That is different from a bot list that loaded and was empty: the document has no registrations at all." },
       }),
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/bots", text: "Manage bots" })),
     );
@@ -980,7 +1129,7 @@ screen({
     const contextCard = card({ title: "Context", sub: "The account and market this document is scoped to." },
       kv([
         ["Context key", context.key || d.ctx],
-        ["Market", `${context.market || d.runMarket || "?"} · ${context.label || d.runMarketLabel || "?"}`],
+        ["Market", `${context.market || d.runMarket || "?"}, ${context.label || d.runMarketLabel || "?"}`],
         ["Account", `${context.accountId || d.runAccountId} (${context.accountLabel || "no venue"})`],
         ["Venue", context.venue || "none connected"],
         ["Equity", context.equity === null || context.equity === undefined ? nil() : fmt.usd(context.equity)],
@@ -1003,8 +1152,8 @@ screen({
       kv([
         ["Version", d.version],
         ["Document timestamp", fmt.when(d.ts)],
-        ["Position stream", `${runtime.health || "?"} · ${runtime.why || "no reason given"}`],
-        ["Tick pacing", tick.enabled ? `${tick.reason || "normal"} · ${fmt.num(tick.intervalMs)} ms` : "off"],
+        ["Position stream", `${runtime.health || "?"}, ${runtime.why || "no reason given"}`],
+        ["Tick pacing", tick.enabled ? `${tick.reason || "normal"}, ${fmt.num(tick.intervalMs)} ms` : "off"],
         ["Compiled core", core.ready ? badge("ready", "good") : badge("not ready", "warn")],
         ["Core reason", core.reason || null],
         ["Hedge engine", d.hedgeStubbed ? "stubbed" : "available"],
@@ -1015,13 +1164,13 @@ screen({
 
     const pnlCard = card({ title: "Closed trading", sub: "Lifetime numbers the document carries; the full report is on Positions & P&L." },
       h("div.tiles", null,
-        h("div.tile", null, h("div.k", { text: "Net profit" }), h("div.v", { text: pnl.netProfit === null || pnl.netProfit === undefined ? "—" : fmt.usd(pnl.netProfit) })),
-        h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "—" : fmt.num(pnl.closedTrades) })),
-        h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "—" })),
-        h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", { text: pnl.deployed === null ? "—" : fmt.usd(pnl.deployed) })),
+        h("div.tile", null, h("div.k", { text: "Net profit" }), h("div.v", { text: pnl.netProfit === null || pnl.netProfit === undefined ? "Not read" : fmt.usd(pnl.netProfit) })),
+        h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "Not read" : fmt.num(pnl.closedTrades) })),
+        h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "Not read" })),
+        h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", { text: pnl.deployed === null ? "Not read" : fmt.usd(pnl.deployed) })),
       ),
-      h("p.hint", { text: `Best ${d.best === null || d.best === undefined ? "—" : fmt.usd(d.best)} · worst ${d.worst === null || d.worst === undefined ? "—" : fmt.usd(d.worst)} · average hold ${fmt.dur(d.avgDurMs)}. A dash means the document holds null, not zero.` }),
-      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions & P&L" })),
+      h("p.hint", { text: `Best ${d.best === null || d.best === undefined ? "Not read" : fmt.usd(d.best)}, worst ${d.worst === null || d.worst === undefined ? "Not read" : fmt.usd(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. A not-read label means the document holds null, not zero.` }),
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" })),
     );
 
     const firstRun = accountsMissing || (licenceStatus && licenceStatus.exitOnly)
@@ -1048,13 +1197,13 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext, ctxPath } = globalThis.WH;
 
 screen({
-  id: "bots", title: "My Bots", group: "Trading",
+  id: "bots", title: "My bots", group: "Trading",
   async render(root, g) {
     if (!needContext(root)) return;
     const state = g.state;
     if (!state || !state.ok || !state.data) {
       root.replaceChildren(card({ title: "Bot registrations" },
-        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read", "Bot registrations live in the state document; there is no separate list route in this build.")));
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The document read has not answered." }, "Document read", "Bot registrations live in the document; there is no separate list route in this build.")));
       return;
     }
     const d = state.data;
@@ -1077,24 +1226,24 @@ screen({
             h("h2", { text: bot.name || id }),
             h("p.sub", { text: bot.note || "" }),
           ),
-          h("div.actions", { style: "margin:0" },
+          h("div.actions", null,
             badge(bot.type || "?", "mute"),
             bot.running ? badge("running", "good") : badge(bot.created ? "created" : "not created", bot.created ? "mute" : "warn"),
           ),
         ),
         h("div.cardbody", null,
-          h("div.tiles", { style: "margin-bottom:10px" },
-            h("div.tile", null, h("div.k", { text: "Enabled" }), h("div.v", { text: bot.enabled ? "yes" : "no" })),
+          h("div.tiles.spaced", null,
+            h("div.tile", null, h("div.k", { text: "On" }), h("div.v", { text: bot.enabled ? "yes" : "no" })),
             h("div.tile", null, h("div.k", { text: "Created here" }), h("div.v", { text: bot.created ? "yes" : "no" })),
-            h("div.tile", null, h("div.k", { text: "Open positions" }), h("div.v", { text: bot.stats && bot.stats.openPositions !== undefined ? String(bot.stats.openPositions) : "—" })),
-            h("div.tile", null, h("div.k", { text: "Direction" }), h("div.v", { text: (bot.side && bot.side.label) || "—" })),
+            h("div.tile", null, h("div.k", { text: "Open positions" }), h("div.v", { text: bot.stats && bot.stats.openPositions !== undefined ? String(bot.stats.openPositions) : "Not read" })),
+            h("div.tile", null, h("div.k", { text: "Direction" }), h("div.v", { text: (bot.side && bot.side.label) || "Not read" })),
           ),
           bot.stats && bot.stats.pnlHistory
-            ? h("p.hint", { text: `P&L source ${bot.stats.pnlHistory.source || "none"} · available ${bot.stats.pnlHistory.available ? "yes" : "no"} · withheld symbols ${(bot.stats.pnlHistory.withheldSymbols || []).length}.` })
+            ? h("p.hint", { text: `P&L source ${bot.stats.pnlHistory.source || "none"}, available ${bot.stats.pnlHistory.available ? "yes" : "no"}, withheld symbols ${(bot.stats.pnlHistory.withheldSymbols || []).length}.` })
             : null,
           h("div.actions", null,
             h("a.btn.quiet.sm", { href: `#/bots/${id}`, text: "Settings" }),
-            button(bot.enabled ? "Disable" : "Enable", () => send("Bot update", "/api/bots/update", { id, ctx: d.ctx, enabled: !bot.enabled }), { kind: "ghost", sm: true }),
+            button(bot.enabled ? "Turn off" : "Turn on", () => send("Bot update", "/api/bots/update", { id, ctx: d.ctx, enabled: !bot.enabled }), { kind: "ghost", sm: true }),
             button("Pre-flight", () => send("Pre-flight", "/api/bots/preflight", { ctx: d.ctx, type: bot.type, patch: {} }), { kind: "quiet", sm: true }),
             button("Retire", () => send("Retire", "/api/bots/retire", { id }), { kind: "quiet", sm: true }),
             button("Delete", () => send("Delete", "/api/bots/delete", { id, ctx: d.ctx }), { kind: "danger", sm: true }),
@@ -1122,12 +1271,12 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "My Bots" }),
-          h("p", { text: `Registrations on ${d.ctx}. A card is a slot: created, enabled and running are three different facts and the card shows all three.` })),
+          h("h1", { text: "My bots" }),
+          h("p", { text: `Registrations on ${d.ctx}. A card is a slot: created, switched on and running are three different facts, and the card shows all three.` })),
         h("div.spacer"),
         h("a.btn.ghost.sm", { href: "#/create", text: "Create a bot" }),
       ),
-      ...(rows.length ? rows : [card({ title: "No bot registrations" }, empty("The state document lists no bots on this market.", "That is an empty document, not a failed read: the registrations would be here."))]),
+      ...(rows.length ? rows : [card({ title: "No bot registrations" }, empty("The document lists no bots on this market.", "That is an empty document, not a failed read: the registrations would be here."))]),
       orderBox,
     );
   },
@@ -1138,14 +1287,14 @@ screen({
 const { h, api, card, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
 
 const TYPES = [
-  { type: "liq-scalper", name: "Liq Scalper", note: "Fades a liquidation cascade with its own entry filters, then runs the shared deal engine." },
-  { type: "tv-signal", name: "TV Signal", note: "TradingView alerts open the deal; the DCA, take-profit and stop engine manages it." },
-  { type: "hedge-attach", name: "Hedge Bot", note: "Hedges an exchange position, including ones you opened by hand." },
-  { type: "grid", name: "Grid", note: "Classic grid on the frame's shared order and attribution rails." },
-  { type: "strategy-builder", name: "Strategy Builder", note: "Stacks indicator conditions into an entry rule set." },
-  { type: "manual", name: "Manual Bot", note: "Manages positions you opened on the exchange yourself." },
-  { type: "opt-liq", name: "Optimized Liquidation", note: "Band-based entries around liquidation levels; created from the runtime, not a fixed slot." },
-  { type: "ai-strategy", name: "AI Strategy", note: "Drafts a strategy with a hosted model. This build closes the /api/ai family." },
+  { type: "liq-scalper", name: "Liq Scalper", label: "Liq scalper", note: "Fades a liquidation cascade with its own entry filters, then runs the shared deal engine." },
+  { type: "tv-signal", name: "TV Signal", label: "TV signal", note: "TradingView alerts open the deal; the DCA, take-profit and stop engine manages it." },
+  { type: "hedge-attach", name: "Hedge Bot", label: "Hedge bot", note: "Hedges an exchange position, including ones you opened by hand." },
+  { type: "grid", name: "Grid", label: "Grid", note: "Classic grid on the frame's shared order and attribution rails." },
+  { type: "strategy-builder", name: "Strategy Builder", label: "Strategy builder", note: "Stacks indicator conditions into an entry rule set." },
+  { type: "manual", name: "Manual Bot", label: "Manual bot", note: "Manages positions you opened on the exchange yourself." },
+  { type: "opt-liq", name: "Optimized Liquidation", label: "Optimized liquidation", note: "Band-based entries around liquidation levels; created from the runtime, not a fixed slot." },
+  { type: "ai-strategy", name: "AI Strategy", label: "AI strategy", note: "Drafts a strategy with a hosted model. This build closes the /api/ai family." },
 ];
 
 screen({
@@ -1167,14 +1316,14 @@ screen({
       const existing = byType.get(entry.type);
       return h("div.card", null,
         h("div.cardlink", null,
-          h("h2", { text: entry.name }),
+          h("h2", { text: entry.label || entry.name }),
           existing ? badge(existing.created ? "created" : "not created", existing.created ? "good" : "mute") : badge("no slot", "mute"),
         ),
         h("p.sub", { text: entry.note }),
         h("div.cardbody", null,
-          h("div.tiles", { style: "margin-bottom:10px" },
+          h("div.tiles.spaced", null,
             h("div.tile", null, h("div.k", { text: "Slot" }), h("div.v", { text: existing ? existing.id : "runtime" })),
-            h("div.tile", null, h("div.k", { text: "Enabled" }), h("div.v", { text: existing ? (existing.enabled ? "yes" : "no") : "—" })),
+            h("div.tile", null, h("div.k", { text: "On" }), h("div.v", { text: existing ? (existing.enabled ? "yes" : "no") : "Not read" })),
           ),
           h("div.actions", null,
             button(entry.type === "ai-strategy" ? "Ask the API" : "Create", () => entry.type === "ai-strategy"
@@ -1192,13 +1341,13 @@ screen({
           h("h1", { text: "Create a bot" }),
           h("p", { text: `Every create on this screen is a real call to ${g.ctx} with the type you picked. On an install with no exchange account the control plane refuses before it validates anything, and that refusal is the answer.` })),
         h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/bots", text: "My Bots" }),
+        h("a.btn.quiet.sm", { href: "#/bots", text: "My bots" }),
       ),
       card({ title: "What a create needs", sub: "The order the control plane checks, as the refusal sentences describe it." },
         h("ul.list", null,
-          h("li", null, h("span.k", { text: "1 · An exchange account. Without one, nothing can be traded and the create is refused with that sentence." })),
-          h("li", null, h("span.k", { text: "2 · The bot type and its slot. Fixed slots are bot1, bot2, bot3, bot5, bot6 and bot90." })),
-          h("li", null, h("span.k", { text: "3 · Pre-flight, which reads the venue's instrument facts before anything is stored." })),
+          h("li", null, h("span.k", { text: "1. An exchange account. Without one, nothing can be traded and the create is refused with that sentence." })),
+          h("li", null, h("span.k", { text: "2. The bot type and its slot. Fixed slots are bot1, bot2, bot3, bot5, bot6 and bot90." })),
+          h("li", null, h("span.k", { text: "3. Pre-flight, which reads the venue's instrument facts before anything is stored." })),
         ),
         outcome.node),
       h("div.cols", null, ...cards),
@@ -1231,7 +1380,7 @@ screen({
     const storeCard = card({ title: "Connected accounts", sub: "The list is the key store's own answer. Capacity nulls mean no cap, not zero remaining." },
       accounts.ok && accounts.data
         ? h("div", null,
-            h("div.tiles", { style: "margin-bottom:12px" },
+            h("div.tiles.spaced", null,
               h("div.tile", null, h("div.k", { text: "Accounts" }), h("div.v", { text: fmt.int(accounts.data.accountCapacity?.used) })),
               h("div.tile", null, h("div.k", { text: "Limit" }), h("div.v", null, accounts.data.accountCapacity?.limit === null ? nil("null: no licence cap on this install") : fmt.int(accounts.data.accountCapacity?.limit))),
               h("div.tile", null, h("div.k", { text: "Remaining" }), h("div.v", null, accounts.data.accountCapacity?.remaining === null ? nil("null: nothing to count down") : fmt.int(accounts.data.accountCapacity?.remaining))),
@@ -1293,7 +1442,7 @@ screen({
           field.where ? h("span.help", { text: field.where }) : null,
         ));
       }
-      if (venue && venue.note) credentialBox.append(h("p.hint", { style: "grid-column:1/-1", text: venue.note }));
+      if (venue && venue.note) credentialBox.append(h("p.hint.span-all", { text: venue.note }));
     };
     venueSelect.addEventListener("change", paintCredentials);
     if (venueRows.length) { venueSelect.value = venueRows[0].id; paintCredentials(); }
@@ -1375,10 +1524,10 @@ screen({
   async render(root, g, parts) {
     const id = parts[1];
     const state = g.state;
-    const back = h("a.btn.quiet.sm", { href: "#/bots", text: "← My Bots" });
+    const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
     if (!state || !state.ok || !state.data) {
       root.replaceChildren(card({ title: `Bot ${id}` },
-        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The document read has not answered." }, "Document read")));
       return;
     }
     const d = state.data;
@@ -1386,11 +1535,11 @@ screen({
     const bot = bots.find((item) => item && item.id === id) || null;
     if (!bot) {
       root.replaceChildren(
-        h("div.hero", null, h("div", null, h("h1", { text: id }), h("p", { text: "No bot registration with that id is in this state document." })), h("div.spacer"), back),
+        h("div.hero", null, h("div", null, h("h1", { text: id }), h("p", { text: "No bot registration with that id is in this document." })), h("div.spacer"), back),
         card({ title: "Unknown bot id" },
-          empty(`The state document has no registration for "${id}".`,
+          empty(`The document has no registration for "${id}".`,
             `It lists ${bots.length} registration(s): ${bots.map((item) => item.id).join(", ") || "none"}. A bot that exists on another account or market is not here either: registrations are per context.`),
-          h("div.actions", null, h("a.btn.ghost.sm", { href: "#/bots", text: "Back to My Bots" }))),
+          h("div.actions", null, h("a.btn.ghost.sm", { href: "#/bots", text: "Back to my bots" }))),
       );
       return;
     }
@@ -1426,9 +1575,9 @@ screen({
 
     const registration = card({
       title: bot.name || id,
-      aside: h("div.actions", { style: "margin:0" },
+      aside: h("div.actions", null,
         badge(bot.type || "?", "mute"),
-        bot.enabled ? badge("enabled", "good") : badge("disabled", "mute"),
+        bot.enabled ? badge("on", "good") : badge("off", "mute"),
         bot.running ? badge("running", "good") : badge("stopped", "mute")),
       sub: bot.note || "",
     },
@@ -1438,16 +1587,16 @@ screen({
         ["Config namespace", ns],
         ["Context", bot.ctx || (Array.isArray(bot.ctxs) ? bot.ctxs.join(", ") : null)],
         ["Created on this market", bot.created ? "yes" : "no"],
-        ["Enabled", bot.enabled ? "yes" : "no"],
-        ["Direction", (bot.side && bot.side.label) || "—"],
+        ["On", bot.enabled ? "yes" : "no"],
+        ["Direction", (bot.side && bot.side.label) || "Not read"],
         ["Direction note", (bot.side && bot.side.title) || null],
         ["Halted in", Array.isArray(bot.haltedIn) && bot.haltedIn.length ? bot.haltedIn.join(", ") : "no"],
         ["Halt reason", bot.haltReason || null],
-        ["Stats", bot.stats ? `${bot.stats.running ? "running" : "stopped"} · ${bot.stats.openPositions ?? "—"} open · ${bot.stats.closedTrades ?? "—"} closed` : "none reported"],
+        ["Stats", bot.stats ? `${bot.stats.running ? "running" : "stopped"}, ${bot.stats.openPositions ?? "Not read"} open, ${bot.stats.closedTrades ?? "Not read"} closed` : "none reported"],
       ]),
       h("div.actions", null,
-        button(bot.enabled ? "Disable this bot" : "Enable this bot", async () => {
-          actionLog.show(await api("/api/bots/update", { method: "POST", body: { id, ctx, enabled: !bot.enabled } }), bot.enabled ? "Disable" : "Enable");
+        button(bot.enabled ? "Turn this bot off" : "Turn this bot on", async () => {
+          actionLog.show(await api("/api/bots/update", { method: "POST", body: { id, ctx, enabled: !bot.enabled } }), bot.enabled ? "Turn off" : "Turn on");
         }, { kind: "ghost", sm: true }),
         button("Pre-flight with these settings", async () => {
           const draft = form ? form.patch().patch : {};
@@ -1469,12 +1618,12 @@ screen({
     const editor = card({
       title: "Configuration editor",
       sub: hasConfig
-        ? `Live values for ${ctx}${isRoot ? " (the root slot's entry, strategy and filters)" : ` · namespace ${ns}`}. A save sends only the fields you changed, and the server answers with the merged document.`
+        ? `Live values for ${ctx}${isRoot ? " (the root slot's entry, strategy and filters)" : `, namespace ${ns}`}. A save sends only the fields you changed, and the server answers with the merged document.`
         : `This slot has no stored configuration on ${ctx}. A first save would create it, which this build refuses because the per-field validators live with the engine.`,
       aside: form ? h("span.dirty", { text: "changed fields are sent as a patch" }) : null,
     },
       form ? form.node : empty("No configuration block for this slot in the document.",
-        "The state document carries no entry, strategy or filters object for this namespace, so there is nothing to edit rather than an empty form to fill."),
+        "The document carries no entry, strategy or filters object for this namespace, so there is nothing to edit rather than an empty form to fill."),
       form ? h("div.actions", null,
         button("Save settings", save, { kind: "ghost" }),
         button("Reset the form", () => globalThis.WH.route(), { kind: "quiet" }),
@@ -1489,13 +1638,13 @@ screen({
       extra.push(card({ title: "Strategy document", sub: "The rule set this slot evaluates. The double underscore marker is the original's flag for never saved." },
         strategy.ok && strategy.data
           ? h("div", null,
-              h("div.tiles", { style: "margin-bottom:12px" },
+              h("div.tiles.spaced", null,
                 h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((strategy.data.def?.long || []).length) })),
                 h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((strategy.data.def?.short || []).length) })),
                 h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((strategy.data.pairs || []).length) })),
                 h("div.tile", null, h("div.k", { text: "Never saved" }), h("div.v", { text: strategy.data.__unconfigured ? "yes" : "no" })),
               ),
-              h("a.btn.ghost.sm", { href: "#/strategies", text: "Open the Strategy Builder" }),
+              h("a.btn.ghost.sm", { href: "#/strategies", text: "Open the strategy builder" }),
               h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicator catalogue" }))
           : refusal(strategy, "Strategy document")),
       );
@@ -1505,11 +1654,11 @@ screen({
       extra.push(card({ title: "DCA ladder", sub: "What the ladder would look like for this bot's stored strategy." },
         ladder.ok && ladder.data
           ? h("div", null,
-              h("div.tiles", { style: "margin-bottom:12px" },
-                h("div.tile", null, h("div.k", { text: "Style" }), h("div.v", { text: ladder.data.style || "—" })),
+              h("div.tiles.spaced", null,
+                h("div.tile", null, h("div.k", { text: "Style" }), h("div.v", { text: ladder.data.style || "Not read" })),
                 h("div.tile", null, h("div.k", { text: "Orders" }), h("div.v", { text: fmt.int(ladder.data.orders) })),
                 h("div.tile", null, h("div.k", { text: "Step scale" }), h("div.v", { text: fmt.num(ladder.data.stepScale) })),
-                h("div.tile", null, h("div.k", { text: "Side" }), h("div.v", { text: ladder.data.side || "—" })),
+                h("div.tile", null, h("div.k", { text: "Side" }), h("div.v", { text: ladder.data.side || "Not read" })),
               ),
               ladder.data.note ? h("p.hint", { text: ladder.data.note }) : null,
               table({
@@ -1517,14 +1666,14 @@ screen({
                 rows: Array.isArray(ladder.data.rows) ? ladder.data.rows : [],
                 empty: { title: "No per-pair rows.", sub: "The table only means anything for a Scaled ATR ladder, and this bot is on a static one." },
               }),
-              h("p.hint", { text: `Counts ${ladder.data.counts === null ? "null: no candles were read" : JSON.stringify(ladder.data.counts)} · timeframe ${ladder.data.timeframe} · source ${ladder.data.source}.` }))
+              h("p.hint", { text: `Counts ${ladder.data.counts === null ? "null: no candles were read" : JSON.stringify(ladder.data.counts)}, timeframe ${ladder.data.timeframe}, source ${ladder.data.source}.` }))
           : refusal(ladder, "DCA ladder preview")),
       );
     }
 
     root.replaceChildren(
       h("div.hero", null,
-        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings for one bot on ${ctx}. Registration facts come from the state document; the editor writes the same document through PATCH /api/config.` })),
+        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings for one bot on ${ctx}. Registration facts come from the document; the editor writes the same document through PATCH /api/config.` })),
         h("div.spacer"), back),
       registration,
       editor,
@@ -1544,7 +1693,7 @@ screen({
     const state = g.state;
     if (!state || !state.ok || !state.data) {
       root.replaceChildren(card({ title: "Open deals" },
-        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The state read has not answered." }, "State read")));
+        refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The document read has not answered." }, "Document read")));
       return;
     }
     const d = state.data;
@@ -1584,13 +1733,13 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Deals" }),
-          h("p", { text: `Open and closed deals on ${d.ctx}. The state document is the list; the deal routes are actions on a deal that already exists.` })),
+          h("p", { text: `Open and closed deals on ${d.ctx}. The document is the list; the deal routes are actions on a deal that already exists.` })),
         h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/positions", text: "Positions & P&L" }),
+        h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" }),
       ),
       h("div.tiles", null,
-        h("div.tile", null, h("div.k", { text: "Open" }), h("div.v", { text: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}` }), h("div.d", { text: "open count / configured cap" })),
-        h("div.tile", null, h("div.k", { text: "Pending entries" }), h("div.v", { text: fmt.int(pending.length) }), h("div.d", { text: "waiting on the entry gate" })),
+        h("div.tile", null, h("div.k", { text: "Open" }), h("div.v", { text: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}` }), h("div.d", { text: "open count / current cap" })),
+        h("div.tile", null, h("div.k", { text: "Waiting entries" }), h("div.v", { text: fmt.int(pending.length) }), h("div.d", { text: "waiting on the entry gate" })),
         h("div.tile", null, h("div.k", { text: "Hedge-only" }), h("div.v", { text: fmt.int(hedgeOnly.length) }), h("div.d", { text: "positions the hedge engine holds" })),
         h("div.tile", null, h("div.k", { text: "Exchange-only" }), h("div.v", { text: fmt.int(exchangeOnly.length) }), h("div.d", { text: "positions no bot opened" })),
         h("div.tile", null, h("div.k", { text: "Closed" }), h("div.v", { text: fmt.int(closed.length) }), h("div.d", { text: "from the document's closed list" })),
@@ -1599,7 +1748,7 @@ screen({
         dealTable(positions, "No open deal on this market.", "The document carries an empty positions list and openCount is 0. A deal appears here once an entry fills."),
       ),
       h("div.cols", null,
-        card({ title: "Pending entries" },
+        card({ title: "Waiting entries" },
           dealTable(pending, "Nothing waiting to enter.", "The entry gate is blocked, so an entry would not be queued anyway."),
         ),
         card({ title: "Held by the hedge engine" },
@@ -1643,7 +1792,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.WH;
 
 screen({
-  id: "positions", title: "Positions & P&L", group: "Trading",
+  id: "positions", title: "Positions and P&L", group: "Trading",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -1668,7 +1817,7 @@ screen({
       h("div.tile", null, h("div.k", { text: "Deployed" }), h("div.v", null, s ? fmt.usd(pnl.deployed) : nil())),
     );
 
-    const positionCard = card({ title: "Open positions", sub: "From the state document, which is the only list of open deals this build carries." },
+    const positionCard = card({ title: "Open positions", sub: "From the document, which is the only list of open deals this build carries." },
       table({
         cols: [
           { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -1714,7 +1863,7 @@ screen({
           ],
           rows: Object.entries(s.dcaHisto || {}).map(([bucket, count]) => ({ bucket, count })),
         }),
-        h("p.hint", { text: `Source ${s.source} · episodes ${fmt.int(s.episodes)} · unpriced trades ${fmt.int(s.unpricedTrades)} · average hold ${fmt.dur(s.avgHoldMs)} · read status ${s.readStatus === null ? "null (the exchange read has not run)" : s.readStatus}.` }),
+        h("p.hint", { text: `Source ${s.source}, episodes ${fmt.int(s.episodes)}, unpriced trades ${fmt.int(s.unpricedTrades)}, average hold ${fmt.dur(s.avgHoldMs)}, exchange read ${s.readStatus === null ? "null (the exchange read has not run)" : s.readStatus}.` }),
         s.gridQuotes && s.gridQuotes.length ? table({ cols: [{ k: "pair", label: "Grid quote" }], rows: s.gridQuotes }) : null,
       ),
     );
@@ -1765,8 +1914,8 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Positions & P&L" }),
-          h("p", { text: `Open exposure from the state document, and the closed-trade report from the P&L routes, both for ${ctx}.` })),
+          h("h1", { text: "Positions and P&L" }),
+          h("p", { text: `Open exposure from the document, and the closed-trade report from the P&L routes, both for ${ctx}.` })),
         h("div.spacer"),
         badge(futures.ok ? "futures read ok" : `futures read ${futures.status}`, futures.ok ? "good" : "warn"),
       ),
@@ -1793,10 +1942,8 @@ screen({
     const planLog = log();
     const pair = () => pairInput.value.trim().toUpperCase();
 
-    const chartBox = h("div", {
-      style: "position:relative;height:230px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;text-align:center;padding:18px;background:repeating-linear-gradient(0deg,transparent,transparent 27px,rgba(255,255,255,.03) 27px,rgba(255,255,255,.03) 28px),repeating-linear-gradient(90deg,transparent,transparent 43px,rgba(255,255,255,.03) 43px,rgba(255,255,255,.03) 44px)",
-    });
-    const chartNote = h("div", { style: "max-width:60ch" });
+    const chartBox = h("div.chart-box");
+    const chartNote = h("div.chart-note");
 
     const loadPair = async (symbol) => {
       const target = symbol || pair();
@@ -1806,7 +1953,7 @@ screen({
       ]);
       chartBox.replaceChildren(chartNote);
       chartNote.replaceChildren(
-        h("div", { style: "font-weight:650;margin-bottom:6px", text: `${target} · candle read` }),
+        h("div.chart-note-title", { text: `${target}, candle read` }),
         refusal(candles, "Candles", "A chart is drawn from candles. This build answers the candle read with a refusal, so the frame stays empty rather than showing invented prices."),
       );
       pairLog.node.replaceChildren();
@@ -1838,7 +1985,7 @@ screen({
             kv([
               ["Context", owners.data.ctx],
               ["Managed", owners.data.managed ? "yes" : "no"],
-              ["Default owner", `${owners.data.ownerName || owners.data.owner || "—"} (${owners.data.owner || "—"})`],
+              ["Default owner", `${owners.data.ownerName || owners.data.owner || "Not read"} (${owners.data.owner || "Not read"})`],
               ["Owner note", owners.data.ownerNote || null],
             ]),
             h("div.sectionhead", null, h("h3", { text: "Candidates" })),
@@ -1848,7 +1995,7 @@ screen({
                 { k: "name", label: "Bot" },
                 { k: "type", label: "Type" },
                 { k: "eligible", label: "Eligible", get: (row) => (row.eligible ? badge("yes", "good") : badge("no", "mute")) },
-                { k: "reason", label: "Why not", wrap: true, get: (row) => row.reason || "—" },
+                { k: "reason", label: "Why not", wrap: true, get: (row) => row.reason || "Not read" },
               ],
               rows: owners.data.owners || [],
               empty: { title: "No candidate owner.", sub: "The list is built from the seeded slots; an empty list would mean no slot exists at all." },
@@ -1935,7 +2082,7 @@ screen({
       h("div.cols", null,
         card({ title: "Feeds this context listens to", sub: "The selection is stored per context; the catalogue is what the venue advertises, and a fresh install has an empty catalogue." },
           !src ? refusal(sources, "Liquidation sources") : h("div", null,
-            h("div.actions", { style: "margin-top:0" }, selected.length ? selected.map((id) => badge(id, "good")) : badge("nothing selected", "warn")),
+            h("div.actions.flush", null, selected.length ? selected.map((id) => badge(id, "good")) : badge("nothing selected", "warn")),
             h("div.sectionhead", null, h("h3", { text: "Catalogue" })),
             table({
               cols: [{ k: "id", label: "Source" }, { k: "label", label: "Label" }],
@@ -1959,16 +2106,16 @@ screen({
         ),
       ),
       h("div.cols", null,
-        card({ title: "Size percentiles", sub: "The thresholds the screener uses to call a print large. They are configured even when no print exists to rank." },
+        card({ title: "Size percentiles", sub: "The thresholds the screener uses to call a print large. They are set even when no print exists to rank." },
           !p ? refusal(percentiles, "Percentiles") : h("div", null,
-            h("div.actions", { style: "margin-top:0" },
+            h("div.actions.flush", null,
               (p.stops || []).map((stop) => badge(`p${stop}`, "mute")),
             ),
             kv([
               ["Window", `${fmt.int(p.windowDays)} days`],
               ["Target prints", fmt.int(p.targetPrints)],
               ["Source", p.source],
-              ["Source labels", Object.entries(p.sourceLabels || {}).map(([key, label]) => `${key} → ${label}`).join(", ") || "none"],
+              ["Source labels", Object.entries(p.sourceLabels || {}).map(([key, label]) => `${key}: ${label}`).join(", ") || "none"],
               ["Generated", fmt.when(p.generatedAtMs)],
             ]),
             h("div.sectionhead", null, h("h3", { text: "Ranked rows" })),
@@ -2016,7 +2163,7 @@ screen({
         card({ title: "Scope", sub: "A context without an Optimized Liquidation bot answers with an empty scope rather than a refusal." },
           scope.ok && scope.data
             ? h("div", null,
-                h("div.actions", { style: "margin-top:0" },
+                h("div.actions.flush", null,
                   scope.data.running ? badge("running", "good") : badge("not running", "mute"),
                   scope.data.cold ? badge("cold", "warn") : null,
                   scope.data.id ? badge(scope.data.id, "mute") : null),
@@ -2076,7 +2223,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
 
 screen({
-  id: "hedge", title: "Hedge Bot", group: "Tools",
+  id: "hedge", title: "Hedge bot", group: "Tools",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -2098,11 +2245,11 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Hedge Bot" }),
-          h("p", { text: `Attach, status and take-profit ownership for ${ctx}. The status route is where the UI learns whether a hedge service exists at all.` })),
+          h("h1", { text: "Hedge bot" }),
+          h("p", { text: `Attaching, service health and take-profit ownership for ${ctx}. The health route is where the UI learns whether a hedge service exists at all.` })),
       ),
-      card({ title: "Status", sub: "A 503 with a sentence, not an empty status object: an empty object would render as available with nothing attached." },
-        show(status, "Hedge Bot status", (data) => kv([
+      card({ title: "Service health", sub: "A 503 with a sentence, not an empty service object: an empty object would render as available with nothing attached." },
+        show(status, "Hedge bot health", (data) => kv([
           ["Available", data.ok === false ? "no" : "yes"],
           ["Answer", JSON.stringify(data)],
         ]), "The sentence is the product's own, and it names the reason: the hedge service is compiled but not running in this context."),
@@ -2113,7 +2260,7 @@ screen({
         card({ title: "Take-profit owners", sub: "Which actor owns each TP rung. The list is live only when a hedge service is attached." },
           owners.ok && owners.data
             ? h("div", null,
-                h("div.actions", { style: "margin-top:0" }, owners.data.live ? badge("live", "good") : badge("not live", "mute")),
+                h("div.actions.flush", null, owners.data.live ? badge("live", "good") : badge("not live", "mute")),
                 table({
                   cols: [
                     { k: "symbol", label: "Symbol", get: (row) => row.symbol || row.pair || null },
@@ -2137,7 +2284,7 @@ screen({
               })
             : empty("No hedge ladder is stored.", "The settings document carries no levels, so there is nothing a hedge could step through."),
           kv([
-            ["Enabled in settings", hedge.enabled ? "yes" : "no"],
+            ["On in settings", hedge.enabled ? "yes" : "no"],
             ["Side mode", settings.hedgeSideMode || null],
             ["Paired TP", hedge.pairedTP === undefined ? null : fmt.num(hedge.pairedTP)],
             ["Safe zone", hedge.safeZone === undefined ? null : fmt.num(hedge.safeZone)],
@@ -2209,12 +2356,12 @@ screen({
         h("div.tile", null, h("div.k", { text: "Grids in the document" }), h("div.v", { text: d ? fmt.int(d.gridListCount) : nil() }), h("div.d", { text: "gridListCount, not a list" })),
         h("div.tile", null, h("div.k", { text: "Pairs offered" }), h("div.v", { text: fmt.int(pairRows.length) }), h("div.d", { text: "from the venue instrument table" })),
         h("div.tile", null, h("div.k", { text: "Default levels" }), h("div.v", { text: fmt.int(defaults.levels) }), h("div.d", { text: defaults.spacing || "no spacing rule stored" })),
-        h("div.tile", null, h("div.k", { text: "Default leverage" }), h("div.v", { text: fmt.int(defaults.leverage) }), h("div.d", { text: `order quote ${defaults.orderQuote === undefined ? "—" : defaults.orderQuote}` })),
+        h("div.tile", null, h("div.k", { text: "Default leverage" }), h("div.v", { text: fmt.int(defaults.leverage) }), h("div.d", { text: `order quote ${defaults.orderQuote === undefined ? "Not read" : defaults.orderQuote}` })),
       ),
       h("div.cols", null,
         card({ title: "The grid list", sub: "The inventory names /api/grids as the list route. This build does not serve it, so the screen shows that instead of an empty grid list." },
           refusal(stored, "Grid list", "A grid list that was never read looks exactly like a list with no grids in it. The refusal keeps those two apart."),
-          h("p.hint", { text: `The state document counts ${d ? fmt.int(d.gridListCount) : "an unknown number of"} grid(s) on this market.` }),
+          h("p.hint", { text: `The document counts ${d ? fmt.int(d.gridListCount) : "an unknown number of"} grid(s) on this market.` }),
         ),
         card({ title: "Tradable pairs", sub: "Leverage per pair comes from the venue's instrument table; the note is printed instead of a guessed number." },
           show(pairs, "Pair catalogue", (data) => kv([
@@ -2234,7 +2381,7 @@ screen({
           rows: pairRows,
           empty: { title: "No pair in the catalogue.", sub: pairs.ok && pairs.data ? pairs.data.levNote || "The catalogue is empty." : "The pair read was refused." },
         }),
-        pairs.ok && pairs.data ? h("p.hint", { text: `Traded exchange ${pairs.data.tradedExchange} · strict catalogue ${pairs.data.strictCatalogue ? "yes" : "no"}.` }) : null,
+        pairs.ok && pairs.data ? h("p.hint", { text: `Traded exchange ${pairs.data.tradedExchange}, strict catalogue ${pairs.data.strictCatalogue ? "yes" : "no"}.` }) : null,
       ),
       h("div.cols", null,
         card({ title: "Check a grid", sub: "Editability tells the UI whether a grid can be changed where it stands, and why not." },
@@ -2278,7 +2425,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
 
 screen({
-  id: "strategies", title: "Strategy Builder", group: "Tools",
+  id: "strategies", title: "Strategy builder", group: "Tools",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -2335,7 +2482,7 @@ screen({
     const groups = (side) => {
       const list = (doc && doc.def && Array.isArray(doc.def[side])) ? doc.def[side] : [];
       if (!list.length) return empty(`No ${side} conditions.`, "A rule set with no groups on this side cannot open anything in that direction.");
-      return h("div", null, list.map((group, index) => h("div.card", { style: "margin-bottom:8px;background:var(--inset)" },
+      return h("div", null, list.map((group, index) => h("div.card.inset", null,
         h("div.cardlink", null, h("h2", { text: `${side} group ${index + 1}` }), badge(`${(group.conditions || []).length} condition(s)`, "mute")),
         h("div.cardbody", null,
           table({
@@ -2356,7 +2503,7 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Strategy Builder" }),
+          h("h1", { text: "Strategy builder" }),
           h("p", { text: `The rule set for bot6 on ${ctx}: condition groups, the pairs it watches, and the community gallery it would publish to.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicator catalogue" }),
@@ -2365,7 +2512,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.long || []).length) })),
         h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.short || []).length) })),
         h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((doc && doc.pairs || []).length) })),
-        h("div.tile", null, h("div.k", { text: "Never saved" }), h("div.v", { text: doc ? (doc.__unconfigured ? "yes" : "no") : "—" })),
+        h("div.tile", null, h("div.k", { text: "Never saved" }), h("div.v", { text: doc ? (doc.__unconfigured ? "yes" : "no") : "Not read" })),
         h("div.tile", null, h("div.k", { text: "Evaluation" }), h("div.v", null, evaluation.ok && evaluation.data ? (evaluation.data.evaluating ? "evaluating" : "idle") : nil()), h("div.d", { text: evaluation.ok ? "rows read: " + fmt.int((evaluation.data.rows || []).length) : "read refused" })),
       ),
       h("div.cols", null,
@@ -2393,7 +2540,7 @@ screen({
       ),
       h("div.cols", null,
         card({ title: "Run it", sub: "Evaluation is a real read; the visualiser and backtest need candles and the replay engine." },
-          h("div.actions", { style: "margin-top:0" },
+          h("div.actions.flush", null,
             h("a.btn.quiet.sm", { href: "#/bots/bot6", text: "Bot settings" }),
             button("Visualise on BTCUSDT", async () => {
               actionLog.show(await api("/api/strategy/visualize", { method: "POST", body: { ctx, symbol: "BTCUSDT", def: doc ? doc.def : undefined } }), "Visualiser");
@@ -2412,7 +2559,7 @@ screen({
         ),
         card({ title: "Community gallery", sub: "The gallery proxies the community hub. With no hub linked the list is empty and the source still says where it came from." },
           !gallery.ok ? refusal(gallery, "Gallery") : h("div", null,
-            h("div.actions", { style: "margin-top:0" }, badge(`source ${gallery.data.source || "?"}`, "mute"), badge(`${galleryRows.length} published`, "mute")),
+            h("div.actions.flush", null, badge(`source ${gallery.data.source || "?"}`, "mute"), badge(`${galleryRows.length} published`, "mute")),
             table({
               cols: [
                 { k: "name", label: "Name", get: (row) => row.name || row.title || null },
@@ -2439,7 +2586,7 @@ screen({
       card({ title: "Condition vocabulary", sub: "What a condition may name. The catalogue route is the same one the indicator screen reads." },
         catalogue.ok && catalogue.data
           ? h("div", null,
-              h("div.actions", { style: "margin-top:0" }, (catalogue.data.timeframes || []).map((tf) => badge(tf, "mute"))),
+              h("div.actions.flush", null, (catalogue.data.timeframes || []).map((tf) => badge(tf, "mute"))),
               h("p.hint", { text: `Operators are lt, gt, cross_up and cross_down. ${(catalogue.data.indicators || []).length} indicators are available, in ${new Set((catalogue.data.indicators || []).map((item) => item.cat)).size} categories.` }),
               h("a.btn.quiet.sm", { href: "#/indicators", text: "Open the catalogue" }))
           : refusal(catalogue, "Indicator catalogue")),
@@ -2461,7 +2608,7 @@ screen({
     }
     const items = Array.isArray(catalogue.data.indicators) ? catalogue.data.indicators : [];
     const search = h("input", { id: "indSearch", type: "search", placeholder: "Filter by name, id or category", "aria-label": "Filter indicators" });
-    const list = h("div", { style: "display:grid;gap:12px" });
+    const list = h("div.grid-list");
     const count = h("span.hint", { text: "" });
 
     const categories = [...new Set(items.map((item) => item.cat))].sort();
@@ -2483,11 +2630,11 @@ screen({
         list.append(h("div.card", null,
           h("div.cardlink", null,
             h("h2", { text: fmt.title(category) }),
-            h("div.actions", { style: "margin:0" }, badge(`${group.length}`, "mute")),
+            h("div.actions", null, badge(`${group.length}`, "mute")),
           ),
           h("div.cardbody", null,
-            h("div", { style: "display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))" },
-              group.map((item) => h("div.card", { style: "background:var(--inset)" },
+            h("div.mini-grid", null,
+              group.map((item) => h("div.card.inset", null,
                 h("div.cardlink", null,
                   h("h2", { text: item.name }),
                   badge(item.id, "mute"),
@@ -2536,12 +2683,12 @@ screen({
           h("h1", { text: "Indicator catalogue" }),
           h("p", { text: "Every indicator a condition may name, with its parameters and the reading notes the control plane serves beside it." })),
         h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/strategies", text: "Strategy Builder" }),
+        h("a.btn.quiet.sm", { href: "#/strategies", text: "Strategy builder" }),
       ),
       h("div.tiles", null,
         h("div.tile", null, h("div.k", { text: "Indicators" }), h("div.v", { text: fmt.int(items.length) })),
         h("div.tile", null, h("div.k", { text: "Categories" }), h("div.v", { text: fmt.int(categories.length) })),
-        h("div.tile", null, h("div.k", { text: "Timeframes" }), h("div.v", { text: fmt.int((catalogue.data.timeframes || []).length) }), h("div.d", { text: (catalogue.data.timeframes || []).join(" · ") })),
+        h("div.tile", null, h("div.k", { text: "Timeframes" }), h("div.v", { text: fmt.int((catalogue.data.timeframes || []).length) }), h("div.d", { text: (catalogue.data.timeframes || []).join(", ") })),
         h("div.tile", null, h("div.k", { text: "Liquidation-only" }), h("div.v", { text: fmt.int(items.filter((item) => item.liq).length) })),
       ),
       card({ title: "Search", sub: "The catalogue is served whole; this filter runs in the page." },
@@ -2621,8 +2768,8 @@ screen({
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) }), h("div.d", { text: "the document's own version tag" })),
       ),
       h("div.cols", null,
-        card({ title: "Licence", sub: "Status computation and the paste-a-key route. Exit-only is not a stop: closings and protection keep running." },
-          !licence ? refusal(license, "Licence status") : h("div", null,
+        card({ title: "Licence", sub: "Licence checks and the paste-a-key route. Exit-only is not a stop: closings and protection keep running." },
+          !licence ? refusal(license, "Licence read") : h("div", null,
             kv([
               ["Present", licence.present ? "yes" : "no"],
               ["Valid", licence.valid ? "yes" : "no"],
@@ -2668,8 +2815,8 @@ screen({
         card({ title: "Session and password", sub: "A loopback-only install has no login at all, so it has no password to change." },
           session.ok && session.data
             ? kv([
-                ["Authed", session.data.authed ? "yes" : "no"],
-                ["Login enabled", session.data.enabled === false ? "no (loopback-only)" : "yes"],
+                ["Signed in", session.data.authed ? "yes" : "no"],
+                ["Password sign-in", session.data.enabled === false ? "no (local only)" : "yes"],
                 ["Local only", session.data.localOnly ? "yes" : "no"],
               ])
             : refusal(session, "Session"),
@@ -2732,7 +2879,7 @@ screen({
           bundleLog.node,
         ),
         card({ title: "Contexts and universe", sub: "What the install plans to run, and the venue universe behind the pair filters." },
-          h("div.actions", { style: "margin-top:0" },
+          h("div.actions.flush", null,
             button("Plan the markets", async () => {
               contextLog.show(await api("/api/contexts/run-markets", { method: "POST", body: { ctx } }), "Run markets", "the plan was saved.");
             }, { kind: "ghost", sm: true }),
@@ -2796,20 +2943,20 @@ screen({
       ),
       h("div.tiles", null,
         h("div.tile", null, h("div.k", { text: "Health" }), h("div.v", null, health.ok ? badge("ok", "good") : badge(`${health.status}`, "bad")), h("div.d", { text: health.ok ? `version ${health.data.version}` : health.message })),
-        h("div.tile", null, h("div.k", { text: "Position stream" }), h("div.v", { text: stream.health || "—" }), h("div.d", { text: stream.why || "no reason given" })),
+        h("div.tile", null, h("div.k", { text: "Position stream" }), h("div.v", { text: stream.health || "Not read" }), h("div.d", { text: stream.why || "no reason given" })),
         h("div.tile", null, h("div.k", { text: "Socket rows" }), h("div.v", null, ws.ok ? fmt.int((ws.data.rows || []).length) : nil()), h("div.d", { text: ws.ok ? `dropped ${fmt.int(ws.data.dropped)} of ${fmt.int(ws.data.max)}` : "read refused" })),
         h("div.tile", null, h("div.k", { text: "Compiled core" }), h("div.v", null, authority.ready ? badge("ready", "good") : badge("not ready", "warn")), h("div.d", { text: authority.reason ? "reason below" : "no reason reported" })),
-        h("div.tile", null, h("div.k", { text: "Tick pacing" }), h("div.v", { text: tick.enabled ? fmt.num(tick.intervalMs) + " ms" : "off" }), h("div.d", { text: `${tick.reason || "no reason"} · level ${fmt.int(tick.level)}` })),
+        h("div.tile", null, h("div.k", { text: "Tick pacing" }), h("div.v", { text: tick.enabled ? fmt.num(tick.intervalMs) + " ms" : "off" }), h("div.d", { text: `${tick.reason || "no reason"}, level ${fmt.int(tick.level)}` })),
       ),
       card({ title: "Compiled core", sub: "The Go worker this build requires. Its refusal to be ready is the most consequential line on the screen." },
         kv([
-          ["Enabled", authority.enabled ? "yes" : "no"],
+          ["On", authority.enabled ? "yes" : "no"],
           ["Ready", authority.ready ? "yes" : "no"],
           ["Reason", authority.reason || null],
           ["Protocol version", authority.protocolVersion || null],
           ["Build", authority.build || null],
           ["Restarts", fmt.int(authority.restartCount)],
-          ["Shadow worker", shadow.enabled ? `enabled, ${fmt.int(shadow.compared)} compared` : `disabled (${shadow.workerState || "unknown"})`],
+          ["Shadow worker", shadow.enabled ? `on, ${fmt.int(shadow.compared)} compared` : `off (${shadow.workerState || "unknown"})`],
         ]),
         h("div.sectionhead", null, h("h3", { text: "Per-call counts" })),
         table({
@@ -2859,22 +3006,22 @@ screen({
           h("p.hint", { text: "Both of those paths are called by the shipped UI and answered by this build's dispatcher tail, so the screen shows that rather than a file that does not exist." }),
         ),
       ),
-      card({ title: "Runtime flags", sub: "What this build says it can do, straight from the state document." },
+      card({ title: "Runtime flags", sub: "What this build says it can do, straight from the document." },
         table({
           cols: [
             { k: "flag", label: "Flag" },
             { k: "value", label: "On", get: (row) => (row.value ? badge("yes", "good") : badge("no", "mute")) },
           ],
           rows: Object.entries((d && d.flags) || {}).map(([flag, value]) => ({ flag, value })),
-          empty: { title: "No flags in the document.", sub: "The state document would carry them; an empty set means the build reported none." },
+          empty: { title: "No flags in the document.", sub: "The document would carry them; an empty set means the build reported none." },
         }),
         kv([
           ["Mode", d ? d.mode : null],
           ["Version", d ? d.version : null],
           ["Document timestamp", d ? fmt.when(d.ts) : null],
-          ["Reboot recovery", d && d.rebootRecovery ? JSON.stringify(d.rebootRecovery) : "none pending"],
+          ["Reboot recovery", d && d.rebootRecovery ? JSON.stringify(d.rebootRecovery) : "none waiting"],
           ["Switching", d ? (d.switching ? "yes" : "no") : null],
-          ["Pending adoptions", d ? fmt.int((d.pendingAdoptions || []).length) : null],
+          ["Adoptions waiting", d ? fmt.int((d.pendingAdoptions || []).length) : null],
           ["Stranded bots", d ? fmt.int((d.strandedBots || []).length) : null],
           ["API health", d && d.apiHealth ? JSON.stringify(d.apiHealth) : "not reported"],
         ]),
@@ -2905,7 +3052,7 @@ screen({
         h("div.spacer"),
         badge(flags.marketplace ? "flag on" : "flag off", flags.marketplace ? "good" : "warn"),
       ),
-      card({ title: "State of this install", sub: "The status flag in the state document is the first answer: the feature is off, so no local path is reachable." },
+      card({ title: "This install", sub: "The feature flag in the document is the first answer: the feature is off, so no local path is reachable." },
         kv([
           ["Marketplace flag", flags.marketplace ? "on" : "off"],
           ["Licence features", flags.subscription ? "subscription on" : "subscription off"],
@@ -2915,11 +3062,11 @@ screen({
       ),
       h("div.cols", null,
         card({ title: "Proxy routes", sub: "The canonical spellings are a reverse proxy to the Hub. With no hub client the local prefix answers first and the canonical ones fall through to the same refusal." },
-          show(status, "Marketplace status", (data) => kv([["Status", JSON.stringify(data)]])),
+          show(status, "Marketplace health read", (data) => kv([["Answer", JSON.stringify(data)]])),
           show(catalogue, "Marketplace catalogue", (data) => kv([["Catalogue", JSON.stringify(data)]]), "The envelope is JSON with ok:false, not a plain 404, because the UI parses it."),
         ),
         card({ title: "Local routes", sub: "Twelve local paths exist on the route table. All of them answer the caller's licence gate on this install." },
-          show(local, "Local status", (data) => kv([["Status", JSON.stringify(data)]])),
+          show(local, "Local health read", (data) => kv([["Answer", JSON.stringify(data)]])),
           h("p.hint", { text: "The other eleven local paths answer with the same envelope, because the gate runs before the local dispatcher and the route table never sees the request." }),
         ),
       ),
@@ -2942,7 +3089,7 @@ screen({
             { path: "/api/marketplace/local/hedge-ownership/handoff", method: "GET, POST", purpose: "Hand hedge ownership between accounts." },
             { path: "/api/marketplace/local/copy-bots/ensure", method: "GET, POST", purpose: "Make sure a copy exists and is current." },
             { path: "/api/marketplace/local/health", method: "GET", purpose: "Local marketplace health." },
-            { path: "/api/marketplace/local/status", method: "GET", purpose: "Local marketplace status." },
+            { path: "/api/marketplace/local/status", method: "GET", purpose: "Local marketplace health." },
           ],
         }),
         h("p.hint", { text: "Every row above is answered by one handler on this build, because the gate rather than the route is what a fresh install can observe." }),
@@ -3008,12 +3155,12 @@ screen({
                 kv([
                   ["Current", revert.data.current],
                   ["Installed channel", revert.data.installedChannel],
-                  ["Revert enabled", revert.data.enabled ? "yes" : "no"],
+                  ["Revert available", revert.data.enabled ? "yes" : "no"],
                   ["Busy", revert.data.busy ? "yes" : "no"],
                   ["Approved target", revert.data.target === null ? nil("null: this build has no revert tooling to name one") : revert.data.target],
                   ["Pin", revert.data.pin === null ? nil("null: nothing is pinned") : JSON.stringify(revert.data.pin)],
                   ["Reason", revert.data.reason || null],
-                  ["State", revert.data.state === null ? nil("null: no revert has run") : JSON.stringify(revert.data.state)],
+                  ["Revert details", revert.data.state === null ? nil("null: no revert has run") : JSON.stringify(revert.data.state)],
                 ]),
                 h("div.actions", null,
                   button("Start a revert", async () => {
@@ -3083,14 +3230,14 @@ screen({
       h("div.cols", null,
         card({ title: "What the page would show", sub: "From the shipped screen's own structure, listed so the absence is legible." },
           h("ul.list", null,
-            h("li", null, h("span.k", { text: "Payout destination: where manually arranged payouts go, processed a few business days after month end." })),
+            h("li", null, h("span.k", { text: "Payout destination: where manually arranged payouts go, paid a few business days after month end." })),
             h("li", null, h("span.k", { text: "Partner offers: the exchanges and plans this install is eligible for." })),
-            h("li", null, h("span.k", { text: "Referred subscriptions: counts and status, with customer labels rather than personal data." })),
+            h("li", null, h("span.k", { text: "Referred subscriptions: counts and activity, with customer labels rather than personal data." })),
             h("li", null, h("span.k", { text: "Referral balance: available to pay out, and the history behind it." })),
           )),
         card({ title: "The customer mirror", sub: "The page also calls a customer-scoped earn route. This build does not serve it." },
           refusal(customer, "Customer earn read"),
-          h("p.hint", { text: "Two different refusals in the same screen is the honest state: the licence gate is implemented, the customer mirror is not served." }),
+          h("p.hint", { text: "Two different refusals in the same screen is the honest picture: the licence gate is implemented, the customer mirror is not served." }),
         ),
       ),
     );
@@ -3102,7 +3249,7 @@ screen({
 const { h, api, card, badge, refusal, show, nil, kv, fmt, screen } = globalThis.WH;
 
 screen({
-  id: "ai", title: "AI & credits", group: "Account",
+  id: "ai", title: "AI and credits", group: "Account",
   async render(root, g) {
     const [status, credits] = await Promise.all([
       api("/api/ai/status"),
@@ -3116,14 +3263,14 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "AI & credits" }),
+          h("h1", { text: "AI and credits" }),
           h("p", { text: "Strategy drafting, critique and the credit ledger. Both families sit behind the same deny branch on this build, so the screen names that instead of showing an empty balance." })),
       ),
       h("div.cols", null,
         card({ title: "AI drafting", sub: "The deny branch answers before any drafting route is reached, which is why every call reports the same four words." },
-          refusal(status, "AI status", "A zero balance or an empty draft list would imply the family is reachable. It is not."),
+          refusal(status, "AI health read", "A zero balance or an empty draft list would imply the family is reachable. It is not."),
           kv([
-            ["Configured model", ai.model || nil("no model is configured")],
+            ["Model", ai.model || nil("no model is set")],
             ["Reachable", "no: the deny branch answers /api/ai/*"],
           ]),
         ),
@@ -3139,14 +3286,14 @@ screen({
           creditConfig.packages && creditConfig.packages.length
             ? h("div", null,
                 h("div.sectionhead", null, h("h3", { text: "Packages in the document" })),
-                h("div.actions", { style: "margin-top:0" }, creditConfig.packages.map((pack) => badge(`${fmt.int(pack.credits)} credits · ${fmt.usd(pack.usd)}`, "mute"))))
+                h("div.actions.flush", null, creditConfig.packages.map((pack) => badge(`${fmt.int(pack.credits)} credits, ${fmt.usd(pack.usd)}`, "mute"))))
             : null,
           creditConfig.rewards
             ? h("p.hint", { text: `Rewards stored: ${Object.entries(creditConfig.rewards).map(([name, value]) => `${name} ${value}`).join(", ")}.` })
             : null,
         ),
       ),
-      card({ title: "Why the screen still shows numbers", sub: "Read this as the difference between stored configuration and a reachable feature." },
+      card({ title: "Why the screen still shows numbers", sub: "Read this as the difference between stored settings and a reachable feature." },
         h("p.hint", { text: "The settings document carries the model name and the credit packages even though the routes that would spend them are closed. Showing the stored values and the refusal together is the only honest rendering: a hidden page would look like a missing feature, and a rendered balance would be a fake one." }),
       ),
     );
@@ -3158,14 +3305,14 @@ screen({
 const { h, api, card, badge, refusal, show, nil, button, log, kv, fmt, screen } = globalThis.WH;
 
 screen({
-  id: "login", title: "Sign-in & first run", group: "Help",
+  id: "login", title: "Sign in and first run", group: "Help",
   async render(root, g) {
     const [session, health] = await Promise.all([
       api("/api/auth/session"),
       api("/api/health"),
     ]);
     const sessionLog = log();
-    const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "the password configured on this server" });
+    const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "the password set on this server" });
 
     const s = session.ok && session.data ? session.data : null;
     const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
@@ -3185,7 +3332,7 @@ screen({
         detail: s
           ? (s.enabled === false
               ? "Loopback-only install: no login exists, and the session route says so rather than pretending somebody signed in."
-              : `Login enabled; authed ${s.authed ? "yes" : "no"}.`)
+              : `Password sign-in: ${s.enabled === false ? "no" : "yes"}; signed in: ${s.authed ? "yes" : "no"}.`)
           : "The session read was refused.",
       },
       {
@@ -3218,7 +3365,7 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Sign-in & first run" }),
+          h("h1", { text: "Sign in and first run" }),
           h("p", { text: "How this install authenticates, and the four things that stand between it and a live trade." })),
         h("div.spacer"),
         h("a.btn.ghost.sm", { href: "#/dashboard", text: "Go to the dashboard" }),
@@ -3227,13 +3374,13 @@ screen({
         card({ title: "Session", sub: "One route answers this, and its answer decides whether a sign-in form should exist at all." },
           !s ? refusal(session, "Session read") : h("div", null,
             kv([
-              ["Authenticated", s.authed ? "yes" : "no"],
-              ["Login enabled", s.enabled === false ? "no" : "yes"],
+              ["Signed in", s.authed ? "yes" : "no"],
+              ["Password sign-in", s.enabled === false ? "no" : "yes"],
               ["Loopback only", s.localOnly ? "yes" : "no"],
-              ["Status", s.ok ? "ok" : "not ok"],
+              ["Answer", s.ok ? "ok" : "not ok"],
             ]),
             s.enabled === false
-              ? h("p.hint", { text: "This server answers loopback requests only and has no session store, so there is no password to enter. A sign-in form here would be a prop." })
+              ? h("p.hint", { text: "This server answers requests from this computer only and has no session store, so there is no password to enter. A sign-in form here would be a prop." })
               : null,
             h("div.sectionhead", null, h("h3", { text: "Try the routes anyway" })),
             h("div.field", null, h("label", { for: "loginPassword", text: "Password" }), passwordInput),

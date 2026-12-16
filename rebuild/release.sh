@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble the Linux release archive without PowerShell.
 #
-#   ./release.sh                 build dist/wickhunter-<version>-linux-x64.tar.gz
+#   ./release.sh                 build dist/currents-desk-<version>-linux-x64.tar.gz
 #   ./release.sh --version 0.2.0 stamp another version
 #   ./release.sh --stage-only    leave the staged tree in dist/.stage-linux
 #
@@ -17,7 +17,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$here")"
-brand="${WH_BRAND:-wickhunter}"
+brand="${WH_BRAND:-currents-desk}"
+display="${WH_DISPLAY_NAME:-Currents Desk}"
 version=""
 stage_only=0
 
@@ -64,7 +65,7 @@ else
 fi
 
 cat > "$stage/README.txt" <<EOF
-$brand $version
+$display $version
 
 Install on Linux:
   ./install.sh

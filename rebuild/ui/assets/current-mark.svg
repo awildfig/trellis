@@ -1,0 +1,26 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
+  <circle cx="64" cy="64" r="60" fill="#13202A"/>
+  <g transform="rotate(-4 64 64)">
+    <path
+      d="M25 47H40L51 39H65L78 49H103"
+      stroke="#FFF9EC"
+      stroke-width="8"
+      stroke-linecap="square"
+      stroke-linejoin="miter"
+    />
+    <path
+      d="M21 64H38L50 56H64L78 66H107"
+      stroke="#72BDE8"
+      stroke-width="8"
+      stroke-linecap="square"
+      stroke-linejoin="miter"
+    />
+    <path
+      d="M25 81H43L53 73H68L82 83H103"
+      stroke="#DCA739"
+      stroke-width="8"
+      stroke-linecap="square"
+      stroke-linejoin="miter"
+    />
+  </g>
+</svg>
