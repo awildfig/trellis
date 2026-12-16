@@ -42,6 +42,7 @@ refusal sentences, numeric constants or state document keys.
 | env prefix | `LIQHUNTER_` | `rebuild/server/src/env.ts`, both installers |
 | data file | `./data/liqhunter.json` | the `LIQHUNTER_DATA` default |
 | mark | `rebuild/ui/assets/current-mark.svg` | favicon data URI and inline mark in both HTML pages |
+| product lock-up | mark, `Currents` in Fraunces 600, small `Desk` descriptor in Bricolage on `--on-ink-soft` | ink top bar in `rebuild/ui/index.html` |
 
 `WH_BRAND` and `WH_DISPLAY_NAME` can still override the defaults for a local
 install. The default paths are `~/.local/share/currents-desk` on Linux and
@@ -67,49 +68,42 @@ These are contract or compatibility names, not visible branding:
 - **Local storage keys and request identifiers** stay unchanged; renaming them
   would break existing saves or wire compatibility.
 
-## Layout adaptations and publication approval
+## Layout conformance
 
-The guide was written around a small six-tab trading desk. This product is a
-21-screen operator console, so the following are deliberate adaptations rather
-than accidental drift. Nathan's acceptance of them is part of publication
-approval; they are not self-approved.
+The console implements the guide layout directly. There is no sidebar and no
+layout exception.
 
-- **Sidebar instead of top-bar tabs.** The ink top bar carries the Currents mark
-  and the brand lock-up, and the paper left sidebar holds the grouped screen
-  navigation. The ink facts bar carries the market, account, API, session,
-  equity and licence facts that the guide would put in the middle of its top
-  bar. A paper sidebar can list 21 screens; a row of folder tabs cannot.
-- **Phone navigation strip instead of a fixed bottom tab bar.** At 900px and
-  narrower the sidebar becomes a 44px horizontal scrolling nav strip with the
-  active screen kept in view. A fixed bottom ink tab bar cannot hold 21 screens
-  without hiding destinations behind another menu. On a phone the brand words
-  `Currents Desk` stay visible beside the mark instead of hiding, because the
-  strip has no tab-bar space to trade for them.
-- **Lock-up wording.** The lock-up reads `Currents` with the small `Desk`
-  descriptor, matching the product name Currents Desk, rather than the guide's
-  optional `Trading desk` descriptor.
-- **Non-sticky table headers.** Header cells are 13px muted with the 1px rule
-  under them, but they are not sticky. The tables sit inside a native inner
-  horizontal scroll wrapper, and making headers viewport-sticky inside that
-  wrapper would add a nested vertical scroll trap. This is kept as a recorded
-  limit rather than a structural rewrite.
-- **Tile rows of five or six on wide desktop.** Summary rows on the Dashboard,
-  Deals, Positions and P&L, Screener, Strategy builder and Diagnostics keep
-  all measured figures visible and can show five or six tiles across at 1440px
-  rather than folding the remainder into a sentence. Narrower widths reflow
-  them. Folding the extra figures would hide numbers the screen exists to show.
-- **Native inner table scrolling without a right-edge fade.** Wide tables
-  scroll horizontally inside their white wrapper so the page never scrolls
-  sideways at 390px. The guide asks for a right-edge fade but also forbids
-  gradients; the gradient ban wins, so there is no fade. A non-gradient edge
-  affordance remains an open polish item.
-- **Phone chrome height.** On a phone the brand header, nav strip, facts bar and
-  licence notice stack above the page content. That is taller than the guide's
-  mock chrome, and is accepted here as the cost of keeping 21 destinations and
-  the market facts visible.
-
-These adaptations are part of the publication decision for Nathan. Until that
-acceptance is recorded, the candidate remains local and unpublished.
+- **Ink top bar.** `rebuild/ui/index.html` uses the guide's sticky ink top bar
+  with the supplied Currents mark, the Currents Desk product lock-up
+  (`Currents` in Fraunces 600 and the small `Desk` descriptor in Bricolage on
+  `--on-ink-soft`), facts as words with 8px squares and thin `--on-ink-line`
+  dividers, and the quiet ink Reload button on the right. The `NOT TRADING`
+  server warning is a gold-pale flag with brown text. Row 1 carries brand,
+  facts and Reload; row 2 is a full-width single-row horizontally scrolling tab
+  strip inside the same ink bar.
+- **Screen tabs.** Every visible screen has a tab with its route and
+  `data-screen` id. The active tab is a paper folder tab with ink text and
+  weight 600 whose bottom edge is flush with the page, and `setActiveNav()`
+  scrolls it into view. At 600px and narrower the tabs become the guide's fixed
+  bottom ink tab bar, 56px plus `env(safe-area-inset-bottom)`, horizontally
+  scrollable with the active tab kept in view and marked by paper fill, weight
+  600 and a square marker. The phone top bar is static, keeps the mark and
+  hides the brand words. The page has bottom padding so content clears the bar.
+  Build version, API and session detail, context, state route and last-read
+  time live in the footer instead of the top bar.
+- **Tables.** Header cells are 13px muted, sticky at the top of their white
+  `.tw` wrapper, with opaque white backgrounds, `border-collapse:separate` and
+  the 1px `--line-card` rule under them. `.tw` has `max-height:72vh` and
+  vertical overflow. Cells wrap on desktop so tables never scroll sideways. At
+  900px and narrower each row becomes a stacked white block; every cell shows
+  its column label from `data-label` on the left and its value on the right,
+  with numbers right-aligned and tabular. No right-edge fade is needed because
+  there is no horizontal table scroll and no clipped text.
+- **Tiles.** `.tiles` caps at four columns on wide desktop from the `data-count`
+  set by `tiles()` and each summary call site. Five-tile rows use a balanced
+  three-column layout, six tiles wrap 4+2, and smaller counts use matching
+  columns. At 900px and narrower tiles use at most two columns, and at 600px
+  and narrower one column.
 
 ## Checklist
 
@@ -131,8 +125,17 @@ acceptance is recorded, the candidate remains local and unpublished.
       the flat offset shadow. Motion uses only transform and opacity and is
       disabled for reduced-motion preferences.
 - [x] **Logo and icons.** The supplied Currents mark is the page mark and the
-      favicon in `index.html` and `login.html`. The mark and brand licence are
-      recorded in `rebuild/ui/assets/NOTICE.md`.
+      favicon in `index.html` and `login.html`. The ink top bar uses the
+      Currents Desk product lock-up with `Currents` in Fraunces 600 and the
+      small `Desk` descriptor. The mark and brand licence are recorded in
+      `rebuild/ui/assets/NOTICE.md`.
+- [x] **Layout.** The console uses the guide's ink top bar with mark, facts,
+      dividers and scrolling screen tabs; the active desktop tab is a paper
+      folder tab; phone uses a fixed bottom ink tab bar with brand words hidden
+      and technical facts in the footer. Table headers are sticky and opaque
+      inside a 72vh wrapper, wide cells wrap without sideways scroll, and at
+      900px and narrower rows become stacked labeled blocks. Tiles are capped at
+      four columns on desktop, two at 900px and one at 600px.
 - [x] **Installer and release strings.** Banners, help text, unit and task
       descriptions and release README files use Currents Desk. `LIQHUNTER_DATA`
       and other `LIQHUNTER_` variables remain for compatibility.

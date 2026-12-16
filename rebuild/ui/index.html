@@ -50,37 +50,31 @@ h1,h2,h3{text-wrap:balance}
 svg{display:block}
 .app{display:flex;min-height:100vh}
 
-/* Sidebar */
-.side{width:244px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;background:var(--paper);border-right:1px solid var(--line-card);padding:16px 12px 12px}
-.brand{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 8px 16px;border-bottom:1px solid var(--line-card);margin-bottom:16px;color:var(--ink);text-decoration:none}
+/* Main, ink top bar and screen tabs */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:30;background:var(--ink);color:var(--paper)}
+.topbar-row{display:flex;align-items:center;gap:12px 16px;min-height:64px;padding:12px 24px;border-bottom:1px solid var(--on-ink-line);min-width:0}
+.brand{display:flex;align-items:center;gap:10px;min-height:40px;flex:none;color:var(--paper);text-decoration:none}
 .brand .mark{width:36px;height:36px;flex:none;display:block}
 .brand .mark svg{width:36px;height:36px;display:block}
 .brandtext{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
-.brand b{font-family:var(--font-display);font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-0.01em;color:var(--ink)}
-.brand small{font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;color:var(--muted)}
-.nav{display:flex;flex-direction:column;gap:2px}
-.navgroup{margin-top:16px}
-.navgroup:first-child{margin-top:0}
-.navlabel{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35;padding:0 12px 4px}
-.nitem{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;padding:8px 12px;border:1px solid transparent;border-left:4px solid transparent;color:var(--ink-soft);font-size:14px;font-weight:500;line-height:1.35;text-decoration:none;overflow-wrap:anywhere}
-.nitem .dotmark{width:6px;height:6px;background:currentColor;opacity:0.45;flex:none}
-.nitem[aria-current="page"]{background:var(--sky-pale);border-left-color:var(--ink);color:var(--ink);font-weight:600}
-.nitem[aria-current="page"] .dotmark{opacity:1;color:var(--ink)}
-.sidefoot{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line-row);font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
-
-/* Main and ink top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;position:sticky;top:0;z-index:20;padding:12px 24px;background:var(--ink);color:var(--paper);border-bottom:1px solid var(--ink)}
-.ctxwrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
-.ctxwrap .lbl{font-size:13px;font-weight:500;color:var(--on-ink-soft);line-height:1.35}
-.topright{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
-.chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;max-width:100%;padding:6px 10px;border:1px solid var(--on-ink-line);background:transparent;color:var(--on-ink-soft);font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;letter-spacing:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.chip.on{border-color:var(--sky);color:var(--paper)}
-.chip.on::before{content:"";width:8px;height:8px;background:var(--sky);flex:none}
-.chip.bad{border-color:var(--danger);background:var(--danger-pale);color:var(--danger)}
-.chip.warn{border-color:var(--gold);background:var(--gold-pale);color:var(--brown)}
-.chip.mute{color:var(--on-ink-soft);border-color:var(--on-ink-line)}
-.chip.tap{cursor:pointer}
+.brand b{font-family:var(--font-display);font-size:24px;font-weight:600;line-height:1.05;letter-spacing:-0.01em;color:var(--paper)}
+.brand small{font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;color:var(--on-ink-soft)}
+.facts{display:flex;align-items:center;flex:1;flex-wrap:wrap;gap:6px 0;min-width:0}
+.fact{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--paper);font-size:13px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.fact::before{content:"";width:8px;height:8px;background:var(--sky);flex:none}
+.fact+.fact{margin-left:12px;padding-left:12px;border-left:1px solid var(--on-ink-line)}
+.fact.mute{color:var(--on-ink-soft)}
+.fact.mute::before{background:var(--on-ink-soft)}
+.fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
+.fact.warn::before{background:var(--brown)}
+.topreload{flex:none;margin-left:auto}
+.tabs{display:flex;align-items:stretch;flex-wrap:nowrap;gap:2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;background:var(--ink);padding:6px 24px 0;min-width:0;scrollbar-width:none;-ms-overflow-style:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;min-height:40px;padding:8px 14px;color:var(--on-ink-soft);font-size:14px;font-weight:500;line-height:1.3;text-decoration:none;white-space:nowrap;border:1px solid transparent;border-bottom:0}
+.tab .tabmark{width:6px;height:6px;background:currentColor;opacity:.45;flex:none}
+.tab[aria-current="page"]{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--paper);border-bottom-color:var(--paper)}
+.tab[aria-current="page"] .tabmark{opacity:1;color:var(--ink)}
 #licbar:empty{display:none}
 .licbar{margin:0;padding:12px 24px;border-bottom:1px solid var(--gold);background:var(--gold-pale);color:var(--brown);font-size:13px;line-height:1.45;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
 .licbar b{font-weight:600}
@@ -111,7 +105,12 @@ svg{display:block}
 .card.inset h2{font-size:20px;font-weight:600}
 .card.inset th,.card.inset td{padding:8px}
 .cols{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start}
-.tiles{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.cols.split-wide{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
+.tiles{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+.tiles[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiles[data-count="5"]{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tiles.spaced{margin-bottom:16px}
 .tile{background:var(--white);border:1px solid var(--line-card);padding:16px;min-width:0}
 .tile .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
@@ -124,14 +123,16 @@ svg{display:block}
 .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
 
 /* Tables */
-.tw{background:var(--white);border:1px solid var(--line-row);overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
+.tw{background:var(--white);border:1px solid var(--line-row);max-width:100%;max-height:72vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.45;table-layout:auto}
 thead{background:var(--white)}
-th{text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line-card);white-space:nowrap;vertical-align:bottom}
-td{padding:10px 12px;border-bottom:1px solid var(--line-row);vertical-align:top;white-space:nowrap}
+th{position:sticky;top:0;z-index:2;text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:10px 12px;background:var(--white);border-bottom:1px solid var(--line-card);white-space:normal;vertical-align:bottom;overflow-wrap:normal}
+td{padding:10px 12px;border-bottom:1px solid var(--line-row);vertical-align:top;white-space:normal;overflow-wrap:break-word}
+.cellv{display:inline;min-width:0;overflow-wrap:inherit}
 tbody tr:last-child td{border-bottom:0}
-th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
-td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:200px}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.wrap{white-space:normal;overflow-wrap:anywhere}
+td.wrap .cellv{overflow-wrap:anywhere}
 td a{color:var(--sky-deep);font-weight:500}
 tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .mono{font-family:var(--font-code);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
@@ -230,8 +231,8 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 @media (hover:hover){
   a:hover{text-decoration:underline}
   .brand:hover{text-decoration:none}
-  .nitem:hover{background:var(--paper-inset);color:var(--ink);text-decoration:none}
-  .nitem[aria-current="page"]:hover{background:var(--sky-pale)}
+  .tab:hover{background:var(--ink-soft);color:var(--paper);text-decoration:none}
+  .tab[aria-current="page"]:hover{background:var(--paper);color:var(--ink)}
   .btn:hover{background:var(--ink-soft);border-color:var(--ink-soft);color:var(--paper);text-decoration:none}
   .btn.ghost:hover{background:var(--paper-inset);border-color:var(--ink);color:var(--ink)}
   .btn.quiet:hover{background:transparent;border-color:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
@@ -245,18 +246,17 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .field.check:has(input:checked):hover{background:var(--sky-pale)}
 }
 
-/* Narrow desktop and phone */
+@media (max-width:1200px){
+  th,td{overflow-wrap:anywhere}
+}
+@media (max-width:1100px){
+  .cols.split-wide{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Narrow desktop, tablet and phone */
 @media (max-width:900px){
-  .app{flex-direction:column}
-  .side{width:100%;height:auto;position:static;overflow:visible;border-right:0;border-bottom:1px solid var(--line-card);padding:12px 16px}
-  .brand{padding:0 0 8px;border-bottom:0;margin:0;width:fit-content}
-  .nav{flex-direction:row;flex-wrap:nowrap;gap:4px;overflow-x:auto;max-width:100%;padding:4px 0;scrollbar-width:thin;overscroll-behavior-inline:contain}
-  .navgroup{display:contents}
-  .navlabel{display:none}
-  .nitem{flex:0 0 auto;width:auto;min-height:44px;padding:8px 12px;white-space:nowrap}
-  .sidefoot{margin-top:4px;border-top:1px solid var(--line-row);padding:8px 0 0;display:flex;gap:4px 12px;flex-wrap:wrap}
-  .top{position:static;padding:12px 16px;gap:8px 12px}
-  .topright{margin-left:0}
+  .topbar-row{padding:12px 16px;gap:10px 12px}
+  .tabs{padding:6px 16px 0}
   .licbar{padding:12px 16px}
   #view{padding:24px 16px 48px;gap:20px}
   .foot{padding:0 16px 24px}
@@ -265,29 +265,52 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .card.focal>.cardlink{margin:0 -16px 16px;padding:12px 16px}
   .cols{gap:20px}
   .hero h1{font-size:36px}
+  .tiles,.tiles[data-count]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+  .tiles[data-count="3"]>.tile:last-child,.tiles[data-count="5"]>.tile:last-child{grid-column:1/-1}
+  .tw{max-height:none;overflow:visible;border:0;background:transparent}
+  table,tbody,tr,td{display:block;width:100%}
+  thead{display:none}
+  tbody tr{background:var(--white);border:1px solid var(--line-row);margin-bottom:10px;padding:2px 12px}
+  tbody tr:last-child{margin-bottom:0}
+  td,.card.inset td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:right;border-bottom:1px solid var(--line-row);padding:8px 0;white-space:normal;overflow-wrap:anywhere;min-width:0}
+  tbody tr td:last-child{border-bottom:0}
+  td::before,.card.inset td::before{content:attr(data-label);color:var(--muted);font-size:13px;font-weight:500;text-align:left;flex:0 0 auto;max-width:48%;overflow-wrap:anywhere}
+  td .cellv,.card.inset td .cellv{min-width:0;text-align:right;overflow-wrap:anywhere}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.wrap{min-width:0}
 }
 @media (max-width:600px){
   :root{--fs-display-xl:3rem;--fs-display:2rem;--btn-h:44px}
+  body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
   .hero{flex-direction:column;align-items:flex-start;gap:12px}
   .hero h1{font-size:32px}
   .hero .spacer{display:none}
   .kv{grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 16px}
   .actions{gap:10px}
   .chart-box{padding:16px}
-  .top{padding:10px 16px;gap:6px 8px}
-  .ctxwrap,.topright{display:contents}
-  .chip{min-height:28px;padding:4px 8px}
+  .top{position:static}
+  .topbar-row{flex-wrap:wrap;padding:10px 16px;gap:8px 12px;min-height:0}
+  .brand{min-height:44px;padding:0}
+  .brandtext{display:none}
+  .facts{order:3;flex:1 0 100%;gap:4px 0}
+  .fact+.fact{margin-left:10px;padding-left:10px}
+  .topreload{margin-left:auto}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;height:calc(56px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);gap:2px;align-items:stretch;border-top:1px solid var(--on-ink-line)}
+  .tab{height:100%;min-height:0;padding:8px 14px;border:0}
+  .tab[aria-current="page"]{background:var(--paper);color:var(--ink);border:0}
+  .tiles,.tiles[data-count]{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:600px),(pointer:coarse){
   :root{--btn-h:44px}
-  .btn,.nitem,summary,.seg button,.field input,.field select,.field textarea,.cardbody>input{min-height:44px}
+  .btn,.tab,summary,.seg button,.field input,.field select,.field textarea,.cardbody>input{min-height:44px}
   .field.check{min-height:44px}
-  .brand{min-height:44px}
+  .brand{min-height:44px;min-width:44px}
   #view a:not(.btn),.licbar a,.foot a{display:inline-flex;align-items:center;min-height:44px}
 }
 @media (forced-colors:active){
   .card.focal{outline:1px solid CanvasText}
-  .nitem[aria-current="page"]{border-left-color:Highlight}
+  .tab[aria-current="page"]{outline:1px solid CanvasText;outline-offset:-2px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -296,47 +319,44 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 </head>
 <body>
 <div class="app">
-  <aside class="side">
-    <a class="brand" href="#/dashboard">
-      <span class="mark" aria-hidden="true">
-        <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
-          <circle cx="64" cy="64" r="60" fill="#13202A"/>
-          <g transform="rotate(-4 64 64)">
-            <path
-              d="M25 47H40L51 39H65L78 49H103"
-              stroke="#FFF9EC"
-              stroke-width="8"
-              stroke-linecap="square"
-              stroke-linejoin="miter"
-            />
-            <path
-              d="M21 64H38L50 56H64L78 66H107"
-              stroke="#72BDE8"
-              stroke-width="8"
-              stroke-linecap="square"
-              stroke-linejoin="miter"
-            />
-            <path
-              d="M25 81H43L53 73H68L82 83H103"
-              stroke="#DCA739"
-              stroke-width="8"
-              stroke-linecap="square"
-              stroke-linejoin="miter"
-            />
-          </g>
-        </svg>
-      </span>
-      <span class="brandtext"><b>Currents</b><small>Desk</small></span>
-    </a>
-    <nav class="nav" id="nav" aria-label="Screens"></nav>
-    <div class="sidefoot" id="sidefoot">Reading the desk…</div>
-  </aside>
   <div class="main">
     <header class="top">
-      <div class="ctxwrap" id="ctxwrap"></div>
-      <div class="topright" id="topright">
-        <button class="btn quiet sm" id="reloadBtn" type="button">Reload</button>
+      <div class="topbar-row">
+        <a class="brand" href="#/dashboard" aria-label="Currents Desk Dashboard">
+          <span class="mark" aria-hidden="true">
+            <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
+              <circle cx="64" cy="64" r="60" fill="#13202A"/>
+              <g transform="rotate(-4 64 64)">
+                <path
+                  d="M25 47H40L51 39H65L78 49H103"
+                  stroke="#FFF9EC"
+                  stroke-width="8"
+                  stroke-linecap="square"
+                  stroke-linejoin="miter"
+                />
+                <path
+                  d="M21 64H38L50 56H64L78 66H107"
+                  stroke="#72BDE8"
+                  stroke-width="8"
+                  stroke-linecap="square"
+                  stroke-linejoin="miter"
+                />
+                <path
+                  d="M25 81H43L53 73H68L82 83H103"
+                  stroke="#DCA739"
+                  stroke-width="8"
+                  stroke-linecap="square"
+                  stroke-linejoin="miter"
+                />
+              </g>
+            </svg>
+          </span>
+          <span class="brandtext"><b>Currents</b><small>Desk</small></span>
+        </a>
+        <div class="facts" id="facts"></div>
+        <button class="btn quiet sm topreload" id="reloadBtn" type="button">Reload</button>
       </div>
+      <nav class="tabs" id="nav" aria-label="Screens"></nav>
     </header>
     <div id="licbar"></div>
     <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the desk…</div></main>
@@ -538,7 +558,7 @@ function card(options, ...body) {
 }
 
 function tiles(items) {
-  return h("div.tiles", null, items.map((item) =>
+  return h("div.tiles", { data: { count: items.length } }, items.map((item) =>
     h("div.tile", null,
       h("div.k", { text: item.k }),
       h("div.v", { cls: item.tone ? item.tone : "" }, item.v instanceof Node ? item.v : String(item.v)),
@@ -572,9 +592,12 @@ function table(spec) {
   const body = rows.map((row) => h("tr", null, cols.map((col) => {
     const value = col.get ? col.get(row) : row[col.k];
     const cell = h("td" + (col.num ? ".num" : "") + (col.wrap ? ".wrap" : ""));
-    if (value === null || value === undefined) cell.append(nil(col.nilTitle));
-    else if (value instanceof Node) cell.append(value);
-    else cell.textContent = col.fmt ? col.fmt(value) : String(value);
+    cell.dataset.label = col.label;
+    const content = h("span.cellv");
+    if (value === null || value === undefined) content.append(nil(col.nilTitle));
+    else if (value instanceof Node) content.append(value);
+    else content.textContent = col.fmt ? col.fmt(value) : String(value);
+    cell.append(content);
     return cell;
   })));
   return h("div.tw", null, h("table", null, h("thead", null, head), h("tbody", null, body)));
@@ -815,31 +838,24 @@ function needContext(root, what) {
 /* --------------------------------------------------------------- chrome - */
 function buildNav() {
   const nav = document.getElementById("nav");
-  const groups = new Map();
   for (const item of screens) {
     if (item.hidden) continue;
-    const group = item.group || "Other";
-    if (!groups.has(group)) {
-      const wrapper = h("div.navgroup", null, h("div.navlabel", { text: group }));
-      groups.set(group, wrapper);
-      nav.append(wrapper);
-    }
-    const link = h("a.nitem", { href: `#/${item.id}` },
-      h("span.dotmark", { "aria-hidden": "true" }),
+    const link = h("a.tab", { href: `#/${item.id}` },
+      h("span.tabmark", { "aria-hidden": "true" }),
       h("span", { text: item.title }),
     );
     link.dataset.screen = item.id;
-    groups.get(group).append(link);
+    nav.append(link);
   }
 }
 
 function setActiveNav(id) {
-  for (const link of document.querySelectorAll(".nitem[data-screen]")) {
+  for (const link of document.querySelectorAll(".tab[data-screen]")) {
     if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   const nav = document.getElementById("nav");
-  const active = nav ? nav.querySelector('.nitem[aria-current="page"]') : null;
+  const active = nav ? nav.querySelector('.tab[aria-current="page"]') : null;
   if (nav && active && nav.scrollWidth > nav.clientWidth) {
     const navRect = nav.getBoundingClientRect();
     const activeRect = active.getBoundingClientRect();
@@ -870,55 +886,33 @@ async function loadChrome() {
 }
 
 function renderChrome() {
-  const context = document.getElementById("ctxwrap");
-  context.replaceChildren();
-  context.append(h("span.lbl", { text: "Market" }));
+  const facts = document.getElementById("facts");
+  facts.replaceChildren();
+  const addFact = (text, tone, title) => {
+    facts.append(h("span.fact" + (tone ? "." + tone : ""), { text, title: title || null }));
+  };
   if (gateway.accounts && gateway.accounts.ok && gateway.accounts.data) {
     const data = gateway.accounts.data;
     const accounts = Array.isArray(data.accounts) ? data.accounts : [];
-    context.append(h("span.chip.on", { text: data.primaryContext || "no context" }));
-    context.append(accounts.length
-      ? h("span.chip", { text: `${accounts.length} account${accounts.length === 1 ? "" : "s"}: ${accounts.map((a) => a.label || a.id).join(", ")}` })
-      : h("span.chip.mute", { text: "no exchange account connected" }));
+    addFact(`Market ${data.primaryContext || "no context"}`);
+    if (accounts.length) {
+      addFact(`${accounts.length} account${accounts.length === 1 ? "" : "s"}: ${accounts.map((a) => a.label || a.id).join(", ")}`, "mute");
+    } else {
+      addFact("No exchange account connected", "mute");
+    }
   } else {
-    context.append(h("span.chip.bad", {
-      text: "accounts read refused",
-      title: gateway.accounts ? gateway.accounts.message : "no reading yet",
-    }));
-  }
-
-  const right = document.getElementById("topright");
-  right.replaceChildren();
-  const health = gateway.health;
-  if (health && health.ok && health.data) {
-    right.append(h("span.chip.on", { text: `api ${health.data.version}`, title: "GET /api/health answered ok" }));
-  } else {
-    right.append(h("span.chip.bad", {
-      text: "api unreachable",
-      title: health ? health.message : "health has not answered",
-    }));
-  }
-  const session = gateway.session;
-  if (session && session.ok && session.data) {
-    right.append(h("span.chip", {
-      text: session.data.localOnly ? "local only, no sign-in" : (session.data.authed ? "signed in" : "signed out"),
-      title: session.data.enabled === false ? "This server has no login; it answers requests from this computer only." : "GET /api/auth/session",
-    }));
-  } else if (session) {
-    right.append(h("span.chip.bad", { text: `session read refused (${session.status || "?"})`, title: session.message }));
+    addFact("Accounts read was refused", "warn", gateway.accounts ? gateway.accounts.message : "no reading yet");
   }
   const state = gateway.state;
   if (state && state.ok && state.data) {
     const blocked = state.data.tradingBlocked;
     if (blocked && blocked.chip) {
-      right.append(h("span.chip.warn", { text: blocked.chip, title: blocked.sentence || "" }));
+      facts.append(h("span.fact.warn", { text: blocked.chip, title: blocked.sentence || "" }));
     }
-    right.append(h("span.chip", { text: `equity ${state.data.equity === null ? "null" : fmt.usd(state.data.equity)}` }));
+    addFact(`Equity ${state.data.equity === null ? "Not read" : fmt.usd(state.data.equity)}`, "mute");
   } else if (state) {
-    right.append(h("span.chip.bad", { text: `desk read refused (${state.status})`, title: state.message }));
+    addFact(`Desk read was refused (${state.status})`, "warn", state.message);
   }
-  const reload = button("Reload", () => refresh(), { kind: "quiet", sm: true });
-  right.append(reload);
 
   const bar = document.getElementById("licbar");
   bar.replaceChildren();
@@ -935,23 +929,21 @@ function renderChrome() {
       h("span", { text: `the licence read was refused: ${license.message}` }),
     ));
   }
-
-  const foot = document.getElementById("sidefoot");
-  foot.replaceChildren();
-  const version = health && health.ok && health.data ? health.data.version : "unknown";
-  foot.append(
-    h("div", { text: `build ${version}` }),
-    h("div", { text: gateway.ctx ? `ctx ${gateway.ctx}` : "ctx none" }),
-    h("div", { text: gateway.loadedAt ? `read ${fmt.clock(gateway.loadedAt)}` : "" }),
-  );
 }
 
 function renderFoot() {
   const foot = document.getElementById("foot");
   foot.replaceChildren();
+  const health = gateway.health;
+  const session = gateway.session;
+  const version = health && health.ok && health.data ? health.data.version : "unknown";
   const parts = [
-    gateway.health && gateway.health.ok ? "server ok" : "server not confirmed",
-    gateway.session && gateway.session.ok && gateway.session.data && gateway.session.data.localOnly ? "local only, no sign-in" : null,
+    `build ${version}`,
+    health && health.ok && health.data ? "api ok" : "api unreachable",
+    session && session.ok && session.data
+      ? `session ${session.data.localOnly ? "local only, no sign-in" : (session.data.authed ? "signed in" : "signed out")}`
+      : (session ? `session read refused (${session.status || "?"})` : null),
+    gateway.ctx ? `ctx ${gateway.ctx}` : "ctx none",
     gateway.ctx ? `GET /api/state?ctx=${gateway.ctx}` : null,
     gateway.loadedAt ? `last read ${fmt.clock(gateway.loadedAt)}` : null,
   ].filter(Boolean);
@@ -1015,7 +1007,7 @@ async function route() {
         refusal({
           method: "UI", path: location.hash || "#/", status: 0, kind: "offline", data: null, text: "",
           message: `This screen stopped while rendering: ${String((error && error.message) || error)}`,
-        }, "Screen failed", "The rest of the console still works: pick another screen from the sidebar."),
+        }, "Screen failed", "The rest of the console still works: pick another screen from the tabs."),
       ),
     );
     markFocalCard();
@@ -1177,7 +1169,7 @@ screen({
     );
 
     const pnlCard = card({ title: "Closed trading", sub: "Lifetime numbers the document carries; the full report is on Positions & P&L." },
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Net profit" }), h("div.v", { text: pnl.netProfit === null || pnl.netProfit === undefined ? "Not read" : fmt.usd(pnl.netProfit) })),
         h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "Not read" : fmt.num(pnl.closedTrades) })),
         h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "Not read" })),
@@ -1246,7 +1238,7 @@ screen({
           ),
         ),
         h("div.cardbody", null,
-          h("div.tiles.spaced", null,
+          h("div.tiles.spaced", { data: { count: 4 } },
             h("div.tile", null, h("div.k", { text: "On" }), h("div.v", { text: bot.enabled ? "yes" : "no" })),
             h("div.tile", null, h("div.k", { text: "Created here" }), h("div.v", { text: bot.created ? "yes" : "no" })),
             h("div.tile", null, h("div.k", { text: "Open positions" }), h("div.v", { text: bot.stats && bot.stats.openPositions !== undefined ? String(bot.stats.openPositions) : "Not read" })),
@@ -1335,7 +1327,7 @@ screen({
         ),
         h("p.sub", { text: entry.note }),
         h("div.cardbody", null,
-          h("div.tiles.spaced", null,
+          h("div.tiles.spaced", { data: { count: 2 } },
             h("div.tile", null, h("div.k", { text: "Slot" }), h("div.v", { text: existing ? existing.id : "runtime" })),
             h("div.tile", null, h("div.k", { text: "On" }), h("div.v", { text: existing ? (existing.enabled ? "yes" : "no") : "Not read" })),
           ),
@@ -1394,7 +1386,7 @@ screen({
     const storeCard = card({ title: "Connected accounts", sub: "The list is the key store's own answer. Capacity nulls mean no cap, not zero remaining." },
       accounts.ok && accounts.data
         ? h("div", null,
-            h("div.tiles.spaced", null,
+            h("div.tiles.spaced", { data: { count: 4 } },
               h("div.tile", null, h("div.k", { text: "Accounts" }), h("div.v", { text: fmt.int(accounts.data.accountCapacity?.used) })),
               h("div.tile", null, h("div.k", { text: "Limit" }), h("div.v", null, accounts.data.accountCapacity?.limit === null ? nil("null: no licence cap on this install") : fmt.int(accounts.data.accountCapacity?.limit))),
               h("div.tile", null, h("div.k", { text: "Remaining" }), h("div.v", null, accounts.data.accountCapacity?.remaining === null ? nil("null: nothing to count down") : fmt.int(accounts.data.accountCapacity?.remaining))),
@@ -1525,7 +1517,7 @@ screen({
       return list;
     }
 
-    root.replaceChildren(hero, storeCard, h("div.cols", null, addCard, venueCard), connectCard);
+    root.replaceChildren(hero, storeCard, h("div.cols.split-wide", null, addCard, venueCard), connectCard);
   },
 });
 </script>
@@ -1654,7 +1646,7 @@ screen({
       extra.push(card({ title: "Strategy document", sub: "The rule set this slot evaluates. The double underscore marker is the original's flag for never saved." },
         strategy.ok && strategy.data
           ? h("div", null,
-              h("div.tiles.spaced", null,
+              h("div.tiles.spaced", { data: { count: 4 } },
                 h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((strategy.data.def?.long || []).length) })),
                 h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((strategy.data.def?.short || []).length) })),
                 h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((strategy.data.pairs || []).length) })),
@@ -1670,7 +1662,7 @@ screen({
       extra.push(card({ title: "DCA ladder", sub: "What the ladder would look like for this bot's stored strategy." },
         ladder.ok && ladder.data
           ? h("div", null,
-              h("div.tiles.spaced", null,
+              h("div.tiles.spaced", { data: { count: 4 } },
                 h("div.tile", null, h("div.k", { text: "Style" }), h("div.v", { text: ladder.data.style || "Not read" })),
                 h("div.tile", null, h("div.k", { text: "Orders" }), h("div.v", { text: fmt.int(ladder.data.orders) })),
                 h("div.tile", null, h("div.k", { text: "Step scale" }), h("div.v", { text: fmt.num(ladder.data.stepScale) })),
@@ -1753,7 +1745,7 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" }),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 5 } },
         h("div.tile", null, h("div.k", { text: "Open" }), h("div.v", { text: `${fmt.num(d.openCount)}/${fmt.num(d.maxOpen)}` }), h("div.d", { text: "open count / current cap" })),
         h("div.tile", null, h("div.k", { text: "Waiting entries" }), h("div.v", { text: fmt.int(pending.length) }), h("div.d", { text: "waiting on the entry gate" })),
         h("div.tile", null, h("div.k", { text: "Hedge-only" }), h("div.v", { text: fmt.int(hedgeOnly.length) }), h("div.d", { text: "positions the hedge engine holds" })),
@@ -1824,7 +1816,7 @@ screen({
     const s = summary.ok && summary.data ? summary.data : null;
     const t = trades.ok && trades.data ? trades.data : null;
 
-    const tilesRow = h("div.tiles", null,
+    const tilesRow = h("div.tiles", { data: { count: 6 } },
       h("div.tile", null, h("div.k", { text: "Equity" }), h("div.v", null, d && d.equity !== null ? fmt.usd(d.equity) : nil())),
       h("div.tile", null, h("div.k", { text: "Realised (net)" }), h("div.v", null, s ? fmt.usd(pnl.netProfit) : nil())),
       h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", null, s ? fmt.int(pnl.closedTrades) : nil())),
@@ -2088,7 +2080,7 @@ screen({
           h("h1", { text: "Screener" }),
           h("p", { text: `Liquidation prints for ${ctx}: which feeds it listens to, the five-minute aggregate, and the size percentiles the screener is calibrated against.` })),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 5 } },
         h("div.tile", null, h("div.k", { text: "Prints (5m)" }), h("div.v", null, s ? fmt.int(s.agg5m && s.agg5m.count) : nil()), h("div.d", { text: "since the aggregator started" })),
         h("div.tile", null, h("div.k", { text: "Long liquidated" }), h("div.v", null, s ? fmt.usd(s.agg5m && s.agg5m.longUsd) : nil()), h("div.d", { text: "USD, five minute window" })),
         h("div.tile", null, h("div.k", { text: "Short liquidated" }), h("div.v", null, s ? fmt.usd(s.agg5m && s.agg5m.shortUsd) : nil()), h("div.d", { text: "USD, five minute window" })),
@@ -2368,7 +2360,7 @@ screen({
           h("h1", { text: "Grids" }),
           h("p", { text: `Grid bots on ${ctx}: the pair catalogue with its leverage table, the per-grid edit checks, and the fill ledger.` })),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Grids in the document" }), h("div.v", { text: d ? fmt.int(d.gridListCount) : nil() }), h("div.d", { text: "gridListCount, not a list" })),
         h("div.tile", null, h("div.k", { text: "Pairs offered" }), h("div.v", { text: fmt.int(pairRows.length) }), h("div.d", { text: "from the venue instrument table" })),
         h("div.tile", null, h("div.k", { text: "Default levels" }), h("div.v", { text: fmt.int(defaults.levels) }), h("div.d", { text: defaults.spacing || "no spacing rule stored" })),
@@ -2524,7 +2516,7 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "Indicator catalogue" }),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 5 } },
         h("div.tile", null, h("div.k", { text: "Long groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.long || []).length) })),
         h("div.tile", null, h("div.k", { text: "Short groups" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.short || []).length) })),
         h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((doc && doc.pairs || []).length) })),
@@ -2701,7 +2693,7 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/strategies", text: "Strategy builder" }),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Indicators" }), h("div.v", { text: fmt.int(items.length) })),
         h("div.tile", null, h("div.k", { text: "Categories" }), h("div.v", { text: fmt.int(categories.length) })),
         h("div.tile", null, h("div.k", { text: "Timeframes" }), h("div.v", { text: fmt.int((catalogue.data.timeframes || []).length) }), h("div.d", { text: (catalogue.data.timeframes || []).join(", ") })),
@@ -2777,7 +2769,7 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Diagnostics" }),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Licence" }), h("div.v", { text: licence ? (licence.valid ? "valid" : "invalid") : "unread" }), h("div.d", { text: licence && licence.exitOnly ? "exit-only mode" : "entries allowed" })),
         h("div.tile", null, h("div.k", { text: "Session" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "local only" : (session.data.authed ? "signed in" : "signed out")) : "unread" })),
         h("div.tile", null, h("div.k", { text: "Channel" }), h("div.v", { text: channel.ok && channel.data ? channel.data.channel : "unread" }), h("div.d", { text: channel.ok && channel.data ? (channel.data.explicit ? "chosen here" : "installed channel") : "read refused" })),
@@ -2957,7 +2949,7 @@ screen({
         h("div.spacer"),
         button("Reload", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
       ),
-      h("div.tiles", null,
+      h("div.tiles", { data: { count: 5 } },
         h("div.tile", null, h("div.k", { text: "Health" }), h("div.v", null, health.ok ? badge("ok", "good") : badge(`${health.status}`, "bad")), h("div.d", { text: health.ok ? `version ${health.data.version}` : health.message })),
         h("div.tile", null, h("div.k", { text: "Position stream" }), h("div.v", { text: stream.health || "Not read" }), h("div.d", { text: stream.why || "no reason given" })),
         h("div.tile", null, h("div.k", { text: "Socket rows" }), h("div.v", null, ws.ok ? fmt.int((ws.data.rows || []).length) : nil()), h("div.d", { text: ws.ok ? `dropped ${fmt.int(ws.data.dropped)} of ${fmt.int(ws.data.max)}` : "read refused" })),
