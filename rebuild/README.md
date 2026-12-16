@@ -1,13 +1,16 @@
-# Trading control plane, rebuilt
+# Currents Desk
 
-A clean-room rebuild of a perpetual-futures trading control plane and its
-decision engine, written for personal use. Nothing here is copied out of the
-product it reimplements: the behaviour was measured against the shipped build
-and recorded in `spec/`, and the code in `rebuild/` was written from those
-records.
+Currents Desk is an independent, clean-room rebuild of a perpetual-futures
+trading control plane and its decision engine, written for personal use. Nothing
+here is copied out of the product it reimplements: the behaviour was measured
+against the shipped build and recorded in `spec/`, and the code in `rebuild/`
+was written from those records.
 
-The product name is a working title. `rebuild/REBRAND.md` lists what has to be
-decided before this is published under a name of its own.
+The visible product name is Currents Desk, following the Currents Trading Desk
+Brand and Design Guide v1.0 dated 11 December 2026. The code is MIT licensed;
+the Currents name and mark are not covered by MIT, as recorded in
+`rebuild/ui/assets/NOTICE.md`. `rebuild/REBRAND.md` records the naming decision
+and the internal compatibility names that remain.
 
 ## What is in the box
 
@@ -64,8 +67,8 @@ from inside the code.
 
 ```sh
 cd rebuild
-./install.sh                    # ~/.local/share/<brand>, user systemd unit, health check
-./install.sh --prefix /opt/wh   # somewhere else
+./install.sh                    # ~/.local/share/currents-desk, user systemd unit, health check
+./install.sh --prefix /opt/currents-desk   # somewhere else
 ./install.sh --port 8790        # choose the port
 ./install.sh --no-service       # files only, no unit
 ./install.sh --uninstall        # stop, remove the unit, keep the data directory
@@ -75,7 +78,7 @@ On Windows:
 
 ```powershell
 cd rebuild
-./install.ps1                   # %LOCALAPPDATA%\<brand>, scheduled task at logon
+./install.ps1                   # %LOCALAPPDATA%\currents-desk, scheduled task at logon
 ./install.ps1 -Port 8790
 ./install.ps1 -NoTask
 ./install.ps1 -Uninstall
@@ -84,7 +87,11 @@ cd rebuild
 The installer checks for Node before it writes anything, stages the files and
 renames them into place, keeps the previous tree until the new one answers
 `/api/health`, and puts it back if it does not. Running it twice is a repair.
-`--uninstall` keeps `data/` and says so.
+`--uninstall` keeps `data/` and says so. The default user unit is
+`currents-desk.service` and the default Windows logon task is `currents-desk`.
+The brand and display name can be overridden locally with `WH_BRAND` and
+`WH_DISPLAY_NAME`, though existing installs and guides use the default
+`currents-desk` slug.
 
 Build the engine first if you want it installed beside the server:
 
@@ -120,9 +127,11 @@ combination stops the process with a sentence rather than half working.
 | `LIQHUNTER_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
 | `WH_VERSION` | `0.1.0` | the version the health route reports |
 
-The `LIQHUNTER_` prefix is the original's internal codename and is still in use.
-Renaming it is a one-line change in `rebuild/server/src/env.ts` plus the
-installer's `Environment=` lines, and it is on the list in `rebuild/REBRAND.md`.
+The `LIQHUNTER_` prefix is the original's internal codename and is kept in this
+pass for compatibility with existing installs, saved data and documented
+configuration. The data filename `./data/liqhunter.json` is kept for the same
+reason. `rebuild/REBRAND.md` records these deliberate compatibility choices and
+the other internal strings that remain unchanged.
 
 ## Tests
 
@@ -222,7 +231,10 @@ point of the exercise, and `rebuild/NOTICE.md` is where the line is drawn.
 
 ## Licence
 
-MIT, for everything in `rebuild/`. See `LICENSE`.
+MIT, for the code in `rebuild/`. See `LICENSE`.
+
+The Currents name, the Currents mark and Currents Desk branding are owned by
+Currents and are not covered by MIT; see `rebuild/ui/assets/NOTICE.md`.
 
 The rebuild reproduces an interface: route paths, field names, numeric
 constants, and the sentences the original uses when it refuses. Those are
