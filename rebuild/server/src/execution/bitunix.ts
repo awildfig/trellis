@@ -1,0 +1,896 @@
+/**
+ * Bitunix USDT-M futures.
+ *
+ * Four things here are not like the other venues, and each one costs money if
+ * it is "tidied":
+ *
+ *  - **The signature is a double hash over an unseparated parameter block**
+ *    (194010-194016): `sha256(sha256(nonce+timestamp+apiKey+Σkey+value+body).hex
+ *    + secret).hex`. The inner digest is hashed as its own **hex text**.
+ *  - **A close is addressed by `positionId`, not by symbol** (194405-194468), so
+ *    a close cannot be sent without a venue read. `positionIdFor` retries three
+ *    times with 250 ms × attempt and separates `absent` from `unreadable`
+ *    (5.4): a failed read is never "no position".
+ *  - **`qty` goes out as `As(qty)`** — the plain-decimal stringifier, no step
+ *    applied at submit even though steps are cached (7.3). The venue rejects
+ *    off-grid sizes; this build does not snap them.
+ *  - **Order lookup is a ladder**, not a GET (195663-195734): detail, pending,
+ *    history in both `queryCanceled` values, then the **unfiltered** pending book
+ *    — because a venue that silently ignores the id filter would otherwise look
+ *    like absence.
+ *
+ * Not ported in this slice: `exactTradeFill`, the per-trade fee reconciliation
+ * that walks `get_history_trades` for a `MARKET`/`LIMIT` order (195541). Fills
+ * here come from the order row's own cumulative fields, which is what the row
+ * states; the trade-history proof is a separate pass.
+ */
+
+import {
+  asText,
+  bitunixSignature,
+  encodeQuery,
+  firstNumber,
+  firstOf,
+  isSuccessStatus,
+  type FetchLike,
+  Transport,
+  VenueHttpError,
+} from "./wire.ts";
+import { classifySubmit } from "./classify.ts";
+import { plainDecimal } from "./format.ts";
+import {
+  type AccountUsage,
+  type ClientIdLookup,
+  type Instrument,
+  type MarketRules,
+  type OrderRequest,
+  type OrderState,
+  type PlacedOrder,
+  type Position,
+  type PositionSide,
+  VenueOrderUnreadable,
+  VenueRefusal,
+  VenueSubmitError,
+  type VenueAdapter,
+} from "./types.ts";
+
+/** `10005` / `10006` are "slow down" (194049). */
+const RATE_LIMIT_CODES = new Set([10005, 10006]);
+
+/** `166` bytes of nonce, hex-encoded (`Gmt(16)`, 194010). */
+function nonce(): string {
+  const bytes = new Uint8Array(16);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Math.floor(Math.random() * 256);
+  }
+  return Buffer.from(bytes).toString("hex");
+}
+
+export interface BitunixOptions {
+  baseUrl?: string;
+  fetch?: FetchLike;
+  now?: () => number;
+  timeoutMs?: number;
+  /** `positionIdFor` retry count; the original is 3 (194411). */
+  positionReadAttempts?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+interface BitunixInstrument {
+  readonly symbol: string;
+  readonly base: string;
+  readonly qtyStep: number;
+  readonly minQty: number;
+  readonly minNotional: number;
+  readonly maxLimitQty: number;
+  readonly maxMarketQty: number;
+  readonly priceStep: number;
+  readonly maxLeverage: number | null;
+}
+
+type PositionLookup =
+  | { kind: "id"; id: string }
+  | { kind: "absent" }
+  | { kind: "too-large"; rows: number; largest: number }
+  | { kind: "unreadable"; why: string };
+
+export class BitunixVenue implements VenueAdapter {
+  readonly venue = "bitunix" as const;
+  readonly label = "Bitunix";
+
+  private readonly apiKey: string;
+  private readonly apiSecret: string;
+  private readonly transport: Transport;
+  private readonly attempts: number;
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  private readonly instrumentsBySymbol = new Map<string, BitunixInstrument>();
+  private loading: Promise<void> | null = null;
+  private hedgeConfirmed = false;
+
+  constructor(apiKey: string, apiSecret: string, options: BitunixOptions = {}) {
+    if (!apiKey || !apiSecret) throw new VenueRefusal("bitunix: apiKey and apiSecret are required");
+    this.apiKey = apiKey;
+    this.apiSecret = apiSecret;
+    this.attempts = Math.max(1, options.positionReadAttempts ?? 3);
+    this.sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.transport = new Transport({
+      venue: "bitunix",
+      baseUrl: options.baseUrl ?? "https://fapi.bitunix.com",
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /* ---------------------------------------------------------------- wire */
+
+  /**
+   * `call` (193977-194061). Market GETs with no body are unsigned and send only
+   * `Content-Type` (193979, 194023-194024); everything else carries
+   * `api-key`, `nonce`, `timestamp`, `sign`.
+   */
+  private async call(
+    method: string,
+    path: string,
+    query: Record<string, unknown> = {},
+    body?: unknown,
+    beforeSend?: OrderRequest["beforeSend"],
+  ): Promise<unknown> {
+    const publicRead =
+      method === "GET" &&
+      body === undefined &&
+      (path.startsWith("/api/v1/futures/market/") || path.startsWith("/api/spot/v1/market/"));
+
+    const queryString = encodeQuery(query);
+    const bodyString = body === undefined ? "" : JSON.stringify(body);
+    let headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (!publicRead) {
+      const stamp = nonce();
+      const timestamp = String(Date.now());
+      headers = {
+        "api-key": this.apiKey,
+        nonce: stamp,
+        timestamp,
+        sign: bitunixSignature({
+          apiKey: this.apiKey,
+          apiSecret: this.apiSecret,
+          nonce: stamp,
+          timestamp,
+          params: query,
+          body: bodyString,
+        }),
+        "Content-Type": "application/json",
+      };
+    }
+
+    const answer = await this.transport.json({
+      method,
+      path,
+      query: queryString,
+      body: bodyString || undefined,
+      beforeSend,
+      headers,
+    });
+
+    const envelope =
+      answer.body && typeof answer.body === "object" && !Array.isArray(answer.body)
+        ? (answer.body as Record<string, unknown>)
+        : {};
+    const code = Number(envelope.code);
+    if (!isSuccessStatus(answer.status) || (answer.body !== null && Number.isFinite(code) && code !== 0)) {
+      throw new VenueHttpError(
+        `bitunix ${path}: ${asText(envelope.msg) || answer.text || `HTTP ${answer.status}`} (${
+          envelope.code ?? answer.status
+        })`,
+        {
+          status: answer.status,
+          code: envelope.code === undefined ? undefined : String(envelope.code),
+          bodyUnreadable: answer.bodyUnreadable === true,
+          ...(RATE_LIMIT_CODES.has(code) ? { ambiguous: false } : {}),
+        },
+      );
+    }
+    if (answer.bodyUnreadable) {
+      throw new VenueHttpError(`bitunix ${path}: unreadable body`, {
+        status: answer.status,
+        bodyUnreadable: true,
+      });
+    }
+    return envelope.data;
+  }
+
+  /* ------------------------------------------------------------- census */
+
+  /**
+   * `instruments` (194062-194123): 500-row pages, deduped by symbol, a repeated
+   * full page refuses the whole table, and the three hardcoded fallbacks are
+   * `0.001` minQty, `1e-4` priceStep and `0.001` qtyStep (194100-194107).
+   */
+  private async ensureInstruments(): Promise<void> {
+    if (this.instrumentsBySymbol.size) return;
+    if (this.loading) return this.loading;
+    const load = (async () => {
+      const rows: unknown[] = [];
+      const seen = new Set<string>();
+      let truncated = false;
+      for (let page = 0; page < 40; page += 1) {
+        const data = await this.call("GET", "/api/v1/futures/market/trading_pairs", {
+          skip: String(rows.length),
+          limit: "500",
+        });
+        const pageRows = Array.isArray(data)
+          ? data
+          : Array.isArray((data as Record<string, unknown> | null)?.list)
+            ? ((data as Record<string, unknown>).list as unknown[])
+            : [];
+        let added = 0;
+        for (const row of pageRows) {
+          const symbol = firstOf(row, ["symbol"]);
+          if (!symbol || seen.has(symbol)) continue;
+          seen.add(symbol);
+          rows.push(row);
+          added += 1;
+        }
+        if (pageRows.length > 500) break;
+        if (added === 0) {
+          if (pageRows.length === 500) truncated = true;
+          break;
+        }
+        if (pageRows.length < 500) break;
+      }
+      if (truncated) {
+        throw new Error(
+          `bitunix trading_pairs is TRUNCATED at ${rows.length} pairs: a full 500-row page repeats itself when paged past, ` +
+            `so the venue is serving one fixed slice of its catalogue. Refusing to publish a partial instrument table.`,
+        );
+      }
+      for (const row of rows) {
+        const record = (row ?? {}) as Record<string, unknown>;
+        if (record.isApiSupported === false || String(record.isApiSupported ?? "").toLowerCase() === "false") {
+          continue;
+        }
+        const status = firstOf(record, ["symbolStatus", "status"]).toUpperCase();
+        if (status && status !== "OPEN") continue;
+        const symbol = firstOf(record, ["symbol"]);
+        if (!symbol) continue;
+
+        const declaredQtyStep = firstNumber(record, ["quantityStep", "volumeStep", "tradeStep"]);
+        const qtyDecimals = firstNumber(record, ["basePrecision", "quantityPrecision", "volumePrecision"]);
+        const qtyStep =
+          Number.isFinite(declaredQtyStep) && declaredQtyStep > 0
+            ? declaredQtyStep
+            : Number.isFinite(qtyDecimals)
+              ? Number(`1e-${Math.round(qtyDecimals)}`)
+              : firstNumber(record, ["minTradeVolume", "minVolume"], 0.001) || 0.001;
+
+        const declaredPriceStep = firstNumber(record, ["priceStep", "tickSize"]);
+        const priceDecimals = firstPricedDecimals(record);
+        const priceStep =
+          Number.isFinite(declaredPriceStep) && declaredPriceStep > 0
+            ? declaredPriceStep
+            : Number.isFinite(priceDecimals)
+              ? Number(`1e-${Math.round(priceDecimals)}`)
+              : 1e-4;
+
+        this.instrumentsBySymbol.set(symbol, {
+          symbol,
+          base: firstOf(record, ["base", "baseCoin", "baseCurrency"]).toUpperCase(),
+          qtyStep,
+          minQty: firstNumber(record, ["minTradeVolume", "minVolume", "minQty"], qtyStep) || qtyStep,
+          minNotional: firstNumber(record, ["minTradeUSDT", "minTradeAmount", "minNotional"], 0) || 0,
+          maxLimitQty: firstNumber(record, ["maxLimitOrderVolume", "maxLimitVolume", "maxOrderVolume"], 0) || 0,
+          maxMarketQty: firstNumber(record, ["maxMarketOrderVolume", "maxMarketVolume"], 0) || 0,
+          priceStep,
+          maxLeverage: firstNumber(record, ["maxLeverage"], Number.NaN) || null,
+        });
+      }
+      if (!this.instrumentsBySymbol.size) throw new Error("bitunix: trading_pairs returned no instruments");
+    })();
+    this.loading = load;
+    try {
+      await load;
+    } finally {
+      if (this.loading === load) this.loading = null;
+    }
+  }
+
+  async instruments(): Promise<Instrument[]> {
+    await this.ensureInstruments();
+    return [...this.instrumentsBySymbol.values()].map((instrument) => ({
+      symbol: instrument.symbol,
+      base: instrument.base || undefined,
+      qtyStep: instrument.qtyStep,
+      priceStep: instrument.priceStep,
+      minQty: instrument.minQty,
+      minNotional: instrument.minNotional,
+      maxQty: instrument.maxLimitQty || null,
+      market: "futures",
+    }));
+  }
+
+  async marketRules(symbol: string): Promise<MarketRules | null> {
+    await this.ensureInstruments();
+    const instrument = this.instrumentsBySymbol.get(symbol);
+    if (!instrument) return null;
+    return {
+      symbol,
+      qtyStep: instrument.qtyStep,
+      priceStep: instrument.priceStep,
+      minQty: instrument.minQty,
+      minNotional: instrument.minNotional,
+      marketQtyStep: instrument.qtyStep,
+      marketMinQty: instrument.minQty,
+      maxQty: instrument.maxLimitQty || null,
+    };
+  }
+
+  /* -------------------------------------------------------- hedge mode */
+
+  /**
+   * `ensureHedgeMode` (194257-194286). The `why` fragments are the three exact
+   * strings at 194260/194267; the outer sentence is built by `zne`, whose exact
+   * template this file does not claim to reproduce.
+   */
+  async ensureHedgeMode(): Promise<void> {
+    if (this.hedgeConfirmed) return;
+    let why = "the venue did not name HEDGE for this account";
+    try {
+      const account = await this.call("GET", "/api/v1/futures/account", { marginCoin: "USDT" });
+      const mode = positionModeOf(account);
+      if (mode === "hedge") {
+        this.hedgeConfirmed = true;
+        return;
+      }
+      why =
+        mode === "one-way"
+          ? "the account is in ONE_WAY position mode — an opposite-side leg would NET against the main instead of hedging it, and it applies to every USDT-M pair on the account"
+          : "the account row carried no recognisable positionMode";
+    } catch (error) {
+      why = (error as Error)?.message ?? String(error);
+    }
+    try {
+      const rows = await this.pendingPositionRows();
+      if (rows.length > 0 && rows.every((row) => firstOf(row, ["positionMode"]).toUpperCase() === "HEDGE")) {
+        this.hedgeConfirmed = true;
+        return;
+      }
+    } catch {
+      // A failed positions read is not proof of anything; fall through to refuse.
+    }
+    throw new VenueRefusal(`bitunix: Hedge Mode was not established — ${why}`);
+  }
+
+  /* ----------------------------------------------------------- positions */
+
+  private async pendingPositionRows(): Promise<unknown[]> {
+    const data = await this.call("GET", "/api/v1/futures/position/get_pending_positions", {
+      includeSubAccounts: "false",
+    });
+    const rows = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown> | null)?.positionList)
+        ? ((data as Record<string, unknown>).positionList as unknown[])
+        : Array.isArray((data as Record<string, unknown> | null)?.list)
+          ? ((data as Record<string, unknown>).list as unknown[])
+          : null;
+    if (!rows) {
+      throw new Error(
+        "bitunix: get_pending_positions returned an unreadable shape — refusing to read it as \"no open positions\". " +
+          "A position this account holds must never be dropped because its envelope was not recognised.",
+      );
+    }
+    return rows;
+  }
+
+  /**
+   * `positionIdLookup` (194331-194403) and `positionIdFor` (194405-194430).
+   * Duplicate `positionId` across rows is `unreadable`, never one position.
+   */
+  private async positionIdLookup(symbol: string, side: PositionSide, qty: number): Promise<PositionLookup> {
+    let data: unknown;
+    try {
+      data = await this.call("GET", "/api/v1/futures/position/get_pending_positions", {
+        symbol,
+        includeSubAccounts: "false",
+      });
+    } catch (error) {
+      return { kind: "unreadable", why: (error as Error)?.message ?? String(error) };
+    }
+    const rows = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown> | null)?.positionList)
+        ? ((data as Record<string, unknown>).positionList as unknown[])
+        : Array.isArray((data as Record<string, unknown> | null)?.list)
+          ? ((data as Record<string, unknown>).list as unknown[])
+          : null;
+    if (!rows) {
+      return {
+        kind: "unreadable",
+        why: `get_pending_positions(${symbol}) returned an unreadable shape — refusing to conclude the symbol has no position id`,
+      };
+    }
+    const found: Array<{ id: string; size: number }> = [];
+    for (const row of rows) {
+      const record = (row ?? {}) as Record<string, unknown>;
+      if (firstOf(record, ["symbol"]) !== symbol) continue;
+      const declared = String(record.side ?? record.positionSide ?? record.holdSide ?? "").toUpperCase();
+      const leg: PositionSide | null =
+        declared.includes("SHORT") || declared === "SELL"
+          ? "short"
+          : declared.includes("LONG") || declared === "BUY"
+            ? "long"
+            : null;
+      if (!leg) {
+        return { kind: "unreadable", why: `${symbol} position row has no readable side; refusing to choose a close target` };
+      }
+      if (leg !== side) continue;
+      const id = firstOf(record, ["positionId", "id"]);
+      if (!id) return { kind: "unreadable", why: `${symbol} ${side} position row has no positionId` };
+      const size = Math.abs(firstNumber(record, ["qty", "positionAmt", "size", "volume"], 0));
+      if (size > 0) found.push({ id, size });
+    }
+    if (!found.length) return { kind: "absent" };
+    if (new Set(found.map((row) => row.id)).size !== found.length) {
+      return { kind: "unreadable", why: `${symbol} ${side} position rows repeated a positionId` };
+    }
+    if (found.length === 1) {
+      return qty <= found[0].size
+        ? { kind: "id", id: found[0].id }
+        : { kind: "too-large", rows: 1, largest: found[0].size };
+    }
+    const covering = found.filter((row) => row.size >= qty).sort((a, b) => b.size - a.size);
+    return covering.length
+      ? { kind: "id", id: covering[0].id }
+      : { kind: "too-large", rows: found.length, largest: Math.max(...found.map((row) => row.size)) };
+  }
+
+  private async positionIdFor(symbol: string, side: PositionSide, qty: number): Promise<string> {
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new VenueSubmitError("rejected", `bitunix: ${symbol} ${side} close quantity is unreadable`);
+    }
+    let why = "";
+    for (let attempt = 1; attempt <= this.attempts; attempt += 1) {
+      const result = await this.positionIdLookup(symbol, side, qty);
+      if (result.kind === "id") return result.id;
+      if (result.kind === "absent") {
+        throw new VenueSubmitError(
+          "rejected",
+          `bitunix: close ${symbol} ${side} refused — bitunix: ${symbol} has no open ${side} leg — the venue's position list names none, ` +
+            `so there is no positionId to close against; no order was submitted`,
+        );
+      }
+      if (result.kind === "too-large") {
+        const detail =
+          result.rows > 1
+            ? `is split across ${result.rows} venue positions; quantity ${qty} exceeds the largest exact row (${result.largest}). ` +
+              `One order or TP/SL can target only one positionId. Close the split rows on Bitunix and disable Multi-Trade for this pair`
+            : `has one venue position of size ${result.largest}; quantity ${qty} exceeds that exact row. Refresh the position before retrying`;
+        throw new VenueSubmitError(
+          "rejected",
+          `bitunix: close ${symbol} ${side} refused — bitunix: ${symbol} ${side} ${detail}; no oversized order was submitted`,
+        );
+      }
+      why = result.why;
+      if (attempt < this.attempts) await this.sleep(250 * attempt);
+    }
+    throw new VenueSubmitError(
+      "rejected",
+      `bitunix: close ${symbol} ${side} refused — bitunix: the ${symbol} ${side} positionId could not be READ after ${this.attempts} attempts ` +
+        `(${why}) — this is a failed read, not a statement that the leg is absent; no order was submitted`,
+    );
+  }
+
+  /* -------------------------------------------------------------- orders */
+
+  async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
+    await this.ensureInstruments();
+    if (request.contracts !== undefined) {
+      // Bitunix never reads `contracts`; sending it would be inventing a field.
+      throw new VenueRefusal("bitunix: linear orders use base quantity; contracts are unsupported");
+    }
+    await this.ensureHedgeMode();
+    const closing = request.closing === true || request.reduceOnly === true;
+
+    const body: Record<string, unknown> = {
+      symbol: request.symbol,
+      side: closing
+        ? request.positionSide === "long"
+          ? "BUY"
+          : "SELL"
+        : request.side.toUpperCase(),
+      orderType: request.type.toUpperCase(),
+      qty: plainDecimal(request.qty),
+      tradeSide: closing ? "CLOSE" : "OPEN",
+    };
+    if (closing) {
+      body.positionId = await this.positionIdFor(request.symbol, request.positionSide, request.qty);
+      body.reduceOnly = true;
+    }
+    if (request.price !== undefined) body.price = plainDecimal(request.price);
+    if (request.type === "limit") body.effect = request.postOnly ? "POST_ONLY" : "GTC";
+    if (request.clientId) body.clientId = request.clientId;
+
+    try {
+      const data = await this.call("POST", "/api/v1/futures/trade/place_order", {}, body, request.beforeSend);
+      const orderId = firstOf(data, ["orderId", "order_id", "id"]);
+      if (!orderId) {
+        throw new VenueSubmitError("ambiguous", "bitunix: successful place_order response omitted orderId");
+      }
+      return { orderId };
+    } catch (error) {
+      throw classifySubmit("bitunix", error);
+    }
+  }
+
+  /** `cancelOrder` (194469-194481): `successList` must name the id; `failureList` throws. */
+  async cancelOrder(symbol: string, orderId: string): Promise<void> {
+    const data = await this.call("POST", "/api/v1/futures/trade/cancel_orders", {}, {
+      symbol,
+      orderList: [{ orderId }],
+    });
+    const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    const failures = Array.isArray(record.failureList) ? record.failureList : [];
+    const failure = failures.find((row) => firstOf(row, ["orderId", "id"]) === orderId);
+    if (failure) {
+      const message = firstOf(failure, ["errorMsg", "msg"]) || "venue rejected it";
+      const code = (failure as Record<string, unknown>).errorCode;
+      throw new Error(
+        `bitunix: cancel ${orderId} failed: ${message}${code !== undefined ? ` (${code})` : ""}`,
+      );
+    }
+    const successes = Array.isArray(record.successList) ? record.successList : [];
+    if (!successes.some((row) => firstOf(row, ["orderId", "id"]) === orderId)) {
+      throw new Error(`bitunix: cancel ${orderId} was not confirmed by the venue`);
+    }
+  }
+
+  /** `parseFuturesOrder` (195599-195660), fills taken from the row's own totals. */
+  private parseOrder(symbol: string, orderId: string, row: unknown): OrderState {
+    const record = (row ?? {}) as Record<string, unknown>;
+    if (record.symbol !== undefined && record.symbol !== symbol) {
+      throw new VenueOrderUnreadable("bitunix: exact order row contradicts its requested symbol");
+    }
+    const state = String(record.status ?? record.orderStatus ?? "").toUpperCase();
+    const live = new Set(["NEW", "NEW_", "INIT", "PENDING", "UNFILLED", "LIVE", "OPEN", "SUBMITTED"]);
+    const terminal = new Set([
+      "CANCELED",
+      "CANCELLED",
+      "PART_FILLED_CANCELED",
+      "EXPIRED",
+      "REJECTED",
+      "FAILED",
+      "CLOSED",
+      "DELETED",
+    ]);
+    const status: OrderState["status"] =
+      state === "FILLED" || state === "FILL_COMPLETED"
+        ? "filled"
+        : state === "PART_FILLED" || state === "PARTIALLY_FILLED"
+          ? "partial"
+          : live.has(state)
+            ? "resting"
+            : terminal.has(state)
+              ? "gone"
+              : (() => {
+                  throw new VenueOrderUnreadable(
+                    `bitunix: order ${orderId} (${symbol}) returned an unrecognised status ${JSON.stringify(state || "<empty>")} — ` +
+                      `refusing to read it as gone. It stays tracked and unverified rather than being re-placed.`,
+                  );
+                })();
+    const filledBase = firstNumber(
+      record,
+      ["tradeQty", "dealVolume", "cumQty", "filledQty", "executedQty"],
+      0,
+    );
+    const orderQty = firstNumber(record, ["qty"]);
+    const orderPrice = firstNumber(record, ["price"]);
+    const avgPrice =
+      firstNumber(record, ["price"], 0) || firstNumber(record, ["avgPrice", "dealAvgPrice", "averagePrice"], 0);
+    const filledBaseStated = ["tradeQty", "dealVolume", "cumQty", "filledQty", "executedQty"].some((name) => {
+      const value = record[name];
+      return (
+        (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
+        Number.isFinite(Number(value))
+      );
+    });
+    if ((status === "filled" || status === "partial") && !(filledBase > 0)) {
+      throw new VenueOrderUnreadable(
+        `bitunix: ${status} order ${orderId} has no indexed fills yet`,
+      );
+    }
+    return {
+      status,
+      filledBase,
+      filledQuote: filledBase * avgPrice,
+      avgPrice,
+      ...(Number.isFinite(orderQty) && orderQty > 0 ? { orderQty } : {}),
+      ...(Number.isFinite(orderPrice) && orderPrice > 0 ? { orderPrice } : {}),
+      ...(filledBaseStated ? { filledBaseStated: true } : {}),
+    };
+  }
+
+  /**
+   * `getOrder` (195663-195734): four stages in order, and absence is only
+   * concluded when the id-filtered reads succeeded and none matched.
+   */
+  async getOrder(symbol: string, orderId: string): Promise<OrderState | null> {
+    let lastError: unknown = null;
+    let contradiction = false;
+
+    try {
+      const data = await this.call("GET", "/api/v1/futures/trade/get_order_detail", { orderId });
+      const row = Array.isArray(data)
+        ? data[0]
+        : (data as Record<string, unknown> | null)?.order ?? data;
+      if (row) {
+        const echoed = firstOf(row, ["orderId", "order_id", "id"]);
+        if (echoed !== orderId) {
+          throw new VenueOrderUnreadable(`detail returned order ${echoed || "<missing>"} instead of ${orderId}`);
+        }
+        return this.parseOrder(symbol, orderId, row);
+      }
+    } catch (error) {
+      if (error instanceof VenueOrderUnreadable) throw error;
+      lastError = error;
+    }
+
+    let pendingReadSucceeded = false;
+    try {
+      const data = await this.call("GET", "/api/v1/futures/trade/get_pending_orders", {
+        symbol,
+        orderId,
+      });
+      const rows = Array.isArray(data)
+        ? data
+        : ((data as Record<string, unknown> | null)?.orderList as unknown[]) ??
+          ((data as Record<string, unknown> | null)?.list as unknown[]) ??
+          [];
+      const match = rows.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
+      if (match) return this.parseOrder(symbol, orderId, match);
+      if (rows.length) {
+        throw new VenueOrderUnreadable(`pending query returned other orders instead of ${orderId}`);
+      }
+      pendingReadSucceeded = true;
+    } catch (error) {
+      if (error instanceof VenueOrderUnreadable) throw error;
+      lastError = error;
+    }
+
+    let historyStages = 0;
+    for (const queryCanceled of ["false", "true"]) {
+      try {
+        const data = await this.call("GET", "/api/v1/futures/trade/get_history_orders", {
+          symbol,
+          orderId,
+          queryCanceled,
+        });
+        const rows = Array.isArray(data)
+          ? data
+          : ((data as Record<string, unknown> | null)?.orderList as unknown[]) ??
+            ((data as Record<string, unknown> | null)?.list as unknown[]) ??
+            [];
+        const match = rows.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
+        if (match) return this.parseOrder(symbol, orderId, match);
+        if (rows.length) {
+          throw new VenueOrderUnreadable(`history query returned other orders instead of ${orderId}`);
+        }
+        historyStages += 1;
+      } catch (error) {
+        if (error instanceof VenueOrderUnreadable) {
+          contradiction = true;
+          lastError = error;
+          continue;
+        }
+        lastError = error;
+      }
+    }
+
+    if (pendingReadSucceeded && historyStages === 2 && !contradiction) {
+      // One last look at the UNFILTERED book: a venue that silently ignores the
+      // filter would otherwise look like absence (195786).
+      const rows = await this.call("GET", "/api/v1/futures/trade/get_pending_orders", {
+        skip: "0",
+        limit: "100",
+      });
+      const list = Array.isArray(rows)
+        ? rows
+        : ((rows as Record<string, unknown> | null)?.orderList as unknown[]) ??
+          ((rows as Record<string, unknown> | null)?.list as unknown[]) ??
+          [];
+      const match = list.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
+      if (match) return this.parseOrder(symbol, orderId, match);
+      return null;
+    }
+    throw new Error(
+      `bitunix: clientId-style lookup for ${orderId} is unreadable (${
+        (lastError as Error)?.message ?? "lookup failed"
+      })`,
+    );
+  }
+
+  /**
+   * The order carrying this client id (`getOrderByClientId`, 195736-195797).
+   *
+   * Three id-filtered books, in this order — open, filled history, cancelled
+   * history — and absence only when all three were read and none matched. Each
+   * read is asked to filter by `clientId`; a page that comes back carrying *other*
+   * orders is a contradiction, not a miss, because a venue that silently ignores
+   * the filter would otherwise look exactly like an order that was never placed.
+   *
+   * The unfiltered book is the last check (195786): an order the filtered reads
+   * could not see but the open book still holds is live, and a caller that read
+   * the empty pages as absence would duplicate it.
+   *
+   * What is not transcribed: `walkCloseHistoryByClientId` (195799), the paged
+   * cancelled-history walk a *close* order needs because duplicating one flips a
+   * position. It requires the order's durable mint time, which the adapter
+   * interface does not pass, so a contradiction here is raised rather than
+   * proved absent — the posture spec 8.4 asks for when the read cannot conclude.
+   */
+  async getOrderByClientId(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    const stages = [
+      { path: "/api/v1/futures/trade/get_pending_orders", query: {}, label: "the open-order read" },
+      {
+        path: "/api/v1/futures/trade/get_history_orders",
+        query: { queryCanceled: "false" },
+        label: "the order history read",
+      },
+      {
+        path: "/api/v1/futures/trade/get_history_orders",
+        query: { queryCanceled: "true" },
+        label: "the cancelled-order history read",
+      },
+    ] as const;
+
+    let cleared = 0;
+    let contradiction: string | null = null;
+    let lastError: unknown = null;
+
+    const rowsOf = (data: unknown): unknown[] =>
+      Array.isArray(data)
+        ? data
+        : ((data as Record<string, unknown> | null)?.orderList as unknown[]) ??
+          ((data as Record<string, unknown> | null)?.list as unknown[]) ??
+          [];
+
+    for (const stage of stages) {
+      try {
+        const data = await this.call("GET", stage.path, {
+          symbol,
+          clientId,
+          ...stage.query,
+        });
+        const rows = rowsOf(data);
+        const match = rows.find((row) => firstOf(row, ["clientId", "clientOid", "client_id"]) === clientId);
+        if (!match) {
+          if (rows.length) {
+            contradiction = `${stage.label} did not filter by the order's own id (it returned other orders)`;
+            throw new Error(`${stage.path} returned other orders instead of clientId ${clientId}`);
+          }
+          cleared += 1;
+          continue;
+        }
+        const orderId = firstOf(match, ["orderId", "order_id", "id"]);
+        if (!orderId) throw new VenueOrderUnreadable("matching row omitted orderId");
+        return { orderId, state: this.parseOrder(symbol, orderId, match) };
+      } catch (error) {
+        if (error instanceof VenueOrderUnreadable) throw error;
+        lastError = error;
+      }
+    }
+
+    if (contradiction) {
+      throw new Error(
+        `bitunix: clientId ${clientId} is unreadable (its identity is contradictory: ${contradiction})`,
+      );
+    }
+    if (cleared === stages.length) {
+      const data = await this.call("GET", "/api/v1/futures/trade/get_pending_orders", {
+        skip: "0",
+        limit: "100",
+      });
+      const match = rowsOf(data).find(
+        (row) => firstOf(row, ["clientId", "clientOid", "client_id"]) === clientId,
+      );
+      if (match) {
+        const orderId = firstOf(match, ["orderId", "order_id", "id"]);
+        if (!orderId) throw new VenueOrderUnreadable("matching unfiltered pending row omitted orderId");
+        return { orderId, state: this.parseOrder(symbol, orderId, match) };
+      }
+      return null;
+    }
+    throw new Error(
+      `bitunix: clientId ${clientId} is unreadable (${
+        (lastError as Error)?.message ?? "lookup failed"
+      })`,
+    );
+  }
+
+  /* ------------------------------------------------------------ account */
+
+  async positions(): Promise<Position[]> {
+    const rows = await this.pendingPositionRows();
+    const positions: Position[] = [];
+    for (const row of rows) {
+      const record = (row ?? {}) as Record<string, unknown>;
+      const symbol = firstOf(record, ["symbol"]);
+      if (!symbol) continue;
+      const size = firstNumber(record, ["qty", "positionAmt", "size", "volume"], 0);
+      if (size === 0) continue;
+      const declared = String(record.side ?? record.positionSide ?? record.holdSide ?? "").toUpperCase();
+      const side: PositionSide =
+        declared.includes("SHORT") || declared === "SELL" || size < 0 ? "short" : "long";
+      positions.push({
+        symbol,
+        side,
+        size: Math.abs(size),
+        avgEntry: firstNumber(record, ["avgOpenPrice", "openPrice", "avgPrice", "entryPrice"], 0),
+        leverage: firstNumber(record, ["leverage"], Number.NaN) || null,
+      });
+    }
+    return positions;
+  }
+
+  /** `accountUsage` (194209-194237). */
+  async balances(): Promise<AccountUsage> {
+    const data = await this.call("GET", "/api/v1/futures/account", { marginCoin: "USDT" });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== "object") {
+      return { equityUsd: null, walletBalanceUsd: null, marginUsedUsd: null, marginUsedPct: null };
+    }
+    const record = row as Record<string, unknown>;
+    const available = firstNumber(record, ["available"]);
+    const frozen = firstNumber(record, ["frozen"]);
+    const margin = firstNumber(record, ["margin"]);
+    const crossPnl = firstNumber(record, ["crossUnrealizedPNL"]);
+    const isolatedPnl = firstNumber(record, ["isolationUnrealizedPNL"]);
+    const wallet =
+      Number.isFinite(available) && Number.isFinite(frozen) && Number.isFinite(margin)
+        ? available + frozen + margin
+        : null;
+    const declaredEquity = firstNumber(record, ["equity", "accountEquity", "totalEquity"]);
+    const derived =
+      wallet !== null && Number.isFinite(crossPnl) && Number.isFinite(isolatedPnl)
+        ? wallet + crossPnl + isolatedPnl
+        : null;
+    const equity = Number.isFinite(declaredEquity)
+      ? declaredEquity
+      : derived !== null
+        ? derived
+        : Number.isFinite(available)
+          ? available + (frozen || 0) + (margin || 0) + (crossPnl || 0) + (isolatedPnl || 0)
+          : null;
+    const used = Number.isFinite(margin) || Number.isFinite(frozen) ? (margin || 0) + (frozen || 0) : null;
+    return {
+      equityUsd: equity,
+      walletBalanceUsd: wallet,
+      marginUsedUsd: used,
+      marginUsedPct: used !== null && equity !== null && equity > 0 ? (used / equity) * 100 : null,
+    };
+  }
+}
+
+function firstPricedDecimals(record: Record<string, unknown>): number {
+  for (const name of ["quotePrecision", "pricePrecision"]) {
+    const value = record[name];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim() !== "") {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return Number.NaN;
+}
+
+/** `F3e` + `zXt` (125039-125052): the account row's own position-mode words. */
+function positionModeOf(row: unknown): "hedge" | "one-way" | "unknown" {
+  const record = Array.isArray(row) ? row[0] : row;
+  if (!record || typeof record !== "object") return "unknown";
+  for (const name of ["positionMode", "posMode", "holdMode", "positionType"]) {
+    const value = (record as Record<string, unknown>)[name];
+    if (typeof value === "string" && value) {
+      return /hedge|both.?side|dual/i.test(value) ? "hedge" : /one.?way|single|net/i.test(value) ? "one-way" : "unknown";
+    }
+  }
+  return "unknown";
+}

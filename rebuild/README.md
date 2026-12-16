@@ -1,0 +1,243 @@
+# Trading control plane, rebuilt
+
+A clean-room rebuild of a perpetual-futures trading control plane and its
+decision engine, written for personal use. Nothing here is copied out of the
+product it reimplements: the behaviour was measured against the shipped build
+and recorded in `spec/`, and the code in `rebuild/` was written from those
+records.
+
+The product name is a working title. `rebuild/REBRAND.md` lists what has to be
+decided before this is published under a name of its own.
+
+## What is in the box
+
+Two programs and one page.
+
+| Part | Language | State |
+|---|---|---|
+| `rebuild/server` | TypeScript on Node 22.13 or newer, using Node's built-in type stripping and SQLite | the control plane: HTTP surface, gate chain, state document, catalogues |
+| `rebuild/engine` | Go, standard library only | the decision core: stdio frame protocol and the `bands` op |
+| `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, marketplace, support, earn and sign-in |
+| `rebuild/install.sh`, `rebuild/install.ps1` | bash, PowerShell | single-file installers, idempotent, with rollback |
+
+The server answers most of the product's read surface, with the recorded answers
+as the test. The engine speaks the protocol and implements one op. Everything else
+refuses in the words the original uses, on purpose: a compatible implementation
+has to answer with the same sentences, and a refusal is an answer. The interface
+renders whatever the API answers, refusals included, so what it shows today is an
+honest picture of what is wired.
+
+## What it does not do
+
+This matters more than the list above, so it is not buried:
+
+- **No licence gate and no attestation.** The trial lock, the signed lease and
+  the Ed25519 attestation are gone. There is nothing to activate and nothing to
+  phone home to.
+- **No updater and no hub.** The signed release manifest and the hosted
+  marketplace are not implemented. `install.sh` is the upgrade path.
+- **No venue adapters yet.** The registry describes seven venues and their
+  capabilities; nothing places an order on any of them. Every route that would
+  need a live venue refuses with a sentence.
+- **No persistence.** The state document is seeded at boot and a restart returns
+  to the seed. A save that is not implemented says so rather than pretending.
+- **No sessions, no CSRF, no public mode.** A loopback install reports itself as
+  local and unauthenticated. Public mode refuses to start, because answering
+  401s without a session store would look finished and be wrong.
+- **No liquidation history.** The print archive only fills from a live feed.
+  There is no endpoint to backfill it, so a fresh install starts empty.
+- **No live data behind the screens.** The interface is written, but with no
+  venue adapters most trading screens render the API's refusal rather than a
+  chart, an order book or a position.
+
+`coverage-*.md` at the repository root records how much of the original surface is
+reproduced, route by route, and `rebuild/server/README.md` states the same thing
+from inside the code.
+
+## Requirements
+
+- Node 22.13 or newer with built-in SQLite. The server runs directly from source without `node_modules`.
+- Go 1.22 or newer, only if you want to build the engine.
+- Linux or macOS for `install.sh`; Windows for `install.ps1`.
+
+## Install
+
+```sh
+cd rebuild
+./install.sh                    # ~/.local/share/<brand>, user systemd unit, health check
+./install.sh --prefix /opt/wh   # somewhere else
+./install.sh --port 8790        # choose the port
+./install.sh --no-service       # files only, no unit
+./install.sh --uninstall        # stop, remove the unit, keep the data directory
+```
+
+On Windows:
+
+```powershell
+cd rebuild
+./install.ps1                   # %LOCALAPPDATA%\<brand>, scheduled task at logon
+./install.ps1 -Port 8790
+./install.ps1 -NoTask
+./install.ps1 -Uninstall
+```
+
+The installer checks for Node before it writes anything, stages the files and
+renames them into place, keeps the previous tree until the new one answers
+`/api/health`, and puts it back if it does not. Running it twice is a repair.
+`--uninstall` keeps `data/` and says so.
+
+Build the engine first if you want it installed beside the server:
+
+```sh
+cd rebuild/engine
+CGO_ENABLED=0 go build -o wh-core .
+```
+
+Without it the server still runs; anything that would need a decision refuses.
+
+## Run it from a checkout
+
+```sh
+cd rebuild/server
+PORT=8790 node --experimental-strip-types src/server.ts
+```
+
+Then `curl http://127.0.0.1:8790/api/health` and open the same address in a
+browser for the shell page.
+
+Configuration is read from the environment once, at boot, and a contradictory
+combination stops the process with a sentence rather than half working.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8790` | listen port |
+| `HOST` | `127.0.0.1` | listen address |
+| `LIQHUNTER_DATA` | `./data/liqhunter.json` | state file location |
+| `LIQHUNTER_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
+| `LIQHUNTER_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
+| `LIQHUNTER_LOGIN_PASSWORD`, `LIQHUNTER_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
+| `LIQHUNTER_TLS_CERT`, `LIQHUNTER_TLS_KEY` | unset | must be set together |
+| `LIQHUNTER_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
+| `WH_VERSION` | `0.1.0` | the version the health route reports |
+
+The `LIQHUNTER_` prefix is the original's internal codename and is still in use.
+Renaming it is a one-line change in `rebuild/server/src/env.ts` plus the
+installer's `Environment=` lines, and it is on the list in `rebuild/REBRAND.md`.
+
+## Tests
+
+Each file under `rebuild/server/test/` is a standalone program. Most replay
+recorded corpus cases against a fresh settings document and compare the answer on
+status, content type and JSON tree; the rest walk a route's refusal ladder
+directly. There is no test runner to install.
+
+```sh
+for f in rebuild/server/test/*.test.mjs; do node --experimental-strip-types "$f"; done
+```
+
+```powershell
+Get-ChildItem rebuild/server/test/*.test.mjs | ForEach-Object { node --experimental-strip-types $_.FullName }
+```
+
+One suite (`marketplace-support.test.mjs`) needs the reference data directory
+that the recorded baseline came from, because the refusal it checks carries an
+OS path. It stops with a sentence when the baseline does not contain that
+recording, rather than passing quietly.
+
+Against the original, when a reference build is available:
+
+```sh
+python3 harness/http_diff.py compare --base http://127.0.0.1:8792
+python3 harness/engine_diff.py compare --ref /path/to/reference/wh-core --cand rebuild/engine/wh-core
+```
+
+## Pointing it at a fake venue
+
+There is no venue adapter to point anywhere yet, and that is what makes this
+easy: nothing in the server opens a socket except the listener. A "venue" is an
+entry in the state document, and an account is a row that names one.
+
+Add an account to the seed document, `rebuild/server/src/state/seed-settings.json`:
+
+```json
+"accounts": [
+  { "id": "fake-1", "venue": "bybit", "contextId": "env:futures", "label": "Fake Bybit" }
+]
+```
+
+Restart the server. `GET /api/accounts` now lists one account, `activeId` is
+that account's id, and the routes that check for a connected account take the
+other branch: `POST /api/bots/create` moves from the "no exchange account"
+refusal to the "not implemented" one. No credentials are read, nothing is
+signed, and no request leaves the machine.
+
+The `venue` value has to be one of the seven ids in
+`rebuild/server/src/domain/venues.ts`, because the registry is what the
+capability checks read. `contextId` has to exist in the seed document's
+`contexts` map; on a fresh seed that is `env:futures`.
+
+Set `LIQHUNTER_DATA` to a scratch path if you want to keep an experiment away
+from the default location. Persistence is not implemented, so the document you
+edit is the only input, and a change needs a restart to take effect.
+
+## Architecture
+
+```
+client, curl, or the harness
+        |
+        v
+  ui/index.html              the whole interface, one file, served by the server at /
+        |
+        v
+  server/src/server.ts       Node listener: security headers, gates, dispatch, one writer
+    http/pipeline.ts         the gate chain: target parse, Host, cross-site, cross-origin
+    http/dispatch.ts         one ordered route table; order is part of the contract
+    http/routes/*.ts         one module per route family, each answer citing its spec
+    domain/*.ts              static content: indicator catalogue, venue registry, seed
+    state/store.ts           one JSON document, seeded at boot, read through one module
+
+  engine/  (Go)              stdio frames: 4-byte length prefix, one handshake, then ops
+```
+
+The bridge between the last two boxes is not written: the server does not start
+the engine, and the engine is exercised directly by its own differential test.
+
+## Repository layout
+
+```
+spec/            what the product does, recorded from the shipped build
+harness/         the differential rigs: HTTP, engine, probes, fixtures
+corpus/          recorded inputs and answers used by the tests
+rebuild/         this project
+  server/        the control plane
+  engine/        the decision core
+  ui/            the interface, one HTML file
+  install.sh     the installer, and install.ps1 for Windows
+  LICENSE        MIT, for this code
+  NOTICE.md      what is ours and what came from the product
+```
+
+`rebuild/` never imports from `vendor/` or `ghidra-out/`. That separation is the
+point of the exercise, and `rebuild/NOTICE.md` is where the line is drawn.
+
+## Licence
+
+MIT, for everything in `rebuild/`. See `LICENSE`.
+
+The rebuild reproduces an interface: route paths, field names, numeric
+constants, and the sentences the original uses when it refuses. Those are
+recorded behaviour, not authored text, and `rebuild/NOTICE.md` explains why they
+are treated as interface and what was deliberately left out.
+
+## Provenance
+
+This is an independent reimplementation, built for personal use, from behaviour
+observed and recorded in `spec/`. It is not affiliated with, endorsed by, or
+supported by the vendor of the product it replaces, and it is not a
+redistribution of that product: no binary, no bundle, no UI asset and no prose
+from it is included.
+
+If you publish this rather than keep it, read `rebuild/NOTICE.md` first and have
+somebody qualified look at the whole question. The file was written by the
+person who did the work, and it is a map of where the risk sits, not legal
+advice.

@@ -1,0 +1,274 @@
+/**
+ * The account key store: where an order's credentials come from.
+ *
+ * `spec/accounts.md` ("Keys at rest") records the shipped file, the cipher and
+ * the three consequences an operator meets. This module is that file and that
+ * cipher, and nothing else:
+ *
+ *   - `data/accounts.json`, overridable with `LIQHUNTER_ACCOUNTS`, roots at
+ *     `{salt, activeId, accounts: [...]}`;
+ *   - each row stores `apiKeyEnc`, `apiSecretEnc`, `apiPassphraseEnc`, never the
+ *     plaintext;
+ *   - `key = scryptSync(LIQHUNTER_SECRET, salt, 32)`, `iv` is 12 random bytes,
+ *     the cipher is `aes-256-gcm` and a sealed value is `{iv, tag, data}` in hex.
+ *
+ * Why this lives beside `store.ts` rather than inside it: the settings document
+ * is the product's own seed and carries no credentials, while the key store is
+ * a separate file with a separate lifetime. A route may read both; neither may
+ * write the other.
+ *
+ * The refusal sentences are the reference's, verbatim, because they are what the
+ * Accounts screen prints:
+ *
+ *   - no secret: `LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys`
+ *   - a key that will not open: `stored key unreadable (LIQHUNTER_SECRET changed?)`
+ *   - an id with no row: the loud `unknown account id …` sentence, which exists
+ *     because a context asking for one account and receiving another would trade
+ *     the wrong book.
+ *
+ * A missing or malformed file is an empty store with a fresh salt (`Ed`, line
+ * 165946), not a crash: an install that has never connected an account has no
+ * key store yet.
+ */
+
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { isMissingFile } from "./files.ts";
+
+/** One sealed value, exactly the stored hex triple. */
+export interface SealedValue {
+  readonly iv: string;
+  readonly tag: string;
+  readonly data: string;
+}
+
+/** The row fields this build reads. Everything else is carried untouched. */
+export interface StoredAccount {
+  readonly id: string;
+  readonly exchange?: string;
+  readonly venue?: string;
+  readonly label?: string;
+  readonly markets?: readonly string[];
+  readonly env?: string;
+  readonly apiKeyEnc?: SealedValue;
+  readonly apiSecretEnc?: SealedValue;
+  readonly apiPassphraseEnc?: SealedValue;
+  readonly [key: string]: unknown;
+}
+
+export interface AccountStoreFile {
+  readonly salt: string;
+  readonly activeId: string | null;
+  readonly accounts: StoredAccount[];
+}
+
+export interface AccountCredentials {
+  readonly apiKey: string;
+  readonly apiSecret: string;
+  readonly passphrase: string;
+}
+
+export const DEFAULT_ACCOUNTS_FILE = join("data", "accounts.json");
+
+/** The two sentences an operator will recognise from the UI. */
+export const NO_SECRET = "LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys";
+export const UNREADABLE_KEY = "stored key unreadable (LIQHUNTER_SECRET changed?)";
+
+/** A refusal raised while reading a key, carrying the sentence the UI shows. */
+export class AccountKeyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AccountKeyError";
+  }
+}
+
+/**
+ * The loud sentence for an id with no row. One function rather than two copies,
+ * because the wording is a design decision, not a message: the second half
+ * explains why there is no fallback.
+ */
+export function unknownAccountMessage(accountId: string): string {
+  return (
+    `unknown account id "${accountId}" - refusing to read credentials for it. There is NO ` +
+    "fallback to the active account here on purpose: a context asking for one account and " +
+    "receiving another would trade the wrong book."
+  );
+}
+
+function keyOf(secret: string, saltHex: string): Buffer {
+  return scryptSync(secret, Buffer.from(saltHex, "hex"), 32);
+}
+
+/** Seal one plaintext value for a store with this salt. */
+export function sealCredential(secret: string, saltHex: string, plaintext: string): SealedValue {
+  if (!secret) throw new AccountKeyError(NO_SECRET);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", keyOf(secret, saltHex), iv);
+  const data = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return {
+    iv: iv.toString("hex"),
+    tag: cipher.getAuthTag().toString("hex"),
+    data: data.toString("hex"),
+  };
+}
+
+/** Open one sealed value. A tag mismatch is the "secret changed" case, never a crash. */
+export function openCredential(secret: string, saltHex: string, sealed: SealedValue): string {
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    keyOf(secret, saltHex),
+    Buffer.from(sealed.iv, "hex"),
+  );
+  decipher.setAuthTag(Buffer.from(sealed.tag, "hex"));
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(sealed.data, "hex")),
+    decipher.final(),
+  ]);
+  return plaintext.toString("utf8");
+}
+
+function isSealed(value: unknown): value is SealedValue {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.iv === "string" && typeof row.tag === "string" && typeof row.data === "string";
+}
+
+function emptyFile(): AccountStoreFile {
+  return { salt: randomBytes(16).toString("hex"), activeId: null, accounts: [] };
+}
+
+function readAccountDocument(path: string): Partial<AccountStoreFile> | null {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+/**
+ * The store itself. It is read on every call rather than cached, so a route that
+ * adds or rotates a key is visible to the next order without a restart, which is
+ * what an operator expects after pasting a key.
+ */
+export class AccountStore {
+  readonly path: string;
+  private readonly secret: string;
+
+  constructor(options: { path?: string; secret?: string } = {}) {
+    this.path = options.path ?? DEFAULT_ACCOUNTS_FILE;
+    this.secret = options.secret ?? "";
+  }
+
+  /** The parsed file, or an empty store when there is not one yet. */
+  read(): AccountStoreFile {
+    if (!existsSync(this.path)) return emptyFile();
+    try {
+      const parsed = readAccountDocument(this.path);
+      const accounts = Array.isArray(parsed?.accounts) ? (parsed.accounts as StoredAccount[]) : [];
+      return {
+        salt: typeof parsed?.salt === "string" && parsed.salt ? parsed.salt : emptyFile().salt,
+        activeId: typeof parsed?.activeId === "string" ? parsed.activeId : null,
+        accounts,
+      };
+    } catch {
+      // A malformed store is an empty store with a fresh salt (`Ed`): the next
+      // write replaces it, which is the one place this plane can lose data and
+      // the reference accepts that rather than guessing at a broken file.
+      return emptyFile();
+    }
+  }
+
+  /** Write the file back, creating the directory the data file lives in. */
+  write(file: AccountStoreFile): void {
+    mkdirSync(dirname(this.path), { recursive: true });
+    writeFileSync(this.path, JSON.stringify(file, null, 2), "utf8");
+  }
+
+  list(): StoredAccount[] {
+    return this.read().accounts;
+  }
+
+  /** Prove absence without using the empty fallback for an unreadable store. */
+  isAccountAbsent(accountId: string): boolean {
+    try {
+      const value = readAccountDocument(this.path);
+      return Boolean(value && typeof value.salt === "string" && value.salt && Array.isArray(value.accounts) &&
+        value.accounts.every((account) => typeof account?.id === "string" && account.id.trim() && account.id !== accountId));
+    } catch (error) {
+      return isMissingFile(this.path, error);
+    }
+  }
+
+  /** A fresh or readable store can establish that the env route is unconfigured. */
+  isEnvNotificationUnconfigured(): boolean {
+    // read() supplies trading defaults for unreadable files, which would hide this distinction.
+    let raw: string;
+    try {
+      raw = readFileSync(this.path, "utf8");
+    } catch (error) {
+      return isMissingFile(this.path, error);
+    }
+
+    try {
+      const file = JSON.parse(raw);
+      return Boolean(file && typeof file.salt === "string" && file.salt && Array.isArray(file.accounts)
+        && (file.envNotificationMode === undefined || file.envNotificationMode === "inherit")
+        && file.envNotificationWebhookEnc == null && file.sharedNotificationWebhookEnc == null);
+    } catch {
+      return false;
+    }
+  }
+
+  find(accountId: string, file: AccountStoreFile = this.read()): StoredAccount | null {
+    return file.accounts.find((account) => String(account?.id ?? "") === accountId) ?? null;
+  }
+
+  /** The venue id stored on the row, under either of its two names. */
+  static venueOf(account: StoredAccount): string {
+    return String(account.exchange ?? account.venue ?? "").trim().toLowerCase();
+  }
+
+  /**
+   * The plaintext credentials for one account.
+   *
+   * Three refusals, in the order an operator meets them: no row, no secret, and
+   * a key that will not open. None of them falls back to the active account.
+   */
+  credentialsFor(accountId: string, file: AccountStoreFile = this.read()): AccountCredentials {
+    const account = this.find(accountId, file);
+    if (!account) throw new AccountKeyError(unknownAccountMessage(accountId));
+    if (!this.secret) throw new AccountKeyError(NO_SECRET);
+    const { salt } = file;
+    const open = (field: "apiKeyEnc" | "apiSecretEnc" | "apiPassphraseEnc"): string => {
+      const sealed = account[field];
+      if (sealed === undefined || sealed === null) return "";
+      if (!isSealed(sealed)) throw new AccountKeyError(UNREADABLE_KEY);
+      try {
+        return openCredential(this.secret, salt, sealed);
+      } catch {
+        throw new AccountKeyError(UNREADABLE_KEY);
+      }
+    };
+    return {
+      apiKey: open("apiKeyEnc"),
+      apiSecret: open("apiSecretEnc"),
+      passphrase: open("apiPassphraseEnc"),
+    };
+  }
+}
+
+/**
+ * The store the server boots with: the environment names the file and the
+ * secret, exactly as the shipped product reads them (spec/accounts.md 54-81).
+ */
+export function loadAccountStore(options: {
+  dataFile?: string;
+  env?: NodeJS.ProcessEnv;
+} = {}): AccountStore {
+  const env = options.env ?? process.env;
+  const configured = (env.LIQHUNTER_ACCOUNTS ?? "").trim();
+  // Beside the data file when nothing names a path, which is where the installer
+  // puts both (`rebuild/install.ps1`).
+  const beside = options.dataFile ? join(dirname(options.dataFile), basename(DEFAULT_ACCOUNTS_FILE)) : DEFAULT_ACCOUNTS_FILE;
+  return new AccountStore({
+    path: configured || beside,
+    secret: (env.LIQHUNTER_SECRET ?? "").trim(),
+  });
+}

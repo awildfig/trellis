@@ -1,0 +1,303 @@
+/**
+ * The listener.
+ *
+ * Node's own HTTP server, no framework. The order is the contract: security
+ * headers, gate chain, dispatch, and one place that writes the answer. A
+ * thrown error becomes a 500 with a plain sentence, never a stack trace to the
+ * client, because the shipped product does the same.
+ */
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { loadConfig } from "./env.ts";
+import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./http/pipeline.ts";
+import { dispatch, type Deps } from "./http/dispatch.ts";
+import { loadSettings } from "./state/store.ts";
+import { freezeRestoredDeals } from "./state/deals.ts";
+import { AccountStore, loadAccountStore } from "./state/account-store.ts";
+import { ExecutionService } from "./execution/service.ts";
+import { EngineClient, loadEngineConfig } from "./engine/index.ts";
+import {
+  contextWatchList,
+  fileSnapshotSource,
+  ringSnapshotSource,
+  startTickScheduler,
+  type TickScheduler,
+} from "./runtime/scheduler.ts";
+import { UniverseWorker, universeEnabled } from "./feed/universe.ts";
+import { setUniverseFacts } from "./state/runtime.ts";
+import { ensureLiqFeed, stopLiqFeed } from "./feed/liq.ts";
+import { BybitMarketData } from "./feed/market.ts";
+import { BandWorker, bandsEnabled, perPassFromEnv } from "./runtime/bands.ts";
+
+const config = loadConfig();
+const unsupported = unsupportedGates(config);
+if (unsupported) {
+  console.error(`[boot] ${unsupported}`);
+  process.exit(1);
+}
+
+/**
+ * The decision core (spec/protocol.md). It is a child process, so it is started
+ * beside the listener rather than inside a request: a route that needs a
+ * decision calls `engine.call(op, body)`, and a route that finds the engine
+ * degraded gets a refusal with the engine's real state instead of a made-up
+ * answer. A failure to start is logged, not fatal — the HTTP surface, health
+ * included, must still come up so an operator can see what is wrong.
+ */
+const engine = new EngineClient(loadEngineConfig(), {
+  onStatusChange: (status) => {
+    if (status.state === "degraded") console.error(`[engine] degraded: ${status.lastError ?? "no detail"}`);
+    if (status.lastRefusal) {
+      console.log(`[engine] refused ${status.lastRefusal.op}`);
+    }
+  },
+});
+engine.start();
+engine.ready().then(
+  () => {
+    const status = engine.status();
+    console.log(`[engine] ${status.build} ready over ${status.transport} (pid ${status.pid}, protocol ${status.protocolVersion}, algorithm ${status.algorithmVersion})`);
+  },
+  (error: Error) => {
+    console.error(`[engine] not running: ${error.message}`);
+  },
+);
+
+/**
+ * The execution service. Built once, from the key store (`LIQHUNTER_ACCOUNTS`,
+ * `LIQHUNTER_SECRET`) and the `LIQHUNTER_<VENUE>_REST` overrides, so a route
+ * that prices or sends an order is reading the same facts an operator's install
+ * would. It is constructed whether or not any key is stored: a store that will
+ * not open refuses at the first order with its own sentence, which is better
+ * than a boot that dies on a missing file.
+ *
+ * `WH_ORDER_TIMEOUT_MS` is the caller's budget for one venue request, which
+ * spec/execution.md 8.7 says exists (the transport adds its own 5000 ms on top).
+ * It is a rebuild-side name because the reference never exposes it as a setting.
+ */
+const orderTimeoutMs = Number((process.env.WH_ORDER_TIMEOUT_MS ?? "").trim());
+const accounts = loadAccountStore({ dataFile: config.dataFile });
+const execution = new ExecutionService({
+  accounts,
+  dataFile: config.dataFile,
+  ...(Number.isFinite(orderTimeoutMs) && orderTimeoutMs > 0 ? { requestTimeoutMs: orderTimeoutMs } : {}),
+});
+
+const deps: Deps = {
+  config, ...loadSettings(config.dataFile), accountStore: accounts, execution, engine,
+  onSettingsPublished: (previous, current) => ringSource?.settingsPublished(previous, current),
+};
+
+/**
+ * A deal saved by a build older than v0.90.44 has no frozen strategy on its row.
+ * The product rewrites such a row on load (`ensureOpenedWith`, `server.deob.js`
+ * 5508268), and the read paths here draw the ladder and the take profit from
+ * that frozen block, so the freeze happens once at boot rather than being
+ * re-derived on every state read. A failure is reported and boot continues: a
+ * deal book that will not freeze is a fact an operator needs to see, not a
+ * reason for health to stop answering.
+ */
+try {
+  freezeRestoredDeals(config.dataFile, deps.settings);
+} catch (error) {
+  console.warn(`[deals] could not freeze a restored strategy: ${(error as Error)?.message ?? String(error)}`);
+}
+
+/**
+ * The decision tick loop (`src/runtime/tick.ts`). Opt-in on purpose: with
+ * `WH_TICK_MS` unset the server runs no bot at all, which is the server the
+ * differential corpus compares. When it is set, the loop reads the same settings
+ * document every route reads and places orders through the same execution
+ * service, so a tick cannot answer a route differently; it only acts on signals,
+ * and with no feed on it supplies none.
+ */
+const tickMsRaw = (process.env.WH_TICK_MS ?? "").trim();
+const tickMs = Number(tickMsRaw);
+/**
+ * The snapshot file an install without a feed worker reads (`WH_TICK_SIGNAL_FILE`).
+ * It is only consulted when the loop is on, and it changes nothing about the
+ * loop's own contract: every tick still goes through `runTick`, the same gates
+ * and the same execution service a route uses.
+ */
+const tickSignalFile = (process.env.WH_TICK_SIGNAL_FILE ?? "").trim();
+/**
+ * The market read the band warm loop needs (`WH_BANDS=1`). Null when the loop
+ * is off, which is what keeps every offline check offline.
+ */
+const market = bandsEnabled() ? new BybitMarketData({ log: (line) => console.log(line) }) : null;
+/** One band cache per context, filled by its own warm loop. */
+const bandWorkers = new Map<string, BandWorker>();
+
+const liqFeed = ensureLiqFeed();
+const watchByContext = new Map<string, readonly string[]>();
+function refreshHomeTopics(): void {
+  if (!liqFeed) return;
+  const symbols = new Set<string>();
+  for (const id of Object.keys(deps.settings.contexts ?? {})) {
+    if (id.endsWith(":spot")) continue;
+    for (const symbol of contextWatchList(deps.settings, id, watchByContext.get(id))) {
+      symbols.add(symbol);
+    }
+  }
+  liqFeed.watchHome([...symbols]);
+}
+refreshHomeTopics();
+const homeTopicTimer = liqFeed ? setInterval(refreshHomeTopics, 30_000) : undefined;
+homeTopicTimer?.unref();
+
+/**
+ * Where the loop's facts come from. `WH_TICK_SIGNAL_FILE` wins when it is set,
+ * because naming a file is a deliberate act; otherwise a live feed means the
+ * ring, and with neither the loop keeps the empty default and decides nothing.
+ */
+const ringSource = !tickSignalFile && liqFeed
+  ? ringSnapshotSource(() => liqFeed, {
+      venue: (context) => {
+        const account = accounts.find(ExecutionService.accountOfContext(context));
+        return account ? AccountStore.venueOf(account) : undefined;
+      },
+      watched: (context) => watchByContext.get(context) ?? [],
+      // The band records and the venue's own price are the two facts the ring
+      // cannot hold: one comes from the core, the other from the tickers read.
+      bands: (context) => bandWorkers.get(context)?.snapshot() ?? {},
+      marks: () => market?.lastTickers()?.marks ?? {},
+      volume24h: () => market?.lastTickers()?.volume24h ?? {},
+    })
+  : undefined;
+const tickSource = tickSignalFile
+  ? fileSnapshotSource(tickSignalFile, (line) => console.log(line))
+  : ringSource;
+let scheduler: TickScheduler | null = null;
+if (tickMsRaw) {
+  if (Number.isFinite(tickMs) && tickMs >= 1) {
+    scheduler = startTickScheduler({
+      tickMs: Math.floor(tickMs),
+      settings: deps.settings,
+      dataFile: config.dataFile,
+      engine,
+      execution,
+      // The snapshot's source, in the operator's order of preference: a file if
+      // one was named (an install pointed at a local venue), else the ring when
+      // the feed is on, else nothing at all.
+      ...(tickSource ? { source: tickSource } : {}),
+    });
+  } else {
+    console.error(`[tick] WH_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
+  }
+}
+
+/**
+ * The universe worker (`WH_UNIVERSE=1`): the pairs this install watches.
+ *
+ * Off by default, on purpose. The corpus and every test run offline, and a
+ * rebuild that reached out to a venue on boot would answer the same routes with
+ * different numbers depending on the network. Switched on, it carves once at
+ * boot and then whenever the context's own `refreshMin` says the carve is stale.
+ */
+if (universeEnabled()) {
+  const contextIds = Object.keys(deps.settings.contexts ?? {});
+  const universe = new UniverseWorker({
+    settingsFor: () => deps.settings as unknown as Record<string, any>,
+    log: (line) => console.log(line),
+  });
+  const refreshContext = async (id: string): Promise<void> => {
+    const facts = await universe.refresh(id);
+    if (facts) {
+      watchByContext.set(id, facts.watched);
+      setUniverseFacts(id, facts);
+      refreshHomeTopics();
+    }
+  };
+  for (const id of contextIds) void refreshContext(id);
+  const poll = setInterval(() => {
+    for (const id of contextIds) {
+      if (universe.isStale(id)) void refreshContext(id);
+    }
+  }, 30_000);
+  poll.unref();
+}
+
+/**
+ * The band warm loops (`WH_BANDS=1`).
+ *
+ * One cache per context, because the key is built from that context's settings
+ * and a settings edit must re-warm only the bot it touched. The loops start
+ * whether or not the feed is on: a bands-only run is how an operator checks that
+ * a pair can produce a band without waiting for a liquidation.
+ */
+if (bandsEnabled() && market) {
+  for (const id of Object.keys(deps.settings.contexts ?? {})) {
+    const worker = new BandWorker({
+      engine,
+      fetchCandles: market.fetcher(),
+      settingsFor: () => (deps.settings.contexts ?? {})[id] as Record<string, any> | undefined,
+      maxPerPass: perPassFromEnv(),
+      log: (line) => console.log(line),
+    });
+    bandWorkers.set(id, worker);
+    worker.start(() => contextWatchList(deps.settings, id, watchByContext.get(id)));
+  }
+}
+
+function toRequest(req: IncomingMessage): Request {
+  const host = req.headers.host ?? `${config.host}:${config.port}`;
+  const url = `http://${host}${req.url ?? "/"}`;
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (Array.isArray(value)) headers.set(key, value.join(", "));
+    else if (value !== undefined) headers.set(key, String(value));
+  }
+  return new Request(url, { method: req.method ?? "GET", headers });
+}
+
+/** Buffered because every handler that reads a body needs it whole (spec/config.md). */
+async function readBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = chunk as Buffer;
+    size += buffer.length;
+    // A settings patch is small; anything past a megabyte is not one.
+    if (size > 1024 * 1024) throw new Error("request body too large");
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  let answer;
+  try {
+    const body = await readBody(req);
+    const request = toRequest(req);
+    const gate = runGates(request, config, body);
+    answer = gate.kind === "answer" ? gate.response : await dispatch(gate.ctx, deps);
+  } catch (err) {
+    answer = text(400, err instanceof Error ? err.message : "malformed request");
+  }
+  const final = applySecurityHeaders(answer);
+  const headers: Record<string, string> = { ...(final.headers ?? {}) };
+  if (final.contentType) headers["content-type"] = final.contentType;
+  res.writeHead(final.status, headers);
+  res.end(req.method === "HEAD" ? undefined : final.body);
+});
+
+server.listen(config.port, config.host, () => {
+  console.log(`[server] listening on http://${config.host}:${config.port} mode=${config.mode}`);
+  console.log(`[server] data ${config.dataFile}`);
+});
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    server.close(() => {
+      // The loop stops first, so no tick starts an order while the core is being
+      // ended; then the core is stopped before the process leaves: end its stdin,
+      // let it drain, and only then exit (spec/workerloop.md §1).
+      scheduler?.stop();
+      clearInterval(homeTopicTimer);
+      stopLiqFeed();
+      void engine.stop().finally(() => process.exit(0));
+    });
+  });
+}
+
+export { config, engine, server, execution };

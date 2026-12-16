@@ -1,0 +1,938 @@
+/**
+ * Bitget, both account models.
+ *
+ * The reference build constructs one Classic v2 client and wraps it in a UTA
+ * shim (`Wl`: `new aIe(...)` then `umt(o, o.utaTransport())`, 200135-200170), so
+ * a "Bitget adapter" is two adapters sharing one transport. This module keeps
+ * that shape: `mode: "auto"` probes `GET /api/v3/account/settings` once and
+ * refuses to run the Classic grammar against a Unified account, exactly as
+ * `ensureClassicBoundary` does (196589-196619):
+ *
+ *   `bitget: <mode> UTA account is unsupported by this Classic-v2 adapter; no v2
+ *    request was sent`
+ *
+ * Classic v2 (197078-197126) sends `size: As(qty)` with **no contract
+ * conversion**, `marginMode: "crossed"` hardcoded, and `side` derived from the
+ * leg rather than from the order side (197094). UTA (192671-192716) sends
+ * `qty: As(qty)` with `category` per product and verifies the echoed `clientOid`.
+ *
+ * One field is not recoverable from the bundle and is marked as such:
+ * `tradeSide: e(x ? 799 : 851)` (197102) reads a decoded string table, so the
+ * two literals are table indices. The parser compares `tradeSide` to the literal
+ * `"close"` (197144), so `close` is known and `open` is not — spec/execution.md
+ * 10 lists it as an open item, and `BITGET_TRADE_SIDE` below is the one literal
+ * this build had to choose. It is isolated on purpose.
+ */
+
+import {
+  asNumber,
+  asText,
+  bitgetSignature,
+  encodeQuery,
+  firstNumber,
+  firstOf,
+  isSuccessStatus,
+  type FetchLike,
+  Transport,
+  VenueHttpError,
+} from "./wire.ts";
+import { classifySubmit, venueCode } from "./classify.ts";
+import { plainDecimal, stepFromDecimals } from "./format.ts";
+import {
+  hasRepeatedJsonMembers, lowerEcho, matchingOrderEcho, orderEcho, preserveOrderId, stringEcho, withPositionExecution,
+} from "./position-order-read.ts";
+import {
+  type AccountUsage,
+  type ClientIdLookup,
+  type Instrument,
+  type MarketRules,
+  type OrderRequest,
+  type OrderState,
+  type PlacedOrder,
+  type Position,
+  type PositionOrderRead,
+  type PositionSide,
+  VenueOrderUnreadable,
+  VenueRefusal,
+  VenueSubmitError,
+  type VenueAdapter,
+} from "./types.ts";
+
+/**
+ * The one uncertain literal in this file. `close` is read at 197144; `open` is
+ * the other index of an undecodable string table (197102). Change it here only.
+ */
+export const BITGET_TRADE_SIDE = { open: "open", close: "close" } as const;
+
+/** `PT` (196548-196552): the product-type names Bitget uses for the three markets. */
+const PRODUCT_TYPE = {
+  futures: "USDT-FUTURES",
+  usdc: "USDC-FUTURES",
+  inverse: "COIN-FUTURES",
+} as const;
+
+/** `T10`-style reverse map: product type back to the internal market id. */
+const MARKET_OF_PRODUCT: Record<string, "futures" | "usdc" | "inverse"> = {
+  "USDT-FUTURES": "futures",
+  "USDC-FUTURES": "usdc",
+  "COIN-FUTURES": "inverse",
+};
+
+const UTA_CATEGORY: Record<string, string> = {
+  futures: "USDT-FUTURES",
+  usdc: "USDC-FUTURES",
+  inverse: "COIN-FUTURES",
+};
+
+const ORDER_IDS = ["orderId", "orderID"];
+const CLIENT_IDS = ["clientOid", "clientOrderId"];
+const CLASSIC_EXECUTION = {
+  base: ["baseVolume", "fillSize", "filledQty", "accBaseVolume"],
+  quote: ["quoteVolume", "fillTotalAmount"],
+  average: ["priceAvg", "fillPrice", "avgPrice"],
+  size: ["size"],
+};
+const UTA_EXECUTION = {
+  base: ["cumExecQty"], quote: ["cumExecValue"], average: ["avgPrice"], size: ["qty"],
+};
+const RAW_EXECUTION_FIELDS = new Set([...Object.values(CLASSIC_EXECUTION).flat(), ...Object.values(UTA_EXECUTION).flat()]);
+const BOT_READ_FIELDS = new Set([
+  ...ORDER_IDS, ...CLIENT_IDS, ...RAW_EXECUTION_FIELDS, "symbol", "productType", "category", "side",
+  "posSide", "holdSide", "positionSide", "tradeSide", "state", "status", "orderStatus", "code", "data", "entrustedList",
+]);
+
+function exactBitgetOrderId(row: unknown): string | null {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const record = row as Record<string, unknown>;
+  const orderId = orderEcho(record.orderId ?? record.orderID);
+  return orderId && matchingOrderEcho(record, ORDER_IDS, orderId, true) ? orderId : null;
+}
+
+/** `submitError` (196681-196690): codes that mean "the submit may have landed". */
+const AMBIGUOUS_CODES = new Set(["40010", "40725", "45001"]);
+
+/** Codes for "Bitget has no such order record yet" (197788, 197850). */
+const ORDER_ABSENT_CODES = new Set(["40109", "40768"]);
+
+export interface BitgetOptions {
+  baseUrl?: string;
+  demo?: boolean;
+  mode?: "auto" | "classic" | "uta";
+  fetch?: FetchLike;
+  now?: () => number;
+  timeoutMs?: number;
+}
+
+interface BitgetMarket {
+  readonly symbol: string;
+  readonly market: "futures" | "usdc" | "inverse";
+  readonly base: string;
+  readonly qtyStep: number;
+  readonly priceStep: number;
+  readonly minQty: number;
+  readonly minNotional: number;
+  readonly maxMarketQty: number;
+  readonly maxLimitQty: number;
+  readonly openable: boolean;
+  readonly maxLeverage: number | null;
+}
+
+export class BitgetVenue implements VenueAdapter {
+  readonly venue = "bitget" as const;
+  readonly label = "Bitget";
+
+  private readonly apiKey: string;
+  private readonly apiSecret: string;
+  private readonly passphrase: string;
+  private readonly demo: boolean;
+  private readonly transport: Transport;
+  private readonly requestedMode: "auto" | "classic" | "uta";
+  private resolvedMode: "classic" | "uta" | null = null;
+
+  private readonly markets = new Map<string, BitgetMarket>();
+  private readingMarket = false;
+  private marketLoad: Promise<void> | null = null;
+  private readonly openRestricted = new Set<string>();
+
+  // The signed clock: refreshed from GET /api/v2/public/time on signed calls
+  // only, and only when it accepts `code === "00000"` (196628).
+  private signedOffsetMs = 0;
+  private signedAt = 0;
+  private refreshingClock: Promise<void> | null = null;
+
+  constructor(apiKey: string, apiSecret: string, passphrase: string, options: BitgetOptions = {}) {
+    if (!apiKey || !apiSecret) throw new VenueRefusal("bitget: apiKey and apiSecret are required");
+    if (!passphrase) throw new VenueRefusal("bitget: an API passphrase is required");
+    this.apiKey = apiKey;
+    this.apiSecret = apiSecret;
+    this.passphrase = passphrase;
+    this.demo = options.demo === true;
+    this.requestedMode = options.mode ?? "auto";
+    this.transport = new Transport({
+      venue: "bitget",
+      baseUrl: options.baseUrl ?? "https://api.bitget.com",
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /* ---------------------------------------------------------------- wire */
+
+  /**
+   * `call` (196620-196672): `timestamp + METHOD + pathWithQuery + body`, HMAC-
+   * SHA256, base64, plus `ACCESS-PASSPHRASE`, `locale: en-US` and — on demo —
+   * `paptrading: 1` for non-market paths.
+   *
+   * Market-data paths are unsigned and send only `Content-Type` + `locale`
+   * (196648-196651); this adapter only calls them for the contract census.
+   */
+  private async call(
+    method: string,
+    path: string,
+    query: Record<string, unknown> = {},
+    body?: unknown,
+    signed = true,
+    beforeSend?: OrderRequest["beforeSend"],
+    exactOrder = false,
+  ): Promise<unknown> {
+    const queryString = encodeQuery(query);
+    const pathWithQuery = queryString ? `${path}?${queryString}` : path;
+    const bodyString = body === undefined ? "" : JSON.stringify(body);
+
+    let timestamp = "";
+    let signature = "";
+    if (signed) {
+      timestamp = await this.signingTimestamp();
+      signature = bitgetSignature({
+        secret: this.apiSecret,
+        timestamp,
+        method,
+        pathWithQuery,
+        body: bodyString,
+      });
+    }
+
+    const headers: Record<string, string> = signed
+      ? {
+          "ACCESS-KEY": this.apiKey,
+          "ACCESS-SIGN": signature,
+          "ACCESS-TIMESTAMP": timestamp,
+          "ACCESS-PASSPHRASE": this.passphrase,
+          "Content-Type": "application/json",
+          locale: "en-US",
+          ...(this.demo ? { paptrading: "1" } : {}),
+        }
+      : { "Content-Type": "application/json", locale: "en-US" };
+
+    const answer = await this.transport.json({
+      method,
+      path,
+      query: queryString,
+      body: bodyString || undefined,
+      beforeSend,
+      headers,
+    });
+
+    if (exactOrder && method === "GET" && !answer.bodyUnreadable && answer.text &&
+        hasRepeatedJsonMembers(answer.text, BOT_READ_FIELDS)) {
+      throw new VenueOrderUnreadable("bitget: bot entry reply repeats an identity, status, or execution field");
+    }
+    const envelope =
+      answer.body && typeof answer.body === "object" && !Array.isArray(answer.body)
+        ? (answer.body as Record<string, unknown>)
+        : {};
+    const code = asText(envelope.code);
+
+    if (!isSuccessStatus(answer.status) || (signed && code !== "00000") || (!signed && answer.bodyUnreadable)) {
+      throw new VenueHttpError(
+        `bitget ${path}: ${asText(envelope.msg) || answer.text || `HTTP ${answer.status}`} (${code || answer.status})`,
+        {
+          status: answer.status,
+          code: code || undefined,
+          bodyUnreadable: answer.bodyUnreadable === true,
+        },
+      );
+    }
+    if (exactOrder && answer.text && !answer.bodyUnreadable) {
+      return JSON.parse(answer.text, (key, value, context) => {
+        if (ORDER_IDS.includes(key)) return preserveOrderId(value, context);
+        return RAW_EXECUTION_FIELDS.has(key) && typeof value === "number" && context?.source ? context.source : value;
+      }).data;
+    }
+    return envelope.data;
+  }
+
+  /** The signed clock, refreshed from the public time endpoint (196628). */
+  private async signingTimestamp(): Promise<string> {
+    if (!this.signedAt || Date.now() - this.signedAt >= 30 * 60_000) {
+      if (!this.refreshingClock) {
+        this.refreshingClock = (async () => {
+          const sentAt = Date.now();
+          const answer = await this.transport.json({ method: "GET", path: "/api/v2/public/time" });
+          const envelope =
+            answer.body && typeof answer.body === "object"
+              ? (answer.body as Record<string, unknown>)
+              : {};
+          const data =
+            envelope.data && typeof envelope.data === "object"
+              ? (envelope.data as Record<string, unknown>)
+              : {};
+          const serverTime = asNumber(data.serverTime);
+          if (asText(envelope.code) !== "00000" || serverTime === null) {
+            throw new Error("bitget: signed clock could not be read from /api/v2/public/time");
+          }
+          this.signedOffsetMs = Math.round(serverTime - (sentAt + Date.now()) / 2);
+          this.signedAt = Date.now();
+        })();
+      }
+      try {
+        await this.refreshingClock;
+      } finally {
+        this.refreshingClock = null;
+      }
+    }
+    return String(Date.now() + this.signedOffsetMs);
+  }
+
+  /* ----------------------------------------------------------- account model */
+
+  /** `ensureClassicBoundary` (196589) / `accountApiMode`: which grammar to speak. */
+  async mode(): Promise<"classic" | "uta"> {
+    if (this.requestedMode !== "auto") return this.requestedMode;
+    if (this.resolvedMode) return this.resolvedMode;
+    let accountMode = "";
+    try {
+      const data = await this.call("GET", "/api/v3/account/settings", {}, undefined, false);
+      accountMode = String((data as Record<string, unknown> | null)?.accountMode ?? "").toLowerCase();
+    } catch {
+      // An unreadable settings read is not a decision either way; the Classic
+      // call will refuse on its own if the account is Unified (196597-196601).
+      this.resolvedMode = "classic";
+      return "classic";
+    }
+    if (["unified", "hybrid", "upgrading", "switching"].includes(accountMode)) {
+      this.resolvedMode = "uta";
+      return "uta";
+    }
+    this.resolvedMode = "classic";
+    return "classic";
+  }
+
+  private async requireClassic(): Promise<void> {
+    if ((await this.mode()) !== "classic") {
+      throw new VenueRefusal(
+        "bitget: unified UTA account is unsupported by this Classic-v2 path; no v2 request was sent",
+      );
+    }
+  }
+
+  /* ------------------------------------------------------------- census */
+
+  /**
+   * `instruments` + `parseContracts` (196811-196877). `qtyStep` is
+   * `max(sizeMultiplier, 10^-volumePlace)`; `priceStep` is
+   * `10^-pricePlace * priceEndStep`. `limit_open` is close-only and refuses new
+   * exposure rather than being silently traded (197088).
+   */
+  private async ensureMarkets(): Promise<void> {
+    if (this.markets.size || this.readingMarket) return;
+    if (this.marketLoad) return this.marketLoad;
+    const load = (async () => {
+      for (const market of ["futures", "usdc", "inverse"] as const) {
+        let data: unknown;
+        try {
+          data = await this.call(
+            "GET",
+            "/api/v2/mix/market/contracts",
+            { productType: PRODUCT_TYPE[market] },
+            undefined,
+            false,
+          );
+        } catch {
+          // The registry only ever offers USDT products; a missing USDC or
+          // COIN catalogue must not take the USDT one down with it.
+          if (market === "futures") throw new Error("bitget: USDT-FUTURES contracts response is unreadable");
+          continue;
+        }
+        if (!Array.isArray(data)) {
+          if (market === "futures") throw new Error("bitget: USDT-FUTURES contracts response is unreadable");
+          continue;
+        }
+        for (const row of data) {
+          if (!row || typeof row !== "object") continue;
+          const record = row as Record<string, unknown>;
+          const status = firstOf(record, ["symbolStatus", "status"]).toLowerCase();
+          const type = firstOf(record, ["symbolType", "contractType"]).toLowerCase();
+          if (status && status !== "normal" && status !== "listed" && status !== "limit_open") continue;
+          if (type && type !== "perpetual" && type !== "swap") continue;
+          const symbol = firstOf(record, ["symbol"]);
+          const base = firstOf(record, ["baseCoin"]);
+          if (!symbol) continue;
+
+          const sizeMultiplier = firstNumber(record, ["sizeMultiplier", "sizeMultiple"], 0);
+          const volumeStep = stepFromDecimals(firstNumber(record, ["volumePlace"]));
+          const qtyStep =
+            sizeMultiplier > 0
+              ? Math.max(sizeMultiplier, Number.isFinite(volumeStep) ? volumeStep : 0)
+              : volumeStep;
+
+          const pricePlace = firstNumber(record, ["pricePlace"]);
+          const tick = stepFromDecimals(pricePlace);
+          const priceEndStep = firstNumber(record, ["priceEndStep"], 1) || 1;
+          const priceStep = !Number.isFinite(tick)
+            ? 1e-4
+            : Number.isInteger(priceEndStep)
+              ? Number((tick * priceEndStep).toFixed(Math.round(pricePlace)))
+              : tick * priceEndStep;
+
+          const openable = status !== "limit_open";
+          if (!openable) this.openRestricted.add(symbol);
+          else this.openRestricted.delete(symbol);
+
+          this.markets.set(symbol, {
+            symbol,
+            market,
+            base,
+            qtyStep: Number.isFinite(qtyStep) && qtyStep > 0 ? qtyStep : 0.001,
+            priceStep: Number.isFinite(priceStep) && priceStep > 0 ? priceStep : 1e-4,
+            minQty: firstNumber(record, ["minTradeNum"], Number.isFinite(qtyStep) ? qtyStep : 0.001),
+            minNotional: firstNumber(record, ["minTradeUSDT", "minNotional"], 0) || 0,
+            maxMarketQty: firstNumber(record, ["maxMarketOrderQty"], 0) || 0,
+            maxLimitQty: firstNumber(record, ["maxOrderQty"], 0) || 0,
+            openable,
+            maxLeverage: firstNumber(record, ["maxLever"], Number.NaN) || null,
+          });
+        }
+      }
+      if (!this.markets.size) throw new Error("bitget: product discovery returned no futures instruments");
+    })();
+    this.readingMarket = true;
+    this.marketLoad = load;
+    try {
+      await load;
+    } finally {
+      this.readingMarket = false;
+      if (this.marketLoad === load) this.marketLoad = null;
+    }
+  }
+
+  private marketOf(symbol: string): BitgetMarket {
+    const market = this.markets.get(symbol);
+    if (!market) {
+      throw new VenueRefusal(
+        `bitget: unknown futures instrument ${symbol}; complete product discovery did not return it`,
+      );
+    }
+    return market;
+  }
+
+  private ptFor(symbol: string): string {
+    return PRODUCT_TYPE[this.marketOf(symbol).market];
+  }
+
+  async instruments(): Promise<Instrument[]> {
+    await this.ensureMarkets();
+    return [...this.markets.values()].map((market) => ({
+      symbol: market.symbol,
+      base: market.base || undefined,
+      qtyStep: market.qtyStep,
+      priceStep: market.priceStep,
+      minQty: market.minQty,
+      minNotional: market.minNotional,
+      maxQty: market.maxLimitQty || null,
+      market: market.market,
+    }));
+  }
+
+  async marketRules(symbol: string): Promise<MarketRules | null> {
+    await this.ensureMarkets();
+    const market = this.markets.get(symbol);
+    if (!market) return null;
+    return {
+      symbol,
+      qtyStep: market.qtyStep,
+      priceStep: market.priceStep,
+      minQty: market.minQty,
+      minNotional: market.minNotional,
+      maxQty: market.maxLimitQty || null,
+    };
+  }
+
+  /* ------------------------------------------------------------- orders */
+
+  async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
+    const closing = request.closing === true || request.reduceOnly === true;
+    await this.ensureMarkets();
+    if (this.requestedMode === "uta") return this.placeUta(request, closing);
+    if (this.requestedMode === "classic") return this.placeClassic(request, closing);
+    return (await this.mode()) === "uta" ? this.placeUta(request, closing) : this.placeClassic(request, closing);
+  }
+
+  /** Classic v2 `POST /api/v2/mix/order/place-order` (197078-197117). */
+  private async placeClassic(request: OrderRequest, closing: boolean): Promise<PlacedOrder> {
+    const market = this.marketOf(request.symbol);
+    const productType = PRODUCT_TYPE[market.market];
+    if (!closing && this.openRestricted.has(request.symbol)) {
+      throw new VenueSubmitError(
+        "rejected",
+        `bitget: ${request.symbol} is limit_open (close-only); new exposure was not submitted`,
+      );
+    }
+    const marginCoin = market.market === "usdc" ? "USDC" : market.market === "inverse" ? market.base : "USDT";
+    const body: Record<string, unknown> = {
+      symbol: request.symbol,
+      productType,
+      marginMode: "crossed",
+      marginCoin,
+      size: plainDecimal(request.qty),
+      side: request.positionSide === "long" ? "buy" : "sell",
+      tradeSide: closing ? BITGET_TRADE_SIDE.close : BITGET_TRADE_SIDE.open,
+      orderType: request.type,
+      force: request.postOnly ? "post_only" : "gtc",
+    };
+    if (request.price !== undefined) body.price = plainDecimal(request.price);
+    if (request.clientId) body.clientOid = request.clientId;
+
+    try {
+      const data = await this.call("POST", "/api/v2/mix/order/place-order", {}, body, true, request.beforeSend, request.exactOrderId);
+      const orderId = request.exactOrderId ? exactBitgetOrderId(data) : firstOf(data, ORDER_IDS);
+      if (!orderId) {
+        throw new VenueSubmitError("ambiguous", "bitget: successful place-order response omitted orderId");
+      }
+      return { orderId };
+    } catch (error) {
+      throw this.submitError(error);
+    }
+  }
+
+  /** UTA `POST /api/v3/trade/place-order` (192671-192716). */
+  private async placeUta(request: OrderRequest, closing: boolean): Promise<PlacedOrder> {
+    await this.ensureMarkets();
+    const market = this.marketOf(request.symbol);
+    const category = UTA_CATEGORY[market.market];
+    if (!closing && this.openRestricted.has(request.symbol)) {
+      throw new VenueSubmitError(
+        "rejected",
+        `bitget UTA: ${request.symbol} is limit_open (close-only); new exposure was not submitted`,
+      );
+    }
+    const body: Record<string, unknown> = {
+      category,
+      symbol: request.symbol,
+      qty: plainDecimal(request.qty),
+      side: request.side,
+      posSide: request.positionSide,
+      orderType: request.type,
+    };
+    if (request.type === "limit") {
+      body.price = plainDecimal(request.price ?? Number.NaN);
+      body.timeInForce = request.postOnly ? "post_only" : "gtc";
+    }
+    if (request.clientId) body.clientOid = request.clientId;
+
+    try {
+      const data = await this.call("POST", "/api/v3/trade/place-order", {}, body, true, request.beforeSend, request.exactOrderId);
+      const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      const orderId = request.exactOrderId ? exactBitgetOrderId(record) : asText(record.orderId);
+      if (!orderId) {
+        throw new VenueSubmitError("ambiguous", "bitget UTA place-order response omitted orderId");
+      }
+      if (request.clientId && (request.exactOrderId
+        ? !matchingOrderEcho(record, CLIENT_IDS, request.clientId, true, bitgetClientEcho)
+        : asText(record.clientOid) !== request.clientId)) {
+        throw new VenueSubmitError("ambiguous", "bitget UTA place-order client identity mismatch");
+      }
+      return { orderId };
+    } catch (error) {
+      throw this.submitError(error);
+    }
+  }
+
+  /** `submitError` (196681-196690): three codes are ambiguous by name, ahead of `H4`. */
+  private submitError(error: unknown): VenueSubmitError {
+    if (error instanceof VenueSubmitError) return error;
+    const code = venueCode(error);
+    if (AMBIGUOUS_CODES.has(code)) {
+      const message = (error as Error)?.message ?? String(error);
+      return new VenueSubmitError("ambiguous", `bitget: order submit ambiguous — ${message}`, error);
+    }
+    return classifySubmit("bitget", error);
+  }
+
+  async cancelOrder(symbol: string, orderId: string): Promise<void> {
+    await this.ensureMarkets();
+    if ((await this.mode()) === "uta") return this.cancelUta(symbol, orderId);
+    await this.requireClassic();
+    const data = await this.call("POST", "/api/v2/mix/order/cancel-order", {}, {
+      symbol,
+      productType: this.ptFor(symbol),
+      orderId,
+    });
+    if (firstOf(data, ["orderId", "orderID"]) !== orderId) {
+      throw new Error(`bitget: cancel ${orderId} was not acknowledged for that order`);
+    }
+  }
+
+  private async cancelUta(symbol: string, orderId: string): Promise<void> {
+    const category = UTA_CATEGORY[this.marketOf(symbol).market];
+    const data = await this.call("POST", "/api/v3/trade/cancel-order", {}, { category, orderId });
+    const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    if (asText(record.orderId) !== orderId) {
+      throw new Error("bitget UTA cancel-order identity mismatch");
+    }
+    if (record.clientOid !== undefined && typeof record.clientOid !== "string") {
+      throw new Error("bitget UTA cancel-order clientOid is unreadable");
+    }
+  }
+
+  /** Classic `parseOrder` (197731-197776). An unrecognised state is never `gone`. */
+  private parseClassicOrder(symbol: string, orderId: string, row: unknown): OrderState {
+    const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const state = String(record.state ?? record.status ?? "").toLowerCase();
+    const filledBase = firstNumber(record, ["baseVolume", "fillSize", "filledQty", "accBaseVolume"], 0);
+    const avgPrice =
+      firstNumber(record, ["priceAvg", "fillPrice", "avgPrice"], 0) || firstNumber(record, ["price"], 0);
+    const filledQuote =
+      firstNumber(record, ["quoteVolume", "fillTotalAmount"], 0) || filledBase * avgPrice;
+    const orderQty = firstNumber(record, ["size"]);
+    const orderPrice = firstNumber(record, ["price"]);
+    const body: OrderState = {
+      status: "gone",
+      filledBase,
+      filledQuote,
+      avgPrice,
+      ...(Number.isFinite(orderQty) && orderQty > 0 ? { orderQty } : {}),
+      ...(Number.isFinite(orderPrice) && orderPrice > 0 ? { orderPrice } : {}),
+    };
+    if (state === "filled") return { ...body, status: "filled" };
+    if (state === "partially_filled" || state === "partial_fill") return { ...body, status: "partial" };
+    if (state === "live" || state === "new" || state === "init") return { ...body, status: "resting" };
+    if (["cancelled", "canceled", "expired", "rejected", "failed"].includes(state)) {
+      return { ...body, status: "gone" };
+    }
+    throw new Error(
+      `bitget: order ${orderId} (${symbol}) returned an unrecognised state ${JSON.stringify(state || "<empty>")} — ` +
+        `refusing to read it as gone. It stays tracked and unverified rather than being re-placed.`,
+    );
+  }
+
+  private verifyPositionOrder(
+    row: unknown, symbol: string, orderId: string, market: string, position: PositionOrderRead, uta: boolean,
+  ): Record<string, unknown> {
+    const record = row && typeof row === "object" && !Array.isArray(row) ? row as Record<string, unknown> : {};
+    const leg = ["posSide", "holdSide", "positionSide"];
+    const classicOpen = !uta && lowerEcho(record.tradeSide) === BITGET_TRADE_SIDE.open;
+    if (exactBitgetOrderId(record) !== orderId ||
+        !matchingOrderEcho(record, ["symbol"], symbol, true, stringEcho) ||
+        !matchingOrderEcho(record, ["category", "productType"], market.toLowerCase(), true, lowerEcho) ||
+        !matchingOrderEcho(record, CLIENT_IDS, position.clientId, true, bitgetClientEcho) ||
+        !matchingOrderEcho(record, ["side"], position.side, true, lowerEcho) ||
+        !matchingOrderEcho(record, leg, position.leg, !classicOpen, lowerEcho) ||
+        !matchingOrderEcho(record, ["tradeSide"], BITGET_TRADE_SIDE.open, false, lowerEcho)) {
+      throw new VenueOrderUnreadable("bitget: order response omits or contradicts the original bot entry identity");
+    }
+    return record;
+  }
+
+  private readClassicPositionOrder(
+    symbol: string, orderId: string, row: unknown, position?: PositionOrderRead,
+  ): OrderState {
+    if (!position) return this.parseClassicOrder(symbol, orderId, row);
+    const record = this.verifyPositionOrder(row, symbol, orderId, this.ptFor(symbol), position, false);
+    return withPositionExecution(this.parseClassicOrder(symbol, orderId, record), record, "bitget", CLASSIC_EXECUTION);
+  }
+
+  async getOrder(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
+    await this.ensureMarkets();
+    if ((await this.mode()) === "uta") return this.getOrderUta(symbol, orderId, position);
+    await this.requireClassic();
+    try {
+      const data = await this.call("GET", "/api/v2/mix/order/detail", {
+        symbol,
+        productType: this.ptFor(symbol),
+        orderId,
+      }, undefined, true, undefined, Boolean(position));
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new VenueOrderUnreadable(
+          `bitget: order ${orderId} (${symbol}) detail returned a malformed success body; refusing to read it as gone`,
+        );
+      }
+      const echoed = firstOf(data, ["orderId", "orderID"]);
+      if (echoed !== orderId) {
+        throw new VenueOrderUnreadable(
+          `bitget: order detail returned ${echoed || "<missing>"} instead of ${orderId}`,
+        );
+      }
+      return this.readClassicPositionOrder(symbol, orderId, data, position);
+    } catch (error) {
+      const code = venueCode(error);
+      if (error instanceof VenueHttpError && !error.ambiguous && ORDER_ABSENT_CODES.has(code)) {
+        return this.exactHistoricalOrder(symbol, orderId, position);
+      }
+      throw error;
+    }
+  }
+
+  /** `exactHistoricalOrder` (197801-197838): absence is only concluded from a readable history. */
+  private async exactHistoricalOrder(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
+    const now = Date.now();
+    const data = await this.call("GET", "/api/v2/mix/order/orders-history", {
+      symbol,
+      productType: this.ptFor(symbol),
+      orderId,
+      startTime: String(now - 90 * 86_400_000),
+      endTime: String(now),
+      limit: "100",
+    }, undefined, true, undefined, Boolean(position));
+    const envelope = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    const rows = Array.isArray(envelope.entrustedList) ? envelope.entrustedList : null;
+    if (!rows) throw new Error(`bitget: orders-history for ${orderId} is unreadable`);
+    const matches = rows.filter((row) => position
+      ? row && typeof row === "object" && ORDER_IDS.some((key) => orderEcho(Reflect.get(row, key)) === orderId)
+      : firstOf(row, ORDER_IDS) === orderId);
+    if (matches.length > 1) throw new Error(`bitget: order history repeated exact order ${orderId}`);
+    if (!matches.length) return null;
+    return this.readClassicPositionOrder(symbol, orderId, matches[0], position);
+  }
+
+  /** UTA `order-info` (192730-192741) + `s10` (191892-191931). */
+  private async getOrderUta(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
+    const category = UTA_CATEGORY[this.marketOf(symbol).market];
+    const data = await this.call("GET", "/api/v3/trade/order-info", { orderId }, undefined, true, undefined, Boolean(position));
+    const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    if (firstOf(record, ["symbol"]) !== symbol) {
+      throw new VenueOrderUnreadable("bitget UTA order-info symbol mismatch");
+    }
+    if (asText(record.category) !== category) {
+      throw new VenueOrderUnreadable("bitget UTA order-info category mismatch");
+    }
+    if (asText(record.orderId) !== orderId) {
+      throw new VenueOrderUnreadable("bitget UTA order-info orderId mismatch");
+    }
+    if (position) this.verifyPositionOrder(record, symbol, orderId, category, position, true);
+    const state = asText(record.orderStatus).toLowerCase();
+    const status: OrderState["status"] =
+      state === "live" || state === "new"
+        ? "resting"
+        : state === "partially_filled"
+          ? "partial"
+          : state === "filled"
+            ? "filled"
+            : state === "cancelled" || state === "canceled"
+              ? "gone"
+              : (() => {
+                  throw new VenueOrderUnreadable(`bitget UTA order-info status ${state} is unsupported`);
+                })();
+    const orderQty = asNumber(record.qty);
+    const orderPrice = asNumber(record.price);
+    const evidence: OrderState = {
+      status,
+      filledBase: asNumber(record.cumExecQty) ?? 0,
+      filledQuote: asNumber(record.cumExecValue) ?? 0,
+      avgPrice: asNumber(record.avgPrice) ?? 0,
+      ...(orderQty !== null ? { orderQty } : {}),
+      ...(orderPrice !== null ? { orderPrice } : {}),
+    };
+    return position ? withPositionExecution(evidence, record, "bitget UTA", UTA_EXECUTION) : evidence;
+  }
+
+  /**
+   * The order carrying this client id (197839-197857).
+   *
+   * This is the read a lost submit depends on (spec 8.4): the order id was in the
+   * answer that never arrived, so the client id is the only handle left. Bitget
+   * answers it from the same detail endpoint, asked with `clientOid` instead of
+   * `orderId`, and the row must echo the id we asked with — compared through
+   * `unwrapClientOid`, because a broker-prefixed `BITGET#` is the same order
+   * (spec 8.2's table).
+   *
+   * Two absences are typed, one is not: 40109 and 40768 mean "Bitget has no such
+   * order record" and are proved absence; a null body is also absence; anything
+   * else is raised, because a contradiction must never license a fresh order.
+   *
+   * The UTA shim does not re-implement this read: `getOrderByClientId` at
+   * 192808-192813 delegates straight to the Classic implementation, so both
+   * account models ask the same endpoint. That is the reference's choice and it
+   * is kept here rather than "improved", since a different read in UTA mode would
+   * be a rule this build invented.
+   */
+  async getOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null> {
+    await this.ensureMarkets();
+    try {
+      const data = await this.call("GET", "/api/v2/mix/order/detail", {
+        symbol,
+        productType: this.ptFor(symbol),
+        clientOid: clientId,
+      }, undefined, true, undefined, Boolean(position));
+      if (!data) return null;
+      if (typeof data !== "object" || Array.isArray(data)) {
+        throw new VenueOrderUnreadable(
+          `bitget: clientOid ${clientId} lookup returned a malformed success body; refusing to read it as gone`,
+        );
+      }
+      const record = data as Record<string, unknown>;
+      if (position) {
+        const orderId = exactBitgetOrderId(record);
+        if (!orderId) throw new VenueOrderUnreadable("bitget: bot client lookup has no exact order ID");
+        return { orderId, state: this.readClassicPositionOrder(symbol, orderId, record, position) };
+      }
+      const echoed = unwrapClientOid(firstOf(record, ["clientOid", "clientOrderId"]));
+      if (echoed !== unwrapClientOid(clientId)) {
+        throw new VenueOrderUnreadable(
+          `bitget: clientOid lookup returned ${echoed || "<missing>"} instead of ${clientId}`,
+        );
+      }
+      const orderId = firstOf(record, ["orderId", "orderID"]);
+      if (!orderId) {
+        throw new VenueOrderUnreadable(`bitget: clientOid ${clientId} lookup omitted orderId`);
+      }
+      return { orderId, state: this.parseClassicOrder(symbol, orderId, record) };
+    } catch (error) {
+      if (error instanceof VenueHttpError && !error.ambiguous && ORDER_ABSENT_CODES.has(venueCode(error))) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /* ----------------------------------------------------------- account */
+
+  /** Classic `positions` (197913-197967), USDT-FUTURES (the only offered product). */
+  async positions(): Promise<Position[]> {
+    await this.ensureMarkets();
+    if ((await this.mode()) === "uta") return this.positionsUta();
+    await this.requireClassic();
+    const data = await this.call("GET", "/api/v2/mix/position/all-position", {
+      productType: PRODUCT_TYPE.futures,
+      marginCoin: "USDT",
+    });
+    if (!Array.isArray(data)) throw new Error("bitget USDT-FUTURES positions response is unreadable");
+    const positions: Position[] = [];
+    for (const row of data) {
+      const symbol = firstOf(row, ["symbol"]);
+      const holdSide = String((row as Record<string, unknown>)?.holdSide ?? "").toLowerCase();
+      if (holdSide !== "long" && holdSide !== "short") {
+        throw new Error(
+          `bitget USDT-FUTURES: position row ${symbol || "<no symbol>"} has no readable holdSide — refusing to guess a leg`,
+        );
+      }
+      const size = Math.abs(firstNumber(row, ["total", "size"], 0));
+      if (!symbol || !(size > 0)) continue;
+      positions.push({
+        symbol,
+        side: holdSide as PositionSide,
+        size,
+        avgEntry: firstNumber(row, ["openPriceAvg", "averageOpenPrice", "avgPrice"], 0),
+        leverage: firstNumber(row, ["leverage"], Number.NaN) || null,
+      });
+    }
+    return positions;
+  }
+
+  private async positionsUta(): Promise<Position[]> {
+    const category = UTA_CATEGORY.futures;
+    const data = await this.call("GET", "/api/v3/position/current-position", { category });
+    const envelope = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    const rows = Array.isArray(envelope.list) ? envelope.list : null;
+    if (!rows) throw new Error("bitget UTA current positions are unreadable");
+    const positions: Position[] = [];
+    for (const row of rows) {
+      const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+      if (asText(record.category) !== category) {
+        throw new Error("bitget UTA position category contradicts its query");
+      }
+      const side = asText(record.posSide).toLowerCase();
+      if (side !== "long" && side !== "short") {
+        throw new Error(`bitget UTA position side ${side} is unsupported`);
+      }
+      const total = asNumber(record.total) ?? 0;
+      if (total === 0) continue;
+      const symbol = firstOf(record, ["symbol"]);
+      if (!symbol) continue;
+      positions.push({
+        symbol,
+        side: side as PositionSide,
+        size: total,
+        avgEntry: asNumber(record.avgPrice) ?? 0,
+        leverage: asNumber(record.leverage),
+      });
+    }
+    return positions;
+  }
+
+  /** Classic `accountUsage` (197011-197058): summed `usdtEquity` across product rows. */
+  async balances(): Promise<AccountUsage> {
+    await this.ensureMarkets();
+    if ((await this.mode()) === "uta") return this.balancesUta();
+    await this.requireClassic();
+    const data = await this.call("GET", "/api/v2/mix/account/accounts", {
+      productType: PRODUCT_TYPE.futures,
+    });
+    if (!Array.isArray(data)) throw new Error("bitget USDT-FUTURES accounts response is unreadable");
+    let equity = 0;
+    let sawEquity = false;
+    let marginUsed = 0;
+    let sawMargin = false;
+    for (const row of data) {
+      const rowEquity = asNumber((row as Record<string, unknown>)?.usdtEquity);
+      if (rowEquity === null) continue;
+      equity += rowEquity;
+      sawEquity = true;
+      const accountEquity = firstNumber(row, ["accountEquity"]);
+      const available = firstNumber(row, ["available"]);
+      if (!Number.isFinite(accountEquity) || !Number.isFinite(available) || !(accountEquity > 0)) continue;
+      marginUsed += Math.max(0, accountEquity - available) * (rowEquity / accountEquity);
+      sawMargin = true;
+    }
+    const equityUsd = sawEquity ? equity : null;
+    const marginUsedUsd = sawMargin ? marginUsed : null;
+    return {
+      equityUsd,
+      walletBalanceUsd: null,
+      marginUsedUsd,
+      marginUsedPct:
+        marginUsedUsd !== null && equityUsd !== null && equityUsd > 0
+          ? (marginUsedUsd / equityUsd) * 100
+          : null,
+    };
+  }
+
+  /** UTA `GET /api/v3/account/assets` (192478). */
+  private async balancesUta(): Promise<AccountUsage> {
+    const data = await this.call("GET", "/api/v3/account/assets");
+    const rows = Array.isArray(data) ? data : [];
+    const usdt = rows.find(
+      (row) => String((row as Record<string, unknown>)?.coin ?? "").toUpperCase() === "USDT",
+    ) as Record<string, unknown> | undefined;
+    if (!usdt) {
+      return { equityUsd: null, walletBalanceUsd: null, marginUsedUsd: null, marginUsedPct: null };
+    }
+    const equity = asNumber(usdt.equity);
+    const available = asNumber(usdt.available);
+    return {
+      equityUsd: equity,
+      walletBalanceUsd: asNumber(usdt.balance),
+      marginUsedUsd:
+        equity !== null && available !== null ? Math.max(0, equity - available) : null,
+      marginUsedPct:
+        equity !== null && available !== null && equity > 0
+          ? ((equity - available) / equity) * 100
+          : null,
+    };
+  }
+}
+
+
+/**
+ * `unwrapClientOid` (spec/execution.md 8.2's table): Bitget may prefix a client
+ * order id with `BITGET#` on the wire, so the echo is compared with the prefix
+ * stripped rather than byte for byte.
+ */
+function unwrapClientOid(value: string): string {
+  return value.startsWith("BITGET#") ? value.slice("BITGET#".length) : value;
+}
+
+function bitgetClientEcho(value: unknown): string | null {
+  const text = stringEcho(value);
+  return text ? unwrapClientOid(text) : null;
+}

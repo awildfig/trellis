@@ -1,0 +1,38 @@
+/**
+ * The shape every route family module exports.
+ *
+ * Dispatch keeps one ordered table (see `dispatch.ts`): order is part of the
+ * contract, so a family module does not register itself. It exports a list and
+ * the table includes it at the position the spec says the family sits.
+ *
+ * Handlers are synchronous and answer with a `Response`. The body has already
+ * been read into `ctx.body` (spec/config.md), so nothing here needs the request
+ * stream.
+ */
+
+import type { Config } from "../../env.ts";
+import type { Settings } from "../../state/store.ts";
+import type { AccountStore } from "../../state/account-store.ts";
+import type { ExecutionService } from "../../execution/service.ts";
+import type { RequestContext, Response } from "../pipeline.ts";
+
+export interface FamilyDeps {
+  readonly settings: Settings;
+  /** Startup read or created the settings successfully. */
+  readonly settingsAvailableAtBoot?: boolean;
+  readonly config: Config;
+  readonly accountStore?: AccountStore;
+  /**
+   * The execution service the server boots with. Optional because a route test
+   * drives a family module alone and a credential-free install has no keys to
+   * give it; a route that needs it refuses with its own sentence rather than
+   * reaching for a stub.
+   */
+  readonly execution?: ExecutionService;
+}
+
+export interface FamilyRoute {
+  readonly method: string;
+  readonly path: string;
+  handle: (ctx: RequestContext, deps: FamilyDeps) => Response | Promise<Response>;
+}

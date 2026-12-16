@@ -1,0 +1,577 @@
+{
+ "nativeCoreShadow": {
+  "enabled": false,
+  "compared": 0,
+  "mismatched": 0,
+  "lastMismatchAt": null,
+  "workerState": "disabled"
+ },
+ "nativeCoreAuthority": {
+  "enabled": true,
+  "ready": false,
+  "reason": "this build requires the compiled core but no worker binary was found at <cwd>/bin/wh-core-linux-amd64 (or LIQHUNTER_NATIVE_CORE_BIN)",
+  "leaseReady": null,
+  "workerChannel": null,
+  "leaseProofBound": null,
+  "authorizationReady": null,
+  "authorizationReason": null,
+  "build": null,
+  "protocolVersion": null,
+  "restartCount": 0,
+  "counts": {
+   "bands": {
+    "core": 0,
+    "unavailable": 0
+   },
+   "trigger": {
+    "core": 0,
+    "unavailable": 0
+   },
+   "liqEntry": {
+    "core": 0,
+    "unavailable": 0
+   },
+   "hedgeTick": {
+    "core": 0,
+    "unavailable": 0
+   },
+   "hedgeTickFinish": {
+    "core": 0,
+    "unavailable": 0
+   },
+   "lifecycle.tick.decision": {
+    "core": 0,
+    "unavailable": 0
+   }
+  },
+  "lastUnavailableReason": null,
+  "lastUnavailableAt": null
+ },
+ "version": "__VERSION__",
+ "ts": "__NOW__",
+ "mode": null,
+ "chatAvailable": true,
+ "flags": {
+  "dcaStyles": true,
+  "asterVenue": true,
+  "terminal": true,
+  "terminalTicket": true,
+  "marketCapAudit": false,
+  "marketplace": false,
+  "subscription": false
+ },
+ "hedgeStubbed": true,
+ "hedgeUnavailableReason": "Hedge Bot requires a live Bybit perpetual context; no executable hedge service is running here.",
+ "hedgeCaution": null,
+ "hedgeInformation": null,
+ "hedgeAccountingNote": null,
+ "hedgeDiagnostic": null,
+ "pnlSource": "local",
+ "pnlSourceLabel": null,
+ "equity": 0,
+ "dayPnl": 0,
+ "dayPnlUnpriced": 0,
+ "dayPnlWithheld": null,
+ "observations": {
+  "observed24h": 0,
+  "fired24h": 0
+ },
+ "marginUsedPct": null,
+ "walletBalance": null,
+ "sizingBalance": null,
+ "sizingBalanceAt": null,
+ "usdtEquity": null,
+ "usdtWalletBalance": null,
+ "marginUsedUsd": null,
+ "watched": [],
+ "watchedCount": 0,
+ "universeCount": 0,
+ "refreshMin": 60,
+ "refreshFloorMin": 10,
+ "nextUniverseRefresh": "__NEXT_REFRESH__",
+ "lastUniverseRefresh": "__BOOT_AT__",
+ "refreshPending": false,
+ "nativeUniverseWarmFailure": null,
+ "openCount": 0,
+ "maxOpen": 2,
+ "maxOpenDetail": {
+  "effective": 2,
+  "accountCap": null,
+  "botCapacity": 2,
+  "configuredBotCapacity": 2,
+  "configuredBots": [
+   {
+    "id": "bot1",
+    "name": "Liq Scalper",
+    "maxOpenPairs": 2
+   }
+  ],
+  "binding": "bots",
+  "bots": [
+   {
+    "id": "bot1",
+    "name": "Liq Scalper",
+    "maxOpenPairs": 2
+   }
+  ]
+ },
+ "entryGate": {
+  "ctx": "env:futures",
+  "state": "blocked",
+  "reasons": [
+   {
+    "code": "license-exit-only",
+    "reason": "The licence has expired, so the app is in exit-only mode: nothing new opens and DCA adds stop. Closing and protection continue.",
+    "nextStep": "Next step: renew your subscription; entries resume as soon as the licence is valid again.",
+    "sentence": "The licence has expired, so the app is in exit-only mode: nothing new opens and DCA adds stop. Closing and protection continue. Next step: renew your subscription; entries resume as soon as the licence is valid again.",
+    "since": null,
+    "checkedAt": null,
+    "accountLabel": "env keys"
+   }
+  ],
+  "managingExisting": false,
+  "checkedAt": null,
+  "accountLabel": "env keys"
+ },
+ "tvSignals": [],
+ "switching": false,
+ "switchingForMs": 0,
+ "switchError": null,
+ "rebootRecovery": null,
+ "apiHealth": null,
+ "posStream": {
+  "checkEveryMs": 15000,
+  "health": "off",
+  "killSwitch": false,
+  "why": "not started",
+  "topics": [],
+  "lastMsgAt": 0,
+  "counts": null,
+  "accel": null
+ },
+ "dealMarket": "futures",
+ "tvWebhookPath": "/api/tv/bot2",
+ "tvBots": [
+  {
+   "id": "bot2",
+   "name": "TV Signal",
+   "enabled": false,
+   "created": false,
+   "webhookPath": "/api/tv/bot2",
+   "secret": "__SECRET__",
+   "openCount": 0,
+   "ctx": "env:futures",
+   "equity": null,
+   "walletBalance": null
+  }
+ ],
+ "maxTvBots": 10,
+ "olbBots": [],
+ "maxOlbBots": 30,
+ "tickPacing": {
+  "enabled": true,
+  "intervalMs": 120,
+  "hotIntervalMs": 120,
+  "level": 0,
+  "factor": 1,
+  "reason": "normal",
+  "since": "__BOOT_AT__",
+  "lastP99Ms": 22,
+  "lastCadencePct": null,
+  "nearPct": 1,
+  "dealTicks": 0,
+  "quietSkips": 0,
+  "disabledReason": null
+ },
+ "hostCpus": 16,
+ "olbSignals": [],
+ "positions": [],
+ "hedgeOnlyPositions": [],
+ "exchangeOnlyPositions": [],
+ "pendingEntries": [],
+ "feed": [],
+ "entryRefusalSummaries": [],
+ "closed": [],
+ "pnl": {
+  "netProfit": 0,
+  "closedTrades": 0,
+  "winRate": 0,
+  "profitFactor": 0,
+  "unrealized": 0,
+  "deployed": 0,
+  "gross": 0
+ },
+ "pnlReadStatus": null,
+ "settings": "__SETTINGS__",
+ "recentOpens": [],
+ "equityCurve": [],
+ "equityCurveUsdt": [],
+ "walletCurve": [],
+ "walletCurveUsdt": [],
+ "funding": null,
+ "accumulated": 0,
+ "equityWeek": [],
+ "equityWeekUsdt": [],
+ "walletWeek": [],
+ "walletWeekUsdt": [],
+ "best": 0,
+ "worst": 0,
+ "avgDurMs": 0,
+ "closest": [],
+ "idleCount": 0,
+ "liqActive": true,
+ "closestUnpriced": [
+  {
+   "ctx": "env:futures",
+   "idle": 0,
+   "unpriced": 0,
+   "noMark": 0,
+   "reason": null,
+   "text": "",
+   "botId": "bot1",
+   "botName": "Liq Scalper"
+  }
+ ],
+ "closestVolatility": [],
+ "sbClosest": [],
+ "sbActive": false,
+ "filteredOut": [],
+ "filteredOutCount": 0,
+ "notSubscribed": [],
+ "notSubscribedCount": 0,
+ "noLiqCoverage": [],
+ "noLiqCoverageCount": 0,
+ "pairFilterSupport": {},
+ "pairFilterVenue": "Bybit",
+ "pairFilterCategories": [
+  "Main (regular crypto)",
+  "Innovation Zone",
+  "Stock",
+  "ETF",
+  "Commodity",
+  "Forex",
+  "Pre-Market",
+  "New listing (≤30d)"
+ ],
+ "pairFilterCapability": {
+  "venue": "Bybit",
+  "active": [
+   {
+    "field": "minLeverage",
+    "label": "Min pair leverage"
+   },
+   {
+    "field": "minPositionSizeUsd",
+    "label": "Limit order capacity"
+   },
+   {
+    "field": "minMarketOrderSizeUsd",
+    "label": "Market order capacity"
+   },
+   {
+    "field": "maxFundingAbs",
+    "label": "Max funding rate"
+   },
+   {
+    "field": "excludeStTagged",
+    "label": "Exclude ST-tagged"
+   },
+   {
+    "field": "excludeDelisting",
+    "label": "Exclude delisted"
+   },
+   {
+    "field": "max4hMovePct",
+    "label": "Max 4h move"
+   },
+   {
+    "field": "max30dMovePct",
+    "label": "Max 30d move"
+   }
+  ],
+  "stale": [],
+  "unavailable": [],
+  "summary": "Running on Bybit: Min pair leverage, Limit order capacity, Market order capacity, Max funding rate, Exclude ST-tagged, Exclude delisted, Max 4h move, Max 30d move."
+ },
+ "watchBudget": 0,
+ "bots": [
+  {
+   "id": "bot1",
+   "type": "liq-scalper",
+   "name": "Liq Scalper",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "watched"
+   },
+   "configNamespace": "root",
+   "status": "active",
+   "running": false,
+   "stats": null,
+   "note": "Liquidation-cascade reversal scalper — the migrated original install.",
+   "side": {
+    "label": "both",
+    "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
+   },
+   "ctxs": [],
+   "haltedIn": []
+  },
+  {
+   "id": "bot1",
+   "type": "liq-scalper",
+   "name": "Liq Scalper",
+   "enabled": true,
+   "created": true,
+   "symbolScope": {
+    "kind": "watched"
+   },
+   "configNamespace": "root",
+   "ctx": "env:futures",
+   "status": "active",
+   "running": true,
+   "stats": {
+    "running": true,
+    "mode": null,
+    "openPositions": 0,
+    "closedTrades": 0,
+    "realizedPnl": null,
+    "winRate": null,
+    "watchedCount": 0,
+    "pnlHistory": {
+     "source": "exchange-history",
+     "period": "all-available",
+     "available": false,
+     "readIncomplete": false,
+     "readHeadline": null,
+     "withheldSymbols": [],
+     "withheld": false,
+     "unpricedTrades": 0,
+     "unverifiedTrades": 0,
+     "pendingTrades": 0,
+     "accountingPendingTrades": 0,
+     "feeUnknownTrades": 0
+    }
+   },
+   "note": "Liquidation-cascade reversal scalper — the migrated original install.",
+   "side": {
+    "label": "both",
+    "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
+   },
+   "ctxs": [
+    "env:futures"
+   ],
+   "haltedIn": [],
+   "haltReason": null
+  },
+  {
+   "id": "bot2",
+   "type": "tv-signal",
+   "name": "TV Signal",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "none"
+   },
+   "configNamespace": "tvSignal",
+   "status": "active",
+   "running": false,
+   "stats": {
+    "running": false,
+    "mode": null,
+    "openPositions": 0,
+    "closedTrades": 0,
+    "realizedPnl": 0,
+    "winRate": 0,
+    "watchedCount": 0
+   },
+   "note": "TradingView alerts fire the entries; the DCA/TP/SL engine manages the deal.",
+   "side": {
+    "label": "both",
+    "title": "“TV Signal” opens both directions. This is that bot's own setting, not any other bot's."
+   },
+   "ctx": "env:futures",
+   "ctxs": [
+    "env:futures"
+   ],
+   "haltedIn": [
+    "env:futures"
+   ]
+  },
+  {
+   "id": "bot3",
+   "type": "hedge-attach",
+   "name": "Hedge Bot",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "none"
+   },
+   "configNamespace": "hedgeAttach",
+   "status": "active",
+   "running": false,
+   "stats": null,
+   "note": "The hedge engine on any exchange position — manual trades included. Configured on its own page.",
+   "side": {
+    "label": "",
+    "title": "The Hedge Bot has no direction of its own — it hedges whichever way the position it is attached to runs."
+   },
+   "ctxs": [],
+   "haltedIn": []
+  },
+  {
+   "id": "bot5",
+   "type": "grid",
+   "name": "Grid",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "none"
+   },
+   "configNamespace": "grid",
+   "status": "active",
+   "running": false,
+   "stats": {
+    "running": false,
+    "mode": null,
+    "openPositions": 0,
+    "closedTrades": 0,
+    "realizedPnl": 0,
+    "winRate": 0,
+    "watchedCount": 0
+   },
+   "note": "Classic grid bot on the frame's shared order/attribution rails.",
+   "side": {
+    "label": "",
+    "title": "A grid's direction belongs to each grid — every grid card names its own."
+   },
+   "ctx": "env:futures",
+   "ctxs": [
+    "env:futures"
+   ],
+   "haltedIn": []
+  },
+  {
+   "id": "bot6",
+   "type": "strategy-builder",
+   "name": "Strategy Builder",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "none"
+   },
+   "configNamespace": "strategyBuilder",
+   "status": "active",
+   "running": false,
+   "stats": null,
+   "note": "Stack indicator conditions into an entry strategy — the deal engine does the rest.",
+   "side": {
+    "label": "both",
+    "title": "The Strategy Builder opens both directions. This is that bot's own setting, not any other bot's."
+   },
+   "ctxs": [],
+   "haltedIn": []
+  },
+  {
+   "id": "bot90",
+   "type": "manual",
+   "name": "Manual Bot",
+   "enabled": false,
+   "created": false,
+   "symbolScope": {
+    "kind": "none"
+   },
+   "configNamespace": "manualBot",
+   "status": "active",
+   "running": false,
+   "stats": null,
+   "note": "Manages positions you opened yourself on the exchange — DCA, TP and SL on the shared deal engine. While it is off, no bot touches a position it did not open.",
+   "side": {
+    "label": "picks up both",
+    "title": "The Manual Bot picks up positions you opened yourself: long or short, on any pair, including ones listed after you set this. This decides what it TAKES ON. Anything it already manages keeps its ladder and its exits until it closes, whatever you change here."
+   },
+   "ctxs": [],
+   "haltedIn": []
+  }
+ ],
+ "botInstances": [
+  {
+   "botId": "bot1",
+   "type": "liq-scalper",
+   "id": "bot1",
+   "name": "Liq Scalper",
+   "running": true,
+   "ctx": "env:futures",
+   "virtual": false
+  }
+ ],
+ "pnlByMarket": {},
+ "riskLimits": [],
+ "runCtx": "env:futures",
+ "viewCtx": "env:futures",
+ "runAccountId": "env",
+ "runMarket": "futures",
+ "runMarketLabel": "Futures USDT",
+ "viewAccountId": "env",
+ "viewMarket": "futures",
+ "viewMarketLabel": "Futures USDT",
+ "runBookMarket": "futures",
+ "contexts": [
+  {
+   "key": "env:futures",
+   "accountId": "env",
+   "market": "futures",
+   "label": "Futures USDT",
+   "venue": null,
+   "accountLabel": "env keys",
+   "equity": null,
+   "walletBalance": null,
+   "marginPct": null,
+   "keysAccountId": null,
+   "noTrade": true,
+   "parkReason": null,
+   "accountLocked": null,
+   "primary": true,
+   "bitunixMultiTrade": [],
+   "bots": 1,
+   "botsRunning": 1,
+   "deals": 0,
+   "watched": [],
+   "feedHealth": "stale",
+   "liqPrints": 0,
+   "lastUniverseRefresh": "__BOOT_AT__",
+   "refreshPending": false
+  }
+ ],
+ "multiContext": false,
+ "multiAccount": true,
+ "multiAccountVerified": false,
+ "liveAccounts": [
+  {
+   "id": "env",
+   "label": "env keys"
+  }
+ ],
+ "viewIsOtherAccount": false,
+ "notRunningReason": null,
+ "viewMode": null,
+ "strandedBots": [],
+ "tradingBlocked": {
+  "code": "no-credentials",
+  "chip": "NOT TRADING",
+  "sentence": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts."
+ },
+ "pendingAdoptions": [],
+ "maxContexts": 8,
+ "ctx": "env:futures",
+ "heldPrimaryCustody": [],
+ "frozenHistoricalCustody": [],
+ "gridListCount": 0,
+ "license": {
+  "lease": {
+   "present": false,
+   "activationId": null,
+   "expiresAt": null,
+   "verdict": null
+  }
+ }
+}
