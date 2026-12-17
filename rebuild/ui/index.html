@@ -2155,6 +2155,19 @@ function kindBadge(kind) {
 }
 globalThis.DESK.kindBadge = kindBadge;
 
+/**
+ * A close that went through only in part, or could not be confirmed, is shown
+ * as a warning, not as done.
+ */
+globalThis.DESK.closeOutcome = (result) => {
+  const c = result.ok && result.data ? result.data.close : null;
+  if (!c || c.complete !== false) return result;
+  const message = c.confirmed
+    ? `Only ${c.filledQty} of ${c.qty} was closed. Bybit cancelled the rest, so part of the position is still open.`
+    : "The close was sent, but Bybit has not confirmed the fill yet. Check the position before trying again.";
+  return { ...result, ok: false, status: 409, kind: "refused", message };
+};
+
 screen({
   id: "accounts", title: "Accounts", group: "Account",
   async render(root) {
@@ -2621,16 +2634,7 @@ screen({
     const shown = [];
     const realShow = actionLog.show.bind(actionLog);
     actionLog.show = (...args) => { shown.push(args); realShow(...args); };
-    // A close that went through only in part, or could not be confirmed, is
-    // shown as a warning, not as done.
-    const closeOutcome = (result) => {
-      const c = result.ok && result.data ? result.data.close : null;
-      if (!c || c.complete !== false) return result;
-      const message = c.confirmed
-        ? `Only ${c.filledQty} of ${c.qty} was closed. Bybit cancelled the rest, so part of the position is still open.`
-        : "The close was sent, but Bybit has not confirmed the fill yet. Check the position before trying again.";
-      return { ...result, ok: false, status: 409, kind: "refused", message };
-    };
+    const closeOutcome = globalThis.DESK.closeOutcome;
     const again = () => { globalThis.DESK.positionsCarry = shown.slice(-1); globalThis.DESK.route(); };
 
     const tilesRow = globalThis.DESK.strip([
@@ -2950,8 +2954,10 @@ screen({
             if (o.protection && !o.protection.ok) {
               lines.push(h("div.dangerline", null, h("strong", { text: "No stop on Bybit. " }), plain(o.protection.message),
                 button("Close it now", async () => {
-                  const closed = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: p.symbol, side: p.side } });
-                  placeLog.show(closed, "Close", "the position is closed.");
+                  const closed = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: p.symbol, side: p.side } }));
+                  // Keep the warning and this button while anything is still open.
+                  if (closed.ok) placeLog.show(closed, "Close", "the position is closed.");
+                  else placeLog.node.append(globalThis.DESK.refusal(closed, "Close"));
                   refreshAccount();
                 }, { kind: "danger", sm: true })));
             } else if (o.protection) {
