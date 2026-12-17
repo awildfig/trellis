@@ -37,15 +37,96 @@ Currents Desk runs bots, a manual order terminal and market screens for perpetua
 - `rebuild/server`: TypeScript control plane on Node 22.13 or newer.
 - `rebuild/engine`: Go decision core, standard library only.
 - `rebuild/ui`: one self-contained HTML interface.
-- `rebuild/install.sh` and `rebuild/install.ps1`: installers for Linux and Windows.
+- `rebuild/install.sh` and `rebuild/install.ps1`: installers for macOS, Linux and Windows; `rebuild/currents-desk` (and `.ps1`/`.cmd`) is the command they put on your PATH; `rebuild/release.sh` builds the release archives.
 
-## Quick start
+## Install
+
+One command. It needs no administrator rights and nothing installed first: if your computer has no Node 22, the installer downloads it into the install folder only. It checks every download against the published SHA-256 list, starts the desk, and opens it in your browser at `http://127.0.0.1:8790`. From then on it starts by itself when you log in.
+
+**Download and double-click.** From the [latest release](https://github.com/awildfig/trellis/releases/latest):
+
+| Computer | File | Then |
+| --- | --- | --- |
+| Mac with Apple silicon (M1 and later) | `CurrentsDesk-macos-arm64.dmg` | Drag Currents Desk to Applications and open it |
+| Mac with Intel | `CurrentsDesk-macos-x64.dmg` | The same |
+| Windows | `CurrentsDesk-Setup-windows-x64.exe` | Run it; no administrator rights needed |
+| Ubuntu, Debian, Mint | `currents-desk_<version>_amd64.deb` (`arm64` for ARM) | Open it to install, then open Currents Desk from the app menu |
+
+The installers are not signed by Apple or Microsoft yet, so the first time your computer warns that it cannot verify the developer. On a Mac, open System Settings, then Privacy & Security, scroll down and click **Open Anyway**. On Windows, click **More info**, then **Run anyway**. Either way the desk sets itself up in about a minute, opens in your browser, and then starts by itself when you log in.
+
+**Or one line in a terminal**, which does the same without the warning. On macOS and Linux, in Terminal:
 
 ```sh
-cd rebuild
-node --experimental-strip-types server/src/server.ts
+curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash
 ```
 
-Then open `http://127.0.0.1:8790`. For installation and configuration, see [rebuild/README.md](rebuild/README.md).
+**Windows**, in PowerShell or the Command Prompt:
 
-The server tests run with `node rebuild/server/test/run.mjs`. The Go engine tests run from `rebuild/engine` with `go test ./...`.
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.ps1 | iex"
+```
+
+Or download the plain archive for your computer from [Releases](https://github.com/awildfig/trellis/releases/latest), unpack it, and run `./install.sh` (macOS, Linux) or double-click `install.cmd` (Windows).
+
+Afterwards, the `currents-desk` command looks after it:
+
+| Command | What it does |
+| --- | --- |
+| `currents-desk status` | says whether it is running, where, and which version |
+| `currents-desk open` | opens the desk in your browser |
+| `currents-desk stop` / `start` / `restart` | stops or starts it |
+| `currents-desk logs` | shows what it has been doing |
+| `currents-desk update` | downloads the latest release, checks it, swaps it in, and goes back to the old one if the new one does not start |
+| `currents-desk backup` | saves your data folder to one file (keep it private: it holds your encrypted keys) |
+| `currents-desk uninstall` | removes the program and keeps your data folder |
+
+Your settings and encrypted exchange keys live in `~/.local/share/currents-desk/data` (macOS, Linux) or `%LOCALAPPDATA%\currents-desk\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`.
+
+What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
+
+## Run it on a server
+
+On a server, the desk asks for a password, and you reach it over HTTPS from any browser. Your phone works too.
+
+![Sign-in page](docs/screenshots/sign-in-desktop.png)
+
+**With Docker** (the simplest way, with free automatic HTTPS). Point a domain name at the server, then:
+
+```sh
+git clone https://github.com/awildfig/trellis.git && cd trellis
+echo "DOMAIN=desk.example.com" > .env
+docker compose up -d
+docker compose logs desk | grep password      # your first sign-in password, shown once
+```
+
+Then open `https://desk.example.com`. To change the password later, run `docker compose exec desk desk-password`, then `docker compose restart desk`.
+
+**Without Docker**, on a Linux server:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash -s -- --server https://desk.example.com
+```
+
+The installer prints the first sign-in password once and makes the desk start at boot. The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from desk.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `currents-desk password`.
+
+How a server desk protects you:
+- Every page and API call needs a sign-in.
+- Sessions live in secure, HttpOnly cookies and end after 12 hours idle or 7 days.
+- Five wrong passwords lock that address out for 15 minutes.
+- A password change signs out every other device.
+- Writes are accepted only from the desk's own page.
+
+See [SECURITY.md](SECURITY.md).
+
+## Running from source
+
+For development, with Node 22.13 or newer and Go 1.24 or newer:
+
+```sh
+git clone https://github.com/awildfig/trellis.git && cd trellis/rebuild
+./install.sh            # builds the engine with Go and installs this checkout
+# or run it in the foreground without installing:
+(cd engine && go build -o currents-engine .) && node --experimental-strip-types server/src/server.ts
+```
+
+Then open `http://127.0.0.1:8790`. Tests: `node rebuild/server/test/run.mjs` and `go test ./...` in `rebuild/engine`. See [CONTRIBUTING.md](CONTRIBUTING.md).

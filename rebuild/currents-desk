@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# currents-desk: run and look after an installed Currents Desk (Linux and macOS).
+#
+#   currents-desk status      is it running, on which address, which version
+#   currents-desk open        open the desk in your browser
+#   currents-desk start       start it
+#   currents-desk stop        stop it
+#   currents-desk restart     stop, then start
+#   currents-desk logs        show the latest log lines and follow new ones
+#   currents-desk update      download the latest release, check it, swap it in,
+#                             and go back to this version if the new one fails
+#   currents-desk backup      save your data folder to a .tar.gz in this folder
+#   currents-desk uninstall   remove the program; your data folder is kept
+#   currents-desk password    set the sign-in password (server installs), then restart
+#   currents-desk version     print the installed version
+#   currents-desk run         run in the foreground (what the login service calls)
+#
+# The installer writes the settings this reads to ../desk.env beside this file.
+set -euo pipefail
+
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do
+  target="$(readlink "$self")"
+  case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+done
+PREFIX="$(cd "$(dirname "$self")/.." && pwd)"
+ENV_FILE="$PREFIX/desk.env"
+[ -f "$ENV_FILE" ] || { echo "Currents Desk is not installed here ($ENV_FILE is missing). Run the installer again." >&2; exit 1; }
+
+# Read KEY=value lines without executing the file.
+while IFS='=' read -r key value; do
+  case "$key" in ''|\#*) continue ;; esac
+  printf -v "$key" '%s' "$value"
+done < "$ENV_FILE"
+export PORT HOST CURRENTS_DATA CURRENTS_ENGINE_BIN CURRENTS_VERSION
+# Server mode, when the installer was given --server.
+for name in CURRENTS_PUBLIC_ORIGIN CURRENTS_ALLOW_INSECURE_HTTP CURRENTS_TLS_CERT CURRENTS_TLS_KEY; do
+  if [ -n "${!name:-}" ]; then export "${name?}"; fi
+done
+
+# The key-sealing secret lives with the data, not in desk.env, so the settings
+# file can be read or shared without exposing it.
+SECRET_FILE="$(dirname "$CURRENTS_DATA")/install.secret"
+if [ -z "${CURRENTS_SECRET:-}" ] && [ -s "$SECRET_FILE" ]; then CURRENTS_SECRET="$(cat "$SECRET_FILE")"; export CURRENTS_SECRET; fi
+
+probe_host="$HOST"
+case "$probe_host" in 0.0.0.0|::|"[::]") probe_host=127.0.0.1 ;; esac
+URL="$([ -n "${CURRENTS_TLS_CERT:-}" ] && echo https || echo http)://$probe_host:$PORT"
+PID_FILE="$PREFIX/desk.pid"
+LOG_FILE="$LOGS/desk.log"
+UNIT_NAME="currents-desk.service"
+AGENT_LABEL="com.currents.desk"
+AGENT_FILE="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+quiet=0
+for arg in "$@"; do [ "$arg" = "--quiet" ] && quiet=1; done
+say() { [ "$quiet" = 1 ] || printf '%s\n' "$*"; }
+
+answering() {
+  # Asks this machine about itself, so a certificate made for the public name is not checked.
+  NODE_TLS_REJECT_UNAUTHORIZED=0 "$NODE_BIN" --no-warnings -e "
+    fetch('$URL/api/health').then(r => r.ok ? r.json() : null)
+      .then(b => process.exit(b && b.ok ? 0 : 1)).catch(() => process.exit(1));
+  " >/dev/null 2>&1
+}
+
+wait_until() { # up|down
+  local i=0
+  while [ "$i" -lt 30 ]; do
+    if [ "$1" = up ] && answering; then return 0; fi
+    if [ "$1" = down ] && ! answering; then return 0; fi
+    i=$((i + 1)); sleep 1
+  done
+  return 1
+}
+
+bg_pid() {
+  [ -f "$PID_FILE" ] || return 1
+  local pid; pid="$(cat "$PID_FILE")"
+  kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+do_start() {
+  case "$SERVICE" in
+    systemd) systemctl --user start "$UNIT_NAME" ;;
+    launchd) launchctl bootstrap "gui/$(id -u)" "$AGENT_FILE" 2>/dev/null || launchctl kickstart "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl load -w "$AGENT_FILE" ;;
+    *)
+      if bg_pid >/dev/null; then say "Already running at $URL"; return 0; fi
+      mkdir -p "$LOGS"
+      # shellcheck disable=SC2086
+      nohup "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" >>"$LOG_FILE" 2>&1 < /dev/null &
+      echo $! > "$PID_FILE"
+      ;;
+  esac
+  if wait_until up; then say "Running at $URL"; else say "Started, but it is not answering yet. See: currents-desk logs"; return 1; fi
+}
+
+do_stop() {
+  case "$SERVICE" in
+    systemd) systemctl --user stop "$UNIT_NAME" 2>/dev/null || true ;;
+    launchd) launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true ;;
+  esac
+  local pid
+  if pid="$(bg_pid)"; then
+    kill "$pid" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+  rm -f "$PID_FILE"
+  say "Stopped"
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+  run)
+    mkdir -p "$LOGS"
+    # shellcheck disable=SC2086
+    exec "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" >>"$LOG_FILE" 2>&1
+    ;;
+  start) do_start ;;
+  stop) do_stop ;;
+  restart) do_stop; do_start ;;
+  status)
+    version="$(cat "$APP/VERSION" 2>/dev/null || echo unknown)"
+    install_state="$(cat "$PREFIX/install.state" 2>/dev/null || echo installed)"
+    case "$install_state" in
+      installed) ;;
+      rolled-back) echo "The last update did not start, so this is the earlier version. See: currents-desk logs" ;;
+      *) echo "The last install did not finish ($install_state). Run it again to repair: currents-desk update" ;;
+    esac
+    if answering; then echo "Currents Desk $version is running at $URL${CURRENTS_PUBLIC_ORIGIN:+, opened at $CURRENTS_PUBLIC_ORIGIN with a password}"
+    else echo "Currents Desk $version is installed but not running. Start it with: currents-desk start"; exit 3; fi
+    echo "Data: $(dirname "$CURRENTS_DATA")"
+    ;;
+  open)
+    answering || do_start
+    target="${CURRENTS_PUBLIC_ORIGIN:-$URL}"
+    if [ "$(uname -s)" = Darwin ]; then open "$target"
+    elif command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then xdg-open "$target" >/dev/null 2>&1
+    else echo "Open $target in your browser"; fi
+    ;;
+  logs)
+    [ -f "$LOG_FILE" ] || { echo "No log yet at $LOG_FILE"; exit 0; }
+    if [ -t 1 ]; then tail -n 200 -f "$LOG_FILE"; else tail -n 200 "$LOG_FILE"; fi
+    ;;
+  update)
+    shift
+    exec bash "$PREFIX/bin/install.sh" --download --prefix "$PREFIX" --port "$PORT" --no-open \
+      $( [ "$SERVICE" = none ] && echo --no-service ) "$@"
+    ;;
+  backup)
+    data_dir="$(dirname "$CURRENTS_DATA")"
+    out="$PWD/currents-desk-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    tar -czf "$out" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
+    chmod 600 "$out"
+    echo "Saved $out"
+    echo "Keep it private: it holds your encrypted exchange keys and the secret that unlocks them."
+    ;;
+  uninstall)
+    exec bash "$PREFIX/bin/install.sh" --uninstall --prefix "$PREFIX"
+    ;;
+  password)
+    if [ -z "${CURRENTS_PUBLIC_ORIGIN:-}" ]; then
+      echo "This desk only answers this computer, so it has no password. To use it from other computers, reinstall with: install.sh --server https://your.address"
+      exit 1
+    fi
+    if [ "${2:-}" = "--random" ]; then
+      new="$(CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
+      echo "New sign-in password: $new"
+    else
+      [ -r /dev/tty ] || { echo "Run this in a terminal, or use: currents-desk password --random" >&2; exit 1; }
+      printf 'New password (at least 12 characters): ' >/dev/tty; IFS= read -rs first </dev/tty; echo >/dev/tty
+      printf 'The same again: ' >/dev/tty; IFS= read -rs second </dev/tty; echo >/dev/tty
+      [ "$first" = "$second" ] || { echo "Those did not match. Nothing changed." >&2; exit 1; }
+      printf '%s' "$first" | CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" || exit 1
+      echo "Password changed."
+    fi
+    do_stop >/dev/null; do_start >/dev/null || true
+    echo "Everyone was signed out; sign in again with the new password."
+    ;;
+  version) cat "$APP/VERSION" 2>/dev/null || echo unknown ;;
+  -h|--help|help) sed -n '2,17p' "$self" | sed 's/^# \{0,1\}//' ;;
+  *) echo "Unknown command: $cmd (try: currents-desk help)" >&2; exit 2 ;;
+esac

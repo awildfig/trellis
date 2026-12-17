@@ -1,0 +1,133 @@
+# Installs the built release archives the way a person would, on all three
+# systems, and checks the result: the one-line installer downloads from a
+# stand-in for GitHub Releases, verifies the checksum, installs, starts, answers,
+# stops, starts, updates and uninstalls, keeping the data folder.
+name: Install test
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Name of the uploaded dist/ artifact from rebuild/release.sh
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: Install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel]
+    env:
+      CURRENTS_RELEASE_BASE: http://127.0.0.1:8811
+      PREFIX: ${{ github.workspace }}/../desk
+      PORT: "8795"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - name: Serve the release files locally
+        run: |
+          (cd dist && python3 -m http.server 8811 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+      - name: One-line install
+        run: curl -fsSL "$CURRENTS_RELEASE_BASE/install.sh" | bash -s -- --prefix "$PREFIX" --port "$PORT" --no-open
+      - name: It runs and serves the page and fonts
+        run: |
+          "$PREFIX/bin/currents-desk" status
+          curl -fsS "http://127.0.0.1:$PORT/api/health"
+          curl -fsS -o /dev/null "http://127.0.0.1:$PORT/"
+          curl -fsS -o /dev/null "http://127.0.0.1:$PORT/assets/fonts/fonts.css"
+          test ! -d "$PREFIX/app/server/test"
+          grep -q '^SERVICE=' "$PREFIX/desk.env" && cat "$PREFIX/desk.env"
+      - name: Stop, start, update
+        run: |
+          D="$PREFIX/bin/currents-desk"
+          "$D" stop
+          if "$D" status; then echo "still running after stop"; exit 1; fi
+          "$D" start
+          "$D" update
+          "$D" status
+          "$D" logs | tail -n 20
+      - name: Uninstall keeps the data
+        run: |
+          "$PREFIX/bin/currents-desk" uninstall
+          test ! -d "$PREFIX/app"
+          test -d "$PREFIX/data"
+          if curl -fsS "http://127.0.0.1:$PORT/api/health"; then echo "still answering after uninstall"; exit 1; fi
+
+  server:
+    name: Install on a bare Linux server (no Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - name: Install in a clean Debian container with nothing but curl
+        run: |
+          (cd dist && python3 -m http.server 8811 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+          docker run --rm --network host debian:stable-slim bash -c '
+            set -e
+            apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
+            export CURRENTS_RELEASE_BASE=http://127.0.0.1:8811
+            curl -fsSL $CURRENTS_RELEASE_BASE/install.sh | bash -s -- --no-open --port 8796
+            ~/.local/share/currents-desk/bin/currents-desk status
+            test -x ~/.local/share/currents-desk/node/bin/node
+            ~/.local/share/currents-desk/bin/currents-desk uninstall
+          '
+
+  windows:
+    name: Install (windows-latest)
+    runs-on: windows-latest
+    env:
+      CURRENTS_RELEASE_BASE: http://127.0.0.1:8811
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - name: Serve the release files locally
+        shell: pwsh
+        run: |
+          Start-Process python -ArgumentList "-m","http.server","8811","--bind","127.0.0.1" -WorkingDirectory dist -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+      - name: One-line install (Windows PowerShell 5.1, as most people have)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & ([scriptblock]::Create((Invoke-RestMethod "$env:CURRENTS_RELEASE_BASE/install.ps1" -UseBasicParsing))) -Port 8797 -NoOpen
+      - name: It runs, stops, starts, updates and uninstalls
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bin = Join-Path $env:LOCALAPPDATA "currents-desk\bin"
+          $desk = Join-Path $bin "currents-desk.cmd"
+          & $desk status; if ($LASTEXITCODE -ne 0) { throw "not running after install" }
+          Invoke-WebRequest "http://127.0.0.1:8797/assets/fonts/fonts.css" -UseBasicParsing | Out-Null
+          & $desk stop
+          & $desk status; if ($LASTEXITCODE -eq 0) { throw "still running after stop" }
+          & $desk start; if ($LASTEXITCODE -ne 0) { throw "did not start" }
+          & $desk update
+          & $desk status; if ($LASTEXITCODE -ne 0) { throw "not running after update" }
+          & $desk uninstall
+          $root = Join-Path $env:LOCALAPPDATA "currents-desk"
+          if (Test-Path (Join-Path $root "app")) { throw "app folder left behind" }
+          if (-not (Test-Path (Join-Path $root "data"))) { throw "data folder was removed" }
+          Start-Sleep -Seconds 6
+          if (Test-Path (Join-Path $root "bin")) { throw "the command folder was left behind" }

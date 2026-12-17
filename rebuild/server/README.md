@@ -49,7 +49,7 @@ forward.
 | `POST /api/terminal/order/plan` and `/api/terminal/order` | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are tested end to end against a fake exchange |
 | The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `CURRENTS_TICK_MS`; the signal source is a seam, because this slice has no feed |
 | The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
-| Static UI, login page, sessions, CSRF | not yet: public mode refuses to boot with a sentence saying so |
+| Static assets, login page, sessions, server mode | done: `GET /assets/…`, `GET /login`, password sign-in and sessions in `http/auth.ts` |
 
 Two deliberate quirks that look like mistakes and are not:
 
@@ -109,5 +109,5 @@ arriving twice.
 - several entry gates the tick names and leaves unasked, the stacked per-pair
   cap, and the `both` composite size;
 - the full UI screens;
-- sessions and CSRF, which is why public mode refuses to boot.
+- sessions survive a restart only in memory, so a restart signs everyone out.
 

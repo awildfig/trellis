@@ -7010,6 +7010,21 @@
    }
   }
  },
+ "POST /api/auth/login": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "This desk only answers this computer, so there is no password to enter.",
+   "ok": false
+  }
+ },
+ "POST /api/auth/logout": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true
+  }
+ },
  "POST /api/grids/create": {
   "status": 400,
   "type": "application/json",
