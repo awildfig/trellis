@@ -1,0 +1,104 @@
+# Builds and publishes a release when a version tag (v1.2.3) is pushed.
+#
+# 1. Builds the engine for Linux, macOS and Windows on both processor types and
+#    packs one archive each, plus SHA256SUMS.txt and the two installers, then the
+#    double-click installers (.dmg, setup .exe, .deb) from those archives.
+# 2. Installs those exact files on Linux, macOS and Windows (install-test.yml).
+# 3. Creates a DRAFT GitHub release with the files and a signed build provenance
+#    attestation. Nothing is public until a maintainer presses Publish on the
+#    draft; the one-line installers only ever download the latest published one.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build for a dry run (no release is created), e.g. 1.0.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the archives
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: rebuild/engine/go.mod
+      - id: v
+        name: Work out the version
+        run: |
+          v="${{ github.event.inputs.version }}"
+          [ -n "$v" ] || v="${GITHUB_REF_NAME#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Engine tests
+        working-directory: rebuild/engine
+        run: go test ./...
+      - name: Build
+        run: bash rebuild/release.sh --version "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    uses: ./.github/workflows/install-test.yml
+    with:
+      artifact: release-dist
+
+  packages:
+    needs: build
+    uses: ./.github/workflows/package.yml
+    with:
+      artifact: release-dist
+
+  publish:
+    name: Create the draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, install, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+      - name: Add the double-click installers to the checksum list
+        working-directory: dist
+        run: |
+          for f in *.dmg *.exe *.deb; do sha256sum "$f"; done >> SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          notes="$(awk -v v="## $VERSION" '$0 ~ "^## " { p = index($0, v) == 1; next } p' CHANGELOG.md)"
+          [ -n "$notes" ] || notes="See CHANGELOG.md."
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Currents Desk $VERSION" --notes "$notes"

@@ -196,6 +196,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -216,6 +217,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,
@@ -236,8 +238,9 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": null,
-     "hasDemo": false,
+     "hasDemo": true,
      "hasHedgeMode": true,
      "hasLiqFeed": true,
      "hedgeStopsOnExchange": true,
@@ -256,6 +259,7 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": [
       {
        "label": "API wallet address",
@@ -303,6 +307,7 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -324,6 +329,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,
@@ -7183,6 +7189,21 @@
     "tpPct": 0.5,
     "tpType": "fixed"
    }
+  }
+ },
+ "POST /api/auth/login": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "This desk only answers this computer, so there is no password to enter.",
+   "ok": false
+  }
+ },
+ "POST /api/auth/logout": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true
   }
  },
  "POST /api/grids/create": {

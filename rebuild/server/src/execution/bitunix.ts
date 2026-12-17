@@ -11,9 +11,9 @@
  *    a close cannot be sent without a venue read. `positionIdFor` retries three
  *    times with 250 ms × attempt and separates `absent` from `unreadable`:
  *    a failed read is never "no position".
- *  - **`qty` goes out as a plain decimal** — no rounding, no step
- *    applied at submit even though steps are cached. The venue rejects
- *    off-grid sizes; this build does not snap them.
+ *  - **`qty` must sit on the pair's step**: an off-grid size is refused
+ *    before anything is sent, never silently re-sized (the order ticket shows
+ *    the rounded size first).
  *  - **Order lookup is a ladder**, not a GET: detail, pending,
  *    history in both `queryCanceled` values, then the **unfiltered** pending book
  *    — because a venue that silently ignores the id filter would otherwise look
@@ -37,7 +37,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit } from "./classify.ts";
-import { plainDecimal } from "./format.ts";
+import { gridAssert, plainDecimal } from "./format.ts";
 import {
   type AccountUsage,
   type ClientIdLookup,
@@ -48,6 +48,15 @@ import {
   type PlacedOrder,
   type Position,
   type PositionSide,
+  type AccountPositionMode,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
+  type VenueProtection,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -97,6 +106,21 @@ type PositionLookup =
 export class BitunixVenue implements VenueAdapter {
   readonly venue = "bitunix" as const;
   readonly label = "Bitunix";
+  /** Bitunix attaches stops to the position (`tpsl/position/place_order`). */
+  readonly protectionStyle = "position" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -359,6 +383,177 @@ export class BitunixVenue implements VenueAdapter {
     throw new VenueRefusal(`bitunix: Hedge Mode was not established — ${why}`);
   }
 
+  /* ------------------------------------------------------ account setup */
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    return positionModeOf(await this.call("GET", "/api/v1/futures/account", { marginCoin: "USDT" }));
+  }
+
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    if ((await this.accountPositionMode()) !== mode) {
+      await this.call("POST", "/api/v1/futures/account/change_position_mode", {}, { positionMode: mode === "hedge" ? "HEDGE" : "ONE_WAY" });
+    }
+    this.hedgeConfirmed = false;
+    const now = await this.accountPositionMode();
+    if (now !== mode) throw new VenueOrderUnreadable(`bitunix: position mode reads ${now} after asking for ${mode}`);
+  }
+
+  private async leverageAndMargin(symbol: string): Promise<{ leverage: number; marginMode: string }> {
+    const data = await this.call("GET", "/api/v1/futures/account/get_leverage_margin_mode", { symbol, marginCoin: "USDT" });
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    return { leverage: firstNumber(row, ["leverage"], Number.NaN), marginMode: asText(row?.marginMode).toUpperCase() };
+  }
+
+  private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
+    const wire = mode === "isolated" ? "ISOLATION" : "CROSS";
+    if ((await this.leverageAndMargin(symbol)).marginMode !== wire) {
+      await this.call("POST", "/api/v1/futures/account/change_margin_mode", {}, { symbol, marginMode: wire, marginCoin: "USDT" });
+    }
+    if ((await this.leverageAndMargin(symbol)).marginMode !== wire) {
+      throw new VenueOrderUnreadable(`bitunix: margin mode on ${symbol} did not change to ${mode}`);
+    }
+  }
+
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    await this.ensureInstruments();
+    const max = this.instrumentsBySymbol.get(symbol)?.maxLeverage ?? null;
+    if (!Number.isInteger(leverage) || leverage < 1 || (max !== null && leverage > max)) {
+      throw new VenueRefusal(`bitunix: leverage ${leverage} is outside 1 to ${max ?? "the pair's maximum"} on ${symbol}`);
+    }
+    await this.call("POST", "/api/v1/futures/account/change_leverage", {}, { symbol, leverage, marginCoin: "USDT" });
+    if ((await this.leverageAndMargin(symbol)).leverage !== leverage) {
+      throw new VenueOrderUnreadable(`bitunix: leverage on ${symbol} did not change to ${leverage}x`);
+    }
+  }
+
+  /**
+   * Bitunix has no read for what a key may do, so withdrawal permission is
+   * unknown (`null`) and the account screen asks the person to confirm it is off.
+   */
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    await this.balances();
+    return { canRead: true, canTrade: null, canWithdraw: null, notes: ["Bitunix does not report key permissions"] };
+  }
+
+  private static listOf(data: unknown, names: readonly string[]): Array<Record<string, unknown>> {
+    if (data === null || data === undefined) return [];
+    if (Array.isArray(data)) return data as Array<Record<string, unknown>>;
+    for (const name of names) {
+      const value = (data as Record<string, unknown>)[name];
+      if (Array.isArray(value)) return value as Array<Record<string, unknown>>;
+      if (value === null) return [];
+    }
+    throw new Error("bitunix: list response is unreadable");
+  }
+
+  private static leg(value: unknown): PositionSide | null {
+    const text = asText(value).toUpperCase();
+    return text.includes("LONG") || text === "BUY" ? "long" : text.includes("SHORT") || text === "SELL" ? "short" : null;
+  }
+
+  private async pendingStops(symbol?: string): Promise<Array<Record<string, unknown>>> {
+    return BitunixVenue.listOf(
+      await this.call("GET", "/api/v1/futures/tpsl/get_pending_orders", symbol ? { symbol } : {}), ["orderList", "list"]);
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    const plain = BitunixVenue.listOf(
+      await this.call("GET", "/api/v1/futures/trade/get_pending_orders", symbol ? { symbol } : {}), ["orderList", "list"]);
+    const out: OpenOrder[] = plain.map((row) => ({
+      symbol: asText(row.symbol), orderId: firstOf(row, ["orderId", "id"]), clientId: firstOf(row, ["clientId"]),
+      side: asText(row.side).toUpperCase() === "SELL" ? "sell" as const : "buy" as const, positionSide: null,
+      type: asText(row.orderType), qty: firstNumber(row, ["qty"], 0), price: firstNumber(row, ["price"], 0) || null,
+      triggerPrice: null, reduceOnly: row.reduceOnly === true || asText(row.tradeSide).toUpperCase() === "CLOSE", conditional: false,
+    }));
+    for (const row of await this.pendingStops(symbol)) {
+      out.push({
+        symbol: asText(row.symbol), orderId: firstOf(row, ["id", "orderId"]), clientId: "",
+        side: asText(row.side).toUpperCase() === "SELL" ? "sell" : "buy", positionSide: BitunixVenue.leg(row.side),
+        type: "tpsl", qty: firstNumber(row, ["slQty", "tpQty"], 0), price: null,
+        triggerPrice: firstNumber(row, ["slPrice", "tpPrice"], 0) || null, reduceOnly: true, conditional: true,
+      });
+    }
+    return out;
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    const open = await this.openOrders(symbol);
+    if (open.some((row) => !row.conditional)) {
+      await this.call("POST", "/api/v1/futures/trade/cancel_all_orders", {}, { symbol });
+    }
+    for (const row of open.filter((r) => r.conditional)) {
+      await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol, orderId: row.orderId });
+    }
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`bitunix: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  /* -------------------------------------------------------------- stops */
+  //
+  // Bitunix stops carry no client id. A stop is ours when it sits on our
+  // position with our trigger price; that is how a lost answer is resolved.
+
+  private stopMatches(intent: ProtectionIntent, row: Record<string, unknown>, positionId: string | null): boolean {
+    const field = intent.kind === "stop-loss" ? "slPrice" : "tpPrice";
+    return asText(row.symbol) === intent.symbol && firstNumber(row, [field], -1) === intent.triggerPrice &&
+      (positionId === null || firstOf(row, ["positionId"]) === positionId);
+  }
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let trigger: string;
+    let positionId: string;
+    try {
+      await this.ensureInstruments();
+      await this.ensureHedgeMode();
+      const rules = this.instrumentsBySymbol.get(intent.symbol);
+      if (!rules) throw new VenueRefusal(`no trading rules for ${intent.symbol}`);
+      trigger = gridAssert(intent.triggerPrice, plainDecimal(rules.priceStep), "price", intent.symbol);
+      const live = (await this.positions()).find((p) => p.symbol === intent.symbol && p.side === intent.positionSide);
+      if (!live) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      if (Math.abs(live.size - intent.qty) > live.size * 1e-12) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
+      }
+      positionId = await this.positionIdFor(intent.symbol, intent.positionSide, intent.qty);
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`bitunix: protection pre-submit refused — ${(error as Error).message}`, error);
+    }
+    const body: Record<string, unknown> = { symbol: intent.symbol, positionId };
+    if (intent.kind === "stop-loss") Object.assign(body, { slPrice: trigger, slStopType: "MARK_PRICE" });
+    else Object.assign(body, { tpPrice: trigger, tpStopType: "MARK_PRICE" });
+    try {
+      const data = await this.call("POST", "/api/v1/futures/tpsl/position/place_order", {}, body, beforeSend);
+      const id = firstOf(data, ["orderId", "id"]);
+      if (!id) throw new VenueSubmitError("ambiguous", "bitunix: stop acknowledgment omitted its id");
+      return id;
+    } catch (error) {
+      throw classifySubmit("bitunix", error);
+    }
+  }
+
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    const pending = (await this.pendingStops(intent.symbol)).filter((row) =>
+      expected ? firstOf(row, ["id", "orderId"]) === expected.algoId : this.stopMatches(intent, row, null));
+    if (pending.length > 1) throw new VenueOrderUnreadable(`bitunix: more than one stop matches ${intent.clientId}`);
+    if (pending.length === 1) {
+      if (!this.stopMatches(intent, pending[0], null)) throw new VenueOrderUnreadable("bitunix: stop read contradicted the owned stop");
+      return { algoId: firstOf(pending[0], ["id", "orderId"]), state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: true };
+    }
+    if (!expected) return null;
+    const history = BitunixVenue.listOf(
+      await this.call("GET", "/api/v1/futures/tpsl/get_history_orders", { symbol: intent.symbol }), ["orderList", "list"]);
+    const row = history.find((r) => firstOf(r, ["id", "orderId"]) === expected.algoId);
+    if (!row) return null;
+    const status = asText(row.status).toUpperCase();
+    const fired = /TRIGGER|FILLED|EXECUTED|SUCCESS/.test(status);
+    return { algoId: expected.algoId, state: { status: fired ? "filled" : "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: false };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol: intent.symbol, orderId: identity.algoId });
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`bitunix: stop on ${intent.symbol} is still live after cancel`);
+  }
+
   /* ----------------------------------------------------------- positions */
 
   private async pendingPositionRows(): Promise<unknown[]> {
@@ -489,6 +684,15 @@ export class BitunixVenue implements VenueAdapter {
     }
     await this.ensureHedgeMode();
     const closing = request.closing === true || request.reduceOnly === true;
+    const rules = this.instrumentsBySymbol.get(request.symbol);
+    if (!rules) throw new VenueSubmitError("rejected", `bitunix: no trading rules for ${request.symbol}; nothing was sent`);
+    let qty: string;
+    try {
+      qty = gridAssert(request.qty, plainDecimal(rules.qtyStep), `${request.type} quantity`, request.symbol);
+      if (request.price !== undefined) gridAssert(request.price, plainDecimal(rules.priceStep), "price", request.symbol);
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch((error as Error).message, error);
+    }
 
     const body: Record<string, unknown> = {
       symbol: request.symbol,
@@ -498,7 +702,7 @@ export class BitunixVenue implements VenueAdapter {
           : "SELL"
         : request.side.toUpperCase(),
       orderType: request.type.toUpperCase(),
-      qty: plainDecimal(request.qty),
+      qty,
       tradeSide: closing ? "CLOSE" : "OPEN",
     };
     if (closing) {

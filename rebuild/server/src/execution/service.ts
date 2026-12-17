@@ -27,6 +27,8 @@ import {
   createVenue,
   decimalCountOfStep,
   gridAssert,
+  stepFloor,
+  stepNearest,
   nearestLot,
   plainDecimal,
   precisionRender,
@@ -87,13 +89,13 @@ export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
  * and those two are the reason the plan exists.
  */
 export const VENUE_NUMBER_POLICY: Readonly<Record<VenueId, string>> = {
-  aster: "precision-render",
+  aster: "grid-assert",
   binance: "grid-assert",
-  bitget: "plain-decimal",
-  bitunix: "plain-decimal",
+  bitget: "grid-assert",
+  bitunix: "grid-assert",
   bybit: "step-floor",
   blofin: "nearest-lot",
-  weex: "plain-decimal",
+  weex: "grid-assert",
 };
 
 /** A staged number: the value that will be sent and the exact text for it. */
@@ -317,11 +319,26 @@ export function stageNumber(options: {
     let text: string;
     try {
       text = gridAssert(value, stepText, what, symbol);
-    } catch (error) {
-      // An off-grid number the operator typed is a 400, not a venue failure: the
-      // venue was never asked, so blaming it would send the operator to the
-      // exchange for an answer this process already has.
-      throw new ExecutionRefusal(400, (error as Error)?.message ?? String(error));
+    } catch {
+      // A typed number off the pair's step is rounded here, where the preview
+      // shows it, so the adapter (which refuses off-grid numbers) never sees
+      // one. A size rounds down, so an order is never bigger than asked; a
+      // price rounds to the nearest tick.
+      const stepNumber = Number(stepText);
+      const dp = decimalCountOfStep(stepNumber);
+      const snapped = what === "quantity" ? stepFloor(stepNumber, dp, value) : stepNearest(stepNumber, dp, value);
+      if (!(snapped > 0)) {
+        throw new ExecutionRefusal(400, `${venue}: ${what} ${value} is smaller than one ${stepText} step on ${symbol}. Nothing was sent.`);
+      }
+      try {
+        text = gridAssert(snapped, stepText, what, symbol);
+      } catch (error) {
+        throw new ExecutionRefusal(400, (error as Error)?.message ?? String(error));
+      }
+      return {
+        value: Number(text), text, changed: true,
+        note: `${venue}: ${what} ${value} rounded to ${text}; ${symbol} trades in steps of ${stepText}`,
+      };
     }
     return { value: Number(text), text, changed: Number(text) !== value, note: null };
   }

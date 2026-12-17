@@ -6,9 +6,7 @@
 <meta name="color-scheme" content="light">
 <title>Currents Desk</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDdXJyZW50cyBtYXJrIj4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzEzMjAyQSIvPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKC00IDY0IDY0KSI+CiAgICA8cGF0aAogICAgICBkPSJNMjUgNDdINDBMNTEgMzlINjVMNzggNDlIMTAzIgogICAgICBzdHJva2U9IiNGRkY5RUMiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjEgNjRIMzhMNTAgNTZINjRMNzggNjZIMTA3IgogICAgICBzdHJva2U9IiM3MkJERTgiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjUgODFINDNMNTMgNzNINjhMODIgODNIMTAzIgogICAgICBzdHJva2U9IiNEQ0E3MzkiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..650&family=Fraunces:opsz,wght@9..144,520..700&display=swap" rel="stylesheet">
+<link href="/assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root{
   color-scheme:light;
@@ -663,6 +661,11 @@ async function api(path, options = {}) {
   let body = "";
   if (type.includes("json")) {
     try { data = await response.json(); } catch { data = null; }
+    // A server desk whose session ended: go to the sign-in page rather than
+    // filling every panel with the same refusal.
+    if (response.status === 401 && data && data.signIn && location.pathname !== "/login") {
+      location.assign(data.signIn);
+    }
   } else {
     try { body = await response.text(); } catch { body = ""; }
   }
@@ -4612,7 +4615,10 @@ screen({
       api("/api/health"),
     ]);
     const sessionLog = log();
+    const pwLog = log();
     const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "The password set for this desk" });
+    const currentPw = h("input", { id: "pwCurrent", type: "password", autocomplete: "current-password" });
+    const nextPw = h("input", { id: "pwNext", type: "password", autocomplete: "new-password", minlength: 12 });
 
     const s = session.ok && session.data ? session.data : null;
     const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
@@ -4682,9 +4688,19 @@ screen({
                     }, { kind: "ghost", sm: true }),
                     button("Sign out", async () => {
                       sessionLog.show(await api("/api/auth/logout", { method: "POST", body: {} }), "Sign out", "you are signed out.");
+                      location.assign("/login");
                     }, { kind: "quiet", sm: true }),
                   ),
-                  sessionLog.node),
+                  sessionLog.node,
+                  h("div.sectionhead", null, h("h3", { text: "Change the password" })),
+                  h("div.field", null, h("label", { for: "pwCurrent", text: "Current password" }), currentPw),
+                  h("div.field", null, h("label", { for: "pwNext", text: "New password, at least 12 characters" }), nextPw),
+                  h("div.actions", null,
+                    button("Change password", async () => {
+                      pwLog.show(await api("/api/auth/password", { method: "POST", body: { current: currentPw.value, next: nextPw.value } }), "Password change", "the password is changed and every other device is signed out.");
+                      currentPw.value = ""; nextPw.value = "";
+                    }, { kind: "ghost", sm: true })),
+                  pwLog.node),
           )),
       ),
     );
