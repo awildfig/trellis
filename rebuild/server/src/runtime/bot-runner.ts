@@ -29,7 +29,7 @@ export interface RunnerOptions {
    * True when something other than an averaging bot (a grid, a hedge bot) owns
    * this pair on this account, so no averaging deal opens there.
    */
-  readonly pairTaken?: (ctx: string, symbol: string) => boolean;
+  readonly pairTaken?: (ctx: string, symbol: string, side?: "long" | "short") => boolean;
   /** How often to check every account against the deal book; the first check is at start. */
   readonly reconcileMs?: number;
   readonly log?: (line: string) => void;

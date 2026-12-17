@@ -651,6 +651,8 @@ test("Stop all bots names scalper trades it cannot close, and the account check 
   const taken = scalperPairTaken(dataFile);
   assert.equal(taken("env:futures", "BTCUSDT"), true);
   assert.equal(taken("env:futures", "SOLUSDT"), false);
+  assert.equal(taken("env:futures", "BTCUSDT", "short"), true);
+  assert.equal(taken("env:futures", "BTCUSDT", "long"), false); // a hand-opened long beside it is still a stray
   const deps = { settings: { contexts: { "env:futures": {} } }, config: { dataFile } };
   const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
   const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);

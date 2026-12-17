@@ -54,7 +54,7 @@ export async function reconcile(
   store: DealStore,
   now: number,
   /** Pairs another kind of bot (a grid, a hedge bot) owns count as managed. */
-  pairTaken?: (ctx: string, symbol: string) => boolean,
+  pairTaken?: (ctx: string, symbol: string, side?: "long" | "short") => boolean,
 ): Promise<Reconciliation> {
   // Only the accounts asked about are reported; one that was removed drops out.
   const checkedAt: Record<string, number> = Object.fromEntries(Object.entries(latest.checkedAt).filter(([ctx]) => contexts.includes(ctx)));
@@ -78,7 +78,7 @@ export async function reconcile(
       for (const pos of positions) {
         if (!(pos.size > 0)) continue;
         const owned = deals.some((deal) => (deal.account ?? ctx) === ctx && deal.symbol === pos.symbol && deal.side === pos.side);
-        if (!owned && !pairTaken?.(ctx, pos.symbol)) unmanaged.push({ ctx, symbol: pos.symbol, side: pos.side, size: pos.size });
+        if (!owned && !pairTaken?.(ctx, pos.symbol, pos.side)) unmanaged.push({ ctx, symbol: pos.symbol, side: pos.side, size: pos.size });
       }
     } catch (error) {
       failed[ctx] = (error as Error).message;
@@ -105,9 +105,12 @@ export function scalperTrades(dataFile: string, ctx: string): { botId: string; s
   }
 }
 
-/** A pair the scalper's books hold on that account. */
-export function scalperPairTaken(dataFile: string): (ctx: string, symbol: string) => boolean {
-  return (ctx, symbol) => scalperTrades(dataFile, ctx).some((row) => row.symbol === symbol);
+/**
+ * A pair the scalper's books hold on that account. With a side, only that leg
+ * (the account check); without, either leg (an averaging bot keeps off the pair).
+ */
+export function scalperPairTaken(dataFile: string): (ctx: string, symbol: string, side?: "long" | "short") => boolean {
+  return (ctx, symbol, side) => scalperTrades(dataFile, ctx).some((row) => row.symbol === symbol && (!side || row.side === side));
 }
 
 /** Tests only. */
