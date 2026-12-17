@@ -27,7 +27,7 @@ async function up(url) {
   const fake = spawn(process.execPath, ['test/fake-bybit/server.mjs', String(FAKE_PORT)], { cwd: serverDir, stdio: 'ignore' });
   const desk = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/server.ts'], {
     cwd: serverDir, stdio: 'ignore',
-    env: { ...process.env, PORT: String(DESK_PORT), TRELLIS_DATA: join(data, 'trellis.json'), TRELLIS_BYBIT_REST: `http://127.0.0.1:${FAKE_PORT}` },
+    env: { ...process.env, TRELLIS_OFFLINE: '1', PORT: String(DESK_PORT), TRELLIS_DATA: join(data, 'trellis.json'), TRELLIS_BYBIT_REST: `http://127.0.0.1:${FAKE_PORT}` },
   });
   const browser = await chromium.launch();
   try {

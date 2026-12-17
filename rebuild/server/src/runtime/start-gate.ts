@@ -6,6 +6,9 @@
  *   - `rules`: when a saved Strategy builder strategy's rules for the bot's
  *     direction are met on its pair.
  *   - `alert`: when a TradingView alert arrives for it.
+ *   - `liquidation`: when enough positions on its pair were forcibly closed
+ *     within a short window (a long bot counts longs closed, a short bot
+ *     shorts), read from the public liquidation feed. One burst opens one trade.
  *
  * The deal manager does everything after that. The gate only answers "may
  * this flat bot open?", hears when a trade opened so an alert is used once,
@@ -25,10 +28,47 @@ import type { Bar } from "../domain/indicator-math.ts";
 import type { AveragingSettings } from "../domain/averaging-bot.ts";
 import type { BarSource } from "./candles.ts";
 
-export type StartWhen = "now" | "rules" | "alert";
+export type StartWhen = "now" | "rules" | "alert" | "liquidation";
 
 export function startWhenOf(settings: Partial<AveragingSettings> & Record<string, any>): StartWhen {
-  return settings.startWhen === "rules" || settings.startWhen === "alert" ? settings.startWhen : "now";
+  return settings.startWhen === "rules" || settings.startWhen === "alert" || settings.startWhen === "liquidation" ? settings.startWhen : "now";
+}
+
+/* ----------------------------------------------------------- liquidations */
+
+/** One forced close as the feed saw it. `side` is the side that was closed. */
+export interface ForcedClose {
+  readonly symbol: string;
+  readonly side: "long" | "short";
+  readonly sizeUsd: number;
+  readonly ts: number;
+}
+
+/** Where the gate reads forced closes. Absent when the feed is switched off. */
+export interface LiquidationSource {
+  /** The feed is connected and would deliver a forced close if one happened. */
+  live(): boolean;
+  /** The newest forced closes the feed still holds, any pair. */
+  recent(): readonly ForcedClose[];
+}
+
+export interface LiquidationReading {
+  readonly at: number;
+  readonly met: boolean;
+  /** Null when the feed is on; a sentence when the bot cannot hear forced closes. */
+  readonly error: string | null;
+  readonly seenUsd: number;
+  readonly needUsd: number;
+  readonly windowSec: number;
+}
+
+/** Forced closes of the bot's side on its pair, in USD, newer than `since`. */
+export function forcedCloseUsd(closes: readonly ForcedClose[], symbol: string, side: "long" | "short", since: number, now: number): number {
+  let total = 0;
+  for (const close of closes) {
+    if (close.symbol === symbol && close.side === side && close.ts > since && close.ts <= now && close.sizeUsd > 0) total += close.sizeUsd;
+  }
+  return total;
 }
 
 /* ---------------------------------------------------------------- alerts */
@@ -153,12 +193,16 @@ export interface StartGate {
   takeClose(botId: string, now: number, trade: "none" | "closable" | "settling"): boolean;
   /** The last rules check for a bot, for its page. */
   reading(botId: string): RulesReading | null;
+  /** The last forced-close check for a bot that starts on liquidations. */
+  liquidationReading?(botId: string): LiquidationReading | null;
 }
 
 export interface GateOptions {
   readonly settings: () => Record<string, any>;
   readonly signals: SignalStore;
   readonly bars: BarSource;
+  /** The liquidation feed, or a function answering null while it is off. */
+  readonly liquidations?: () => LiquidationSource | null;
 }
 
 /** The newest waiting alert of an action, expiring older open ones on the way. */
@@ -179,6 +223,9 @@ function waiting(store: SignalStore, botId: string, action: "open" | "close", no
 export function createStartGate(options: GateOptions): StartGate {
   const readings = new Map<string, RulesReading>();
   const cache = new Map<string, { at: number; bars: Bar[] }>();
+  const liqReadings = new Map<string, LiquidationReading>();
+  /** When each bot last opened a trade: forced closes before it are spent. */
+  const liqUsed = new Map<string, number>();
 
   const barsFor = async (symbol: string, category: "linear" | "inverse", tf: Timeframe, count: number, now: number) => {
     const minutes = TF_MINUTES[tf];
@@ -196,6 +243,21 @@ export function createStartGate(options: GateOptions): StartGate {
       const mode = startWhenOf(bot.settings);
       if (mode === "now") return true;
       if (mode === "alert") return waiting(options.signals, bot.id, "open", now) !== null;
+      if (mode === "liquidation") {
+        const needUsd = Number(bot.settings.liqMinUsd) > 0 ? Number(bot.settings.liqMinUsd) : 25_000;
+        const windowSec = Number(bot.settings.liqWindowSec) > 0 ? Number(bot.settings.liqWindowSec) : 30;
+        const feed = options.liquidations?.() ?? null;
+        if (!feed) {
+          liqReadings.set(bot.id, { at: now, met: false, error: "The liquidation feed is switched off on this install, so this bot cannot see forced closes.", seenUsd: 0, needUsd, windowSec });
+          return false;
+        }
+        const since = Math.max(now - windowSec * 1000, liqUsed.get(bot.id) ?? 0);
+        const seenUsd = forcedCloseUsd(feed.recent(), bot.settings.symbol, bot.settings.side, since, now);
+        const met = seenUsd >= needUsd;
+        liqReadings.set(bot.id, { at: now, met, seenUsd, needUsd, windowSec,
+          error: feed.live() ? null : "The liquidation feed is reconnecting. The bot waits until it is live again." });
+        return met;
+      }
       const strategy = strategyById(options.settings(), bot.settings.strategyId);
       const groups = strategy ? strategy.def[bot.settings.side] ?? [] : [];
       if (!strategy || !groups.length) {
@@ -218,6 +280,7 @@ export function createStartGate(options: GateOptions): StartGate {
       }
     },
     opened(botId, now) {
+      liqUsed.set(botId, now);
       const alert = waiting(options.signals, botId, "open", now);
       if (alert) options.signals.update(botId, moveAlert(alert, "take", now, "Opened a trade."));
     },
@@ -228,5 +291,6 @@ export function createStartGate(options: GateOptions): StartGate {
       return trade === "closable";
     },
     reading: (botId) => readings.get(botId) ?? null,
+    liquidationReading: (botId) => liqReadings.get(botId) ?? null,
   };
 }
