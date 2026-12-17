@@ -41,10 +41,17 @@ This matters more than the list above, so it is not buried:
   service. Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
-- **Order adapters exist, but the bot cannot manage a trade yet.** The server
-  has signed order adapters for Binance, Bitget, Bitunix, WEEX, BloFin and
-  Aster, and the terminal order route sends real orders to them. Bybit is listed
-  but has no order adapter. When the bot loop is switched on (`CURRENTS_TICK_MS`) it
+- **Manual trading works on Bybit only.** Connect a Bybit Demo or Bybit
+  account on the Accounts screen; the key is checked with Bybit first, and a
+  key that can withdraw is refused. The Terminal previews every order before
+  it is sent, sets leverage, and attaches a stop and target to the position.
+  Positions can be closed, halved or have their stop changed. Orders and
+  account connections are state machines with named states and allowed moves
+  (`server/src/trading/lifecycle.ts`), and every order is written to
+  `data/manual-orders.json` before it is sent, so a lost answer is looked up
+  rather than sent twice. The other exchanges have signed order adapters but
+  are not offered for connecting yet.
+- **The bot cannot manage a trade yet.** When the bot loop is switched on (`CURRENTS_TICK_MS`) it
   can open positions, but it does not yet place a stop-loss or take-profit, set
   leverage or margin mode, or close what it opened. Do not run the bot loop
   with real keys.
