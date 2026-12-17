@@ -51,6 +51,8 @@ function freshState() {
     cancelNextMarket: false,
     /** When true, cancel-all answers retCode 0 with success "0" and cancels nothing. */
     cancelAllFails: false,
+    /** When true, the next single cancel is answered but the order stays open. */
+    slowCancel: false,
     /** When true, the next market order trades half its size and Bybit cancels the rest. */
     partialNextMarket: false,
     unified: true,
@@ -262,6 +264,7 @@ export async function startFakeBybit(options = {}) {
     if (path === "/v5/order/cancel") {
       const o = state.orders.find((row) => row.orderId === params.orderId || row.orderLinkId === params.orderLinkId);
       if (!o || o.orderStatus !== "New") return err(110001, "order not exists or too late to cancel");
+      if (state.slowCancel) { state.slowCancel = false; return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId }); }
       o.orderStatus = "Cancelled";
       return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId });
     }

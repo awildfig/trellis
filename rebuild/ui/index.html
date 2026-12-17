@@ -2707,7 +2707,8 @@ screen({
           { k: "at", label: "Placed (UTC)", get: (o) => fmt.short(o.createdTime) },
           { k: "cancel", label: "", get: (o) => button("Cancel", async () => {
             const result = await api("/api/trade/cancel", { method: "POST", body: { ctx, symbol: o.symbol, orderId: o.orderId } });
-            actionLog.show(result, "Cancel", "the order is cancelled."); again();
+            const c = result.ok && result.data ? result.data.cancel : null;
+            actionLog.show(c && c.cancelled === false ? { ...result, ok: false, status: 409, kind: "refused", message: c.message || "The order has not ended yet." } : result, "Cancel", "the order is cancelled."); again();
           }, { kind: "quiet", sm: true }) },
         ],
         rows: a.orders,

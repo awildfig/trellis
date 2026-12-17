@@ -424,4 +424,15 @@ describe("review fixes", () => {
     assert.match(result.problems.join(" "), /Open orders/);
     assert.match(result.problems.join(" "), /1 open order is still on Bybit/);
   });
+
+  test("a cancel Bybit has not finished is reported as not yet done", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3 })).token);
+    const orderId = (await desk.snapshot(ctx, true)).orders[0].orderId;
+    bybit.state.slowCancel = true;
+    const result = await desk.cancel({ ctx, symbol: "ETHUSDT", orderId });
+    assert.equal(result.cancelled, false);
+    assert.equal(result.pending, true);
+    assert.equal(desk.journalFor(ctx).find((e) => e.kind === "open").outcome, "placed");
+  });
 });

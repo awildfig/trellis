@@ -1014,12 +1014,40 @@ export class TradingDesk {
     }
     const orderId = String(input.orderId);
     const entry: JournalEntry = { id: this.linkId("x"), at: this.now(), ctx: `${row.id}:futures`, accountId: row.id, kind: "cancel", symbol, orderId, ...this.fresh() };
-    this.advance(entry, "done");
-    // The order that was waiting ends as cancelled.
-    const original = this.readJournal().find((item) => item.accountId === row.id && item.kind !== "cancel" && item.orderId === orderId);
-    if (original && (original.outcome === "placed" || original.outcome === "unknown")) this.advance(original, "cancelled");
+    this.journal(entry);
+    // Bybit cancels in the background: its answer only means the request was taken.
+    // Read the order until it has ended before saying it is gone.
+    let ended: Awaited<ReturnType<BybitVenue["getOrder"]>> = null;
+    for (const wait of [200, 800, 2_000]) {
+      await this.sleep(wait);
+      try {
+        const state = await venue.getOrder(symbol, orderId);
+        if (state && (state.status === "gone" || state.status === "filled")) { ended = state; break; }
+      } catch {
+        // look again
+      }
+    }
     this.snapshots.delete(row.id);
-    return { cancelled: true, orderId: input.orderId };
+    const original = this.readJournal().find((item) => item.accountId === row.id && item.kind !== "cancel" && item.orderId === orderId);
+    const open = original && (original.outcome === "placed" || original.outcome === "unknown");
+    if (!ended) {
+      entry.message = "Bybit took the cancel but the order has not ended yet. Check Positions in a moment.";
+      this.advance(entry, "unknown");
+      return { cancelled: false, pending: true, orderId, message: entry.message };
+    }
+    if (ended.filledBase > 0) {
+      entry.message = `The order traded ${ended.filledBase} before it ended.`;
+      this.advance(entry, "done");
+      if (open) {
+        original.filledQty = ended.filledBase;
+        original.avgPrice = ended.avgPrice;
+        this.advance(original, "filled");
+      }
+      return { cancelled: ended.status !== "filled", filledQty: ended.filledBase, orderId, message: entry.message };
+    }
+    this.advance(entry, "done");
+    if (open) this.advance(original, "cancelled");
+    return { cancelled: true, orderId };
   }
 
   /** The panic control: cancel every open order, then close every position at market. */
