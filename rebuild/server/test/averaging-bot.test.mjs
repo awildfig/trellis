@@ -188,6 +188,20 @@ test("an exit jumped past at the open is met at the open", () => {
   assert.ok(Math.abs(r.returnPct) < 0.05, String(r.returnPct));
 });
 
+test("a stop raised by a fill on the bounce is met on the way to the close", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, stopPct: 3, stopType: "market", tpPct: 50, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 108, 98, 99)], 15);
+  assert.equal(r.stops, 1);
+  assert.equal(r.mostOrdersUsed, 2);
+  assert.equal(r.openAtEnd, null);
+});
+
+test("an armed trailing entry carries over to the next candle", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 10, tpPct: 50, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 100, 94, 100), candle(1, 100, 104, 99, 104)], 15);
+  assert.equal(r.openAtEnd.orders, 2);
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);

@@ -241,13 +241,16 @@ const MAINTENANCE = 0.5 / 100;
  * Replay settings over candles. Rules, chosen to err against the bot:
  *
  *   - The first order fills at the candle's open, as a market order.
- *   - Inside a candle, the move against the trade happens first: averaging
- *     fills, then the stop, then the forced close. The target is judged against
- *     the average from before this candle's fills, which is the higher target.
+ *   - Inside a candle the price runs open, worst point, best point, close
+ *     (the move against the trade first). Every order and exit is met in the
+ *     order the price reaches it; the target and stop follow the average.
+ *   - A jump between one candle's close and the next open meets anything
+ *     passed at the open.
  *   - Averaging orders and the target are resting limits (maker fee); the first
  *     order and stops are market (taker fee). Funding is not counted.
- *   - A trailing entry fills that far past the level. A trailing take-profit
- *     closes that far below the highest high after the target was reached.
+ *   - A trailing entry arms at its level and fills on a bounce that far from
+ *     the lowest price since. A trailing take-profit closes that far below the
+ *     highest price after the target was reached.
  *   - An order is skipped when the free balance cannot pay its margin.
  */
 export function backtest(settings: AveragingSettings, candles: readonly Candle[], candleMinutes: number): BacktestResult {
@@ -337,14 +340,146 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
   };
 
   const levelPrice = (index: number) => firstPrice * (long ? 1 - steps[index] / 100 : 1 + steps[index] / 100);
+  const toward = (price: number, pct: number) => price * (long ? 1 - pct / 100 : 1 + pct / 100); // against the trade
+  const away = (price: number, pct: number) => price * (long ? 1 + pct / 100 : 1 - pct / 100); // with the trade
+  // `a` is at or past `b` in the direction against the trade.
+  const worse = (a: number, b: number) => (long ? a <= b : a >= b);
+  const stopPrice = () => (settings.stopPct > 0 ? toward(avg(), settings.stopPct) : null);
+  // Forced close. Isolated: when the loss reaches the position's margin (a
+  // coin-margined loss grows faster on the way down, so it comes sooner).
+  // Cross: when the whole account's equity falls to the maintenance margin.
+  const liqPrice = (): number | null => {
+    const a = avg();
+    if (settings.marginMode === "isolated") {
+      if (inverse) {
+        if (long) return a * (L / (L + 1) + MAINTENANCE);
+        return L > 1 ? a * (L / (L - 1) - MAINTENANCE) : null; // a 1x coin-margined short cannot be closed out
+      }
+      return a * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE);
+    }
+    let price: number;
+    if (inverse) {
+      if (long) price = (qty * (1 + MAINTENANCE)) / (cash + qty / a);
+      else {
+        const d = qty / a - cash;
+        if (d <= 0) return null;
+        price = (qty * (1 - MAINTENANCE)) / d;
+      }
+    } else {
+      price = long ? (qty * a - cash) / (qty * (1 - MAINTENANCE)) : (cash + qty * a) / (qty * (1 + MAINTENANCE));
+    }
+    return price > 0 && Number.isFinite(price) ? price : null;
+  };
 
+  // Per trade: an averaging order the balance cannot pay is not placed again;
+  // a trailing entry, once its level is reached, follows the price until the
+  // bounce.
+  let levelsBlocked = false;
+  let entryArmed = false, entryExtreme = 0;
+  const resetTrade = () => { levelsBlocked = false; entryArmed = false; };
+
+  type Barrier = { price: number; kind: "level" | "arm" | "stop" | "liq" | "trail" | "target" | "trailArm" | "rebound" | "resting" };
+
+  /**
+   * Move the price from `from` to `to`, meeting every order and exit on the
+   * way in the order the price reaches it. With `gap`, nothing could trade in
+   * between, so anything passed is met at `to`. Returns true if the trade closed.
+   */
+  const walk = (from: number, to: number, gap: boolean): boolean => {
+    if (!open || from === to) return false;
+    const against = worse(to, from);
+    let at = from;
+    for (let guard = 0; guard < 1000; guard++) {
+      const barriers: Barrier[] = [];
+      const resting = restingExit !== null;
+      if (against) {
+        if (!resting && !entryArmed && !levelsBlocked && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100)) {
+          barriers.push({ price: levelPrice(filled), kind: settings.trailingEntryPct ? "arm" : "level" });
+        }
+        const sp = resting ? null : stopPrice();
+        if (sp !== null) barriers.push({ price: sp, kind: "stop" });
+        const lp = liqPrice();
+        if (lp !== null) barriers.push({ price: lp, kind: "liq" });
+        if (trailActive && !resting) barriers.push({ price: toward(trailPeak, settings.trailingTpPct), kind: "trail" });
+      } else {
+        if (resting) barriers.push({ price: restingExit!, kind: "resting" });
+        else {
+          if (!trailActive) barriers.push({ price: away(avg(), settings.tpPct), kind: settings.trailingTpPct > 0 ? "trailArm" : "target" });
+          if (entryArmed) barriers.push({ price: away(entryExtreme, settings.trailingEntryPct), kind: "rebound" });
+        }
+      }
+      // Reached on this move: between where the price is and where it goes.
+      const reached = barriers.filter((b) => (against ? worse(b.price, at) && worse(to, b.price) : worse(at, b.price) && worse(b.price, to)));
+      // Nearest first; on a tie an exit goes before an order.
+      const order = (kind: Barrier["kind"]) => (kind === "level" || kind === "arm" || kind === "rebound" ? 1 : 0);
+      reached.sort((x, y) => Math.abs(x.price - at) - Math.abs(y.price - at) || order(x.kind) - order(y.kind));
+      const first = reached[0];
+      if (!first) break;
+      const price = gap ? to : first.price;
+      if (against) measure(price);
+      switch (first.kind) {
+        case "level":
+          if (fill(price, shares[filled], MAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
+          else levelsBlocked = true;
+          break;
+        case "arm":
+          entryArmed = true;
+          entryExtreme = price;
+          break;
+        case "rebound":
+          entryArmed = false;
+          if (fill(price, shares[filled], MAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
+          else levelsBlocked = true;
+          break;
+        case "stop": {
+          // A stop-limit sells at the market once triggered, never worse than
+          // its limit; past the limit it rests until the price comes back.
+          const limit = settings.stopType === "limit" ? toward(first.price, settings.stopLimitPct) : null;
+          if (limit !== null && worse(price, limit) && price !== limit) { restingExit = limit; break; }
+          close(price, TAKER, "stop");
+          return true;
+        }
+        case "resting":
+          close(price, TAKER, "stop");
+          return true;
+        case "liq":
+          close(price, 0, "liq");
+          return true;
+        case "trail":
+        case "target":
+          close(price, MAKER, "target");
+          return true;
+        case "trailArm":
+          trailActive = true;
+          trailPeak = price;
+          move("targetReached");
+          break;
+      }
+      at = price;
+      if (gap) break;
+    }
+    if (open) {
+      if (against) {
+        measure(to);
+        if (entryArmed) entryExtreme = long ? Math.min(entryExtreme, to) : Math.max(entryExtreme, to);
+      } else if (trailActive) {
+        trailPeak = long ? Math.max(trailPeak, to) : Math.min(trailPeak, to);
+      }
+    }
+    return !open;
+  };
+
+  let lastClose: number | null = null;
   for (const candle of candles) {
     if (deal === "cooldown" && candle.t >= nextAllowed) move("rest");
-    if (deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0) {
+    // A jump between candles: anything passed is met at the open.
+    let closed = lastClose !== null && walk(lastClose, candle.o, true);
+    if (!closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0) {
       move("enter");
       open = true;
       firstPrice = candle.o;
       cycleBalance = cash;
+      resetTrade();
       if (fill(candle.o, shares[0], TAKER)) {
         move("filled");
         move("protected");
@@ -353,149 +488,15 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
         open = false;
       }
     }
-    if (open) {
-      const before = avg();
-      const target = before * (long ? 1 + settings.tpPct / 100 : 1 - settings.tpPct / 100);
-      const adverse = long ? candle.l : candle.h;
-      const favourable = long ? candle.h : candle.l;
-      const worse = (a: number, b: number) => (long ? a <= b : a >= b);
-
-      // Walk the price down (up for a short) from the open to the candle's
-      // worst point, meeting each barrier in the order the price reaches it:
-      // the next averaging order, the stop, the forced close. Within one
-      // candle each fill releases the next order and moves the stop and the
-      // forced close with the new average.
-      const better = (a: number, b: number) => (long ? a > b : a < b);
-      const stopPrice = () => settings.stopPct > 0 ? avg() * (long ? 1 - settings.stopPct / 100 : 1 + settings.stopPct / 100) : null;
-      // Forced close when the loss reaches the position's margin. Coin-margined
-      // losses grow faster on the way down, so the price is nearer.
-      // Cross margin: closed when the whole account's equity falls to the
-      // maintenance margin of the position.
-      const liqPrice = (): number | null => {
-        const a = avg();
-        if (settings.marginMode === "isolated") {
-          if (inverse) {
-            if (long) return a * (L / (L + 1) + MAINTENANCE);
-            return L > 1 ? a * (L / (L - 1) - MAINTENANCE) : null; // 1x coin-margined short cannot be closed out
-          }
-          return a * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE);
-        }
-        let price: number;
-        if (inverse) {
-          if (long) price = (qty * (1 + MAINTENANCE)) / (cash + qty / a);
-          else {
-            const d = qty / a - cash;
-            if (d <= 0) return null;
-            price = (qty * (1 - MAINTENANCE)) / d;
-          }
-        } else {
-          price = long ? (qty * a - cash) / (qty * (1 - MAINTENANCE)) : (cash + qty * a) / (qty * (1 + MAINTENANCE));
-        }
-        return price > 0 && Number.isFinite(price) ? price : null;
-      };
-      let closed = false;
-      // An averaging order that cannot be placed this candle (no money left,
-      // or no bounce for a trailing entry) drops out; the exits still count.
-      let levelsDone = false;
-      let entryArmed = false;
-      // A trailing exit armed on an earlier candle waits above the price.
-      // A price already passed at the open is met at the open.
-      const at = (price: number) => (worse(candle.o, price) ? candle.o : price);
-      const trailExit = trailActive && restingExit === null
-        ? trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100)
-        : null;
-      for (;;) {
-        const canAverage = restingExit === null && !levelsDone && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100);
-        const level = canAverage ? levelPrice(filled) : null;
-        const barriers: { price: number; kind: "level" | "stop" | "liq" | "trail" }[] = [];
-        if (trailExit !== null) barriers.push({ price: trailExit, kind: "trail" });
-        if (level !== null) barriers.push({ price: level, kind: "level" });
-        const sp = stopPrice();
-        if (sp !== null && restingExit === null) barriers.push({ price: sp, kind: "stop" });
-        const lp = liqPrice();
-        if (lp !== null) barriers.push({ price: lp, kind: "liq" });
-        // The first barrier the price meets is the nearest one on its way.
-        const reached = barriers.filter((barrier) => worse(adverse, barrier.price))
-          .sort((x, y) => (better(x.price, y.price) ? -1 : better(y.price, x.price) ? 1 : (x.kind === "level" ? 1 : -1)));
-        const first = reached[0];
-        if (!first) break;
-        const price = at(first.price);
-        if (first.kind === "trail") {
-          measure(price);
-          close(price, MAKER, "target");
-          closed = true;
-          break;
-        }
-        if (first.kind === "stop") {
-          // The worst point before the exit counts towards the deepest dip.
-          measure(price);
-          // A stop-limit sells at the market price once triggered, but never
-          // worse than its limit; past the limit it rests until the price returns.
-          const limit = settings.stopType === "limit"
-            ? first.price * (long ? 1 - settings.stopLimitPct / 100 : 1 + settings.stopLimitPct / 100)
-            : null;
-          if (limit !== null && worse(price, limit) && price !== limit) {
-            restingExit = limit;
-            continue;
-          }
-          close(price, TAKER, "stop");
-          closed = true;
-          break;
-        }
-        if (first.kind === "liq") {
-          measure(price);
-          close(price, 0, "liq");
-          closed = true;
-          break;
-        }
-        // A trailing entry only arms here; it buys on the bounce from the low,
-        // after the price has been all the way down.
-        if (settings.trailingEntryPct) { entryArmed = true; levelsDone = true; continue; }
-        if (!fill(price, shares[filled], MAKER)) { levelsDone = true; continue; }
-        if (deal === "open") { move("averaged"); move("protected"); }
-      }
-      // Still open: the candle's worst point is reached before any target.
-      if (!closed) measure(adverse);
-      const reaches = (price: number) => (long ? favourable >= price : favourable <= price);
-      // A resting stop-limit fills when the price comes back up to it.
-      if (!closed && restingExit !== null) {
-        if (reaches(restingExit)) { close(restingExit, TAKER, "stop"); closed = true; }
-      }
-      // While a stop is resting, the trade is only waiting to get out.
-      const waiting = restingExit !== null;
-      // The bounce from the candle's worst point fills an armed trailing entry,
-      // unless the target is met first on the way up.
-      if (!closed && entryArmed) {
-        const price = adverse * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100);
-        const targetFirst = !trailActive && reaches(target) && !better(target, price);
-        if (!waiting && !targetFirst && reaches(price) && fill(price, shares[filled], MAKER)) {
-          if (deal === "open") { move("averaged"); move("protected"); }
-        }
-      }
-
-      if (!closed && !waiting) {
-        if (settings.trailingTpPct > 0) {
-          if (!trailActive && (long ? favourable >= target : favourable <= target)) {
-            trailActive = true;
-            trailPeak = favourable;
-            move("targetReached");
-          } else if (trailActive) {
-            // The armed exit was met in the walk above if the price reached it.
-            trailPeak = long ? Math.max(trailPeak, favourable) : Math.min(trailPeak, favourable);
-          }
-          // From the best point the price runs back to the close; a trailing
-          // exit armed or raised on the way out is met there.
-          if (trailActive) {
-            const exit = trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100);
-            if (worse(candle.c, exit)) { close(exit, MAKER, "target"); closed = true; }
-          }
-        } else if (long ? favourable >= target : favourable <= target) {
-          close(target, MAKER, "target");
-          closed = true;
-        }
-      }
-      if (closed) nextAllowed = candle.t + candleMinutes * 60_000 + settings.cooldownSec * 1000;
-    }
+    // Inside a candle the move against the trade comes first:
+    // open, worst point, best point, close.
+    const worst = long ? candle.l : candle.h;
+    const best = long ? candle.h : candle.l;
+    if (!closed) closed = walk(candle.o, worst, false);
+    if (!closed) closed = walk(worst, best, false);
+    if (!closed) closed = walk(best, candle.c, false);
+    if (closed) nextAllowed = candle.t + candleMinutes * 60_000 + settings.cooldownSec * 1000;
+    lastClose = candle.c;
     // The worst points were measured on the way; a new high is set at the close.
     peakEquity = Math.max(peakEquity, cash + (open ? pnlAt(candle.c) : 0));
     maxDd = Math.max(maxDd, (peakEquity - (cash + (open ? pnlAt(candle.c) : 0))) / peakEquity);
