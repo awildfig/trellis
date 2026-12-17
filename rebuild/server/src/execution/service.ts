@@ -88,7 +88,7 @@ export const VENUE_NUMBER_POLICY: Readonly<Record<VenueId, string>> = {
   aster: "precision-render",
   binance: "grid-assert",
   bitget: "grid-assert",
-  bitunix: "plain-decimal",
+  bitunix: "grid-assert",
   blofin: "nearest-lot",
   weex: "plain-decimal",
 };
