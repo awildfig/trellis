@@ -497,9 +497,10 @@ export function startHedgeRunner(options: HedgeRunnerOptions & { intervalMs?: nu
     } catch (error) {
       options.log?.(`hedge round failed: ${(error as Error).message}`);
     } finally {
-      if (!stopped) timer = setTimeout(round, options.intervalMs ?? 4000);
+      if (!stopped) { timer = setTimeout(round, options.intervalMs ?? 4000); timer.unref?.(); }
     }
   };
   timer = setTimeout(round, 0);
+  timer.unref?.();
   return () => { stopped = true; hedgeRunnerActive = false; if (timer) clearTimeout(timer); };
 }

@@ -473,9 +473,10 @@ export function startGridRunner(options: GridRunnerOptions & { intervalMs?: numb
     } catch (error) {
       options.log?.(`grid round failed: ${(error as Error).message}`);
     } finally {
-      if (!stopped) timer = setTimeout(round, options.intervalMs ?? 4000);
+      if (!stopped) { timer = setTimeout(round, options.intervalMs ?? 4000); timer.unref?.(); }
     }
   };
   timer = setTimeout(round, 0);
+  timer.unref?.();
   return () => { stopped = true; gridRunnerActive = false; if (timer) clearTimeout(timer); };
 }
