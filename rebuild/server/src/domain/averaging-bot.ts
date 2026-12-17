@@ -394,12 +394,13 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
       // An averaging order that cannot be placed this candle (no money left,
       // or no bounce for a trailing entry) drops out; the exits still count.
       let levelsDone = false;
+      let entryArmed = false;
       // A trailing exit armed on an earlier candle waits above the price.
       const trailExit = trailActive
         ? trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100)
         : null;
       for (;;) {
-        const canAverage = !levelsDone && filled < settings.orders && filled < steps.length && steps[filled] < 100;
+        const canAverage = !levelsDone && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100);
         const level = canAverage ? levelPrice(filled) : null;
         const barriers: { price: number; kind: "level" | "stop" | "liq" | "trail" }[] = [];
         if (trailExit !== null) barriers.push({ price: trailExit, kind: "trail" });
@@ -435,16 +436,21 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           closed = true;
           break;
         }
-        const price = settings.trailingEntryPct
-          ? first.price * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100)
-          : first.price;
-        // A trailing entry needs the bounce to happen inside the candle.
-        if (settings.trailingEntryPct && !(long ? candle.h >= price : candle.l <= price)) { levelsDone = true; continue; }
-        if (!fill(price, shares[filled], MAKER)) { levelsDone = true; continue; }
+        // A trailing entry only arms here; it buys on the bounce from the low,
+        // after the price has been all the way down.
+        if (settings.trailingEntryPct) { entryArmed = true; levelsDone = true; continue; }
+        if (!fill(first.price, shares[filled], MAKER)) { levelsDone = true; continue; }
         if (deal === "open") { move("averaged"); move("protected"); }
       }
       // Still open: the candle's worst point is reached before any target.
       if (!closed) measure(adverse);
+      // The bounce from the candle's worst point fills an armed trailing entry.
+      if (!closed && entryArmed) {
+        const price = adverse * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100);
+        if ((long ? favourable >= price : favourable <= price) && fill(price, shares[filled], MAKER)) {
+          if (deal === "open") { move("averaged"); move("protected"); }
+        }
+      }
 
       if (!closed) {
         if (settings.trailingTpPct > 0) {

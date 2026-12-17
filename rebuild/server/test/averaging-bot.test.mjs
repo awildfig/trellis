@@ -139,6 +139,25 @@ test("cross margin is closed out when the account runs out", () => {
   assert.ok(r.returnPct <= -99 && r.returnPct > -100.1, String(r.returnPct));
 });
 
+test("a trailing entry buys on the bounce, so a forced close on the way down comes first", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 30, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 101, 65, 100)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.mostOrdersUsed, 1);
+});
+
+test("a trailing entry fills at the bounce from the low", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 1, tpPct: 50, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 100, 90, 92)], 15);
+  assert.equal(r.openAtEnd.orders, 2);
+});
+
+test("a short can average more than 100% above its entry", () => {
+  const s = { ...STARTERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 210, 99, 100)], 15);
+  assert.equal(r.mostOrdersUsed, 3);
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
