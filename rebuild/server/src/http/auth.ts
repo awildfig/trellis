@@ -15,6 +15,8 @@
  *   Sessions end after 12 hours idle or 7 days, and all end on a password change.
  * - Sign-in attempts are limited per address: 5 failures in 15 minutes locks that
  *   address out for 15 minutes. Every attempt takes the same scrypt time.
+ * - Sessions and sign-in attempts are explicit state machines (`nextSession`,
+ *   `nextAttempt`): pure transition functions, drawn below, that the store applies.
  * - Cross-site requests are refused by the pipeline (Host, Origin and
  *   Sec-Fetch-Site); in public mode a browser write must also carry the desk's
  *   own Origin, so the cookie alone never authorises a write.
@@ -103,16 +105,52 @@ export function hasPasswordFile(dataFile: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Sessions
+// Sessions: an explicit state machine
+//
+//   (none) --sign-in--> active --use--> active
+//                         |--use after 12 h idle-------> ended(idle)
+//                         |--use after 7 days----------> ended(expired)
+//                         |--sign-out------------------> ended(signed-out)
+//                         `--password-changed----------> ended(password-changed)
+//
+// `ended` is final; an ended session is forgotten. The store holds only active
+// sessions, keyed by the SHA-256 of the token.
 // ---------------------------------------------------------------------------
 
-interface Session {
-  readonly created: number;
-  seen: number;
+export type SessionState =
+  | { readonly kind: "active"; readonly created: number; readonly seen: number }
+  | { readonly kind: "ended"; readonly reason: "idle" | "expired" | "signed-out" | "password-changed" };
+
+export type SessionEvent =
+  | { readonly type: "use"; readonly now: number }
+  | { readonly type: "sign-out" }
+  | { readonly type: "password-changed" };
+
+export function nextSession(state: SessionState, event: SessionEvent): SessionState {
+  if (state.kind === "ended") return state;
+  switch (event.type) {
+    case "use":
+      if (event.now - state.created > ABSOLUTE_MS) return { kind: "ended", reason: "expired" };
+      if (event.now - state.seen > IDLE_MS) return { kind: "ended", reason: "idle" };
+      return { kind: "active", created: state.created, seen: event.now };
+    case "sign-out":
+      return { kind: "ended", reason: "signed-out" };
+    case "password-changed":
+      return { kind: "ended", reason: "password-changed" };
+  }
 }
 
-const sessions = new Map<string, Session>();
+const sessions = new Map<string, SessionState & { kind: "active" }>();
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+
+function applySession(key: string, event: SessionEvent): SessionState | null {
+  const current = sessions.get(key);
+  if (!current) return null;
+  const next = nextSession(current, event);
+  if (next.kind === "active") sessions.set(key, next);
+  else sessions.delete(key);
+  return next;
+}
 
 export function cookieName(config: Config): string {
   return config.publicOrigin?.protocol === "https:" ? "__Host-desk_session" : "desk_session";
@@ -136,20 +174,12 @@ function readCookie(rc: RequestContext, name: string): string | null {
 export function isSignedIn(rc: RequestContext, config: Config, now = Date.now()): boolean {
   const token = readCookie(rc, cookieName(config));
   if (!token) return false;
-  const key = digest(token);
-  const session = sessions.get(key);
-  if (!session) return false;
-  if (now - session.seen > IDLE_MS || now - session.created > ABSOLUTE_MS) {
-    sessions.delete(key);
-    return false;
-  }
-  session.seen = now;
-  return true;
+  return applySession(digest(token), { type: "use", now })?.kind === "active";
 }
 
 function startSession(config: Config, now = Date.now()): string {
   const token = randomBytes(32).toString("base64url");
-  sessions.set(digest(token), { created: now, seen: now });
+  sessions.set(digest(token), { kind: "active", created: now, seen: now });
   return `${cookieName(config)}=${token}; ${cookieAttributes(config)}; Max-Age=${ABSOLUTE_MS / 1000}`;
 }
 
@@ -158,26 +188,62 @@ function clearCookie(config: Config): string {
 }
 
 export function endAllSessions(): void {
-  sessions.clear();
+  for (const key of [...sessions.keys()]) applySession(key, { type: "password-changed" });
 }
 
 // ---------------------------------------------------------------------------
-// Sign-in attempts
+// Sign-in attempts per address: an explicit state machine
+//
+//   open(failures) --fail, fewer than 5 in 15 min--> open(failures + 1)
+//   open(failures) --fifth fail in 15 min----------> locked(until now + 15 min)
+//   open(failures) --succeed-----------------------> open([])
+//   locked(until)  --check at or after until-------> open([])
+//   locked(until)  --anything before until---------> locked(until)
+//
+// While locked, a password is not even checked, so the right one does not help.
 // ---------------------------------------------------------------------------
 
-const failures = new Map<string, number[]>();
+export type AttemptState =
+  | { readonly kind: "open"; readonly failures: readonly number[] }
+  | { readonly kind: "locked"; readonly until: number };
 
-function recentFailures(address: string, now: number): number[] {
-  const list = (failures.get(address) ?? []).filter((t) => now - t < FAIL_WINDOW_MS);
-  if (list.length) failures.set(address, list);
-  else failures.delete(address);
-  return list;
+export type AttemptEvent =
+  | { readonly type: "check"; readonly now: number }
+  | { readonly type: "fail"; readonly now: number }
+  | { readonly type: "succeed" };
+
+const OPEN: AttemptState = { kind: "open", failures: [] };
+
+export function nextAttempt(state: AttemptState, event: AttemptEvent): AttemptState {
+  if (state.kind === "locked") {
+    if (event.type !== "succeed" && event.now >= state.until) return nextAttempt(OPEN, event);
+    return state;
+  }
+  switch (event.type) {
+    case "succeed":
+      return OPEN;
+    case "check":
+      return { kind: "open", failures: state.failures.filter((t) => event.now - t < FAIL_WINDOW_MS) };
+    case "fail": {
+      const failures = [...state.failures.filter((t) => event.now - t < FAIL_WINDOW_MS), event.now];
+      return failures.length >= FAIL_LIMIT ? { kind: "locked", until: event.now + FAIL_WINDOW_MS } : { kind: "open", failures };
+    }
+  }
+}
+
+const attempts = new Map<string, AttemptState>();
+
+function applyAttempt(address: string, event: AttemptEvent): AttemptState {
+  const next = nextAttempt(attempts.get(address) ?? OPEN, event);
+  if (next.kind === "open" && next.failures.length === 0) attempts.delete(address);
+  else attempts.set(address, next);
+  return next;
 }
 
 /** For tests. */
 export function resetAuthState(): void {
   sessions.clear();
-  failures.clear();
+  attempts.clear();
   plainCache = undefined;
 }
 
@@ -230,27 +296,25 @@ function bodyOf(rc: RequestContext): Record<string, unknown> {
   }
 }
 
+const LOCKED = json(429, { error: "Too many wrong passwords from this address. Wait 15 minutes, then try again.", ok: false });
+
 export function login(rc: RequestContext, config: Config, address: string, now = Date.now()): Response {
   if (config.mode === "loopback") {
     return json(409, { error: "This desk only answers this computer, so there is no password to enter.", ok: false });
   }
-  if (recentFailures(address, now).length >= FAIL_LIMIT) {
-    return json(429, { error: "Too many wrong passwords from this address. Wait 15 minutes, then try again.", ok: false });
-  }
+  if (applyAttempt(address, { type: "check", now }).kind === "locked") return LOCKED;
   const password = String(bodyOf(rc).password ?? "");
   if (!verifyPassword(password, passwordRecord(config))) {
-    const list = recentFailures(address, now);
-    list.push(now);
-    failures.set(address, list);
+    applyAttempt(address, { type: "fail", now });
     return json(401, { error: "That password is not right.", ok: false });
   }
-  failures.delete(address);
+  applyAttempt(address, { type: "succeed" });
   return json(200, { ok: true }, { "set-cookie": startSession(config, now) });
 }
 
 export function logout(rc: RequestContext, config: Config): Response {
   const token = readCookie(rc, cookieName(config));
-  if (token) sessions.delete(digest(token));
+  if (token) applySession(digest(token), { type: "sign-out" });
   return json(200, { ok: true }, { "set-cookie": clearCookie(config) });
 }
 
@@ -259,15 +323,11 @@ export function changePassword(rc: RequestContext, config: Config, address: stri
   if (config.mode === "loopback") {
     return json(409, { error: "login is disabled because this server is loopback-only", ok: false });
   }
-  if (recentFailures(address, now).length >= FAIL_LIMIT) {
-    return json(429, { error: "Too many wrong passwords from this address. Wait 15 minutes, then try again.", ok: false });
-  }
+  if (applyAttempt(address, { type: "check", now }).kind === "locked") return LOCKED;
   const body = bodyOf(rc);
   const next = String(body.next ?? body.newPassword ?? "");
   if (!verifyPassword(String(body.current ?? body.currentPassword ?? ""), passwordRecord(config))) {
-    const list = recentFailures(address, now);
-    list.push(now);
-    failures.set(address, list);
+    applyAttempt(address, { type: "fail", now });
     return json(401, { error: "The current password is not right.", ok: false });
   }
   if (next.length < MIN_PASSWORD_LENGTH) {

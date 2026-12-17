@@ -118,6 +118,12 @@ case "$cmd" in
   restart) do_stop; do_start ;;
   status)
     version="$(cat "$APP/VERSION" 2>/dev/null || echo unknown)"
+    install_state="$(cat "$PREFIX/install.state" 2>/dev/null || echo installed)"
+    case "$install_state" in
+      installed) ;;
+      rolled-back) echo "The last update did not start, so this is the earlier version. See: currents-desk logs" ;;
+      *) echo "The last install did not finish ($install_state). Run it again to repair: currents-desk update" ;;
+    esac
     if answering; then echo "Currents Desk $version is running at $URL${CURRENTS_PUBLIC_ORIGIN:+, opened at $CURRENTS_PUBLIC_ORIGIN with a password}"
     else echo "Currents Desk $version is installed but not running. Start it with: currents-desk start"; exit 3; fi
     echo "Data: $(dirname "$CURRENTS_DATA")"

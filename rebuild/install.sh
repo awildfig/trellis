@@ -210,7 +210,7 @@ if [ "$MODE" = "uninstall" ]; then
   fi
   if [ -f "$AGENT_FILE" ]; then rm -f "$AGENT_FILE"; say "removed the login agent"; fi
   if [ -L "$LINK_DIR/currents-desk" ]; then rm -f "$LINK_DIR/currents-desk"; fi
-  rm -rf "$APP" "$APP.prev" "$BIN" "$PREFIX/node" "$ENV_FILE" "$PREFIX/desk.pid"
+  rm -rf "$APP" "$APP.prev" "$BIN" "$PREFIX/node" "$ENV_FILE" "$PREFIX/desk.pid" "$PREFIX/install.state"
   say "removed the program"
   say "kept your data in $DATA (it holds your settings and encrypted keys)"
   say "to delete that too: rm -rf \"$DATA\""
@@ -257,6 +257,27 @@ echo
 
 mkdir -p "$PREFIX" "$DATA" "$LOGS" "$BIN"
 chmod 700 "$DATA"
+
+# The install is a state machine, recorded in install.state so an install cut
+# short (power cut, Ctrl-C, closed terminal) is finished or undone by the next run:
+#
+#   installed | (none) --> staging --> swapped --> installed
+#                             |            `--no answer--> rolled-back
+#                             `--failure--> (stage removed; previous copy untouched)
+#
+#   On start: swapped with a previous copy  -> put the previous copy back first.
+#             staging                       -> remove the half-made stage.
+STATE_FILE="$PREFIX/install.state"
+set_state() { printf '%s\n' "$1" > "$STATE_FILE"; }
+case "$(cat "$STATE_FILE" 2>/dev/null || echo none)" in
+  swapped)
+    if [ -d "$APP.prev" ]; then
+      say "the last install stopped half way: putting the earlier version back first"
+      rm -rf "$APP"; mv "$APP.prev" "$APP"
+    fi
+    ;;
+  staging) rm -rf "$PREFIX"/.stage.* ;;
+esac
 
 # 1. Node -------------------------------------------------------------------
 node_ok() { # path
@@ -310,6 +331,7 @@ fi
 [ -n "$ENGINE_PATH" ] || fail "There is no engine for this computer next to the installer. Use a release archive (the one-line install in the README downloads it), or install Go 1.24 and run this again from a checkout."
 
 # 3. Stage ------------------------------------------------------------------
+set_state staging
 STAGE="$PREFIX/.stage.$$"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
@@ -345,6 +367,7 @@ chmod 600 "$DATA/install.secret"
 stop_running
 if [ -d "$APP" ]; then rm -rf "$APP.prev"; mv "$APP" "$APP.prev"; fi
 mv "$STAGE" "$APP"
+set_state swapped
 trap - EXIT
 
 install -m 0755 "$APP/currents-desk" "$BIN/currents-desk"
@@ -453,12 +476,14 @@ URL="http://$HOST:$PORT"
 OPEN_URL="${SERVER_ORIGIN:-$URL}"
 if [ "$KIND" = none ]; then
   rm -rf "$APP.prev"
+  set_state installed
   echo
   echo "Installed, not started. Start it with: currents-desk start"
   exit 0
 fi
 if health; then
   rm -rf "$APP.prev"
+  set_state installed
   say "running and answering on $URL"
 else
   stop_running
@@ -467,6 +492,7 @@ else
     mv "$APP.prev" "$APP"
     install -m 0755 "$APP/currents-desk" "$BIN/currents-desk" 2>/dev/null || true
     "$BIN/currents-desk" start --quiet 2>/dev/null || true
+    set_state rolled-back
     fail "The new version did not start, so the previous one is back in place. The log is in $LOGS."
   fi
   fail "It did not start. The log is in $LOGS (or run: currents-desk logs)."

@@ -36,4 +36,5 @@ Everything a user would notice, newest first. Versions follow
   desk's own address.
 
 ### Project
-- `SECURITY.md`, `CONTRIBUTING.md`, issue templates and this changelog.
+- `SECURITY.md`, `CONTRIBUTING.md`, issue templates, this changelog, and `docs/LIFECYCLES.md`, which draws the install, running, session and sign-in state machines.
+- An install cut short is finished or undone by the next run, and `currents-desk status` says so.

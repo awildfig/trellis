@@ -187,3 +187,35 @@ test("a desk on this computer still needs no password", async (t) => {
   assert.equal((await call(desk.port, "GET", "/api/accounts", { host })).status, 200);
   assert.deepEqual((await call(desk.port, "GET", "/api/auth/session", { host })).json, { authed: true, enabled: false, localOnly: true, ok: true });
 });
+
+test("the session state machine", async () => {
+  const { nextSession } = await import("../src/http/auth.ts");
+  const H = 60 * 60 * 1000;
+  const start = { kind: "active", created: 0, seen: 0 };
+  assert.deepEqual(nextSession(start, { type: "use", now: H }), { kind: "active", created: 0, seen: H });
+  assert.deepEqual(nextSession(start, { type: "use", now: 13 * H }), { kind: "ended", reason: "idle" });
+  let s = start;
+  for (let t = 10 * H; t <= 7 * 24 * H; t += 10 * H) s = nextSession(s, { type: "use", now: t });
+  assert.equal(nextSession(s, { type: "use", now: 7 * 24 * H + 1 }).reason, "expired", "used every 10 hours, it still ends after 7 days");
+  assert.deepEqual(nextSession(start, { type: "sign-out" }), { kind: "ended", reason: "signed-out" });
+  assert.deepEqual(nextSession(start, { type: "password-changed" }), { kind: "ended", reason: "password-changed" });
+  const ended = { kind: "ended", reason: "signed-out" };
+  assert.equal(nextSession(ended, { type: "use", now: 1 }), ended, "ended is final");
+});
+
+test("the sign-in attempt state machine", async () => {
+  const { nextAttempt } = await import("../src/http/auth.ts");
+  const M = 60 * 1000;
+  let s = { kind: "open", failures: [] };
+  for (let i = 0; i < 4; i++) s = nextAttempt(s, { type: "fail", now: i * M });
+  assert.equal(s.kind, "open");
+  assert.equal(s.failures.length, 4);
+  // Failures older than 15 minutes do not count.
+  assert.equal(nextAttempt(s, { type: "fail", now: 16 * M }).kind, "open");
+  s = nextAttempt(s, { type: "fail", now: 4 * M });
+  assert.deepEqual(s, { kind: "locked", until: 19 * M });
+  assert.equal(nextAttempt(s, { type: "check", now: 18 * M }), s, "still locked before the time is up");
+  assert.equal(nextAttempt(s, { type: "succeed" }), s, "a success cannot unlock it early");
+  assert.deepEqual(nextAttempt(s, { type: "check", now: 19 * M }), { kind: "open", failures: [] });
+  assert.deepEqual(nextAttempt({ kind: "open", failures: [1, 2] }, { type: "succeed" }), { kind: "open", failures: [] });
+});
