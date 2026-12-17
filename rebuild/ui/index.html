@@ -2621,6 +2621,16 @@ screen({
     const shown = [];
     const realShow = actionLog.show.bind(actionLog);
     actionLog.show = (...args) => { shown.push(args); realShow(...args); };
+    // A close that went through only in part, or could not be confirmed, is
+    // shown as a warning, not as done.
+    const closeOutcome = (result) => {
+      const c = result.ok && result.data ? result.data.close : null;
+      if (!c || c.complete !== false) return result;
+      const message = c.confirmed
+        ? `Only ${c.filledQty} of ${c.qty} was closed. Bybit cancelled the rest, so part of the position is still open.`
+        : "The close was sent, but Bybit has not confirmed the fill yet. Check the position before trying again.";
+      return { ...result, ok: false, status: 409, kind: "refused", message };
+    };
     const again = () => { globalThis.DESK.positionsCarry = shown.slice(-1); globalThis.DESK.route(); };
 
     const tilesRow = globalThis.DESK.strip([
@@ -2649,7 +2659,8 @@ screen({
         if (!confirm("Cancel every open order and close every position on this account at market price?")) return;
         const result = await api("/api/trade/close-all", { method: "POST", body: { ctx, confirm: true } });
         const problems = result.ok ? result.data.closeAll.problems : [];
-        actionLog.show(result, "Close everything", problems.length ? `done, with problems: ${problems.join(" ")}` : "every order is cancelled and every position closed.");
+        actionLog.show(problems.length ? { ...result, ok: false, status: 409, kind: "refused", message: `Not everything was closed. ${problems.join(" ")}` } : result,
+          "Close everything", "every order is cancelled and every position closed.");
         again();
       }, { kind: "danger", sm: true }) : null },
       table({
@@ -2668,11 +2679,11 @@ screen({
           { k: "close", label: "", get: (r) => h("div.rowacts", null,
             button("Close half", async () => {
               const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side, fraction: 0.5 } });
-              actionLog.show(result, `Half of ${r.symbol}`, "closed."); again();
+              actionLog.show(closeOutcome(result), `Half of ${r.symbol}`, "closed."); again();
             }, { kind: "quiet", sm: true }),
             button("Close", async () => {
               const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } });
-              actionLog.show(result, r.symbol, "closed at market."); again();
+              actionLog.show(closeOutcome(result), r.symbol, "closed at market."); again();
             }, { kind: "ghost", sm: true })) },
         ],
         rows: a.positions,
@@ -2851,7 +2862,7 @@ screen({
       const down = (side === "long") === isStop;
       return ref * (down ? 1 - pct / 100 : 1 + pct / 100);
     };
-    const helpers = () => {
+    const helpers = (opts) => {
       const ref = refPrice();
       const size = Number(sizeInput.value);
       const lev = Number(levInput.value) || 1;
@@ -2868,7 +2879,8 @@ screen({
       const target = levelFor(Number(targetInput.value), false);
       stopHelp.textContent = stop ? `Stop at about ${fmt.price(stop)}` : "No stop";
       targetHelp.textContent = target ? `Target at about ${fmt.price(target)}` : "No target";
-      previewBox.replaceChildren();
+      // A change to the ticket voids the preview; a background price refresh does not.
+      if (!(opts && opts.keepPreview === true)) previewBox.replaceChildren();
     };
     for (const input of [sizeInput, priceInput, levInput, stopInput, targetInput]) input.addEventListener("input", helpers);
     levInput.addEventListener("change", () => localStorage.setItem("desk.lev", levInput.value));
@@ -3115,7 +3127,7 @@ screen({
       loadBook();
       // The ticket's helper text uses this price too.
       api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`).then((info) => {
-        if (info.ok && info.data.ticker) { ticker = info.data.ticker; helpers(); }
+        if (info.ok && info.data.ticker) { ticker = info.data.ticker; helpers({ keepPreview: true }); }
       });
     }, 4000);
   },
