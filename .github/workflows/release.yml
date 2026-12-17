@@ -1,12 +1,15 @@
-# Builds and publishes a release when a version tag (v1.2.3) is pushed.
+# Builds a release and prepares it as an unpublished draft (on a v1.2.3 tag, or by hand).
 #
 # 1. Builds the engine for Linux, macOS and Windows on both processor types and
 #    packs one archive each, plus SHA256SUMS.txt and the two installers, then the
 #    double-click installers (.dmg, setup .exe, .deb) from those archives.
 # 2. Installs those exact files on Linux, macOS and Windows (install-test.yml).
 # 3. Creates a DRAFT GitHub release with the files and a signed build provenance
-#    attestation. Nothing is public until a maintainer presses Publish on the
-#    draft; the one-line installers only ever download the latest published one.
+#    attestation as soon as the archives exist, then adds the double-click
+#    installers when they are built. Run it by hand with draft ticked to make the
+#    draft without a tag. Nothing is public until a maintainer presses Publish
+#    (after every check is green); the one-line installers only ever download the
+#    latest published, non-pre-release one.
 name: Release
 
 on:
@@ -15,8 +18,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build for a dry run (no release is created), e.g. 1.0.0"
+        description: "Version to build, e.g. 1.0.0"
         required: true
+      draft:
+        description: "Also create or refresh the unpublished draft release v<version>"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,17 +72,57 @@ jobs:
     with:
       artifact: release-dist
 
-  publish:
-    name: Create the draft release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, install, packages]
+  # The draft is made as soon as the archives are built, so it never waits on
+  # GitHub's macOS queue; the tests above still run, and nobody should press
+  # Publish until they are green. The tag itself is only created on Publish.
+  draft:
+    name: Create or refresh the draft release
+    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.draft == 'true'
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
       attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: v${{ needs.build.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Create the draft, or replace a draft's files
+        run: |
+          notes="$(awk -v v="## $VERSION" '$0 ~ "^## " { p = index($0, v) == 1; next } p' CHANGELOG.md)"
+          [ -n "$notes" ] || notes="$(awk '/^## Unreleased/ { p = 1; next } /^## / { p = 0 } p' CHANGELOG.md)"
+          [ -n "$notes" ] || notes="See CHANGELOG.md."
+          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "$state" in
+            none) gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" --title "Trellis $VERSION" --notes "$notes" ;;
+            true) gh release edit "$TAG" --target "$GITHUB_SHA" --notes "$notes"
+                  gh release upload "$TAG" dist/* --clobber ;;
+            *) echo "$TAG is already published; a published release is never changed." >&2; exit 1 ;;
+          esac
+
+  packages-to-draft:
+    name: Add the double-click installers to the draft
+    needs: [build, draft, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
       - uses: actions/download-artifact@v4
         with:
           name: release-dist
@@ -84,21 +131,14 @@ jobs:
         with:
           pattern: packages-*
           merge-multiple: true
-          path: dist
-      - name: Add the double-click installers to the checksum list
-        working-directory: dist
-        run: |
-          for f in *.dmg *.exe *.deb; do sha256sum "$f"; done >> SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          path: packages
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/*
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          subject-path: packages/*
+      - name: Upload them with the full checksum list
         run: |
-          notes="$(awk -v v="## $VERSION" '$0 ~ "^## " { p = index($0, v) == 1; next } p' CHANGELOG.md)"
-          [ -n "$notes" ] || notes="See CHANGELOG.md."
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Trellis $VERSION" --notes "$notes"
+          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is not a draft" >&2; exit 1; }
+          (cd packages && sha256sum *.dmg *.exe *.deb) >> dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+          gh release upload "$TAG" packages/* dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
