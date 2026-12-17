@@ -1,0 +1,745 @@
+/**
+ * Bybit V5, USDT perpetuals (`category=linear`).
+ *
+ * Written from Bybit's public V5 API documents (bybit-exchange.github.io/docs/v5),
+ * checked 17 December 2026. Demo Trading uses `api-demo.bybit.com` with a key
+ * made inside the Demo Trading account; the two must never be mixed.
+ *
+ * Rules this adapter keeps:
+ *
+ *  - Every request goes through `Transport`, which adds the Bybit broker header
+ *    (`bybit-broker.ts`) to every Bybit call.
+ *  - Signing: `HMAC_SHA256(secret, timestamp + apiKey + recvWindow + payload)`
+ *    in hex, where `payload` is the query string for GET and the exact JSON body
+ *    for POST. One clock resync and one replay on a timestamp refusal (10002),
+ *    with the same `orderLinkId`, so a replay can never become a second order.
+ *  - A refusal Bybit states (`retCode` other than 0) is `rejected`. A lost answer,
+ *    a 5xx, or an internal-error code is `ambiguous`: the order may exist, so the
+ *    caller looks it up by `orderLinkId` instead of sending it again.
+ *  - Position mode is read from the exchange, never assumed: one-way rows carry
+ *    `positionIdx` 0, hedge rows carry 1 (long) and 2 (short).
+ */
+
+import {
+  asNumber,
+  asText,
+  encodeQuery,
+  hmacSha256,
+  isSuccessStatus,
+  type FetchLike,
+  Transport,
+  VenueHttpError,
+} from "./wire.ts";
+import {
+  type AccountPositionMode,
+  type AccountUsage,
+  type ClientIdLookup,
+  type Instrument,
+  type MarketRules,
+  type OrderRequest,
+  type OrderState,
+  type PlacedOrder,
+  type Position,
+  type PositionSide,
+  VenueOrderUnreadable,
+  VenueRefusal,
+  VenueSubmitError,
+  type VenueAdapter,
+} from "./types.ts";
+
+export const BYBIT_MAINNET = "https://api.bybit.com";
+export const BYBIT_DEMO = "https://api-demo.bybit.com";
+
+/** Bybit's `orderLinkId` grammar: up to 36 letters, digits, `-` and `_`. */
+const LINK_ID = /^[A-Za-z0-9_-]{1,36}$/;
+
+/** Codes that mean "the exchange may or may not have done it". */
+const AMBIGUOUS_CODES = new Set([10000, 10016, 10019, 170007]);
+
+/** "Nothing changed" answers that are success for an idempotent setting. */
+const UNCHANGED_CODES = new Set([110043, 34040, 110025]);
+
+const INSTRUMENTS_TTL_MS = 10 * 60_000;
+const RECV_WINDOW = 10_000;
+
+/** A Bybit refusal with its own code, so the page can say it in plain words. */
+export class BybitError extends Error {
+  readonly retCode: number;
+  readonly path: string;
+
+  constructor(path: string, retCode: number, message: string) {
+    super(`bybit ${retCode}: ${message}`);
+    this.name = "BybitError";
+    this.retCode = retCode;
+    this.path = path;
+  }
+}
+
+/** What `/v5/user/query-api` says about a key. Real accounts only. */
+export interface BybitKeyInfo {
+  readonly readOnly: boolean;
+  readonly canTrade: boolean;
+  readonly canWithdraw: boolean;
+  readonly ipBound: boolean;
+  readonly unified: boolean;
+  readonly expiresAt: string | null;
+  readonly permissions: Record<string, string[]>;
+}
+
+export interface BybitWallet {
+  readonly equity: number | null;
+  readonly walletBalance: number | null;
+  readonly available: number | null;
+  readonly initialMargin: number | null;
+  readonly maintenanceMargin: number | null;
+  readonly unrealisedPnl: number | null;
+  readonly accountType: string;
+  readonly usdt: { equity: number | null; walletBalance: number | null } | null;
+}
+
+export interface BybitPosition {
+  readonly symbol: string;
+  readonly side: PositionSide;
+  readonly positionIdx: 0 | 1 | 2;
+  readonly size: number;
+  readonly sizeText: string;
+  readonly avgPrice: number;
+  readonly markPrice: number | null;
+  readonly liqPrice: number | null;
+  readonly leverage: number | null;
+  readonly positionValue: number | null;
+  readonly unrealisedPnl: number | null;
+  readonly takeProfit: number | null;
+  readonly stopLoss: number | null;
+  readonly initialMargin: number | null;
+  readonly createdTime: number | null;
+  readonly updatedTime: number | null;
+}
+
+export interface BybitOpenOrder {
+  readonly orderId: string;
+  readonly orderLinkId: string;
+  readonly symbol: string;
+  readonly side: "buy" | "sell";
+  readonly orderType: string;
+  readonly price: number | null;
+  readonly qty: number;
+  readonly filled: number;
+  readonly reduceOnly: boolean;
+  readonly triggerPrice: number | null;
+  readonly stopOrderType: string;
+  readonly status: string;
+  readonly positionIdx: number;
+  readonly createdTime: number | null;
+}
+
+export interface BybitClosedTrade {
+  readonly symbol: string;
+  readonly side: PositionSide;
+  readonly qty: number;
+  readonly entry: number | null;
+  readonly exit: number | null;
+  readonly pnl: number | null;
+  readonly leverage: number | null;
+  readonly orderId: string;
+  readonly closedAt: number | null;
+}
+
+export interface BybitRules extends MarketRules {
+  readonly minLeverage: number;
+  readonly maxLeverage: number;
+  readonly leverageStep: number;
+  readonly maxMarketQty: number | null;
+  readonly minNotionalValue: number | null;
+}
+
+export interface BybitOrderRequest {
+  readonly symbol: string;
+  readonly side: "buy" | "sell";
+  readonly type: "market" | "limit";
+  readonly qty: string;
+  readonly price?: string;
+  readonly positionIdx: 0 | 1 | 2;
+  readonly orderLinkId: string;
+  readonly reduceOnly?: boolean;
+  readonly postOnly?: boolean;
+  readonly takeProfit?: string;
+  readonly stopLoss?: string;
+}
+
+export interface BybitOptions {
+  readonly baseUrl?: string;
+  readonly demo?: boolean;
+  readonly fetch?: FetchLike;
+  readonly now?: () => number;
+  readonly timeoutMs?: number;
+}
+
+function rowOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function listOf(result: unknown): Record<string, unknown>[] {
+  const list = rowOf(result).list;
+  return Array.isArray(list) ? list.map(rowOf) : [];
+}
+
+function positive(value: unknown): number | null {
+  const n = asNumber(value);
+  return n !== null && n > 0 ? n : null;
+}
+
+function stepDecimals(step: string): number {
+  const text = step.includes("e-") ? Number(step).toFixed(20).replace(/0+$/, "") : step;
+  const dot = text.indexOf(".");
+  return dot < 0 ? 0 : text.length - dot - 1;
+}
+
+/**
+ * Round a number down (or to nearest) onto a step and write it the way Bybit
+ * wants it: plain decimal text, no exponent, no float dust.
+ */
+export function onStep(value: number, stepText: string, mode: "down" | "nearest" = "down"): string {
+  const step = Number(stepText);
+  if (!(step > 0) || !Number.isFinite(value)) return "";
+  const decimals = stepDecimals(stepText);
+  const scale = 10 ** decimals;
+  const units = Math.round(step * scale);
+  const raw = value * scale / units;
+  const count = mode === "down" ? Math.floor(raw + 1e-9) : Math.round(raw);
+  return ((count * units) / scale).toFixed(decimals);
+}
+
+export class BybitVenue implements VenueAdapter {
+  readonly venue = "bybit" as const;
+  readonly label = "Bybit";
+  readonly demo: boolean;
+
+  private readonly apiKey: string;
+  private readonly apiSecret: string;
+  private readonly transport: Transport;
+  private readonly nowFn: () => number;
+  private offsetMs = 0;
+  private synced = false;
+  private rules = new Map<string, BybitRules>();
+  private rulesAt = 0;
+  private rulesLoading: Promise<void> | null = null;
+
+  constructor(apiKey: string, apiSecret: string, options: BybitOptions = {}) {
+    if (!apiKey || !apiSecret) throw new VenueRefusal("bybit: apiKey and apiSecret are required");
+    this.apiKey = apiKey;
+    this.apiSecret = apiSecret;
+    this.demo = options.demo === true;
+    this.nowFn = options.now ?? Date.now;
+    this.transport = new Transport({
+      venue: "bybit",
+      baseUrl: options.baseUrl ?? (this.demo ? BYBIT_DEMO : BYBIT_MAINNET),
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /* ---------------------------------------------------------------- wire */
+
+  private now(): number {
+    return this.nowFn() + this.offsetMs;
+  }
+
+  /** Read Bybit's clock once, so a computer whose clock drifts can still sign. */
+  async syncClock(): Promise<void> {
+    const sentAt = this.nowFn();
+    const answer = await this.transport.json({ method: "GET", path: "/v5/market/time" });
+    const receivedAt = this.nowFn();
+    const body = rowOf(answer.body);
+    const nano = asText(rowOf(body.result).timeNano);
+    const serverMs = nano ? Number(nano.slice(0, -6)) : asNumber(body.time);
+    if (!isSuccessStatus(answer.status) || serverMs === null || !Number.isFinite(serverMs)) {
+      throw new Error("bybit: could not read the exchange clock");
+    }
+    this.offsetMs = Math.round(serverMs - (sentAt + receivedAt) / 2);
+    this.synced = true;
+  }
+
+  sign(timestamp: string, payload: string): string {
+    return hmacSha256(this.apiSecret, `${timestamp}${this.apiKey}${RECV_WINDOW}${payload}`, "hex");
+  }
+
+  /**
+   * One signed call. GET reads answer with the result or throw a `BybitError`
+   * (or a transport error). POST mutations throw `VenueSubmitError` so the
+   * caller knows whether the order can exist.
+   */
+  private async call(
+    method: "GET" | "POST",
+    path: string,
+    params: Record<string, unknown> = {},
+    options: { beforeSend?: () => void; replay?: boolean; mutation?: boolean } = {},
+  ): Promise<unknown> {
+    if (!this.synced) await this.syncClock().catch(() => undefined);
+    const timestamp = String(Math.floor(this.now()));
+    const query = method === "GET" ? encodeQuery(params) : "";
+    const body = method === "POST" ? JSON.stringify(params) : "";
+    const signature = this.sign(timestamp, method === "GET" ? query : body);
+    const mutation = options.mutation ?? method === "POST";
+    let answer;
+    try {
+      answer = await this.transport.json({
+        method,
+        path,
+        query,
+        body: body || undefined,
+        beforeSend: options.beforeSend,
+        headers: {
+          "X-BAPI-API-KEY": this.apiKey,
+          "X-BAPI-TIMESTAMP": timestamp,
+          "X-BAPI-RECV-WINDOW": String(RECV_WINDOW),
+          "X-BAPI-SIGN": signature,
+          ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+        },
+      });
+    } catch (error) {
+      if (mutation) throw new VenueSubmitError("ambiguous", (error as Error)?.message ?? String(error), error);
+      throw error;
+    }
+
+    const envelope = rowOf(answer.body);
+    const retCode = asNumber(envelope.retCode);
+    if (!isSuccessStatus(answer.status) || answer.bodyUnreadable || retCode === null) {
+      const error = new VenueHttpError(`bybit ${path}: HTTP ${answer.status}`, {
+        status: answer.status,
+        bodyUnreadable: answer.bodyUnreadable === true || retCode === null,
+      });
+      if (mutation) {
+        // A 4xx with no Bybit envelope never reached the matching engine; a 5xx or
+        // an unreadable body might have.
+        const ambiguous = error.ambiguous || answer.status === 0 || retCode === null;
+        throw new VenueSubmitError(ambiguous ? "ambiguous" : "rejected", error.message, error);
+      }
+      throw error;
+    }
+    if (retCode === 0) return envelope.result;
+
+    const message = asText(envelope.retMsg) || "refused";
+    if (retCode === 10002 && !options.replay) {
+      await this.syncClock();
+      return this.call(method, path, params, { ...options, replay: true });
+    }
+    const error = new BybitError(path, retCode, message);
+    if (mutation) {
+      if (UNCHANGED_CODES.has(retCode)) return null;
+      throw new VenueSubmitError(AMBIGUOUS_CODES.has(retCode) ? "ambiguous" : "rejected", error.message, error);
+    }
+    throw error;
+  }
+
+  /* ------------------------------------------------------- key and account */
+
+  /**
+   * What the key is allowed to do. Bybit Demo Trading does not serve this read,
+   * so a demo account answers `null` and the caller checks it by reading the
+   * wallet instead (demo money cannot be withdrawn anyway).
+   */
+  async keyInfo(): Promise<BybitKeyInfo | null> {
+    let result: unknown;
+    try {
+      result = await this.call("GET", "/v5/user/query-api");
+    } catch (error) {
+      if (this.demo) return null;
+      throw error;
+    }
+    const row = rowOf(result);
+    const permissions: Record<string, string[]> = {};
+    for (const [group, list] of Object.entries(rowOf(row.permissions))) {
+      permissions[group] = Array.isArray(list) ? list.map((item) => asText(item)).filter(Boolean) : [];
+    }
+    const contract = [...(permissions.ContractTrade ?? []), ...(permissions.Derivatives ?? [])];
+    const withdraw = Object.values(permissions).some((list) => list.some((item) => /withdraw/i.test(item)));
+    const ips = Array.isArray(row.ips) ? row.ips.map((ip) => asText(ip)) : [];
+    return {
+      readOnly: asNumber(row.readOnly) === 1,
+      canTrade: asNumber(row.readOnly) !== 1 && contract.some((item) => /order|position|derivatives/i.test(item)),
+      canWithdraw: withdraw,
+      ipBound: ips.length > 0 && !ips.includes("*"),
+      unified: asNumber(row.uta) === 1 || asNumber(row.unified) === 1,
+      expiresAt: asText(row.expiredAt) || null,
+      permissions,
+    };
+  }
+
+  /** The unified trading account's wallet, in USD terms. */
+  async wallet(): Promise<BybitWallet> {
+    const result = await this.call("GET", "/v5/account/wallet-balance", { accountType: "UNIFIED" });
+    const row = listOf(result)[0];
+    if (!row) throw new VenueOrderUnreadable("bybit: the wallet answer had no account in it");
+    const coins = Array.isArray(row.coin) ? row.coin.map(rowOf) : [];
+    const usdt = coins.find((coin) => asText(coin.coin) === "USDT");
+    return {
+      equity: asNumber(row.totalEquity),
+      walletBalance: asNumber(row.totalWalletBalance),
+      available: asNumber(row.totalAvailableBalance),
+      initialMargin: asNumber(row.totalInitialMargin),
+      maintenanceMargin: asNumber(row.totalMaintenanceMargin),
+      unrealisedPnl: asNumber(row.totalPerpUPL),
+      accountType: asText(row.accountType) || "UNIFIED",
+      usdt: usdt ? { equity: asNumber(usdt.equity), walletBalance: asNumber(usdt.walletBalance) } : null,
+    };
+  }
+
+  /** Account-wide margin mode: `REGULAR_MARGIN` (cross), `ISOLATED_MARGIN` or `PORTFOLIO_MARGIN`. */
+  async marginMode(): Promise<string | null> {
+    try {
+      const result = rowOf(await this.call("GET", "/v5/account/info"));
+      return asText(result.marginMode) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async balances(): Promise<AccountUsage> {
+    const wallet = await this.wallet();
+    const used = wallet.initialMargin;
+    return {
+      equityUsd: wallet.equity,
+      walletBalanceUsd: wallet.walletBalance,
+      marginUsedUsd: used,
+      marginUsedPct: used !== null && wallet.equity ? (used / wallet.equity) * 100 : null,
+    };
+  }
+
+  /* ----------------------------------------------------------- positions */
+
+  /** Every open USDT perpetual position, or every row for one symbol (empty rows included). */
+  async openPositions(symbol?: string): Promise<BybitPosition[]> {
+    const out: BybitPosition[] = [];
+    let cursor = "";
+    for (let page = 0; page < 20; page += 1) {
+      const result = await this.call("GET", "/v5/position/list", {
+        category: "linear",
+        ...(symbol ? { symbol } : { settleCoin: "USDT" }),
+        limit: 200,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const row of listOf(result)) {
+        const idx = asNumber(row.positionIdx);
+        const sideText = asText(row.side);
+        const size = asNumber(row.size) ?? 0;
+        if (idx !== 0 && idx !== 1 && idx !== 2) continue;
+        if (!symbol && !(size > 0)) continue;
+        const side: PositionSide = idx === 1 ? "long" : idx === 2 ? "short" : sideText === "Sell" ? "short" : "long";
+        out.push({
+          symbol: asText(row.symbol),
+          side,
+          positionIdx: idx,
+          size,
+          sizeText: asText(row.size) || "0",
+          avgPrice: asNumber(row.avgPrice) ?? 0,
+          markPrice: positive(row.markPrice),
+          liqPrice: positive(row.liqPrice),
+          leverage: positive(row.leverage),
+          positionValue: asNumber(row.positionValue),
+          unrealisedPnl: asNumber(row.unrealisedPnl),
+          takeProfit: positive(row.takeProfit),
+          stopLoss: positive(row.stopLoss),
+          initialMargin: asNumber(row.positionIM),
+          createdTime: asNumber(row.createdTime),
+          updatedTime: asNumber(row.updatedTime),
+        });
+      }
+      cursor = asText(rowOf(result).nextPageCursor);
+      if (!cursor || symbol) break;
+    }
+    return out;
+  }
+
+  async positions(): Promise<Position[]> {
+    return (await this.openPositions()).map((row) => ({
+      symbol: row.symbol,
+      side: row.side,
+      size: row.size,
+      avgEntry: row.avgPrice,
+      leverage: row.leverage,
+    }));
+  }
+
+  /** One-way or hedge, for one symbol, read from the exchange's own rows. */
+  async symbolPositionMode(symbol: string): Promise<"one-way" | "hedge"> {
+    const rows = await this.openPositions(symbol);
+    if (rows.some((row) => row.positionIdx === 1 || row.positionIdx === 2)) return "hedge";
+    if (rows.some((row) => row.positionIdx === 0)) return "one-way";
+    throw new VenueOrderUnreadable(`bybit: ${symbol} came back with no position rows, so its position mode is unknown`);
+  }
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    try {
+      return await this.symbolPositionMode("BTCUSDT");
+    } catch {
+      return "unknown";
+    }
+  }
+
+  /** Bybit's index for a leg, given the symbol's mode. */
+  static positionIdx(mode: "one-way" | "hedge", side: PositionSide): 0 | 1 | 2 {
+    if (mode === "one-way") return 0;
+    return side === "long" ? 1 : 2;
+  }
+
+  /* -------------------------------------------------------------- rules */
+
+  private async loadRules(): Promise<void> {
+    if (this.rules.size && this.nowFn() - this.rulesAt < INSTRUMENTS_TTL_MS) return;
+    if (this.rulesLoading) return this.rulesLoading;
+    this.rulesLoading = (async () => {
+      const next = new Map<string, BybitRules>();
+      let cursor = "";
+      for (let page = 0; page < 10; page += 1) {
+        const query = encodeQuery({ category: "linear", limit: 1000, ...(cursor ? { cursor } : {}) });
+        const answer = await this.transport.json({ method: "GET", path: "/v5/market/instruments-info", query });
+        const envelope = rowOf(answer.body);
+        if (!isSuccessStatus(answer.status) || asNumber(envelope.retCode) !== 0) {
+          throw new Error("bybit: the list of pairs did not load");
+        }
+        for (const row of listOf(envelope.result)) {
+          const rules = parseRules(row);
+          if (rules) next.set(rules.symbol, rules);
+        }
+        cursor = asText(rowOf(envelope.result).nextPageCursor);
+        if (!cursor) break;
+      }
+      if (!next.size) throw new Error("bybit: the list of pairs came back empty");
+      this.rules = next;
+      this.rulesAt = this.nowFn();
+    })().finally(() => {
+      this.rulesLoading = null;
+    });
+    return this.rulesLoading;
+  }
+
+  async marketRules(symbol: string): Promise<BybitRules | null> {
+    await this.loadRules();
+    return this.rules.get(symbol.toUpperCase()) ?? null;
+  }
+
+  async instruments(): Promise<Instrument[]> {
+    await this.loadRules();
+    return [...this.rules.values()].map((rules) => ({ ...rules, market: "futures" as const }));
+  }
+
+  /* -------------------------------------------------------------- orders */
+
+  /** Set both legs' leverage. "Already set" counts as done. */
+  async setLeverage(symbol: string, leverage: number): Promise<void> {
+    const text = String(leverage);
+    await this.call("POST", "/v5/position/set-leverage", {
+      category: "linear",
+      symbol,
+      buyLeverage: text,
+      sellLeverage: text,
+    });
+  }
+
+  /** Place an order, optionally with a stop and target attached to the position. */
+  async createOrder(request: BybitOrderRequest, beforeSend?: () => void): Promise<PlacedOrder> {
+    if (!LINK_ID.test(request.orderLinkId)) {
+      throw VenueSubmitError.beforeOrderDispatch(`bybit: order id ${request.orderLinkId} is not one Bybit accepts`);
+    }
+    if (request.type === "limit" && !request.price) {
+      throw VenueSubmitError.beforeOrderDispatch("bybit: a limit order needs a price");
+    }
+    const attach = !request.reduceOnly && (request.takeProfit || request.stopLoss);
+    const params: Record<string, unknown> = {
+      category: "linear",
+      symbol: request.symbol,
+      side: request.side === "buy" ? "Buy" : "Sell",
+      orderType: request.type === "market" ? "Market" : "Limit",
+      qty: request.qty,
+      ...(request.type === "limit" ? { price: request.price } : {}),
+      timeInForce: request.type === "market" ? "IOC" : request.postOnly ? "PostOnly" : "GTC",
+      positionIdx: request.positionIdx,
+      orderLinkId: request.orderLinkId,
+      ...(request.reduceOnly ? { reduceOnly: true } : {}),
+      ...(attach ? {
+        tpslMode: "Full",
+        ...(request.takeProfit ? { takeProfit: request.takeProfit, tpTriggerBy: "MarkPrice" } : {}),
+        ...(request.stopLoss ? { stopLoss: request.stopLoss, slTriggerBy: "MarkPrice" } : {}),
+      } : {}),
+    };
+    const result = rowOf(await this.call("POST", "/v5/order/create", params, { beforeSend }));
+    const orderId = asText(result.orderId);
+    if (!orderId) {
+      throw new VenueSubmitError("ambiguous", "bybit: the order was accepted with no order id");
+    }
+    return { orderId };
+  }
+
+  /** The `VenueAdapter` entry point, for the bot path. Hedge legs only. */
+  async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
+    const rules = await this.marketRules(request.symbol);
+    if (!rules) throw VenueSubmitError.beforeOrderDispatch(`bybit: ${request.symbol} is not a Bybit USDT perpetual`);
+    const mode = await this.symbolPositionMode(request.symbol);
+    const qty = onStep(request.qty, rules.qtyStepText ?? String(rules.qtyStep));
+    if (!qty || Number(qty) <= 0) throw VenueSubmitError.beforeOrderDispatch("bybit: the size rounds to zero");
+    return this.createOrder({
+      symbol: request.symbol,
+      side: request.side,
+      type: request.type,
+      qty,
+      ...(request.type === "limit" && request.price ? { price: onStep(request.price, rules.priceStepText ?? String(rules.priceStep), "nearest") } : {}),
+      positionIdx: BybitVenue.positionIdx(mode, request.positionSide),
+      orderLinkId: request.clientId ?? `cd-${Date.now().toString(36)}`,
+      reduceOnly: request.closing === true || request.reduceOnly === true,
+      postOnly: request.postOnly === true,
+    }, request.beforeSend);
+  }
+
+  async cancelOrder(symbol: string, orderId: string): Promise<void> {
+    await this.call("POST", "/v5/order/cancel", { category: "linear", symbol, orderId });
+  }
+
+  /** Change or remove the stop and target on a position. "0" removes one. */
+  async setTradingStop(input: {
+    symbol: string;
+    positionIdx: 0 | 1 | 2;
+    stopLoss?: string;
+    takeProfit?: string;
+  }): Promise<void> {
+    await this.call("POST", "/v5/position/trading-stop", {
+      category: "linear",
+      symbol: input.symbol,
+      tpslMode: "Full",
+      positionIdx: input.positionIdx,
+      ...(input.takeProfit !== undefined ? { takeProfit: input.takeProfit, tpTriggerBy: "MarkPrice" } : {}),
+      ...(input.stopLoss !== undefined ? { stopLoss: input.stopLoss, slTriggerBy: "MarkPrice" } : {}),
+    });
+  }
+
+  /** Cancel every open USDT perpetual order, or every order on one pair. */
+  async cancelAll(symbol?: string): Promise<void> {
+    await this.call("POST", "/v5/order/cancel-all", {
+      category: "linear",
+      ...(symbol ? { symbol } : { settleCoin: "USDT" }),
+    });
+  }
+
+  /** Closed trades as Bybit booked them, newest first (last 7 days unless a start is given). */
+  async closedPnl(options: { symbol?: string; startTime?: number; limit?: number } = {}): Promise<BybitClosedTrade[]> {
+    const result = await this.call("GET", "/v5/position/closed-pnl", {
+      category: "linear",
+      ...(options.symbol ? { symbol: options.symbol } : {}),
+      ...(options.startTime ? { startTime: options.startTime } : {}),
+      limit: Math.max(1, Math.min(100, options.limit ?? 50)),
+    });
+    return listOf(result).map((row) => ({
+      symbol: asText(row.symbol),
+      // Bybit names the closing order's side: a Sell closed a long.
+      side: (asText(row.side) === "Sell" ? "long" : "short") as PositionSide,
+      qty: asNumber(row.closedSize) ?? asNumber(row.qty) ?? 0,
+      entry: asNumber(row.avgEntryPrice),
+      exit: asNumber(row.avgExitPrice),
+      pnl: asNumber(row.closedPnl),
+      leverage: positive(row.leverage),
+      orderId: asText(row.orderId),
+      closedAt: asNumber(row.updatedTime) ?? asNumber(row.createdTime),
+    }));
+  }
+
+  async openOrders(symbol?: string): Promise<BybitOpenOrder[]> {
+    const result = await this.call("GET", "/v5/order/realtime", {
+      category: "linear",
+      ...(symbol ? { symbol } : { settleCoin: "USDT" }),
+      openOnly: 0,
+      limit: 50,
+    });
+    return listOf(result)
+      .filter((row) => ["New", "PartiallyFilled", "Untriggered"].includes(asText(row.orderStatus)))
+      .map((row) => ({
+        orderId: asText(row.orderId),
+        orderLinkId: asText(row.orderLinkId),
+        symbol: asText(row.symbol),
+        side: asText(row.side) === "Sell" ? "sell" : "buy",
+        orderType: asText(row.orderType),
+        price: positive(row.price),
+        qty: asNumber(row.qty) ?? 0,
+        filled: asNumber(row.cumExecQty) ?? 0,
+        reduceOnly: row.reduceOnly === true,
+        triggerPrice: positive(row.triggerPrice),
+        stopOrderType: asText(row.stopOrderType),
+        status: asText(row.orderStatus),
+        positionIdx: asNumber(row.positionIdx) ?? 0,
+        createdTime: asNumber(row.createdTime),
+      }));
+  }
+
+  private orderState(row: Record<string, unknown>): OrderState {
+    const status = asText(row.orderStatus);
+    const filledBase = asNumber(row.cumExecQty) ?? 0;
+    const filledQuote = asNumber(row.cumExecValue) ?? 0;
+    const avgPrice = asNumber(row.avgPrice) ?? (filledBase > 0 ? filledQuote / filledBase : 0);
+    const mapped = status === "Filled"
+      ? "filled"
+      : status === "PartiallyFilled"
+        ? "partial"
+        : status === "New" || status === "Untriggered" || status === "Created" || status === "Triggered"
+          ? "resting"
+          : "gone";
+    return {
+      status: mapped,
+      filledBase,
+      filledQuote,
+      avgPrice,
+      orderQty: asNumber(row.qty) ?? undefined,
+      orderPrice: positive(row.price) ?? undefined,
+      filledBaseStated: true,
+    };
+  }
+
+  /** Find an order by one of its ids: open and recent orders first, then history. */
+  private async findOrder(symbol: string, key: { orderId?: string; orderLinkId?: string }): Promise<Record<string, unknown> | null> {
+    const params = { category: "linear", symbol, ...key };
+    const live = listOf(await this.call("GET", "/v5/order/realtime", params));
+    if (live[0]) return live[0];
+    const past = listOf(await this.call("GET", "/v5/order/history", params));
+    return past[0] ?? null;
+  }
+
+  async getOrder(symbol: string, orderId: string): Promise<OrderState | null> {
+    const row = await this.findOrder(symbol, { orderId });
+    return row ? this.orderState(row) : null;
+  }
+
+  /** The order carrying our own id, so a lost answer is settled without resending. */
+  async getOrderByClientId(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    const row = await this.findOrder(symbol, { orderLinkId: clientId });
+    if (!row) return null;
+    return { orderId: asText(row.orderId), state: this.orderState(row) };
+  }
+}
+
+/** One instruments-info row as trading rules, or null for anything not a live USDT perpetual. */
+export function parseRules(row: Record<string, unknown>): BybitRules | null {
+  if (asText(row.contractType) !== "LinearPerpetual" || asText(row.quoteCoin) !== "USDT") return null;
+  if (asText(row.status) && asText(row.status) !== "Trading") return null;
+  const lot = rowOf(row.lotSizeFilter);
+  const price = rowOf(row.priceFilter);
+  const leverage = rowOf(row.leverageFilter);
+  const qtyStepText = asText(lot.qtyStep);
+  const priceStepText = asText(price.tickSize);
+  const qtyStep = Number(qtyStepText);
+  const priceStep = Number(priceStepText);
+  if (!(qtyStep > 0) || !(priceStep > 0)) return null;
+  return {
+    symbol: asText(row.symbol),
+    qtyStep,
+    priceStep,
+    qtyStepText,
+    priceStepText,
+    qtyStepMarketText: qtyStepText,
+    minQty: asNumber(lot.minOrderQty) ?? qtyStep,
+    minNotional: asNumber(lot.minNotionalValue),
+    minNotionalValue: asNumber(lot.minNotionalValue),
+    maxQty: asNumber(lot.maxOrderQty),
+    maxMarketQty: asNumber(lot.maxMktOrderQty),
+    minLeverage: asNumber(leverage.minLeverage) ?? 1,
+    maxLeverage: asNumber(leverage.maxLeverage) ?? 1,
+    leverageStep: asNumber(leverage.leverageStep) ?? 0.01,
+  };
+}

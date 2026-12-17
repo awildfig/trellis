@@ -1,0 +1,315 @@
+/**
+ * Manual trading on Bybit, end to end against the small practice Bybit in
+ * test/fake-bybit. No key and no internet are needed.
+ *
+ * What this proves: a key is checked before it is kept and a key that can
+ * withdraw is refused; the order sent is the one previewed; a stop and target
+ * go on the position; a lost answer is settled by looking the order up, never
+ * by sending it again; a stop that will not set is reported; closing works;
+ * and every request to Bybit carries the broker ID.
+ */
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, beforeEach, describe, test } from "node:test";
+
+import { startFakeBybit } from "./fake-bybit/server.mjs";
+import { TradingDesk, TradeRefusal } from "../src/trading/desk.ts";
+import { onStep, parseRules } from "../src/execution/bybit.ts";
+import { loadAccountStore } from "../src/state/account-store.ts";
+import { seedSettings } from "../src/state/store.ts";
+
+let bybit;
+before(async () => { bybit = await startFakeBybit(); });
+after(async () => { await bybit.close(); });
+
+function freshDesk() {
+  const dir = mkdtempSync(join(tmpdir(), "desk-bybit-"));
+  const dataFile = join(dir, "desk.json");
+  const accounts = loadAccountStore({ dataFile, env: {} });
+  const settings = seedSettings();
+  const desk = new TradingDesk({ accounts, settings, dataFile, bybitBaseUrl: bybit.url, sleep: async () => {} });
+  return { dir, dataFile, accounts, settings, desk };
+}
+
+async function connected(kind = "demo") {
+  const env = freshDesk();
+  const { account } = await env.desk.connect({ exchange: "bybit", kind, apiKey: bybit.key, apiSecret: bybit.secret });
+  return { ...env, ctx: account.ctx };
+}
+
+async function refusalOf(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    assert.ok(error instanceof TradeRefusal, `expected a TradeRefusal, got ${error}`);
+    return error;
+  }
+  assert.fail("expected a refusal");
+}
+
+beforeEach(() => bybit.reset());
+
+describe("rounding onto Bybit's steps", () => {
+  test("floors sizes and rounds prices without float dust", () => {
+    assert.equal(onStep(0.0047961, "0.001"), "0.004");
+    assert.equal(onStep(1234.56789, "0.01", "nearest"), "1234.57");
+    assert.equal(onStep(0.41237499, "0.00001", "nearest"), "0.41237");
+    assert.equal(onStep(0.3, "0.1"), "0.3");
+    assert.equal(onStep(17, "1"), "17");
+  });
+  test("only live USDT perpetuals become trading rules", () => {
+    assert.equal(parseRules({ symbol: "BTCUSD", contractType: "InversePerpetual", quoteCoin: "USD", priceFilter: { tickSize: "0.5" }, lotSizeFilter: { qtyStep: "1" } }), null);
+    const rules = parseRules({ symbol: "BTCUSDT", contractType: "LinearPerpetual", quoteCoin: "USDT", status: "Trading", priceFilter: { tickSize: "0.10" }, lotSizeFilter: { qtyStep: "0.001", minOrderQty: "0.001", minNotionalValue: "5" }, leverageFilter: { maxLeverage: "100" } });
+    assert.equal(rules.qtyStepText, "0.001");
+    assert.equal(rules.maxLeverage, 100);
+  });
+});
+
+describe("connecting an account", () => {
+  test("a Demo key is checked, sealed and shown on every screen", async () => {
+    const { desk, accounts, settings, dir, dataFile } = freshDesk();
+    const { account, check } = await desk.connect({ exchange: "bybit", kind: "demo", apiKey: bybit.key, apiSecret: bybit.secret });
+    assert.equal(account.kind, "demo");
+    assert.equal(check.equity, 10_000);
+    assert.equal(check.permissionsChecked, false, "Bybit Demo does not describe keys");
+    const stored = readFileSync(accounts.path, "utf8");
+    assert.ok(!stored.includes(bybit.key) && !stored.includes(bybit.secret), "the key is never written in plain text");
+    assert.equal(statSync(join(dir, "install.secret")).mode & 0o777, 0o600);
+    assert.equal(settings.accounts[0].venue, "bybit");
+    const context = settings.contexts[account.ctx];
+    assert.ok(context, "the account gets its own market");
+    for (const slot of Object.values(context.botSlots ?? {})) assert.equal(slot.enabled, false, "a new account never inherits a running bot");
+    assert.ok(JSON.parse(readFileSync(dataFile, "utf8")).accounts.length === 1, "the settings file is saved");
+    assert.equal(desk.list().length, 1);
+  });
+
+  test("the same key twice is refused", async () => {
+    const { desk } = await connected();
+    const again = await refusalOf(desk.connect({ exchange: "bybit", kind: "demo", apiKey: bybit.key, apiSecret: bybit.secret }));
+    assert.equal(again.code, "key-already-connected");
+  });
+
+  test("a wrong secret is refused with a plain reason", async () => {
+    const { desk } = freshDesk();
+    const error = await refusalOf(desk.connect({ exchange: "bybit", kind: "demo", apiKey: bybit.key, apiSecret: "WRONGSECRET0000000000" }));
+    assert.equal(error.code, "key-refused");
+    assert.match(error.message, /did not accept this key/);
+  });
+
+  test("a real key that can withdraw is refused", async () => {
+    bybit.state.demo = false;
+    bybit.state.keyPermissions = { ContractTrade: ["Order", "Position"], Wallet: ["AccountTransfer", "Withdraw"] };
+    const error = await refusalOf(freshDesk().desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret }));
+    assert.equal(error.code, "key-can-withdraw");
+  });
+
+  test("a read-only key and a key without contract orders are refused", async () => {
+    bybit.state.demo = false;
+    bybit.state.readOnly = 1;
+    assert.equal((await refusalOf(freshDesk().desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret }))).code, "key-read-only");
+    bybit.state.readOnly = 0;
+    bybit.state.keyPermissions = { Spot: ["SpotTrade"] };
+    assert.equal((await refusalOf(freshDesk().desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret }))).code, "key-cannot-trade");
+  });
+
+  test("a real key Bybit will not describe is not kept", async () => {
+    bybit.state.demo = true; // the fake refuses the key-info read
+    const error = await refusalOf(freshDesk().desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret }));
+    assert.equal(error.code, "key-unchecked");
+  });
+
+  test("a good real key is kept, with a note when it is not tied to an address", async () => {
+    bybit.state.demo = false;
+    const { check } = await freshDesk().desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret });
+    assert.equal(check.permissionsChecked, true);
+    assert.match(check.notes.join(" "), /not tied to an internet address/);
+  });
+
+  test("other exchanges are not offered yet", async () => {
+    const error = await refusalOf(freshDesk().desk.connect({ exchange: "binance", kind: "demo", apiKey: bybit.key, apiSecret: bybit.secret }));
+    assert.equal(error.code, "exchange-not-ready");
+  });
+
+  test("disconnecting deletes the key and the market", async () => {
+    const { desk, accounts, settings, ctx } = await connected();
+    await desk.remove(ctx.split(":")[0]);
+    assert.equal(accounts.list().length, 0);
+    assert.equal(settings.accounts.length, 0);
+    assert.equal(settings.contexts[ctx], undefined);
+  });
+});
+
+describe("trading by hand", () => {
+  test("preview, then place: the order sent is the one previewed, with stop and target on the position", async () => {
+    const { desk, ctx } = await connected();
+    const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "usdt", size: 500, leverage: 3, stop: 99_000, target: 109_000 });
+    assert.equal(preview.qty, "0.004");
+    assert.equal(preview.rounded, true);
+    assert.equal(preview.positionMode, "one-way");
+    const placed = await desk.place(preview.token);
+    assert.equal(placed.filledQty, 0.004);
+    assert.equal(placed.protection.ok, true);
+    const sent = bybit.state.orders[0];
+    assert.equal(sent.qty, "0.004");
+    assert.equal(sent.stopLoss, "99000.00");
+    assert.equal(sent.takeProfit, "109000.00");
+    assert.equal(sent.slTriggerBy, "MarkPrice");
+    assert.equal(bybit.state.leverage.BTCUSDT, 3);
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions[0].stopLoss, 99_000);
+    assert.equal(snapshot.positions[0].owner, "Terminal");
+    await assert.rejects(desk.place(preview.token), (error) => error.code === "preview-gone", "a preview is used once");
+  });
+
+  test("every request to Bybit carries the broker ID", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "short", type: "market", sizeMode: "qty", size: 0.5, leverage: 5 })).token);
+    assert.ok(bybit.state.requests.length > 5);
+    for (const request of bybit.state.requests) assert.equal(request.referer, "Jf000991", `${request.path} carried the broker ID`);
+  });
+
+  test("a lost answer is settled by looking the order up, never by sending it twice", async () => {
+    const { desk, ctx } = await connected();
+    const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "usdt", size: 300, leverage: 3 });
+    bybit.state.dropNextCreate = true;
+    const placed = await desk.place(preview.token);
+    assert.ok(placed.orderId.startsWith("fake-"));
+    const creates = bybit.state.requests.filter((r) => r.path === "/v5/order/create");
+    assert.equal(creates.length, 1, "exactly one order was sent");
+    const journal = desk.journalFor(ctx);
+    assert.match(journal[0].message, /found on Bybit by its id/);
+  });
+
+  test("a refusal is reported in plain words and journalled", async () => {
+    const { desk, ctx } = await connected();
+    const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "usdt", size: 300, leverage: 3 });
+    bybit.state.rejectNextCreate = [110007, "ab not enough for new order"];
+    const error = await refusalOf(desk.place(preview.token));
+    assert.equal(error.code, "order-refused");
+    assert.match(error.message, /not enough free margin/);
+    assert.equal(desk.journalFor(ctx)[0].outcome, "refused");
+  });
+
+  test("a stop that will not set is reported, and the position can be closed", async () => {
+    const { desk, ctx } = await connected();
+    bybit.state.ignoreAttachedStop = true;
+    bybit.state.failTradingStop = true;
+    const placed = await desk.place((await desk.preview({ ctx, symbol: "SOLUSDT", side: "long", type: "market", sizeMode: "usdt", size: 200, leverage: 2, stop: 200 })).token);
+    assert.equal(placed.protection.ok, false);
+    assert.match(placed.protection.message, /stop is not on Bybit/);
+    const closed = await desk.close({ ctx, symbol: "SOLUSDT", side: "long" });
+    assert.equal(closed.qty, "0.9");
+    assert.equal((await desk.snapshot(ctx, true)).positions.length, 0);
+  });
+
+  test("edit the stop, close half, then close the rest; Bybit books the result", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.01, leverage: 3, stop: 100_000 })).token);
+    await desk.protect({ ctx, symbol: "BTCUSDT", side: "long", stop: 102_000, target: 110_000 });
+    let position = (await desk.snapshot(ctx, true)).positions[0];
+    assert.equal(position.stopLoss, 102_000);
+    assert.equal(position.takeProfit, 110_000);
+    bybit.state.marks.BTCUSDT = 105_250.5;
+    await desk.close({ ctx, symbol: "BTCUSDT", side: "long", fraction: 0.5 });
+    position = (await desk.snapshot(ctx, true)).positions[0];
+    assert.equal(position.size, 0.005);
+    await desk.close({ ctx, symbol: "BTCUSDT", side: "long" });
+    const trades = await desk.closedTrades(ctx);
+    assert.equal(trades.length, 2);
+    assert.ok(Math.abs(trades.reduce((sum, t) => sum + t.pnl, 0) - 10) < 1e-6, "0.01 BTC up 1,000 is +10 USDT");
+  });
+
+  test("checks before sending: wrong-side stop, too small, too much leverage, not enough margin", async () => {
+    const { desk, ctx } = await connected();
+    const base = { ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "usdt", size: 500, leverage: 3 };
+    assert.equal((await refusalOf(desk.preview({ ...base, stop: 110_000 }))).code, "stop-wrong-side");
+    assert.equal((await refusalOf(desk.preview({ ...base, side: "short", target: 110_000 }))).code, "target-wrong-side");
+    assert.equal((await refusalOf(desk.preview({ ...base, size: 50 }))).code, "below-minimum");
+    assert.equal((await refusalOf(desk.preview({ ...base, leverage: 500 }))).code, "leverage-range");
+    assert.equal((await refusalOf(desk.preview({ ...base, size: 100_000 }))).code, "not-enough-margin");
+    assert.equal(bybit.state.orders.length, 0, "nothing was sent");
+  });
+
+  test("hedge accounts get the right leg; one-way accounts are warned before reducing", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "market", sizeMode: "qty", size: 1, leverage: 3 })).token);
+    const opposite = await desk.preview({ ctx, symbol: "ETHUSDT", side: "short", type: "market", sizeMode: "qty", size: 0.5, leverage: 3 });
+    assert.match(opposite.warnings.join(" "), /one-way mode, so this order first reduces that long/);
+
+    bybit.reset();
+    bybit.state.hedge = true;
+    const hedged = await connected();
+    await hedged.desk.place((await hedged.desk.preview({ ctx: hedged.ctx, symbol: "ETHUSDT", side: "short", type: "market", sizeMode: "qty", size: 1, leverage: 3 })).token);
+    assert.equal(bybit.state.orders[0].positionIdx, 2);
+  });
+
+  test("a limit order waits, shows as an open order, and can be cancelled", async () => {
+    const { desk, ctx } = await connected();
+    const placed = await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "limit", price: 100_000.04, sizeMode: "qty", size: 0.002, leverage: 3, stop: 98_000 })).token);
+    assert.equal(placed.resting, true);
+    assert.equal(bybit.state.orders[0].price, "100000.00");
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.orders.length, 1);
+    await desk.cancel({ ctx, symbol: "BTCUSDT", orderId: snapshot.orders[0].orderId });
+    assert.equal((await desk.snapshot(ctx, true)).orders.length, 0);
+    const opened = desk.journalFor(ctx).find((entry) => entry.kind === "open");
+    assert.equal(opened.outcome, "cancelled");
+    assert.deepEqual(opened.history.map((step) => step.state), ["sending", "placed", "cancelled"]);
+  });
+
+  test("close everything cancels orders and closes every position", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3 })).token);
+    await desk.place((await desk.preview({ ctx, symbol: "XRPUSDT", side: "short", type: "market", sizeMode: "qty", size: 100, leverage: 3 })).token);
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3 })).token);
+    const result = await desk.closeAll(ctx);
+    assert.deepEqual(result.problems, []);
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions.length, 0);
+    assert.equal(snapshot.orders.length, 0);
+  });
+});
+
+describe("lifecycles", () => {
+  test("an order only moves along the listed arrows", async () => {
+    const { ORDER, CONNECTION, begin, move, IllegalMove, isFinal } = await import("../src/trading/lifecycle.ts");
+    const order = begin(ORDER, 1);
+    move(ORDER, order, "refused", 2);
+    assert.ok(isFinal(ORDER, order.state));
+    assert.throws(() => move(ORDER, order, "filled", 3), IllegalMove);
+    const lost = begin(ORDER, 1);
+    move(ORDER, lost, "unknown", 2);
+    move(ORDER, lost, "placed", 3);
+    assert.deepEqual(lost.history.map((step) => step.state), ["sending", "unknown", "placed"]);
+    const link = begin(CONNECTION, 1);
+    assert.throws(() => move(CONNECTION, link, "key-problem", 2), IllegalMove);
+  });
+
+  test("a filled market order records its path in the journal", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3 })).token);
+    const opened = desk.journalFor(ctx).find((entry) => entry.kind === "open");
+    assert.deepEqual(opened.history.map((step) => step.state), ["sending", "placed", "filled"]);
+  });
+
+  test("an account connects, loses its key, comes back, and disconnects", async () => {
+    const { desk, ctx, accounts } = await connected();
+    const id = ctx.replace(/:futures$/, "");
+    const stateOf = () => accounts.find(id).connection.state;
+    assert.equal(stateOf(), "connected");
+    bybit.state.keyRevoked = true;
+    const refusal = await refusalOf(desk.snapshot(ctx, true));
+    assert.equal(refusal.code, "key-problem");
+    assert.equal(stateOf(), "key-problem");
+    assert.equal(desk.list()[0].connection, "key-problem");
+    bybit.state.keyRevoked = false;
+    await desk.snapshot(ctx, true);
+    assert.equal(stateOf(), "connected");
+    assert.deepEqual(accounts.find(id).connection.history.map((step) => step.state), ["checking", "connected", "key-problem", "connected"]);
+    await desk.remove(id);
+    assert.equal(desk.list().length, 0);
+  });
+});

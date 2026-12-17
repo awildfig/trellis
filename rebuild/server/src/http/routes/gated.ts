@@ -82,14 +82,6 @@ function readObjectBody(rc: RequestContext): BodyRead {
   return { kind: "body", value: parsed as Record<string, any> };
 }
 
-/** The hosted account limit, null when the env var is unset. */
-function hostedAccountLimit(): number | null {
-  const raw = (process.env.CURRENTS_HOSTED_MAX_ACCOUNTS ?? "").trim();
-  if (!raw) return null;
-  const limit = Number(raw);
-  return Number.isFinite(limit) ? limit : null;
-}
-
 /** The registry note for the one venue that is not live. */
 const BLOFIN_NOTE = "Not offered in this release; no new BloFin accounts are accepted.";
 
@@ -230,22 +222,6 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
   const read = readObjectBody(rc);
   if (read.kind === "refused") return read.response;
   const body = read.value;
-
-  const used = accountsOf(settings).length;
-  const limit = hostedAccountLimit();
-  const capacity = {
-    atLimit: limit !== null && used >= limit,
-    limit,
-    remaining: limit === null ? null : Math.max(0, limit - used),
-    used,
-  };
-  if (capacity.atLimit) {
-    return json(409, {
-      accountCapacity: capacity,
-      error: `This hosted plan supports up to ${limit} connected exchange accounts. Remove an account before adding another.`,
-      ok: false,
-    });
-  }
 
   // `typeof m.exchange === "string" && m.exchange ? m.exchange.toLowerCase() : "bybit"`.
   // The field is `exchange`; `venue` is not read by this route, so a body that

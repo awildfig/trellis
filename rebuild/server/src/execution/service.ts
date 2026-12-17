@@ -75,6 +75,7 @@ export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
   binance: "CURRENTS_BINANCE_REST",
   bitget: "CURRENTS_BITGET_REST",
   bitunix: "CURRENTS_BITUNIX_REST",
+  bybit: "CURRENTS_BYBIT_REST",
   blofin: "CURRENTS_BLOFIN_REST",
   weex: "CURRENTS_WEEX_REST",
 };
@@ -89,6 +90,7 @@ export const VENUE_NUMBER_POLICY: Readonly<Record<VenueId, string>> = {
   binance: "grid-assert",
   bitget: "plain-decimal",
   bitunix: "plain-decimal",
+  bybit: "step-floor",
   blofin: "nearest-lot",
   weex: "plain-decimal",
 };
