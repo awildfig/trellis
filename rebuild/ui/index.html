@@ -539,6 +539,20 @@ ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-hei
 ol.firststeps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 ol.firststeps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
 ol.firststeps li.done span{color:var(--muted)}
+.levelrows{display:grid;gap:8px}
+.levelrow{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.levelrow input{width:100%;min-width:0;min-height:var(--btn-h);background:var(--white);border:1px solid var(--line-input);border-radius:0;padding:8px 12px;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.levelrow input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:var(--sky-deep)}
+.hedgelist,.gridlist{display:grid;gap:0}
+.hedgerow>.sectionhead:first-child,.gridrow>.sectionhead:first-child{margin-top:0}
+.hedgerow+.hedgerow,.gridrow+.gridrow{margin-top:8px}
+.hedgerow .botfacts,.gridrow .botfacts{gap:10px 28px;margin-bottom:10px;padding-bottom:10px}
+.hedgerow .bfact.lead .v,.gridrow .bfact.lead .v{font-size:28px}
+.hedgerow .bfact .v,.gridrow .bfact .v{font-size:18px}
+.replay .botfacts{margin:14px 0 6px;gap:10px 28px}
+.replay .bfact.lead .v{font-size:30px}
+.replay .bfact .v{font-size:18px}
+@media (max-width:640px){.levelrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.levelrow .k{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -3917,180 +3931,454 @@ screen({
 </script>
 
 <script type="module" data-screen="hedge">
-const { h, api, card, table, badge, refusal, show, empty, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
+const { h, api, card, table, badge, button, log, fmt, screen, needContext, plain, strip, moneyNum, empty } = globalThis.DESK;
+
+const STATE_TONE = { waiting: "mute", watching: "good", hedging: "warn", unwinding: "warn", off: "mute" };
+const LEG_TONE = { opening: "mute", open: "warn", protected: "good", closing: "mute", closed: "mute", failed: "bad" };
+const cap = (text) => String(text || "").replace(/^./, (c) => c.toUpperCase());
+
+/** A number field with its unit, as the bot builder draws them. */
+function numField(id, label, value, unit, help) {
+  const input = h("input", { id, type: "number", inputmode: "decimal", step: "any", value: value ?? "" });
+  return { input, node: h("div.field.bb", null,
+    h("label.lbl", { for: id, text: label }),
+    unit ? h("div.inunit", null, input, h("span.u", { text: unit })) : input,
+    help ? h("span.help", { text: help }) : null) };
+}
+
+function hedgeRow(hedge, ctx, refresh) {
+  const live = hedge.live || {};
+  const main = live.main;
+  const actionLog = log();
+  const post = async (path, what, okText) => {
+    const res = await api(path, { method: "POST", body: { ctx, symbol: hedge.symbol } });
+    actionLog.show(res, what, okText);
+    if (res.ok) refresh();
+  };
+  const can = (event) => (hedge.actions || []).includes(event);
+  const steps = hedge.steps || [];
+  return h("div.hedgerow", null,
+    h("div.sectionhead", null,
+      h("h3", { text: hedge.symbol }),
+      badge(cap(hedge.words), STATE_TONE[hedge.state] || "mute"),
+      main ? h("span.k", { text: `${cap(main.side)} ${fmt.price(main.size)} at ${fmt.price(main.entry)}` }) : null),
+    strip([
+      { k: "Against the trade", v: live.against === null || live.against === undefined ? "No trade" : fmt.pct(live.against), d: live.price ? `Price ${fmt.price(live.price)}` : "" },
+      { k: "Trade and hedge together", v: live.togetherPct === null || live.togetherPct === undefined ? "No trade" : `${live.togetherPct > 0 ? "+" : ""}${fmt.num(live.togetherPct)}%`, tone: fmt.tone(live.togetherPct), lead: false },
+      { k: "Hedge steps open", v: String(steps.length), d: steps.length ? `${fmt.price(steps.reduce((s, l) => s + l.qty, 0))} hedged` : "None yet", lead: false },
+      { k: "Profit the hedge took", v: moneyNum(hedge.realized, true), unit: "USDT", tone: fmt.tone(hedge.realized), lead: false },
+    ]),
+    hedge.note ? h("p.hint", { text: plain(hedge.note) }) : null,
+    steps.length ? table({
+      cols: [
+        { k: "step", label: "Step", num: true },
+        { k: "state", label: "Now", get: (row) => badge(cap(row.words), LEG_TONE[row.state] || "mute") },
+        { k: "qty", label: "Size", num: true, fmt: fmt.price },
+        { k: "entry", label: "Opened at", num: true, fmt: fmt.price },
+        { k: "stop", label: "Stop", num: true, fmt: fmt.price, nilTitle: "No stop yet: it goes on once the step is in profit." },
+      ],
+      rows: steps,
+    }) : null,
+    (hedge.closed || []).length ? h("details.bbmore", null,
+      h("summary", { text: `Closed steps (${hedge.closed.length})` }),
+      table({
+        cols: [
+          { k: "step", label: "Step", num: true },
+          { k: "qty", label: "Size", num: true, fmt: fmt.price },
+          { k: "entry", label: "Opened", num: true, fmt: fmt.price },
+          { k: "exit", label: "Closed", num: true, fmt: fmt.price },
+          { k: "pnl", label: "Result", num: true, get: (row) => h("span", { cls: fmt.tone(row.pnl), text: fmt.signed(row.pnl) }) },
+          { k: "closedBy", label: "Why", wrap: true, get: (row) => plain(row.closedBy) },
+        ],
+        rows: hedge.closed,
+      })) : null,
+    h("div.actions", null,
+      can("detach") || hedge.state === "unwinding" ? button("Stop hedging", () => post("/api/hedge-attach/detach", "Hedge", "stopping. Open steps close; your trade stays."), { kind: "quiet", sm: true }) : null,
+      can("unwind") ? button("Close the hedge steps", () => post("/api/hedge-attach/close-tranches", "Hedge steps", "closing."), { kind: "quiet", sm: true }) : null,
+      hedge.state !== "off" ? button("Check now", () => post("/api/hedge-attach/retry-stops", "Check", "done."), { kind: "ghost", sm: true }) : null,
+    ),
+    actionLog.node);
+}
 
 screen({
   id: "hedge", title: "Hedge bot", group: "Tools", feature: "hedge",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
-    const [status, owners] = await Promise.all([
-      api(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`),
-      api(`/api/hedge-attach/tp-owners?ctx=${encodeURIComponent(ctx)}`),
-    ]);
-    const state = g.state;
-    const d = state && state.ok ? state.data : null;
-    const settings = (d && d.settings) || {};
-    const hedge = settings.hedge || {};
-    const actionLog = log();
-    const symbolInput = h("input", { id: "hedgeSymbol", type: "text", value: "BTCUSDT", spellcheck: "false" });
-    const symbol = () => symbolInput.value.trim().toUpperCase();
-    const act = async (what, path, body, okText) => {
-      actionLog.show(await api(path, { method: "POST", body }), what, okText);
+    const status = await api(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`);
+    const data = status.ok ? status.data : null;
+    const cfg = (data && data.config) || {};
+
+    /* --------------------------------------------------------- hedged pairs */
+    const listBody = h("div.hedgelist");
+    const drawList = (d) => {
+      const hedges = (d && d.hedges) || [];
+      listBody.replaceChildren(...(hedges.length
+        ? hedges.map((row) => hedgeRow(row, ctx, refreshList))
+        : [empty("No pairs hedged yet.", "Start hedging a pair above. It waits for a trade on that pair, then watches it.")]));
     };
+    const refreshList = async () => {
+      const again = await api(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`);
+      if (again.ok) drawList(again.data);
+    };
+    drawList(data);
+    // Keep the numbers live while the screen is open.
+    const tick = () => setTimeout(async () => {
+      if (!listBody.isConnected) return;
+      await refreshList();
+      tick();
+    }, 6000);
+    tick();
+
+    /* --------------------------------------------------------------- start */
+    const startLog = log();
+    const symbolInput = h("input", { id: "hedgeSymbol", type: "text", value: "BTCUSDT", spellcheck: "false", autocomplete: "off" });
+    const symbol = () => symbolInput.value.trim().toUpperCase();
+    let side = "long";
+    const sideSeg = h("div.seg", { role: "group", "aria-label": "Trade to test" }, [["long", "A long"], ["short", "A short"]].map(([v, text]) =>
+      h("button", { type: "button", text, "aria-pressed": String(v === side), data: { v } })));
+    sideSeg.addEventListener("click", (event) => {
+      const b = event.target.closest("button[data-v]");
+      if (!b) return;
+      side = b.dataset.v;
+      for (const other of sideSeg.children) other.setAttribute("aria-pressed", String(other === b));
+    });
+    const replayNode = h("div.replay");
+    const start = card({ title: "Hedge a trade", focal: true, sub: "Name the pair. The bot waits for a trade on it (yours, or a bot's), then hedges it in steps." },
+      h("div.formgrid", null,
+        h("div.field", null, h("label", { for: "hedgeSymbol", text: "Pair" }), symbolInput),
+        h("div.field", null, h("label", { text: "Test it against" }), sideSeg)),
+      h("div.actions", null,
+        button("Start hedging", async () => {
+          const res = await api("/api/hedge-attach/attach", { method: "POST", body: { ctx, symbol: symbol() } });
+          startLog.show(res, "Hedge", `watching ${symbol()}.`);
+          if (res.ok) refreshList();
+        }, { sm: true }),
+        button("Try it on past prices", async () => {
+          replayNode.replaceChildren(h("p.hint", { text: "Reading 30 days of prices…" }));
+          const res = await api(`/api/hedge/simulate?ctx=${encodeURIComponent(ctx)}`, { method: "POST", body: { symbol: symbol(), side } });
+          if (!res.ok) { replayNode.replaceChildren(); startLog.show(res, "Test"); return; }
+          const r = res.data.result;
+          replayNode.replaceChildren(
+            strip([
+              { k: "With the hedge", v: moneyNum(r.withHedge, true), unit: "USDT", tone: fmt.tone(r.withHedge), d: `Worst point ${fmt.signed(r.worstWithHedge)}` },
+              { k: "Without it", v: moneyNum(r.withoutHedge, true), unit: "USDT", tone: fmt.tone(r.withoutHedge), d: `Worst point ${fmt.signed(r.worstWithoutHedge)}`, lead: false },
+              { k: "Shared target hit", v: fmt.int(r.targetsHit), d: "times", lead: false },
+              { k: "Steps opened", v: fmt.int(r.stepsOpened), d: `${fmt.int(r.stepsStopped)} closed on their stop`, lead: false },
+            ]),
+            h("p.hint", { text: `A ${r.side} of ${fmt.int(r.tradeUsdt)} USDT on ${res.data.symbol} over the last ${fmt.int(r.days)} days, opened again after each shared target. Fees are left out.` }));
+        }, { kind: "quiet", sm: true }),
+      ),
+      h("p.hint", { text: "The pair is switched to hedge mode (both sides at once). Bybit only allows that while nothing is open on it, so start hedging before you open the trade." }),
+      startLog.node,
+      replayNode);
+
+    /* ------------------------------------------------------------ settings */
+    const levels = (cfg.levels || []).map((l) => ({ ...l }));
+    const levelsBody = h("div.levelrows");
+    const drawLevels = () => {
+      levelsBody.replaceChildren(...levels.map((level, i) => {
+        const dist = h("input", { type: "number", step: "any", inputmode: "decimal", value: level.distance, "aria-label": `Step ${i + 1}: price against the trade` });
+        const size = h("input", { type: "number", step: "any", inputmode: "decimal", value: level.size, "aria-label": `Step ${i + 1}: hedge size` });
+        dist.addEventListener("input", () => { level.distance = Number(dist.value); });
+        size.addEventListener("input", () => { level.size = Number(size.value); });
+        return h("div.levelrow", null,
+          h("span.k", { text: `Step ${i + 1}` }),
+          h("div.inunit", null, dist, h("span.u", { text: "% against" })),
+          h("div.inunit", null, size, h("span.u", { text: "% of trade" })),
+          levels.length > 1 ? button("Remove", () => { levels.splice(i, 1); drawLevels(); }, { kind: "ghost", sm: true }) : null);
+      }));
+    };
+    drawLevels();
+    const f = {
+      lockAt: numField("hLockAt", "Lock in a step's profit at", cfg.lockAt, "%", "Its stop goes on once the step itself is this far in profit."),
+      lockGap: numField("hLockGap", "Stop behind price", cfg.lockGap, "%"),
+      maxWithoutStop: numField("hMax", "Most hedge without a stop", cfg.maxWithoutStop, "% of trade"),
+      minStep: numField("hMin", "Smallest step", cfg.minStep, "% of trade"),
+      safeZone: numField("hSafe", "Wait after a stop", cfg.safeZone, "%", "No new step until price moves this much further."),
+      sharedTarget: numField("hTarget", "Shared target", cfg.sharedTarget, "%", "Close trade and hedge together when both are up this much. 0 turns it off."),
+      trailAfter: numField("hTrailAfter", "Move a stop when price is past it by", cfg.trailAfter, "%"),
+      trailStep: numField("hTrailStep", "Move it by", cfg.trailStep, "%"),
+    };
+    const trail = h("input", { type: "checkbox", id: "hTrail" });
+    trail.checked = cfg.trail !== false;
+    const saveLog = log();
+    const settings = card({ title: "Hedge settings", sub: "For every pair hedged on this market." },
+      h("div.bbform", null,
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Steps" }), h("span.k", { text: "When price is this far against the trade, the hedge grows to this size." })),
+          levelsBody,
+          h("div.actions", null, levels.length < 12 ? button("Add a step", () => { const last = levels[levels.length - 1] || { distance: 0, size: 0 }; levels.push({ distance: last.distance + 4, size: last.size + 20 }); drawLevels(); }, { kind: "ghost", sm: true }) : null)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Protect and close" })),
+          h("div.formgrid", null, f.lockAt.node, f.lockGap.node, f.maxWithoutStop.node, f.minStep.node, f.safeZone.node, f.sharedTarget.node)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Follow price" })),
+          h("div.formgrid", null,
+            h("label.field.check", { for: "hTrail" }, trail, h("span", { text: "Move stops up as a step gains" })),
+            f.trailAfter.node, f.trailStep.node))),
+      h("div.actions", null, button("Save settings", async () => {
+        const hedge = { levels, trail: trail.checked };
+        for (const [key, field] of Object.entries(f)) hedge[key] = Number(field.input.value);
+        saveLog.show(await api("/api/hedge-attach/settings", { method: "POST", body: { ctx, hedge } }), "Hedge settings", "saved.");
+      }, { sm: true })),
+      (cfg.problems || []).length ? h("p.hint", { text: cfg.problems.join(" ") }) : null,
+      saveLog.node);
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Hedge bot" }),
-          h("p", { text: `Opens a counter position when a trade on ${globalThis.DESK.market()} moves against you, then closes it in steps. It can hedge trades you opened by hand too.` })),
-      ),
-      h("div.cols", null,
-      card({ title: "Hedge a position", focal: true, sub: "Type the pair of an open position, then choose what to do." },
-        h("div.formgrid", null,
-          h("div.field", null, h("label", { for: "hedgeSymbol", text: "Pair" }), symbolInput),
-        ),
-        h("div.actions", null,
-          button("Start hedging", () => act("Hedge", "/api/hedge-attach/attach", { ctx, symbol: symbol() }, "started."), { kind: "primary", sm: true }),
-          button("Stop hedging", () => act("Hedge", "/api/hedge-attach/detach", { ctx, symbol: symbol() }, "stopped."), { kind: "quiet", sm: true }),
-          button("Close the hedge steps", () => act("Hedge steps", "/api/hedge-attach/close-tranches", { ctx, symbol: symbol() }, "closing."), { kind: "quiet", sm: true }),
-          button("Place the stops again", () => act("Stops", "/api/hedge-attach/retry-stops", { ctx, symbol: symbol() }, "placed again."), { kind: "quiet", sm: true }),
-          button("Try it on past prices", async () => {
-            actionLog.show(await api(`/api/hedge/simulate?ctx=${encodeURIComponent(ctx)}`, { method: "POST", body: { symbol: symbol() } }), "Simulation", "done.");
-          }, { kind: "quiet", sm: true }),
-        ),
-        actionLog.node,
-      ),
-        card({ title: "Is the hedge bot working", sub: "Whether it can act on this market right now." },
-          show(status, "Hedge bot", (data) => kv([
-            ["Working", data.ok === false ? "No" : "Yes"],
-          ])),
-          d && d.hedgeUnavailableReason ? h("p.hint", { text: plain(d.hedgeUnavailableReason) }) : null,
-          d && d.hedgeCaution ? h("p.hint", { text: plain(d.hedgeCaution) }) : null,
-        ),
-        card({ title: "Your hedge steps", sub: "How far price has to move against you before each step opens, and how big it is." },
-          Array.isArray(hedge.levels) && hedge.levels.length
-            ? table({
-                cols: [
-                  { k: "distance", label: "Opens at (%)", num: true },
-                  { k: "size", label: "Size (%)", num: true },
-                  { k: "maxWithoutStop", label: "Most without a stop (%)", num: true },
-                ],
-                rows: hedge.levels,
-              })
-            : empty("No hedge steps saved.", "Set them in the hedge bot's settings."),
-          kv([
-            ["Switched on", hedge.enabled ? "Yes" : "No"],
-            ["Sides", settings.hedgeSideMode ? fmt.title(settings.hedgeSideMode) : null],
-            ["Shared target", hedge.pairedTP === undefined ? null : `${fmt.num(hedge.pairedTP)}%`],
-            ["Safe zone", hedge.safeZone === undefined ? null : `${fmt.num(hedge.safeZone)}%`],
-          ])),
-      ),
-      card({ title: "Who takes profit on each step", sub: "So the hedge bot and your other bots never close the same step twice." },
-        owners.ok && owners.data
-          ? table({
-              cols: [
-                { k: "symbol", label: "Pair", get: (row) => row.symbol || row.pair || null },
-                { k: "owner", label: "Taken by", get: (row) => row.ownerName || row.owner || row.botId || null },
-                { k: "rung", label: "Step", num: true, get: (row) => row.rung ?? row.index ?? null },
-              ],
-              rows: Array.isArray(owners.data.owners) ? owners.data.owners : [],
-              empty: { title: "Nothing hedged yet.", sub: "Steps show here once a position is being hedged." },
-            })
-          : refusal(owners, "Profit steps")),
+          h("p", { text: `Opens a counter trade in steps when a trade on ${globalThis.DESK.market()} moves against you, locks in each step's profit with a stop, and closes everything at a shared target.` })),
+        h("div.spacer"),
+        data ? badge(data.ready ? "Ready" : "Not ready", data.ready ? "good" : "warn") : null),
+      data && !data.ready ? card({ title: "Before you start", aside: badge("Not ready", "warn") },
+        h("p.hint", { text: plain(data.reason) }),
+        h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }))) : null,
+      status.ok ? null : globalThis.DESK.refusal(status, "Hedge bot"),
+      h("div.cols.split-wide", null,
+        h("div.stack", null, start, settings),
+        card({ title: "Hedged pairs", sub: "Each pair, the trade it protects and its steps. Updates every few seconds." }, listBody)),
     );
   },
 });
 </script>
 
 <script type="module" data-screen="grids">
-const { h, api, card, table, refusal, show, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
+const { h, api, card, table, badge, button, log, fmt, screen, needContext, plain, strip, moneyNum, tiles } = globalThis.DESK;
+
+const STATE_TONE = { starting: "mute", running: "good", attention: "bad", stopping: "warn", stopped: "mute" };
+const cap = (text) => String(text || "").replace(/^./, (c) => c.toUpperCase());
+
+function numField(id, label, value, unit) {
+  const input = h("input", { id, type: "number", inputmode: "decimal", step: "any", value: value ?? "" });
+  return { input, node: h("div.field.bb", null, h("label.lbl", { for: id, text: label }),
+    unit ? h("div.inunit", null, input, h("span.u", { text: unit })) : input) };
+}
+
+function segField(label, options, value) {
+  let current = value;
+  const node = h("div.seg", { role: "group", "aria-label": label }, options.map(([v, text]) =>
+    h("button", { type: "button", text, "aria-pressed": String(v === value), data: { v } })));
+  const field = h("div.field.bb", null, h("span.lbl", { text: label }), node);
+  const listeners = [];
+  node.addEventListener("click", (event) => {
+    const b = event.target.closest("button[data-v]");
+    if (!b) return;
+    current = b.dataset.v;
+    for (const other of node.children) other.setAttribute("aria-pressed", String(other === b));
+    listeners.forEach((fn) => fn());
+  });
+  return {
+    node: field, read: () => current,
+    write: (v) => { current = v; for (const b of node.children) b.setAttribute("aria-pressed", String(b.dataset.v === v)); },
+    onChange: (fn) => listeners.push(fn),
+  };
+}
+
+function resultStrip(r) {
+  return [
+    strip([
+      { k: "Result", v: moneyNum(r.total, true), unit: "USDT", tone: fmt.tone(r.total), d: `${r.totalPct > 0 ? "+" : ""}${fmt.num(r.totalPct)}% on ${fmt.usdt(r.margin)} margin` },
+      { k: "Round trips", v: fmt.int(r.roundTrips), d: `${fmt.num(r.days ? r.roundTrips / r.days : 0)} a day`, lead: false },
+      { k: "Grid profit after fees", v: moneyNum(r.gridProfit, true), unit: "USDT", tone: fmt.tone(r.gridProfit), lead: false },
+      { k: "Still held at the end", v: moneyNum(r.openResult, true), unit: "USDT", tone: fmt.tone(r.openResult), lead: false },
+      { k: "Worst point", v: moneyNum(r.worstDrop, true), unit: "USDT", tone: fmt.tone(r.worstDrop), lead: false },
+    ]),
+    h("p.hint", { text: `Last ${fmt.int(r.days)} days of 15-minute prices, ${fmt.int(r.timeInRangePct)}% of the time inside the range, Bybit's standard fees included.${r.stoppedWhy ? ` ${r.stoppedWhy} It would have stopped on ${fmt.when(r.stoppedAt)}.` : ""}` }),
+  ];
+}
+
+function gridRow(grid, ctx, refresh) {
+  const rowLog = log();
+  const post = async (path, what, okText) => {
+    const res = await api(path, { method: "POST", body: { ctx, gridId: grid.id } });
+    rowLog.show(res, what, okText);
+    if (res.ok) refresh();
+  };
+  const can = (event) => (grid.actions || []).includes(event);
+  const s = grid.spec;
+  const held = grid.held || {};
+  let armed = false;
+  return h("div.gridrow", null,
+    h("div.sectionhead", null,
+      h("h3", { text: grid.name }),
+      badge(cap(grid.words), STATE_TONE[grid.state] || "mute"),
+      h("span.k", { text: `${cap(s.direction)}, ${fmt.price(s.lower)} to ${fmt.price(s.upper)}, ${s.levels} lines, ${s.leverage}x` })),
+    strip([
+      { k: "Profit from round trips", v: moneyNum(grid.profit, true), unit: "USDT", tone: fmt.tone(grid.profit), d: "Before fees" },
+      { k: "Round trips", v: fmt.int(grid.trips), lead: false },
+      { k: "Holding", v: held.long || held.short ? [held.long ? `${fmt.price(held.long)} long` : null, held.short ? `${fmt.price(held.short)} short` : null].filter(Boolean).join(", ") : "Nothing", lead: false },
+      { k: "Stops at", v: grid.stops ? `${fmt.price(grid.stops.low)} / ${fmt.price(grid.stops.high)}` : "No stop", lead: false },
+    ]),
+    grid.note ? h("p.hint", { text: plain(grid.note) }) : null,
+    (grid.cells || []).length ? h("details.bbmore", null,
+      h("summary", { text: `Steps (${grid.cells.length})` }),
+      table({
+        cols: [
+          { k: "kind", label: "Side", get: (row) => cap(row.kind) },
+          { k: "entry", label: "Opens at", num: true, fmt: fmt.price },
+          { k: "exit", label: "Takes profit at", num: true, fmt: fmt.price },
+          { k: "qty", label: "Size", num: true, fmt: fmt.price },
+          { k: "state", label: "Now", get: (row) => cap(row.words) },
+          { k: "trips", label: "Round trips", num: true, fmt: fmt.int },
+        ],
+        rows: grid.cells,
+      })) : null,
+    h("div.actions", null,
+      can("stop") ? button("Stop and close", () => post("/api/grids/stop", "Grid", "stopping. Its orders are cancelled and what it holds is closed."), { kind: "quiet", sm: true }) : null,
+      can("resolved") ? button("Carry on", () => post("/api/grids/restart", "Grid", "running again."), { sm: true }) : null,
+      can("restart") ? button("Start again", () => post("/api/grids/restart", "Grid", "starting from today's price."), { sm: true }) : null,
+      can("delete") ? (() => {
+        const del = button("Delete", async () => {
+          if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete"; }, 4000); return; }
+          await post("/api/grids/delete", "Grid", "deleted.");
+        }, { kind: "danger", sm: true });
+        return del;
+      })() : null),
+    rowLog.node);
+}
 
 screen({
   id: "grids", title: "Grids", group: "Tools", feature: "grids",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
-    const [pairs, stored] = await Promise.all([
-      api(`/api/grids/pairs?ctx=${encodeURIComponent(ctx)}`),
+    const [stored, pairs] = await Promise.all([
       api(`/api/grids?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/grids/pairs?ctx=${encodeURIComponent(ctx)}`),
     ]);
-    const state = g.state;
-    const d = state && state.ok ? state.data : null;
-    const settings = (d && d.settings) || {};
-    const defaults = (settings.botConfigs && settings.botConfigs.grid && settings.botConfigs.grid.defaults) || {};
-    const actionLog = log();
-    const symbolInput = h("input", { id: "gridSymbol", type: "text", value: "BTCUSDT", spellcheck: "false" });
-    const gridIdInput = h("input", { id: "gridId", type: "text", value: "", spellcheck: "false", placeholder: "Name of the grid" });
-    const symbol = () => symbolInput.value.trim().toUpperCase();
-    const gridId = () => gridIdInput.value.trim();
-    const act = async (what, path, body, okText) => {
-      actionLog.show(await api(path, { method: "POST", body }), what, okText);
-    };
-
+    const data = stored.ok ? stored.data : null;
+    const defaults = (data && data.defaults) || {};
     const pairRows = pairs.ok && pairs.data && Array.isArray(pairs.data.pairs) ? pairs.data.pairs : [];
-    const lev = pairs.ok && pairs.data ? pairs.data.lev || {} : {};
-    const grids = stored.ok && stored.data && Array.isArray(stored.data.grids) ? stored.data.grids : null;
+    const pairInfo = new Map(pairRows.map((p) => [p.pair, p]));
+
+    /* ------------------------------------------------------------ your grids */
+    const listBody = h("div.gridlist");
+    const tileBox = h("div");
+    const drawList = (d) => {
+      const grids = (d && d.grids) || [];
+      const running = grids.filter((x) => x.state === "running").length;
+      tileBox.replaceChildren(tiles([
+        { k: "Grids running", v: `${running} of ${grids.length}` },
+        { k: "Round trips", v: fmt.int(grids.reduce((s, x) => s + x.trips, 0)) },
+        { k: "Profit from round trips", v: fmt.signed(grids.reduce((s, x) => s + x.profit, 0)), tone: fmt.tone(grids.reduce((s, x) => s + x.profit, 0)), d: "Before fees" },
+        { k: "Pairs you can grid", v: fmt.int(pairRows.length) },
+      ]));
+      listBody.replaceChildren(...(grids.length ? grids.map((grid) => gridRow(grid, ctx, refreshList))
+        : [globalThis.DESK.empty("No grids yet.", "Start one on the left. It shows here with its steps and what it has made.")]));
+    };
+    const refreshList = async () => {
+      const again = await api(`/api/grids?ctx=${encodeURIComponent(ctx)}`);
+      if (again.ok) drawList(again.data);
+    };
+    drawList(data);
+    const tick = () => setTimeout(async () => {
+      if (!listBody.isConnected) return;
+      await refreshList();
+      tick();
+    }, 6000);
+    tick();
+
+    /* ------------------------------------------------------------- the form */
+    const formLog = log();
+    const result = h("div.replay");
+    const symbolInput = h("input", { id: "gridSymbol", type: "text", value: "BTCUSDT", spellcheck: "false", list: "gridPairs", autocomplete: "off" });
+    const pairList = h("datalist", { id: "gridPairs" }, pairRows.map((p) => h("option", { value: p.pair })));
+    const nameInput = h("input", { id: "gridName", type: "text", value: "", spellcheck: "false", placeholder: "BTCUSDT grid", maxlength: "40" });
+    const f = {
+      lower: numField("gLower", "Bottom of the range", "", "USDT"),
+      upper: numField("gUpper", "Top of the range", "", "USDT"),
+      levels: numField("gLevels", "Price lines", defaults.levels ?? 12, "lines"),
+      orderQuote: numField("gQuote", "Margin per step", defaults.orderQuote ?? 20, "USDT"),
+      leverage: numField("gLev", "Leverage", defaults.leverage ?? 3, "x"),
+      stopPct: numField("gStop", "Stop beyond the range", 5, "%"),
+    };
+    const direction = segField("Direction", [["neutral", "Both ways"], ["long", "Long"], ["short", "Short"]], "neutral");
+    const spacing = segField("Spacing", [["geometric", "Same %"], ["arithmetic", "Same price"]], defaults.spacing === "arithmetic" ? "arithmetic" : "geometric");
+    const summary = h("p.hint");
+    const spec = () => ({
+      symbol: symbolInput.value.trim().toUpperCase(), name: nameInput.value.trim(),
+      lower: Number(f.lower.input.value), upper: Number(f.upper.input.value), levels: Number(f.levels.input.value),
+      orderQuote: Number(f.orderQuote.input.value), leverage: Number(f.leverage.input.value), stopPct: Number(f.stopPct.input.value),
+      direction: direction.read(), spacing: spacing.read(),
+    });
+    const describe = () => {
+      const s = spec();
+      const info = pairInfo.get(s.symbol);
+      if (!(s.lower > 0 && s.upper > s.lower && s.levels >= 3)) {
+        summary.textContent = "Set a range, or let the desk suggest one from last week's prices.";
+        return;
+      }
+      const stepsN = s.levels - 1;
+      const gap = s.spacing === "geometric" ? ((s.upper / s.lower) ** (1 / stepsN) - 1) * 100 : ((s.upper - s.lower) / stepsN / s.lower) * 100;
+      summary.textContent = `${stepsN} steps about ${fmt.num(gap)}% apart. Each puts ${fmt.usdt(s.orderQuote)} of margin into a ${fmt.usdt(s.orderQuote * s.leverage)} order; ${fmt.usdt(s.orderQuote * stepsN)} in all at most.` +
+        (info && info.lev ? ` ${s.symbol} allows up to ${fmt.int(info.lev)}x.` : "");
+    };
+    for (const field of Object.values(f)) field.input.addEventListener("input", describe);
+    symbolInput.addEventListener("input", describe);
+    direction.onChange(describe);
+    spacing.onChange(describe);
+    describe();
+
+    const form = card({ title: "Start a grid", focal: true, sub: "A grid buys and sells at set steps inside a price range, and keeps the gap each time price goes back and forth." },
+      h("div.bbform", null,
+        h("div.bbgroup", null,
+          h("div.formgrid", null,
+            h("div.field.bb", null, h("label.lbl", { for: "gridSymbol", text: "Pair" }), symbolInput, pairList),
+            h("div.field.bb", null, h("label.lbl", { for: "gridName", text: "Name" }), nameInput),
+            direction.node)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Range" }),
+            button("Suggest from last week", async () => {
+              const res = await api(`/api/grids/suggest?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(spec().symbol)}`);
+              if (!res.ok) { formLog.show(res, "Suggestion"); return; }
+              const s = res.data.spec;
+              f.lower.input.value = String(Number(s.lower.toPrecision(6)));
+              f.upper.input.value = String(Number(s.upper.toPrecision(6)));
+              f.levels.input.value = String(s.levels);
+              spacing.write(s.spacing);
+              direction.write(s.direction);
+              describe();
+              formLog.clear();
+              result.replaceChildren(...resultStrip(res.data.result));
+            }, { kind: "ghost", sm: true })),
+          h("div.formgrid", null, f.lower.node, f.upper.node, f.levels.node, spacing.node)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Size and safety" })),
+          h("div.formgrid", null, f.orderQuote.node, f.leverage.node, f.stopPct.node))),
+      summary,
+      h("div.actions", null,
+        button("Start grid", async () => {
+          const res = await api("/api/grids/create", { method: "POST", body: { ctx, ...spec() } });
+          formLog.show(res, "Grid", "started. Its orders are going in now.");
+          if (res.ok) refreshList();
+        }, { sm: true }),
+        button("Try it on past prices", async () => {
+          result.replaceChildren(h("p.hint", { text: "Reading 30 days of prices…" }));
+          const res = await api("/api/grids/backtest", { method: "POST", body: { ctx, ...spec() } });
+          if (!res.ok) { result.replaceChildren(); formLog.show(res, "Test"); return; }
+          formLog.clear();
+          result.replaceChildren(...resultStrip(res.data.result));
+        }, { kind: "quiet", sm: true })),
+      formLog.node,
+      result);
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Grids" }),
-          h("p", { text: `Grid bots place buy and sell orders at set steps inside a price range on ${globalThis.DESK.market()}, and profit as price moves back and forth.` })),
-      ),
-      h("div.tiles", { data: { count: 4 } },
-        h("div.tile", null, h("div.k", { text: "Your grids" }), h("div.v", { text: grids ? fmt.int(grids.length) : d ? fmt.int(d.gridListCount) : "Not read" })),
-        h("div.tile", null, h("div.k", { text: "Pairs you can grid" }), h("div.v", { text: fmt.int(pairRows.length) })),
-        h("div.tile", null, h("div.k", { text: "Default steps" }), h("div.v", { text: fmt.int(defaults.levels) }), h("div.d", { text: defaults.spacing ? `${fmt.title(defaults.spacing)} spacing` : "" })),
-        h("div.tile", null, h("div.k", { text: "Default leverage" }), h("div.v", { text: defaults.leverage === undefined ? "Not read" : `${fmt.int(defaults.leverage)}x` })),
-      ),
-      h("div.cols", null,
-      card({ title: "Start a grid", focal: true, sub: "The desk suggests a range and number of steps from recent prices. Try it on past prices before you start it." },
-        h("div.formgrid", null,
-          h("div.field", null, h("label", { for: "gridSymbol", text: "Pair" }), symbolInput),
-        ),
-        h("div.actions", null,
-          button("Suggest a grid", async () => {
-            actionLog.show(await api(`/api/grids/suggest?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(symbol())}`), "Suggestion", "ready.");
-          }, { kind: "primary", sm: true }),
-          button("Try it on past prices", () => act("Backtest", "/api/grids/backtest", { ctx, symbol: symbol() }, "done."), { kind: "quiet", sm: true }),
-        ),
-        actionLog.node,
-      ),
-        card({ title: "Your grids", sub: "Change, stop, restart or delete a grid by its name." },
-          grids ? table({
-            cols: [
-              { k: "name", label: "Grid", get: (row) => row.name || row.id },
-              { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-              { k: "levels", label: "Steps", num: true, get: (row) => row.levels ?? null },
-            ],
-            rows: grids,
-            empty: { title: "No grids yet.", sub: "Start one above." },
-          }) : refusal(stored, "Your grids"),
-          h("div.formgrid", null,
-            h("div.field", null, h("label", { for: "gridId", text: "Grid" }), gridIdInput),
-          ),
-          h("div.actions", null,
-            button("Check it can be changed", async () => {
-              actionLog.show(await api(`/api/grids/editability?ctx=${encodeURIComponent(ctx)}&gridId=${encodeURIComponent(gridId())}`), "Grid", "can be changed.");
-            }, { kind: "ghost", sm: true }),
-            button("Stop grid", () => act("Stop", "/api/grids/stop", { ctx, gridId: gridId() }, "the grid is stopped."), { kind: "quiet", sm: true }),
-            button("Restart grid", () => act("Restart", "/api/grids/restart", { ctx, gridId: gridId() }, "the grid is running again."), { kind: "quiet", sm: true }),
-            button("Delete grid", () => act("Delete", "/api/grids/delete", { ctx, gridId: gridId() }, "the grid is deleted."), { kind: "danger", sm: true }),
-          ),
-        ),
-        card({ title: "Pairs you can grid", sub: "With the most leverage the exchange allows on each." },
-          table({
-            cols: [
-              { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-              { k: "lev", label: "Most leverage", num: true, get: (row) => { const v = row.lev ?? lev[row.pair]; return v === undefined || v === null ? null : `${v}x`; } },
-              { k: "minQty", label: "Smallest order", num: true, get: (row) => row.minQty ?? null },
-            ],
-            rows: pairRows,
-            empty: { title: "Pairs have not loaded yet.", sub: pairs.ok && pairs.data && pairs.data.levNote ? plain(pairs.data.levNote) : "They load from the exchange once an account is connected." },
-          }),
-        ),
-      ),
+          h("p", { text: `Grid bots on ${globalThis.DESK.market()}: orders at set steps inside a range, profit each time price moves back and forth.` })),
+        h("div.spacer"),
+        data ? badge(data.ready ? "Ready" : "Not ready", data.ready ? "good" : "warn") : null),
+      tileBox,
+      data && !data.ready ? card({ title: "Before you start", aside: badge("Not ready", "warn") },
+        h("p.hint", { text: plain(data.reason) }),
+        h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }))) : null,
+      stored.ok ? null : globalThis.DESK.refusal(stored, "Your grids"),
+      h("div.cols.split-wide", null,
+        form,
+        card({ title: "Your grids", sub: "Each grid with its range, its steps and what it has made. Updates every few seconds." }, listBody)),
     );
   },
 });

@@ -21,6 +21,7 @@ import * as market from "./routes/market.ts";
 import * as pnl from "./routes/pnl.ts";
 import * as config from "./routes/config.ts";
 import * as opsExtra from "./routes/ops-extra.ts";
+import * as hedgeGrids from "./routes/hedge-grids.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
 import * as auth from "./auth.ts";
@@ -88,12 +89,6 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/pnl/summary", handle: (ctx, deps) => market.pnlSummary(ctx, deps.settings, deps.config.dataFile) },
   { method: "GET", path: "/api/pnl/trades", handle: (ctx, deps) => pnl.pnlTrades(ctx, deps.settings, deps.config.version, deps.config.dataFile) },
   { method: "GET", path: "/api/diag/ws", handle: (ctx, deps) => market.diagWs(ctx, deps.settings) },
-  { method: "GET", path: "/api/grids", handle: market.gridList },
-  { method: "GET", path: "/api/grids/pairs", handle: (ctx, deps) => market.gridsPairs(ctx, deps.settings) },
-  { method: "GET", path: "/api/grids/editability", handle: (ctx, deps) => market.gridEditability(ctx, deps.settings) },
-  { method: "GET", path: "/api/hedge-attach", handle: market.hedgeAttachRead },
-  { method: "GET", path: "/api/hedge-attach/status", handle: (ctx, deps) => market.hedgeAttachStatus(ctx, deps.settings) },
-  { method: "GET", path: "/api/hedge-attach/tp-owners", handle: (ctx, deps) => market.hedgeAttachTpOwners(ctx, deps.settings) },
   { method: "GET", path: "/api/venue/position-mode", handle: market.positionModeRead },
   { method: "GET", path: "/api/olb/scope", handle: (ctx, deps) => market.olbScope(ctx, deps.settings) },
   { method: "GET", path: "/api/olb/values", handle: (ctx, deps) => market.olbValues(ctx, deps.settings) },
@@ -110,6 +105,7 @@ export const routes: Route[] = [
 
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.
+  ...hedgeGrids.hedgeGridRoutes,
   ...opsExtra.routes,
   ...terminalStrategy.routes,
   ...accountsAuth.routes,

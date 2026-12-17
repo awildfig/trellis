@@ -20,7 +20,6 @@ export interface Config {
   /** Hash or plain password; presence alone decides the auth mode. */
   readonly hasCredential: boolean;
   readonly allowInsecureHttp: boolean;
-  readonly gridCreateEnabled: boolean;
 }
 
 const DEFAULT_DATA_FILE = "./data/trellis.json";
@@ -97,6 +96,5 @@ export function loadConfig(): Config {
     version: env("TRELLIS_VERSION") || "0.1.0",
     hasCredential,
     allowInsecureHttp,
-    gridCreateEnabled: env("TRELLIS_GRID_CREATE_TEST") === "1",
   };
 }

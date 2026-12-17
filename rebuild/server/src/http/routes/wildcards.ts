@@ -105,7 +105,6 @@ export function tvWebhook(rc: RequestContext, deps: FamilyDeps): Response {
 
 export const routes: FamilyRoute[] = [
   { method: "GET", path: "/api/grids/fills", handle: (rc) => json(400, { error: "id required", ok: false }) },
-  { method: "GET", path: "/api/grids/suggest", handle: (rc) => (rc.url.searchParams.get("symbol") ? json(501, { error: "grid suggest not implemented", ok: false }) : json(400, { error: "symbol required", ok: false })) },
 
   { method: "GET", path: "/api/logs", handle: (rc, deps) => activity(rc, deps) },
 
