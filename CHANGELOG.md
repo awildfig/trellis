@@ -5,6 +5,17 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Strategies and TradingView alerts
+- Strategy builder: build indicator rules (95 indicators, 1 minute to 1 day),
+  check them on a pair now, test them on past prices, save them by name.
+- Strategy bots and TradingView signal bots: an averaging bot can wait for its
+  strategy's rules or for a TradingView alert before each trade. The bot's page
+  gives the webhook address and the alert message, and shows every alert and
+  what happened to it.
+- Settings can be saved to a file and imported on another desk. Keys,
+  passwords and alert secrets are never in the file.
+- The AI strategy bot is gone; it needed a paid service.
+
 ### Install and update
 - Double-click installers: a `.dmg` for Mac (Apple silicon and Intel), a setup
   `.exe` for Windows and a `.deb` for Ubuntu and Debian. Not code-signed yet, so
