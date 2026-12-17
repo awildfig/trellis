@@ -60,6 +60,25 @@ const fakes = {
   '/api/pnl/trades': (d) => ({ ...d, trades }),
   '/api/kline/': () => ({ ok: true, candles }),
   '/api/pair-info': () => ({ ok: true, minQty: 0.001, tickSize: 0.1, maxLeverage: 100 }),
+  '/api/grids': (d) => ({ ...d, ok: true, grids: [
+    { id: 'g1', name: 'ETH range', pair: 'ETHUSDT', levels: 14 },
+    { id: 'g2', name: 'SOL chop', pair: 'SOLUSDT', levels: 10 },
+  ] }),
+  '/api/grids/pairs': (d) => ({ ...d, ok: true, pairs: [
+    ['BTCUSDT', 100, 0.001], ['ETHUSDT', 100, 0.01], ['SOLUSDT', 75, 0.1], ['XRPUSDT', 75, 1], ['DOGEUSDT', 75, 10], ['SUIUSDT', 50, 1],
+  ].map(([pair, lev, minQty]) => ({ pair, lev, minQty })) }),
+  '/api/olb/scope': (d) => ({ ...d, ok: true, running: true, cold: false, watched: [
+    { pair: 'BTCUSDT', bands: 4 }, { pair: 'ETHUSDT', bands: 5 }, { pair: 'SOLUSDT', bands: 3 }, { pair: 'XRPUSDT', bands: 3 },
+  ], rejected: [{ pair: 'PEPEUSDT', reason: 'Not enough liquidation history yet.' }] }),
+  '/api/olb/values': (d) => ({ ...d, ok: true, instances: [
+    { name: 'Band bot', pair: 'BTCUSDT', bands: [1, 2, 3, 4], updatedAt: NOW - 4 * 60e3 },
+    { name: 'Band bot', pair: 'ETHUSDT', bands: [1, 2, 3, 4, 5], updatedAt: NOW - 6 * 60e3 },
+    { name: 'Band bot', pair: 'SOLUSDT', bands: [1, 2, 3], updatedAt: NOW - 9 * 60e3 },
+  ] }),
+  '/api/hedge-attach/status': () => ({ ok: true, enabled: true }),
+  '/api/hedge-attach/tp-owners': (d) => ({ ...d, ok: true, owners: [
+    { symbol: 'BTCUSDT', ownerName: 'Hedge Bot', rung: 1 }, { symbol: 'BTCUSDT', ownerName: 'Liq Scalper', rung: 2 },
+  ] }),
   '/api/liq/screener': (d) => ({ ...d, agg5m: { count: 64, longUsd: 1842300, shortUsd: 611200, biggest: { pair: 'ETHUSDT', usd: 412000 } },
     rows: [['ETHUSDT',21,912400,204100],['BTCUSDT',14,604000,281000],['SOLUSDT',11,188200,61300],['DOGEUSDT',8,74100,31800],['SUIUSDT',6,41200,22900],['XRPUSDT',4,22400,10100]].map(([pair,count,longUsd,shortUsd]) => ({ pair, count, longUsd, shortUsd })) }),
 };
@@ -90,7 +109,7 @@ async function capture(browser, { sample, screens, prefix }) {
 
 (async () => {
   const browser = await chromium.launch();
-  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'deals', 'positions', 'terminal', 'liquidity'] });
-  await capture(browser, { sample: false, prefix: 'fresh-', screens: ['dashboard', 'accounts', 'strategies', 'login'] });
+  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'accounts', 'deals', 'positions', 'terminal', 'liquidity', 'bands', 'hedge', 'grids', 'strategies', 'indicators', 'settings', 'diagnostics', 'support'] });
+  await capture(browser, { sample: false, prefix: 'fresh-', screens: ['dashboard', 'accounts', 'login'] });
   await browser.close();
 })();

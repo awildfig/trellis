@@ -6,15 +6,20 @@ The product name and visual identity follow the Currents Trading Desk Brand and 
 
 ## Screenshots
 
-The desk while it is trading. These captures use made-up sample data (one account, three open deals, twelve closed trades), so none of the figures are real results.
+Currents Desk while it is trading. These use made-up sample data, so none of the figures are real results. Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
-| Desktop | Phone |
+| | |
 | --- | --- |
-| [![Dashboard while trading, desktop](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | [![Dashboard while trading, phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) |
-| [![Deals, desktop](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | [![Positions and P&L, phone](docs/screenshots/positions-phone.png)](docs/screenshots/positions-phone.png) |
-| [![Terminal, desktop](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | [![Terminal, phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) |
+| **Dashboard** [![Dashboard](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | **My bots** [![My bots](docs/screenshots/bots-desktop.png)](docs/screenshots/bots-desktop.png) |
+| **Terminal** [![Terminal](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | **Create a bot** [![Create a bot](docs/screenshots/create-desktop.png)](docs/screenshots/create-desktop.png) |
+| **Deals** [![Deals](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | **Positions and P&L** [![Positions and P&L](docs/screenshots/positions-desktop.png)](docs/screenshots/positions-desktop.png) |
+| **One bot** [![One bot](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
 
-My bots, a single bot, Create a bot, the screener and the fresh-install screens are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+On a phone:
+
+| Dashboard | My bots | Terminal | Create a bot |
+| --- | --- | --- | --- |
+| [![Dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) | [![My bots on a phone](docs/screenshots/bots-phone.png)](docs/screenshots/bots-phone.png) | [![Terminal on a phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) | [![Create a bot on a phone](docs/screenshots/create-phone.png)](docs/screenshots/create-phone.png) |
 
 ## What this is
 

@@ -19,7 +19,7 @@
   --sky:#72bde8; --sky-pale:#d7f0ff; --sky-deep:#1d6f9d;
   --gold:#dca739; --gold-pale:#fff1b9; --brown:#72521d;
   --gain:#1f4f8a; --gain-pale:#e8eef6; --loss:#a14400; --loss-pale:#fbeadf;
-  --ok:#236747; --danger:#9b2c2c; --danger-pale:#fce8e6;
+  --ok:#236747; --ok-on-ink:#5fb38a; --danger:#9b2c2c; --danger-pale:#fce8e6;
   --gain-1:#c9d9ec; --gain-2:#a3bfdf; --gain-3:#7ea3cf;
   --loss-1:#f6d3bb; --loss-2:#efb48c; --loss-3:#e0905d;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px;
@@ -66,7 +66,7 @@ svg{display:block}
 .fact+.fact{margin-left:12px;padding-left:12px;border-left:1px solid var(--on-ink-line)}
 .fact.mute{color:var(--on-ink-soft)}
 .fact.mute::before{background:var(--on-ink-soft)}
-.fact.live::before{background:#5fb38a}
+.fact.live::before{background:var(--ok-on-ink)}
 .fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
 .fact.warn::before{background:var(--brown)}
 .topreload{flex:none;margin-left:auto}
@@ -87,7 +87,7 @@ svg{display:block}
 .hero-num{font-family:var(--font-num);font-size:var(--fs-display-xl);font-weight:600;line-height:1;letter-spacing:var(--track-hero);font-variant-numeric:tabular-nums;color:var(--ink);margin:4px 0 8px}
 .hero-num.up{color:var(--gain)}
 .hero-num.down{color:var(--loss)}
-.unit{font-size:.4em;font-weight:500;color:var(--muted);margin-left:.25em;letter-spacing:0}
+.unit{font-size:max(13px,.4em);font-weight:500;color:var(--muted);margin-left:.25em;letter-spacing:0}
 .kicker{margin:0;font-size:13px;font-weight:500;color:var(--muted)}
 .hero .kicker{color:var(--muted);font-size:13px}
 .foot{padding:0 24px 32px;max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
@@ -99,12 +99,12 @@ svg{display:block}
 .card.focal>.cardlink{background:var(--sky-pale);margin:0 -24px 16px;padding:12px 24px;border-bottom:1px solid var(--ink)}
 .card h2,.card>h2,.cardlink h2{font-family:var(--font-display);font-size:24px;font-weight:620;line-height:1.2;letter-spacing:-0.01em;color:var(--ink);margin:0}
 .card .card h2{font-size:20px;font-weight:600}
-.card>.sub,.card .sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45;max-width:82ch;overflow-wrap:anywhere}
+.card>.sub,.card .sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45;max-width:72ch;overflow-wrap:anywhere}
 .cardbody{margin-top:12px;min-width:0}
 .cardlink{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
 .cardlink>div{min-width:0}
 .cardlink .actions{margin-top:0}
-.card.inset{background:var(--paper-inset);border:0;border-left:2px solid var(--line-card);padding:16px;box-shadow:none}
+.card.inset{background:var(--paper-inset);border:1px solid var(--line-quiet);padding:16px;box-shadow:none}
 .card.inset h2{font-size:20px;font-weight:600}
 .card.inset th,.card.inset td{padding:8px}
 .cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
@@ -122,14 +122,14 @@ svg{display:block}
 .spark-down{fill:none;stroke:var(--gold);stroke-width:1.75}
 details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .seg{display:inline-flex;border:1px solid var(--line-control);background:var(--white)}
-.seg button{min-height:34px;min-width:40px;padding:0 10px;background:transparent;border:0;border-left:1px solid var(--line-quiet);font:inherit;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--m-micro) var(--ease-enter)}
+.seg button{min-height:var(--btn-h);min-width:40px;padding:0 10px;background:transparent;border:0;border-left:1px solid var(--line-quiet);font:inherit;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;font-variant-numeric:tabular-nums}
 .seg button:first-child{border-left:0}
 .seg button[aria-pressed="true"]{background:var(--sky-pale);color:var(--ink);font-weight:600}
 .seg button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .chartctl{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .pairbar{display:flex;gap:6px;align-items:center}
 .pairbar label{font-size:13px;color:var(--muted)}
-.pairbar input{width:9.5em;min-height:34px;padding:0 8px}
+.pairbar input{width:9.5em;min-height:var(--btn-h);padding:0 8px}
 .h2sub{font-family:var(--font-ui);font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
 .pricestrip{margin-bottom:8px}
 .ohlc{margin:0 0 8px;font-size:13px;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:pre-wrap}
@@ -137,19 +137,23 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .card.pickcard{padding:0}
 .pickgrid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);min-height:0}
 .pick{list-style:none;margin:0;padding:0;border-right:1px solid var(--line-card);background:var(--paper-inset)}
-.pick li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:12px 16px;border-top:1px solid var(--line-quiet);cursor:pointer;transition:background-color var(--m-micro) var(--ease-enter)}
+.pick li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:12px 16px;border-top:1px solid var(--line-quiet);cursor:pointer}
 .pick li:first-child{border-top:0}
 .pick li:hover{background:var(--white)}
-.pick li[aria-selected="true"]{background:var(--sky-pale);box-shadow:inset 3px 0 0 var(--ink)}
+.pick li[aria-selected="true"]{background:var(--sky-pale)}
+.pick li[aria-selected="true"] .pickname{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .pick li:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .pickname{font-weight:600;color:var(--ink)}
 .picknote{grid-column:1/-1;font-size:13px;line-height:1.4;color:var(--muted)}
 .pickdetail{padding:18px 20px;min-width:0;display:grid;gap:12px;align-content:start}
-.pickdetail .lede{margin:0;color:var(--ink-soft);max-width:70ch}
+.pickdetail .lede{margin:0;color:var(--ink-soft);max-width:72ch}
 .pickdetail .sectionhead{margin:4px 0 0}
 .checks li{display:flex;gap:10px;align-items:baseline}
 .formgrid.one{grid-template-columns:minmax(0,360px)}
 @media (max-width:900px){.pickgrid{grid-template-columns:minmax(0,1fr)}.pick{border-right:0;border-bottom:1px solid var(--line-card)}}
+.searchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.searchbar label{font-size:13px;font-weight:500;color:var(--muted)}
+.searchbar input{flex:1;max-width:480px;min-height:var(--btn-h);padding:8px 12px;border:1px solid var(--line-input);background:var(--white);font:inherit}
 .botgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}
 .botfacts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
 .bfact{min-width:0}
@@ -158,7 +162,7 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .bfact.lead .v{font-size:44px;line-height:1;letter-spacing:-0.02em}
 .bfact .v.up{color:var(--gain)}
 .bfact .v.down{color:var(--loss)}
-.bfact .v .unit{font-size:.45em}
+.bfact .v .unit{font-size:max(13px,.45em)}
 .bfact .d{font-size:13px;color:var(--muted);margin-top:4px}
 .livemark{margin-left:auto;align-self:flex-start;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft)}
 .livemark::before{content:"";width:8px;height:8px;background:var(--ok)}
@@ -177,16 +181,14 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .feedhead h3{margin:0;font-size:15px}
 .feedhead span{font-size:13px;color:var(--muted)}
 @media (max-width:600px){.botfacts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;align-items:start}.bfact.lead{grid-column:1/-1}.bfact.lead .v{font-size:36px}.livemark{margin-left:0;grid-column:1/-1}}
-.tiles{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
-.tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
-.tiles[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.tiles[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-.tiles[data-count="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
-.tiles[data-count="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+/* Figures: an unboxed strip with a ruled base, as on the Trading-desk price strip.
+   tiles() and strip() draw the same thing, so every screen reads one way. */
+.tiles{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 40px;padding-bottom:14px;border-bottom:1px solid var(--ink);min-width:0}
 .tiles.spaced{margin-bottom:16px}
-.tile{background:var(--white);border:1px solid var(--line-card);padding:12px 14px;min-width:0}
+.tile{min-width:0;max-width:28ch}
 .tile .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
-.tile .v{font-family:var(--font-num);font-size:26px;font-weight:600;line-height:1.1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
+.tile .v{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
+.tiles>.tile:first-child .v{font-size:32px;line-height:1.05;letter-spacing:-0.02em}
 .tile .v.up{color:var(--gain)}
 .tile .v.down{color:var(--loss)}
 .tile .d{font-size:13px;line-height:1.4;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
@@ -226,7 +228,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .refusal.warn .rreq{color:var(--brown)}
 .rreq code{font-family:var(--font-code)}
 .refusal details.tech{margin-top:0}
-.hint{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:82ch;overflow-wrap:anywhere}
+.hint{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:72ch;overflow-wrap:anywhere}
 .badge{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-ui);font-size:13px;font-weight:500;line-height:1.35;padding:3px 8px;border:1px solid var(--line-quiet);border-radius:0;background:var(--paper-inset);color:var(--ink-soft);white-space:nowrap}
 .badge.bad{color:var(--danger);border-color:var(--danger);background:var(--danger-pale)}
 .badge.warn{color:var(--brown);border-color:var(--gold);background:var(--gold-pale)}
@@ -235,9 +237,9 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .badge.good::before{content:"\2713";font-weight:600}
 .badge.warn::before{content:"\26A0";font-weight:600}
 .badge.bad::before{content:"\2715";font-weight:600}
-.empty{border-left:2px solid var(--line-card);padding:4px 0 4px 12px;color:var(--muted);max-width:82ch}
-.empty .big{font-weight:600;font-size:15px;color:var(--ink-soft);margin:0 0 4px;max-width:70ch}
-.empty p{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:70ch}
+.empty{padding:2px 0;color:var(--muted);max-width:72ch}
+.empty .big{font-weight:600;font-size:15px;color:var(--ink-soft);margin:0 0 4px;max-width:72ch}
+.empty p{margin:0;color:var(--muted);font-size:13px;line-height:1.45;max-width:72ch}
 #view details{border-top:1px solid var(--line-row);padding-top:8px;margin-top:12px}
 #view details>summary{display:flex;align-items:center;gap:8px;min-height:var(--btn-h);cursor:pointer;color:var(--ink-soft);font-size:13px;font-weight:500;list-style:none}
 #view details>summary::-webkit-details-marker{display:none}
@@ -341,9 +343,8 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .card.focal>.cardlink{margin:0 -16px 16px;padding:12px 16px}
   .cols{gap:16px}
   .hero h1{font-size:30px}
-  .tiles,.tiles[data-count]{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
-  .tiles[data-count="3"]>.tile:last-child,.tiles[data-count="5"]>.tile:last-child{grid-column:1/-1}
+  .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+  .tiles>.tile:first-child{grid-column:1/-1}
   .tw{max-height:none;overflow:visible;border:0;background:transparent}
   table,tbody,tr,td{display:block;width:100%}
   thead{display:none}
@@ -375,7 +376,6 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;height:calc(56px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);gap:2px;align-items:stretch;border-top:1px solid var(--on-ink-line)}
   .tab{height:100%;min-height:0;padding:8px 14px;border:0}
   .tab[aria-current="page"]{background:var(--paper);color:var(--ink);border:0}
-  .tiles,.tiles[data-count]{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:600px),(pointer:coarse){
   :root{--btn-h:44px}
@@ -2945,6 +2945,17 @@ screen({
           h("p", { text: `Price bands where liquidations cluster on ${globalThis.WH.market()}. A liquidation band bot enters around them.` })),
       ),
       h("div.cols", null,
+        card({ title: "Band chart", focal: true, sub: "Pick a pair your band bot watches to see its bands against price." },
+        h("div.formgrid", null,
+          h("div.field", null, h("label", { for: "bandPair", text: "Pair" }), pairInput),
+        ),
+        h("div.actions", null,
+          button("Show the chart", async () => {
+            chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}&pair=${encodeURIComponent(pairInput.value.trim().toUpperCase())}`), "Band chart", "loaded.");
+          }, { kind: "primary", sm: true }),
+        ),
+        chartLog.node,
+      ),
         card({ title: "Pairs watched", sub: "The pairs your band bot is following, and any it left out." },
           scope.ok && scope.data
             ? h("div", null,
@@ -2977,17 +2988,6 @@ screen({
                 empty: { title: "No bands yet.", sub: "They show here once a liquidation band bot is running." },
               })
             : refusal(values, "Latest bands")),
-      ),
-      card({ title: "Band chart", focal: true, sub: "Pick a pair your band bot watches to see its bands against price." },
-        h("div.formgrid", null,
-          h("div.field", null, h("label", { for: "bandPair", text: "Pair" }), pairInput),
-        ),
-        h("div.actions", null,
-          button("Show the chart", async () => {
-            chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}&pair=${encodeURIComponent(pairInput.value.trim().toUpperCase())}`), "Band chart", "loaded.");
-          }, { kind: "primary", sm: true }),
-        ),
-        chartLog.node,
       ),
     );
   },
@@ -3023,6 +3023,7 @@ screen({
           h("h1", { text: "Hedge bot" }),
           h("p", { text: `Opens a counter position when a trade on ${globalThis.WH.market()} moves against you, then closes it in steps. It can hedge trades you opened by hand too.` })),
       ),
+      h("div.cols", null,
       card({ title: "Hedge a position", focal: true, sub: "Type the pair of an open position, then choose what to do." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "hedgeSymbol", text: "Pair" }), symbolInput),
@@ -3038,7 +3039,6 @@ screen({
         ),
         actionLog.node,
       ),
-      h("div.cols", null,
         card({ title: "Is the hedge bot working", sub: "Whether it can act on this market right now." },
           show(status, "Hedge bot", (data) => kv([
             ["Working", data.ok === false ? "No" : "Yes"],
@@ -3117,11 +3117,12 @@ screen({
           h("p", { text: `Grid bots place buy and sell orders at set steps inside a price range on ${globalThis.WH.market()}, and profit as price moves back and forth.` })),
       ),
       h("div.tiles", { data: { count: 4 } },
-        h("div.tile", null, h("div.k", { text: "Your grids" }), h("div.v", { text: d ? fmt.int(d.gridListCount) : "Not read" })),
+        h("div.tile", null, h("div.k", { text: "Your grids" }), h("div.v", { text: grids ? fmt.int(grids.length) : d ? fmt.int(d.gridListCount) : "Not read" })),
         h("div.tile", null, h("div.k", { text: "Pairs you can grid" }), h("div.v", { text: fmt.int(pairRows.length) })),
         h("div.tile", null, h("div.k", { text: "Default steps" }), h("div.v", { text: fmt.int(defaults.levels) }), h("div.d", { text: defaults.spacing ? `${fmt.title(defaults.spacing)} spacing` : "" })),
         h("div.tile", null, h("div.k", { text: "Default leverage" }), h("div.v", { text: defaults.leverage === undefined ? "Not read" : `${fmt.int(defaults.leverage)}x` })),
       ),
+      h("div.cols", null,
       card({ title: "Start a grid", focal: true, sub: "The desk suggests a range and number of steps from recent prices. Try it on past prices before you start it." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "gridSymbol", text: "Pair" }), symbolInput),
@@ -3134,7 +3135,6 @@ screen({
         ),
         actionLog.node,
       ),
-      h("div.cols", null,
         card({ title: "Your grids", sub: "Change, stop, restart or delete a grid by its name." },
           grids ? table({
             cols: [
@@ -3326,7 +3326,7 @@ screen({
     }
     const items = Array.isArray(catalogue.data.indicators) ? catalogue.data.indicators : [];
     const search = h("input", { id: "indSearch", type: "search", placeholder: "RSI, moving average, volume…", "aria-label": "Find an indicator" });
-    const list = h("div.grid-list");
+    const list = h("div.stack.focallist");
     const count = h("span.hint", { text: "" });
 
     const categories = [...new Set(items.map((item) => item.cat))].sort();
@@ -3345,44 +3345,19 @@ screen({
       }
       for (const category of [...new Set(shown.map((item) => item.cat))]) {
         const group = shown.filter((item) => item.cat === category);
-        list.append(h("section.indgroup", null,
-          h("div.cardlink", null,
-            h("h2", { text: fmt.title(category) }),
-            h("div.actions", null, badge(`${group.length}`, "mute")),
-          ),
-          h("div.cardbody", null,
-            h("div.mini-grid", null,
-              group.map((item) => h("div.card.inset", null,
-                h("div.cardlink", null,
-                  h("h2", { text: item.name }),
-                ),
-                h("div.cardbody", null,
-                  kvLine("Measured in", item.unit || "No unit"),
-                  item.defThreshold === undefined ? null : kvLine("Usual level", String(item.defThreshold)),
-                  item.liq ? badge("Uses liquidations", "mute") : null,
-                  table({
-                    cols: [
-                      { k: "label", label: "Parameter" },
-                      { k: "def", label: "Default", num: true },
-                      { k: "min", label: "Lowest", num: true },
-                      { k: "max", label: "Highest", num: true },
-                    ],
-                    rows: Array.isArray(item.params) ? item.params : [],
-                    empty: { title: "No parameters.", sub: "This indicator takes no settings." },
-                  }),
-                  item.edu ? h("details", null,
-                    h("summary", { text: "How to read it" }),
-                    kv([
-                      ["What it measures", item.edu.what || null],
-                      ["Settings", item.edu.settings || null],
-                      ["Use", item.edu.use || null],
-                      ["Caveats", item.edu.caveats || null],
-                      ["Pairs with", item.edu.pairs || null],
-                    ]),
-                  ) : null,
-                ),
-              ))),
-          ),
+        list.append(card({ title: fmt.title(category), focal: !list.childElementCount, aside: badge(`${group.length}`, "mute") },
+          table({
+            cols: [
+              { k: "name", label: "Indicator", get: (item) => h("span.botname", null, h("strong", { text: item.name }), item.edu && item.edu.what ? h("small", { text: item.edu.what }) : null) },
+              { k: "unit", label: "Measured in", get: (item) => item.unit || "No unit" },
+              { k: "level", label: "Usual level", num: true, get: (item) => (item.defThreshold === undefined ? "None" : String(item.defThreshold)) },
+              { k: "params", label: "Settings, default (range)", wrap: true, get: (item) => (Array.isArray(item.params) && item.params.length
+                  ? item.params.map((p) => `${p.label} ${p.def} (${p.min} to ${p.max})`).join(", ")
+                  : "None") },
+              { k: "liq", label: "Liquidations", get: (item) => (item.liq ? badge("Uses them", "mute") : "") },
+            ],
+            rows: group,
+          }),
         ));
       }
     };
@@ -3407,11 +3382,8 @@ screen({
         h("div.tile", null, h("div.k", { text: "Timeframes" }), h("div.v", { text: fmt.int((catalogue.data.timeframes || []).length) }), h("div.d", { text: (catalogue.data.timeframes || []).join(", ") })),
         h("div.tile", null, h("div.k", { text: "Built on liquidations" }), h("div.v", { text: fmt.int(items.filter((item) => item.liq).length) })),
       ),
-      card({ title: "Find an indicator", sub: "Type part of a name." },
-        search,
-        h("div.actions", null, count),
-      ),
-      card({ title: "All indicators", focal: true, sub: "Grouped by what they measure." }, list),
+      h("div.searchbar", null, h("label", { for: "indSearch", text: "Find an indicator" }), search, count),
+      list,
     );
     draw();
   },
@@ -3493,8 +3465,6 @@ screen({
           ),
           notifyLog.node,
         ),
-      ),
-      h("div.cols", null,
         card({ title: "Sign-in and password", sub: "When the desk only answers on this computer there is no sign-in, so there is no password to change." },
           session.ok && session.data
             ? kv([
@@ -3590,6 +3560,15 @@ screen({
 <script type="module" data-screen="diagnostics">
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
 
+const DECISION_WORDS = {
+  bands: "Price bands worked out",
+  trigger: "Entry signals checked",
+  liqEntry: "Liquidation entries",
+  hedgeTick: "Hedge checks",
+  hedgeTickFinish: "Hedge steps closed",
+  "lifecycle.tick.decision": "Open trade checks",
+};
+
 screen({
   id: "diagnostics", title: "Diagnostics", group: "Account",
   async render(root, g) {
@@ -3632,13 +3611,13 @@ screen({
           ["Switched on", authority.enabled ? "Yes" : "No"],
           ["Working", authority.ready ? "Yes" : "No"],
           ["Why", authority.reason ? globalThis.WH.plain(authority.reason) : null],
-          ["Engine version", authority.build || null],
+          ["Engine version", authority.build ? String(authority.build).split("/").pop() : null],
           ["Restarts", fmt.int(authority.restartCount)],
         ]),
         h("div.sectionhead", null, h("h3", { text: "Decisions made" })),
         table({
           cols: [
-            { k: "name", label: "Decision", get: (row) => fmt.title(row.name) },
+            { k: "name", label: "Decision", get: (row) => DECISION_WORDS[row.name] || fmt.title(String(row.name).replace(/[.]/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()) },
             { k: "core", label: "Made", num: true },
             { k: "unavailable", label: "Missed", num: true },
           ],
@@ -3653,7 +3632,7 @@ screen({
               ["Recording", ws.data.on ? "Yes" : "No"],
               ["Messages kept", `${fmt.int((ws.data.rows || []).length)} of ${fmt.int(ws.data.max)}`],
               ["Following", stream.topics && stream.topics.length ? stream.topics.join(", ") : "Nothing yet"],
-              ["Last message", fmt.when(stream.lastMsgAt)],
+              ["Last message", stream.lastMsgAt ? fmt.when(stream.lastMsgAt) : "Nothing yet"],
             ]),
             table({
               cols: [

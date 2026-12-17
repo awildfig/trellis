@@ -1,23 +1,18 @@
 # Currents Desk screenshots
 
-Two sets of captures. **In use** shows the desk while it is trading. **Fresh install** shows it straight after setup, before an exchange account is connected.
+Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
 
-The in-use captures answer a few reads with made-up sample data: one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart and five minutes of liquidations. No exchange was involved and none of the figures are real results. [capture.cjs](screenshots/capture.cjs) produces every image here, so they can be taken again after a change.
-
-- Desktop: 1440 x 1000 viewport, full page.
-- Phone: 390 x 844 viewport, first screen only.
+[capture.cjs](screenshots/capture.cjs) produces every image here. Desktop is 1440 x 1000, full page. Phone is 390 x 844, first screen.
 
 ## In use
 
 ### Dashboard
 
-[![Dashboard while trading, desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
+[![Dashboard, desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
 
-[![Dashboard while trading, phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
+[![Dashboard, phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
 
 ### My bots
-
-Each bot shows its result, what it has open and its latest trades.
 
 [![My bots, desktop](screenshots/bots-desktop.png)](screenshots/bots-desktop.png)
 
@@ -25,21 +20,23 @@ Each bot shows its result, what it has open and its latest trades.
 
 ### One bot
 
-[![Liq Scalper settings and trades, desktop](screenshots/bots-bot1-desktop.png)](screenshots/bots-bot1-desktop.png)
+[![One bot, desktop](screenshots/bots-bot1-desktop.png)](screenshots/bots-bot1-desktop.png)
 
-[![Liq Scalper, phone](screenshots/bots-bot1-phone.png)](screenshots/bots-bot1-phone.png)
+[![One bot, phone](screenshots/bots-bot1-phone.png)](screenshots/bots-bot1-phone.png)
 
 ### Create a bot
-
-Pick a kind on the left; the right side says how it trades, what it needs and whether you are ready.
 
 [![Create a bot, desktop](screenshots/create-desktop.png)](screenshots/create-desktop.png)
 
 [![Create a bot, phone](screenshots/create-phone.png)](screenshots/create-phone.png)
 
-### Deals
+### Accounts
 
-Open deals, an entry waiting to fill, and closed deals with their results.
+[![Accounts, desktop](screenshots/accounts-desktop.png)](screenshots/accounts-desktop.png)
+
+[![Accounts, phone](screenshots/accounts-phone.png)](screenshots/accounts-phone.png)
+
+### Deals
 
 [![Deals, desktop](screenshots/deals-desktop.png)](screenshots/deals-desktop.png)
 
@@ -53,8 +50,6 @@ Open deals, an entry waiting to fill, and closed deals with their results.
 
 ### Terminal
 
-Pair, candle length and a last-price strip sit above the chart. Candles use the Currents colours: sky for rising, gold for falling.
-
 [![Terminal, desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
 
 [![Terminal, phone](screenshots/terminal-phone.png)](screenshots/terminal-phone.png)
@@ -65,25 +60,67 @@ Pair, candle length and a last-price strip sit above the chart. Candles use the 
 
 [![Screener, phone](screenshots/liquidity-phone.png)](screenshots/liquidity-phone.png)
 
+### Optimized bands
+
+[![Optimized bands, desktop](screenshots/bands-desktop.png)](screenshots/bands-desktop.png)
+
+[![Optimized bands, phone](screenshots/bands-phone.png)](screenshots/bands-phone.png)
+
+### Hedge bot
+
+[![Hedge bot, desktop](screenshots/hedge-desktop.png)](screenshots/hedge-desktop.png)
+
+[![Hedge bot, phone](screenshots/hedge-phone.png)](screenshots/hedge-phone.png)
+
+### Grids
+
+[![Grids, desktop](screenshots/grids-desktop.png)](screenshots/grids-desktop.png)
+
+[![Grids, phone](screenshots/grids-phone.png)](screenshots/grids-phone.png)
+
+### Strategy builder
+
+[![Strategy builder, desktop](screenshots/strategies-desktop.png)](screenshots/strategies-desktop.png)
+
+[![Strategy builder, phone](screenshots/strategies-phone.png)](screenshots/strategies-phone.png)
+
+### Indicators
+
+[![Indicators, desktop](screenshots/indicators-desktop.png)](screenshots/indicators-desktop.png)
+
+[![Indicators, phone](screenshots/indicators-phone.png)](screenshots/indicators-phone.png)
+
+### Settings
+
+[![Settings, desktop](screenshots/settings-desktop.png)](screenshots/settings-desktop.png)
+
+[![Settings, phone](screenshots/settings-phone.png)](screenshots/settings-phone.png)
+
+### Diagnostics
+
+[![Diagnostics, desktop](screenshots/diagnostics-desktop.png)](screenshots/diagnostics-desktop.png)
+
+[![Diagnostics, phone](screenshots/diagnostics-phone.png)](screenshots/diagnostics-phone.png)
+
+### Help
+
+[![Help, desktop](screenshots/support-desktop.png)](screenshots/support-desktop.png)
+
+[![Help, phone](screenshots/support-phone.png)](screenshots/support-phone.png)
+
 ## Fresh install
 
 ### Dashboard before the first account
 
-[![Dashboard on a fresh install, desktop](screenshots/fresh-dashboard-desktop.png)](screenshots/fresh-dashboard-desktop.png)
+[![Dashboard before the first account, desktop](screenshots/fresh-dashboard-desktop.png)](screenshots/fresh-dashboard-desktop.png)
 
-[![Dashboard on a fresh install, phone](screenshots/fresh-dashboard-phone.png)](screenshots/fresh-dashboard-phone.png)
+[![Dashboard before the first account, phone](screenshots/fresh-dashboard-phone.png)](screenshots/fresh-dashboard-phone.png)
 
-### Accounts
+### Accounts before the first account
 
-[![Accounts, desktop](screenshots/fresh-accounts-desktop.png)](screenshots/fresh-accounts-desktop.png)
+[![Accounts before the first account, desktop](screenshots/fresh-accounts-desktop.png)](screenshots/fresh-accounts-desktop.png)
 
-[![Accounts, phone](screenshots/fresh-accounts-phone.png)](screenshots/fresh-accounts-phone.png)
-
-### Strategy builder
-
-[![Strategy builder, desktop](screenshots/fresh-strategies-desktop.png)](screenshots/fresh-strategies-desktop.png)
-
-[![Strategy builder, phone](screenshots/fresh-strategies-phone.png)](screenshots/fresh-strategies-phone.png)
+[![Accounts before the first account, phone](screenshots/fresh-accounts-phone.png)](screenshots/fresh-accounts-phone.png)
 
 ### Getting started
 
