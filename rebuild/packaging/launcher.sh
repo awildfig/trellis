@@ -11,7 +11,13 @@
 #   older version ──open──► setting up (update)
 set -u
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The .deb puts a link in /usr/bin; follow it to find the bundle beside the real file.
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+here="$(cd "$(dirname "$self")" && pwd)"
 bundle="${CURRENTS_BUNDLE:-$here/desk}"
 PREFIX="$HOME/.local/share/currents-desk"
 desk="$PREFIX/bin/currents-desk"
