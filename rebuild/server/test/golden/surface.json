@@ -131,6 +131,26 @@
    "ok": false
   }
  },
+ "GET /api/notify/routing": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "configured": false,
+   "lastError": null,
+   "lastSentAt": "<volatile>",
+   "ok": true,
+   "savedAt": "<volatile>",
+   "webhookUrl": null
+  }
+ },
+ "GET /api/logs": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true,
+   "rows": []
+  }
+ },
  "GET /api/features": {
   "status": 200,
   "type": "application/json",
@@ -370,7 +390,52 @@
   "status": 200,
   "type": "application/json",
   "body": {
-   "faqs": [],
+   "faqs": [
+    {
+     "answer": "Yes. It is open source under the MIT licence, with no paid tier, licence key or account. Orders Trellis sends to Bybit carry the project's Bybit broker ID, which is how the project is supported.",
+     "question": "Is Trellis really free?"
+    },
+    {
+     "answer": "No. It never asks for a key that can withdraw, and it refuses one if you paste it. Make your key with read and trade permissions only.",
+     "question": "Can Trellis withdraw my money?"
+    },
+    {
+     "answer": "On this computer only, locked with a key that only this install has. They are sent to the exchange you connected and nowhere else.",
+     "question": "Where are my exchange keys kept?"
+    },
+    {
+     "answer": "Connect a Bybit Demo account on the Accounts screen. Every screen works the same way, with practice money.",
+     "question": "How do I try it without real money?"
+    },
+    {
+     "answer": "Bots only work while Trellis is running. A stop, a target and any waiting orders already on the exchange stay there. When Trellis starts again it picks up every open trade and carries on. For bots that should run all day, run Trellis on a server.",
+     "question": "What happens when Trellis is closed or my computer sleeps?"
+    },
+    {
+     "answer": "Press Stop all bots on My bots. It stops every bot opening new trades and asks whether to close the open ones too.",
+     "question": "How do I stop everything at once?"
+    },
+    {
+     "answer": "It waits for the price to come back instead of closing at a loss, so a trade can stay open and hold its margin for a long time. You can add a stop under Profit and stop before switching it on.",
+     "question": "A ready-made bot says No stop. What does that mean?"
+    },
+    {
+     "answer": "Bybit sets margin for the whole account, not for each bot, so a bot uses whatever your account uses. With cross margin a losing trade can draw on the whole balance. You can change the account's margin mode on Bybit while nothing is open.",
+     "question": "My bot says it trades with cross margin. Why?"
+    },
+    {
+     "answer": "On Settings, paste a Discord webhook address under Alerts. Trellis then posts when a bot opens or closes a trade.",
+     "question": "How do I get an alert when a bot trades?"
+    },
+    {
+     "answer": "Bybit, real and Demo. The Accounts screen lists the others; each is switched on once it passes the same checks.",
+     "question": "Which exchanges work?"
+    },
+    {
+     "answer": "Download the new version from the project page and run the installer again. Your accounts, bots and settings stay.",
+     "question": "How do I update?"
+    }
+   ],
    "ok": true
   }
  },
@@ -8189,28 +8254,6 @@
    "order": []
   }
  },
- "GET /api/notify/routing": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "accountId": "<volatile>",
-   "ctx": "env:futures",
-   "notification": {
-    "configured": false,
-    "customConfigured": false,
-    "error": "shared Discord webhook is not configured",
-    "scope": "shared",
-    "sharedConfigured": false,
-    "webhookInUse": {
-     "fingerprint": null,
-     "savedAt": "<volatile>",
-     "scope": "none",
-     "source": "install"
-    }
-   },
-   "ok": true
-  }
- },
  "GET /api/weex/canary": {
   "status": 404,
   "type": null,
@@ -8221,15 +8264,6 @@
   "type": "application/json",
   "body": {
    "error": "id required",
-   "ok": false
-  }
- },
- "GET /api/logs": {
-  "status": 501,
-  "type": "application/json",
-  "body": {
-   "ctx": "env:futures",
-   "error": "activity read not implemented",
    "ok": false
   }
  },
@@ -8376,6 +8410,33 @@
   "body": {
    "code": "not-confirmed",
    "error": "Confirm that you want to close everything.",
+   "ok": false
+  }
+ },
+ "PATCH /api/notify/routing": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "configured": false,
+   "lastError": null,
+   "lastSentAt": "<volatile>",
+   "ok": true,
+   "savedAt": "<volatile>"
+  }
+ },
+ "POST /api/notify/test": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "No Discord webhook is saved yet.",
+   "ok": false
+  }
+ },
+ "POST /api/feedback": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Write what happened first.",
    "ok": false
   }
  },
@@ -9454,32 +9515,6 @@
   "type": "application/json",
   "body": {
    "error": "symbol or dealId required",
-   "ok": false
-  }
- },
- "POST /api/feedback": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "say a little more than nothing",
-   "ok": false
-  }
- },
- "PATCH /api/notify/routing": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "ctx": null,
-   "error": "Notification routing update requires an exact ctx.",
-   "ok": false
-  }
- },
- "POST /api/notify/test": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "ctx": null,
-   "error": "Notification test requires an exact ctx.",
    "ok": false
   }
  },

@@ -4886,7 +4886,7 @@ screen({
     const [session, channel, routing, exportBundle] = await Promise.all([
       api("/api/auth/session"),
       api("/api/health"),
-      api(`/api/notify/routing?ctx=${encodeURIComponent(ctx)}`),
+      api("/api/notify/routing"),
       api("/api/settings/export-bundle"),
     ]);
     const d = state && state.ok ? state.data : null;
@@ -4895,7 +4895,6 @@ screen({
     const saveLog = log();
     const notifyLog = log();
     const bundleLog = log();
-    const contextLog = log();
 
     const form = configForm({
       entry: settings.entry || {},
@@ -4927,17 +4926,28 @@ screen({
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
-        card({ title: "Alerts", sub: "Where the desk sends trade alerts. Each account keeps its own alert settings, stored encrypted." },
-          routing.ok ? kv([["Where alerts go", routing.data && routing.data.webhookUrl ? "Your Discord channel" : "Nowhere yet"]]) : refusal(routing, "Alert route"),
-          h("div.sectionhead", null, h("h3", { text: "Send alerts to Discord" })),
-          h("div.field", null, h("label", { for: "notifyUrl", text: "Discord webhook URL" }), webhookInput),
+        card({ title: "Alerts", sub: "Trellis can post to a Discord channel when a bot opens or closes a trade. The address is kept locked on this computer." },
+          routing.ok ? kv([
+            ["Alerts go to", routing.data && routing.data.configured ? "Your Discord channel" : "Nowhere yet"],
+            routing.data && routing.data.configured ? ["Saved", fmt.when(routing.data.savedAt)] : null,
+            routing.data && routing.data.lastError ? ["Last problem", routing.data.lastError] : null,
+          ]) : refusal(routing, "Alerts"),
+          h("div.field", null, h("label", { for: "notifyUrl", text: "Discord webhook address" }), webhookInput,
+            h("small.k", { text: "In Discord: channel settings, Integrations, Webhooks, New webhook, Copy webhook URL." })),
           h("div.actions", null,
-            button("Send a test alert", async () => {
-              notifyLog.show(await api("/api/notify/test", { method: "POST", body: { ctx, scope: "shared" } }), "Test alert", "sent.");
+            button("Save", async () => {
+              const result = await api("/api/notify/routing", { method: "PATCH", body: { webhookUrl: webhookInput.value.trim() } });
+              notifyLog.show(result, "Alerts", webhookInput.value.trim() ? "saved. Press Send a test alert to check it." : "switched off.");
+              if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 900);
             }, { kind: "ghost", sm: true }),
-            button("Save webhook", async () => {
-              notifyLog.show(await api("/api/notify/routing", { method: "PATCH", body: { ctx, scope: "custom", webhookUrl: webhookInput.value.trim() } }), "Webhook", "saved.");
-            }, { kind: "quiet", sm: true }),
+            routing.ok && routing.data && routing.data.configured ? button("Send a test alert", async () => {
+              notifyLog.show(await api("/api/notify/test", { method: "POST", body: {} }), "Test alert", "sent. Look in your Discord channel.");
+            }, { kind: "quiet", sm: true }) : null,
+            routing.ok && routing.data && routing.data.configured ? button("Switch alerts off", async () => {
+              const result = await api("/api/notify/routing", { method: "PATCH", body: { webhookUrl: "" } });
+              notifyLog.show(result, "Alerts", "switched off.");
+              if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 900);
+            }, { kind: "quiet", sm: true }) : null,
           ),
           notifyLog.node,
         ),
@@ -4951,11 +4961,11 @@ screen({
           ),
         ),
       ),
-      card({ title: "Trading defaults", focal: true, sub: "Entry, exit and pair-filter values a new bot starts from. Each bot keeps its own copy, so saving here does not change a bot you already have." },
+      card({ title: "Liquidation scalper defaults", focal: true, sub: "Entry, exit and pair-filter values a new liquidation scalper starts from. Each bot keeps its own copy, so saving here does not change a bot you already have. Averaging bots, grids and the hedge bot have their own settings on their own screens." },
         form.node,
         h("div.actions", null,
           button("Save defaults", saveDefaults, { kind: "primary" }),
-          h("a.btn.quiet", { href: `#/bots/bot1`, text: "Edit your running bot instead" }),
+          h("a.btn.quiet", { href: "#/bots", text: "Edit a bot instead" }),
         ),
         saveLog.node,
       ),
@@ -4998,30 +5008,6 @@ screen({
           })(),
           bundleLog.node,
         ),
-        card({ title: "Markets and pairs", sub: "Which markets the desk runs, and the list of pairs the exchange offers." },
-          h("div.actions.flush", null,
-            button("Save markets to run", async () => {
-              contextLog.show(await api("/api/contexts/run-markets", { method: "POST", body: { ctx } }), "Markets", "saved.");
-            }, { kind: "ghost", sm: true }),
-            button("Update the pair list", async () => {
-              contextLog.show(await api("/api/refresh-universe", { method: "POST", body: { ctx } }), "Pair list", "updated.");
-            }, { kind: "quiet", sm: true }),
-            button("Preview pairs", async () => {
-              contextLog.show(await api("/api/universe/preview", { method: "POST", body: { ctx } }), "Pair preview", "ready.");
-            }, { kind: "quiet", sm: true }),
-            button("Switch the exchange to hedge mode", async () => {
-              contextLog.show(await api("/api/venue/position-mode", { method: "POST", body: { mode: "HEDGE" } }), "Hedge mode", "switched on at the exchange.");
-            }, { kind: "quiet", sm: true }),
-          ),
-          contextLog.node,
-          kv([
-            ["Markets", fmt.int((settings.contexts ? Object.keys(settings.contexts) : []).length)],
-            ["Most markets", d ? fmt.int(d.maxContexts) : null],
-            ["Pairs come from", d && d.pairFilterVenue ? fmt.title(d.pairFilterVenue) : null],
-            ["Pair categories", d && Array.isArray(d.pairFilterCategories) ? d.pairFilterCategories.join(", ") : null],
-            ["Filtering", d && d.pairFilterCapability ? globalThis.DESK.plain(d.pairFilterCapability.summary) : null],
-          ]),
-        ),
       ),
     );
   },
@@ -5045,12 +5031,10 @@ screen({
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
-    const [health, ws, exported, limits, logs] = await Promise.all([
+    const [health, ws, logs] = await Promise.all([
       api("/api/health"),
       api(`/api/diag/ws?ctx=${encodeURIComponent(ctx)}&limit=300`),
-      api(`/api/diag/export?ctx=${encodeURIComponent(ctx)}`),
-      api(`/api/diag/rate-limits?ctx=${encodeURIComponent(ctx)}`),
-      api(`/api/logs?ctx=${encodeURIComponent(ctx)}`),
+      api("/api/logs?limit=200"),
     ]);
     const d = g.state && g.state.ok ? g.state.data : null;
     const stream = (d && d.posStream) || {};
@@ -5073,7 +5057,7 @@ screen({
       ),
       h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Server" }), h("div.v", null, health.ok ? badge("Working", "good") : badge("Not working", "bad")), h("div.d", { text: health.ok ? `Version ${health.data.version}` : globalThis.DESK.plain(health.message) })),
-        h("div.tile", null, h("div.k", { text: "Position updates" }), h("div.v", { text: stream.health ? fmt.title(stream.health) : "Not read" }), h("div.d", { text: stream.why ? globalThis.DESK.plain(stream.why) : "" })),
+        h("div.tile", null, h("div.k", { text: "Position updates" }), h("div.v", { text: stream.health === "polling" ? "Working" : stream.health ? fmt.title(stream.health) : "Not read" }), h("div.d", { text: stream.health === "polling" ? "Read from the exchange every few seconds" : stream.why ? globalThis.DESK.plain(stream.why) : "" })),
         h("div.tile", null, h("div.k", { text: "Trading engine" }), h("div.v", null, authority.ready ? badge("Working", "good") : badge("Not working", "warn")), h("div.d", { text: authority.reason ? "Why is below" : "" })),
         h("div.tile", null, h("div.k", { text: "Price checks" }), h("div.v", { text: tick.enabled ? `${fmt.num(tick.intervalMs)} ms` : "Off" }), h("div.d", { text: tick.reason ? globalThis.DESK.plain(tick.reason) : "" })),
       ),
@@ -5119,15 +5103,27 @@ screen({
           show(logs, "Activity", (data) => table({
             cols: [
               { k: "at", label: "At", get: (row) => (row.at || row.ts ? fmt.when(row.at || row.ts) : null) },
-              { k: "level", label: "Level", get: (row) => row.level || null },
+              { k: "level", label: "Kind", get: (row) => row.level === "trade" ? badge("Trade", "good") : row.level === "warn" ? badge("Needs a look", "warn") : badge("Note", "mute") },
               { k: "message", label: "Message", wrap: true, get: (row) => row.message || row.text || null },
             ],
             rows: Array.isArray(data.rows) ? data.rows : [],
             empty: { title: "Nothing recorded yet." },
           })),
-          h("div.sectionhead", null, h("h3", { text: "Exchange limits and export" })),
-          show(limits, "Exchange request limits", (data) => kv([["Limits", JSON.stringify(data)]])),
-          show(exported, "Export for a problem report", (data) => kv([["Export", JSON.stringify(data)]])),
+          h("div.sectionhead", null, h("h3", { text: "Problem report" })),
+          h("p.hint", { text: "Saves what this screen shows to a file you can attach to an issue on the project page. It holds no keys, passwords or balances." }),
+          h("div.actions", null, button("Save a problem report", () => {
+            const report = {
+              madeAt: new Date().toISOString(), version: health.ok && health.data ? health.data.version : null,
+              browser: navigator.userAgent, screen: `${innerWidth}x${innerHeight}`,
+              engine: { ready: Boolean(authority.ready), reason: authority.reason || null, restarts: authority.restartCount ?? null },
+              positionUpdates: stream.health || null, features: (d && d.flags) || {},
+              bots: ((d && d.bots) || []).map((bot) => ({ type: bot.type, state: bot.state || (bot.running ? "running" : "off") })),
+              activity: logs.ok && logs.data ? logs.data.rows.slice(0, 200) : [],
+            };
+            const blob = new Blob([JSON.stringify(report, null, 1)], { type: "application/json" });
+            const a = h("a", { href: URL.createObjectURL(blob), download: `trellis-report-${new Date().toISOString().slice(0, 10)}.json` });
+            document.body.append(a); a.click(); a.remove();
+          }, { kind: "ghost", sm: true })),
         ),
       ),
       h("details.card", null,
@@ -5178,13 +5174,15 @@ screen({
           h("div.field", null, h("label", { for: "feedbackText", text: "What happened" }), report),
           h("div.actions", null,
             button("Save note", async () => {
-              reportLog.show(await api("/api/feedback", { method: "POST", body: { kind: "bug", text: report.value } }), "Note", "saved on this computer.");
+              const saved = await api("/api/feedback", { method: "POST", body: { kind: "bug", text: report.value } });
+              reportLog.show(saved, "Note", "saved on this computer, in feedback.jsonl beside your Trellis data.");
+              if (saved.ok) report.value = "";
             }, { kind: "primary", sm: true }),
             h("a.btn.quiet.sm", { href: "https://github.com/awildfig/trellis/issues", target: "_blank", rel: "noopener", text: "Open the project page" }),
           ),
           reportLog.node,
         ),
-        card({ title: "Common questions", sub: "Answers saved on this desk." },
+        card({ title: "Common questions", sub: "Short answers to what people ask first." },
           !faq.ok ? refusal(faq, "Common questions") : table({
             cols: [
               { k: "question", label: "Question", get: (row) => row.question || row.q || row.title || null },

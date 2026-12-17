@@ -119,10 +119,34 @@ export function venueList(_ctx: RequestContext, _deps: RouteDeps): Response {
   return json(200, { ok: true, venues });
 }
 
+/** The questions people ask first, answered in plain words. Shown on the Help screen. */
+const FAQS: readonly { question: string; answer: string }[] = [
+  { question: "Is Trellis really free?",
+    answer: "Yes. It is open source under the MIT licence, with no paid tier, licence key or account. Orders Trellis sends to Bybit carry the project's Bybit broker ID, which is how the project is supported." },
+  { question: "Can Trellis withdraw my money?",
+    answer: "No. It never asks for a key that can withdraw, and it refuses one if you paste it. Make your key with read and trade permissions only." },
+  { question: "Where are my exchange keys kept?",
+    answer: "On this computer only, locked with a key that only this install has. They are sent to the exchange you connected and nowhere else." },
+  { question: "How do I try it without real money?",
+    answer: "Connect a Bybit Demo account on the Accounts screen. Every screen works the same way, with practice money." },
+  { question: "What happens when Trellis is closed or my computer sleeps?",
+    answer: "Bots only work while Trellis is running. A stop, a target and any waiting orders already on the exchange stay there. When Trellis starts again it picks up every open trade and carries on. For bots that should run all day, run Trellis on a server." },
+  { question: "How do I stop everything at once?",
+    answer: "Press Stop all bots on My bots. It stops every bot opening new trades and asks whether to close the open ones too." },
+  { question: "A ready-made bot says No stop. What does that mean?",
+    answer: "It waits for the price to come back instead of closing at a loss, so a trade can stay open and hold its margin for a long time. You can add a stop under Profit and stop before switching it on." },
+  { question: "My bot says it trades with cross margin. Why?",
+    answer: "Bybit sets margin for the whole account, not for each bot, so a bot uses whatever your account uses. With cross margin a losing trade can draw on the whole balance. You can change the account's margin mode on Bybit while nothing is open." },
+  { question: "How do I get an alert when a bot trades?",
+    answer: "On Settings, paste a Discord webhook address under Alerts. Trellis then posts when a bot opens or closes a trade." },
+  { question: "Which exchanges work?",
+    answer: "Bybit, real and Demo. The Accounts screen lists the others; each is switched on once it passes the same checks." },
+  { question: "How do I update?",
+    answer: "Download the new version from the project page and run the installer again. Your accounts, bots and settings stay." },
+];
+
 export function supportFaq(_ctx: RequestContext, _deps: RouteDeps): Response {
-  // The FAQ is served from the local shelf. A fresh install has
-  // an empty shelf, and an empty list is the honest answer, not a 404.
-  return json(200, { faqs: [], ok: true });
+  return json(200, { faqs: FAQS, ok: true });
 }
 
 export function indicators(_ctx: RequestContext, _deps: RouteDeps): Response {
