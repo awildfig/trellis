@@ -456,4 +456,14 @@ describe("review fixes", () => {
     assert.equal(entry.outcome, "filled");
     assert.equal(entry.filledQty, 0.1);
   });
+
+  test("a limit order that fills later gets the stop it was previewed with", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.1, leverage: 3, stop: 2800 })).token);
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3, stop: 2900 })).token);
+    bybit.state.ignoreAttachedStop = true;
+    bybit.fillResting();
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions[0].stopLoss, 2900);
+  });
 });

@@ -493,14 +493,16 @@ export class TradingDesk {
     if (!fresh && cached && this.now() - cached.at < SNAPSHOT_TTL_MS) return cached.value;
     const value = (async () => {
       try {
-        const [wallet, positions, orders, marginMode] = await Promise.all([
+        let [wallet, positions, orders, marginMode] = await Promise.all([
           venue.wallet(),
           venue.openPositions(),
           venue.openOrders(),
           venue.marginMode(),
         ]);
         if (connectionOf(row).state === "key-problem") this.moveConnection(row.id, "connected");
-        await this.reconcile(venue, row.id, orders);
+        // When a waiting order turned out to have filled, its stop may have just
+        // been set, so read the positions again.
+        if (await this.reconcile(venue, row.id, orders)) positions = await venue.openPositions();
         const ours = new Set(this.readJournal().filter((entry) => entry.accountId === row.id && entry.kind === "open").map((entry) => `${entry.symbol}|${entry.side}`));
         return {
           accountId: row.id,
@@ -537,7 +539,8 @@ export class TradingDesk {
    * order whose answer was lost) up to date with what Bybit says happened.
    * A few per read, newest first, so a refresh stays quick.
    */
-  private async reconcile(venue: BybitVenue, accountId: string, open: BybitOpenOrder[]): Promise<void> {
+  private async reconcile(venue: BybitVenue, accountId: string, open: BybitOpenOrder[]): Promise<boolean> {
+    let filledAny = false;
     const resting = new Set(open.map((order) => order.orderId));
     const since = this.now() - 7 * 24 * 60 * 60 * 1000;
     const waiting = this.readJournal()
@@ -562,6 +565,22 @@ export class TradingDesk {
           entry.filledQty = state.filledBase;
           entry.avgPrice = state.avgPrice;
           this.advance(entry, "filled");
+          filledAny = true;
+          // A limit order's stop and target start once it fills: check they are on the position.
+          if (entry.kind === "open" && entry.side && (entry.stop || entry.target)) {
+            const mode = await venue.symbolPositionMode(entry.symbol);
+            const protection = await this.ensureProtection(venue, {
+              symbol: entry.symbol,
+              positionIdx: BybitVenue.positionIdx(mode, entry.side),
+              ...(entry.stop ? { stop: entry.stop } : {}),
+              ...(entry.target ? { target: entry.target } : {}),
+            });
+            if (!protection.ok) {
+              entry.unprotected = true;
+              entry.message = protection.message;
+              this.journal(entry);
+            }
+          }
         } else if (state.status === "gone") {
           this.advance(entry, "cancelled");
         } else if (entry.outcome === "unknown") {
@@ -571,6 +590,7 @@ export class TradingDesk {
         // try again on the next read
       }
     }
+    return filledAny;
   }
 
   async closedTrades(ctx: string): Promise<BybitClosedTrade[]> {
@@ -914,7 +934,7 @@ export class TradingDesk {
    * After a market fill, check that the stop and target asked for are on the
    * position. If not, set them once more; if that fails too, say so loudly.
    */
-  private async ensureProtection(venue: BybitVenue, plan: PlannedOrder): Promise<{ ok: boolean; stop: number | null; target: number | null; message?: string }> {
+  private async ensureProtection(venue: BybitVenue, plan: Pick<PlannedOrder, "symbol" | "positionIdx" | "stop" | "target">): Promise<{ ok: boolean; stop: number | null; target: number | null; message?: string }> {
     const read = async () => (await venue.openPositions(plan.symbol)).find((row) => row.positionIdx === plan.positionIdx && row.size > 0) ?? null;
     let position: BybitPosition | null = null;
     try {

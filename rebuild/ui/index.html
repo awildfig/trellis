@@ -1656,7 +1656,11 @@ async function loadChrome() {
   gateway.session = session;
   gateway.accounts = accounts;
   if (accounts.ok && accounts.data) {
-    gateway.ctx = accounts.data.primaryContext || (accounts.data.accounts && accounts.data.accounts[0] && accounts.data.accounts[0].ctx) || null;
+    // The account picked on the Accounts screen, while it is still connected.
+    const list = Array.isArray(accounts.data.accounts) ? accounts.data.accounts : [];
+    const picked = localStorage.getItem("desk.ctx");
+    const known = list.some((row) => `${row.id}:futures` === picked || row.contextId === picked);
+    gateway.ctx = (known ? picked : null) || accounts.data.primaryContext || (list[0] && list[0].ctx) || null;
   }
   const tradeRow = accounts.ok && accounts.data && Array.isArray(accounts.data.accounts)
     ? accounts.data.accounts.find((row) => `${row.id}:futures` === gateway.ctx && row.exchange === "bybit")
@@ -2646,6 +2650,12 @@ screen({
             const read = balances[rows.indexOf(row)];
             return read && read.ok ? String(read.data.account.positions.length) : null;
           } },
+          { k: "use", label: "Trading on", get: (row) => `${row.id}:futures` === globalThis.DESK.gateway.ctx
+            ? badge("This one", "good")
+            : button("Trade with this", async () => {
+              localStorage.setItem("desk.ctx", `${row.id}:futures`);
+              await globalThis.DESK.refresh();
+            }, { kind: "ghost", sm: true }) },
           { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
             if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions stay open on Bybit.`)) return;
             const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
@@ -2711,6 +2721,8 @@ screen({
           if (!result.ok) { addLog.node.replaceChildren(refusal(result, "Connecting")); return; }
           secretInput.value = "";
           keyInput.value = "";
+          // A newly connected account is the one the Terminal trades on.
+          localStorage.setItem("desk.ctx", result.data.account.ctx);
           const check = result.data.check || {};
           addLog.node.replaceChildren(h("div.okblock", null,
             h("p.okline", null, badge("Connected", "good"), h("span", { text: `${result.data.account.label}, equity ${fmt.usdt(check.equity)}.` })),
