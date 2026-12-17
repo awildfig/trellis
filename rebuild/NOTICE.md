@@ -82,7 +82,7 @@ file before it is published.
 
 | What | Why |
 |---|---|
-| the `WHL1` lease and the Ed25519 attestation | a fork that keeps a licence lock on its own door is a joke; `rebuild/README.md` records the decision |
+| the `WHL1` lease, the Ed25519 attestation and every licence route | Currents Desk is free and open source, so there is nothing to license; `rebuild/README.md` records the decision |
 | the signed update protocol and the Hub client | it exists to protect a commercial trial; the installer replaces it |
 | the trial-gate constant and the release-channel flags | compiled-in enforcement, not configuration |
 | the shipped UI assets | ours is written against the API contract |

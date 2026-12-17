@@ -1,48 +1,76 @@
 # Currents Desk screenshots
 
-These captures show the Currents Desk interface with the brand guide applied. They were taken from the local-only review build with disposable data, so the blocked and exit-only banners reflect that test state.
+Two sets of captures. **In use** shows the desk while it is trading. **Fresh install** shows it straight after setup, before an exchange account is connected.
 
-- Desktop captures use a 1440 x 1000 viewport. Longer pages are full-page captures.
-- Phone captures use a 390 x 844 viewport. Longer pages are full-page captures.
+The in-use captures answer a few reads with made-up sample data: one Bybit account, three open deals, twelve closed trades, a BTCUSDT chart and five minutes of liquidations. No exchange was involved and none of the figures are real results. [capture.cjs](screenshots/capture.cjs) produces every image here, so they can be taken again after a change.
 
-## Dashboard
+- Desktop: 1440 x 1000 viewport, full page.
+- Phone: 390 x 844 viewport, first screen only.
 
-Desktop:
+## In use
 
-[![Currents Desk dashboard on desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
+### Dashboard
 
-Phone:
+[![Dashboard while trading, desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
 
-[![Currents Desk dashboard on a phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
+[![Dashboard while trading, phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
 
-## Strategy builder
+### Deals
 
-[![Currents Desk strategy builder on desktop](screenshots/strategies-desktop.png)](screenshots/strategies-desktop.png)
+Open deals, an entry waiting to fill, and closed deals with their results.
 
-## Accounts
+[![Deals, desktop](screenshots/deals-desktop.png)](screenshots/deals-desktop.png)
 
-Desktop:
+[![Deals, phone](screenshots/deals-phone.png)](screenshots/deals-phone.png)
 
-[![Currents Desk accounts screen on desktop](screenshots/accounts-desktop.png)](screenshots/accounts-desktop.png)
+### Positions and P&L
 
-Phone, showing stacked table rows:
+[![Positions and P&L, desktop](screenshots/positions-desktop.png)](screenshots/positions-desktop.png)
 
-[![Currents Desk accounts screen on a phone](screenshots/accounts-phone.png)](screenshots/accounts-phone.png)
+[![Positions and P&L, phone](screenshots/positions-phone.png)](screenshots/positions-phone.png)
 
-## Terminal
+### Terminal
 
-[![Currents Desk terminal on desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
+The chart uses the Currents candle colours: sky for rising, gold for falling.
 
-## Indicator catalogue
+[![Terminal, desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
 
-[![Currents Desk indicator catalogue on desktop](screenshots/indicators-desktop.png)](screenshots/indicators-desktop.png)
+[![Terminal, phone](screenshots/terminal-phone.png)](screenshots/terminal-phone.png)
 
-## Sign in
+### Screener
 
-Desktop:
+[![Screener, desktop](screenshots/liquidity-desktop.png)](screenshots/liquidity-desktop.png)
 
-[![Currents Desk sign-in page on desktop](screenshots/sign-in-desktop.png)](screenshots/sign-in-desktop.png)
+[![Screener, phone](screenshots/liquidity-phone.png)](screenshots/liquidity-phone.png)
 
-Phone:
+### My bots
 
-[![Currents Desk sign-in page on a phone](screenshots/sign-in-phone.png)](screenshots/sign-in-phone.png)
+[![My bots, desktop](screenshots/bots-desktop.png)](screenshots/bots-desktop.png)
+
+[![My bots, phone](screenshots/bots-phone.png)](screenshots/bots-phone.png)
+
+## Fresh install
+
+### Dashboard before the first account
+
+[![Dashboard on a fresh install, desktop](screenshots/fresh-dashboard-desktop.png)](screenshots/fresh-dashboard-desktop.png)
+
+[![Dashboard on a fresh install, phone](screenshots/fresh-dashboard-phone.png)](screenshots/fresh-dashboard-phone.png)
+
+### Accounts
+
+[![Accounts, desktop](screenshots/fresh-accounts-desktop.png)](screenshots/fresh-accounts-desktop.png)
+
+[![Accounts, phone](screenshots/fresh-accounts-phone.png)](screenshots/fresh-accounts-phone.png)
+
+### Strategy builder
+
+[![Strategy builder, desktop](screenshots/fresh-strategies-desktop.png)](screenshots/fresh-strategies-desktop.png)
+
+[![Strategy builder, phone](screenshots/fresh-strategies-phone.png)](screenshots/fresh-strategies-phone.png)
+
+### Getting started
+
+[![Getting started, desktop](screenshots/fresh-login-desktop.png)](screenshots/fresh-login-desktop.png)
+
+[![Getting started, phone](screenshots/fresh-login-phone.png)](screenshots/fresh-login-phone.png)

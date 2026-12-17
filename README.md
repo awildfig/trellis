@@ -1,24 +1,26 @@
 # Currents Desk
 
-Currents Desk is an independent, clean-room rebuild of a perpetual-futures trading control plane and decision engine, written for personal use. The code is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
+Currents Desk is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer, needs no licence key, account or subscription, and every feature is available to everyone. The code is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026. The Currents name, the Currents mark and Currents Desk branding are not covered by MIT; see [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md).
 
 ## Screenshots
 
-The interface uses the Currents Desk brand guide: an ink header with the Currents Desk lock-up, unboxed trading facts, paper-folder tabs, an explicit focal card on every screen, and a fixed phone tab bar. These captures come from the local-only review build with disposable data, so the blocked and exit-only banners reflect that test state.
+The desk while it is trading. These captures use made-up sample data (one account, three open deals, twelve closed trades), so none of the figures are real results.
 
 | Desktop | Phone |
 | --- | --- |
-| [![Currents Desk dashboard on desktop](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | [![Currents Desk dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) |
+| [![Dashboard while trading, desktop](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | [![Dashboard while trading, phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) |
+| [![Deals, desktop](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | [![Positions and P&L, phone](docs/screenshots/positions-phone.png)](docs/screenshots/positions-phone.png) |
+| [![Terminal, desktop](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | [![Terminal, phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) |
 
-More views of strategy building, accounts, terminal, the indicator catalogue and sign-in are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+The screener, My bots and the fresh-install screens are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## What this is
 
-This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, licence tokens, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
+This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
 
-The rebuild needs no vendor licence, lease, account or vendor service to build or run. It is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
+There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. It is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 ## Layout
 

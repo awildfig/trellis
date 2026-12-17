@@ -48,6 +48,29 @@ refusal sentences, numeric constants or state document keys.
 install. The default paths are `~/.local/share/currents-desk` on Linux and
 `%LOCALAPPDATA%\currents-desk` on Windows.
 
+## Free and open source, December 2026
+
+Currents Desk has no licence. The engine's lease and attestation ops, the
+server's `/api/license` routes, the licence banner, the licence tile and token
+field in Settings, and exit-only mode are all removed. Screens that only made
+sense with a paid hub are gone too: Earn, Marketplace, AI credits, the community
+strategy gallery and support chat. Help sends questions to the project's issue
+tracker.
+
+## Words, motion and colour, December 2026
+
+Every screen was rewritten in the Currents voice from the Trading-desk brand
+guide: sentence case, plain words, no API paths or internal names in what the
+person reads, money as `24.70 USDT` with a sign on results, times as UTC. Server
+sentences pass through `plain()` in `index.html`, which removes dashes and
+swaps the remaining developer words. Technical detail sits behind a closed
+"Technical details" disclosure on each problem card.
+
+Motion follows `web/src/motion.css` in the Trading-desk repo: 120 to 320 ms,
+`cubic-bezier(0.16, 1, 0.3, 1)`, transform, opacity and clip-path only. The tab
+bar has a sliding paper plate, screens settle in, disclosures open downward and
+live values tint once when they change. Reduced motion shows the final state.
+
 ## Internal strings kept on purpose
 
 These are contract or compatibility names, not visible branding:
