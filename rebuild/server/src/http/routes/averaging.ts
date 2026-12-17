@@ -18,7 +18,7 @@ import {
   summariseAveraging, validateAveraging, type AveragingSettings,
 } from "../../domain/averaging-bot.ts";
 import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
-import { backfill, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runtime/backfill.ts";
+import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runtime/backfill.ts";
 import { botTradingReady, type Check } from "./bot-builder.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -114,13 +114,13 @@ function view(deps: Deps, ctx: string, id: string, bot: Body) {
 /* -------------------------------------------------------------------------- */
 
 /** `GET /api/bots/averaging?ctx=`: the form, the starters with real results, and this market's averaging bots. */
-async function read(rc: RequestContext, deps: Deps): Promise<Response> {
+function read(rc: RequestContext, deps: Deps): Response {
   const wantResults = rc.url.searchParams.get("results") !== "0";
-  const starters = await Promise.all(STARTERS.map(async (starter) => ({
+  const starters = STARTERS.map((starter) => ({
     id: starter.id, name: starter.name, note: starter.note, settings: starter.settings,
     summary: summariseAveraging(starter.settings),
-    backfill: wantResults ? await backfill(deps.config.dataFile, starter.settings) : null,
-  })));
+    backfill: wantResults ? backfillNow(deps.config.dataFile, starter.settings) : null,
+  }));
   const ctx = rc.url.searchParams.get("ctx") ?? "";
   const context = deps.settings.contexts?.[ctx];
   const bots = context ? Object.entries(botsIn(context)).map(([id, bot]) => view(deps, ctx, id, bot)) : [];
@@ -136,6 +136,7 @@ async function read(rc: RequestContext, deps: Deps): Promise<Response> {
 async function test(rc: RequestContext, deps: Deps): Promise<Response> {
   const body = parse(rc);
   if (!body) return badBody();
+  if (!body.settings || typeof body.settings !== "object") return json(400, { ok: false, error: "Send the settings to test." });
   const settings = applyAveragingDraft(AVERAGING_DEFAULT, body.settings);
   const refused = problems(settings);
   if (refused) return refused;

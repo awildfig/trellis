@@ -119,3 +119,17 @@ export async function backfill(
   running.set(id, job);
   return job;
 }
+
+/**
+ * What is known now, without waiting: the cached result when there is one,
+ * otherwise `pending` while a fetch starts in the background. Pages poll this,
+ * so opening a screen never waits on 90 days of candles.
+ */
+export function backfillNow(dataFile: string, settings: AveragingSettings, now = Date.now()): Backfill & { pending?: boolean } {
+  const id = key(settings);
+  const cached = readCache(dataFile)[id];
+  const fresh = cached && now - cached.at < (cached.ok ? KEEP_MS : 10 * 60_000);
+  if (!fresh && !running.has(id)) void backfill(dataFile, settings, { now }).catch(() => undefined);
+  if (cached) return { ...cached, pending: !fresh };
+  return { ok: false, at: now, pending: true };
+}
