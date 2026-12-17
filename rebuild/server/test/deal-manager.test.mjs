@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { STARTERS } from "../src/domain/averaging-bot.ts";
 import { closeDeal, memoryDealStore, orderId, tickAveraging } from "../src/runtime/deal-manager.ts";
+import { averagingRuns } from "../src/runtime/bot-runner.ts";
 
 class FakeExchange {
   constructor({ equity = 1000, mark = 100 } = {}) {
@@ -489,4 +490,24 @@ test("a level we cancel stays pending until the exchange confirms it left the bo
   await tickAveraging(bot({ activeOrders: 2 }), ex, store, 2000);
   const prices = (await ex.openOrders()).map((o) => o.price);
   assert.deepEqual(prices, [98, 96]); // never two orders at one level
+});
+
+test("a stop-limit stop is not traded as a market stop", async () => {
+  const ex = new FakeExchange();
+  const r = await tickAveraging(bot({ stopType: "limit", stopLimitPct: 1 }), ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Stop-limit/);
+  assert.equal(ex.sent.length, 0);
+});
+
+test("an open deal is looked after only on the account it opened on", async () => {
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "a:futures" }, ex, store, 0);
+  const settings = { contexts: {
+    "a:futures": { averagingBots: { "avg-1": { enabled: true, settings: base } } },
+    "b:futures": { averagingBots: { "avg-1": { enabled: true, settings: base } } },
+  } };
+  const runs = averagingRuns(settings, store);
+  assert.deepEqual([...runs.keys()], ["a:futures"]);
 });

@@ -36,7 +36,10 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore, c
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
-      const dealOpen = dealIsOpen(store.get(id));
+      const record = store.get(id);
+      // A deal is only ever managed on the account it opened on.
+      if (record?.account && record.account !== ctx && dealIsOpen(record)) continue;
+      const dealOpen = dealIsOpen(record);
       if (!opensTrades(state) && !dealOpen) continue;
       const list = out.get(ctx) ?? [];
       list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state), account: ctx, stillOpens: () => opensNow(ctx, id) });

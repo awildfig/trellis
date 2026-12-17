@@ -254,6 +254,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 
   if (rec.state === "flat") {
     if (!bot.opensTrades) return done(null);
+    if (s.stopPct > 0 && s.stopType === "limit") return done("Stop-limit stops are not placed on the exchange yet. Choose a market stop for this bot.");
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
     const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)
       && other.symbol === sym && (other.account ?? "") === (bot.account ?? ""));

@@ -92,6 +92,10 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
+  if (settings.stopPct > 0 && settings.stopType === "limit") {
+    list.push({ id: "stop", ok: false, title: "Stop can be placed",
+      detail: "Stop-limit stops are not placed on the exchange yet. Choose a market stop to switch this bot on." });
+  }
   const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
   list.push(!runnerActive
     ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
