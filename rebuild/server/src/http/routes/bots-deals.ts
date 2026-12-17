@@ -230,42 +230,6 @@ function botCommandWebhook(rc: RequestContext, deps: { settings: Settings }): Re
 }
 
 /**
- * `POST /api/bots/delete`.
- *
- * Id first, then the context, then ownership. The order is visible: an unknown
- * id is refused even when no context was named, and `ai-strategy` is reported as
- * unknown because it is not a bot any route may act on.
- *
- * The live-position check, the teardown table and the hedge hand-back
- * all need runtimes, so they are not reachable in this slice; a bot that gets
- * past the checks says so instead of claiming it was removed.
- */
-function botDelete(rc: RequestContext, deps: { settings: Settings }): Response {
-  const parsed = parseBody(rc);
-  if (parsed.kind === "malformed") return invalidJson();
-  const body: Body = parsed.kind === "object" ? parsed.body : {};
-
-  const id = String(body.id ?? "");
-  const bot = botById(deps.settings, id);
-  if (!bot || bot.type === "ai-strategy") {
-    return json(400, { error: `unknown bot id: ${id}`, ok: false });
-  }
-
-  const named = typeof body.ctx === "string" ? body.ctx.trim() : "";
-  let ctx = named;
-  if (!ctx) {
-    const gate = actionGate(deps.settings, body, "Bot delete");
-    if (!gate.ok) return json(409, { error: gate.error, ok: false });
-    ctx = gate.ctx;
-  }
-
-  const refused = wrongContext(bot, ctx);
-  if (refused) return json(409, { error: refused, ok: false });
-
-  return json(501, { error: "bot delete not implemented", ok: false });
-}
-
-/**
  * `POST /api/bots/retire`.
  *
  * Retirement answers with a sentence, never a bare "no", and every one of them tells
@@ -392,87 +356,6 @@ function botOrder(rc: RequestContext, deps: FamilyDeps): Response {
   deps.settings.botOrder = document;
 
   return json(200, { ctx: gate.ctx, ok: true, order: kept });
-}
-
-/**
- * `POST /api/bots/update`.
- *
- * Settings first, then the registration: `enabled` and `create` are checked
- * before the id is looked up, so a bad boolean is reported even for a bot that
- * does not exist. `create:true` is only legal to un-create a bot, which is why
- * it demands `enabled:false` in the same request.
- */
-function botUpdate(rc: RequestContext, deps: { settings: Settings }): Response {
-  const parsed = parseBody(rc);
-  if (parsed.kind === "malformed") return invalidJson();
-  const body: Body = parsed.kind === "object" ? parsed.body : {};
-
-  const gate = actionGate(deps.settings, body, "Bot update");
-  if (!gate.ok) return json(409, { error: gate.error, ok: false });
-
-  if (body.enabled !== undefined && typeof body.enabled !== "boolean") {
-    return json(400, { error: "enabled must be a boolean", ok: false });
-  }
-  if (body.create !== undefined && typeof body.create !== "boolean") {
-    return json(400, { error: "create must be a boolean", ok: false });
-  }
-  if (body.create === true && body.enabled !== false) {
-    return json(400, { error: "create:true requires enabled:false", ok: false });
-  }
-
-  const id = String(body.id ?? "");
-  const bot = botById(deps.settings, id);
-  if ((bot?.retired && !SLOT_IDS.has(String(bot?.id ?? ""))) || bot?.type === "ai-strategy") {
-    return json(400, { error: "unknown bot id", ok: false });
-  }
-  if (!bot) return json(400, { error: `unknown bot id: ${id}`, ok: false });
-
-  const refused = wrongContext(bot, gate.ctx);
-  if (refused) return json(409, { error: refused, ok: false });
-
-  // Enabling bot1 re-runs the credential and scanner guards, and the write
-  // answers with the bot list and its live instances.
-  // Neither exists in this slice, so the update stops here.
-  return json(501, { error: "bot update not implemented", ok: false });
-}
-
-/**
- * `POST /api/bots/preflight`.
- *
- * Preflight decides four things in order and its sentences name the missing piece,
- * because the button that sends this is the only way to learn a configuration
- * will be rejected before it is saved.
- */
-function botPreflight(rc: RequestContext, deps: { settings: Settings }): Response {
-  const parsed = parseBody(rc);
-  if (parsed.kind !== "object") {
-    return json(400, { error: "Pre-flight needs a JSON object", ok: false });
-  }
-  const body = parsed.body;
-
-  if (typeof body.ctx !== "string" || !body.ctx.trim()) {
-    return json(400, {
-      error: "Pre-flight needs the exact selected account and market",
-      ok: false,
-    });
-  }
-  if (typeof body.type !== "string" || !body.type) {
-    return json(400, { error: "Pre-flight needs the bot type", ok: false });
-  }
-  const patch = body.patch;
-  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
-    return json(400, { error: "Pre-flight needs the draft settings", ok: false });
-  }
-
-  if (!deps.settings.contexts?.[body.ctx]) {
-    return json(409, {
-      error: `Pre-flight refused: context ${body.ctx} is not running anymore. Reload the page before trying again.`,
-      ok: false,
-    });
-  }
-
-  // The checks themselves read venue facts and the instrument catalogue.
-  return json(501, { error: "pre-flight not implemented", ok: false });
 }
 
 /**
@@ -864,13 +747,10 @@ export const routes: FamilyRoute[] = [
   { method: "GET", path: "/api/preflight/hedge-coverage", handle: hedgeCoverage },
   { method: "GET", path: "/api/feedback", handle: async (rc, deps) => json(200, await listFeedback(deps.config.dataFile, rc.url.searchParams)) },
   { method: "POST", path: "/api/bots/command-webhook", handle: (rc, deps) => botCommandWebhook(rc, deps) },
-  { method: "POST", path: "/api/bots/delete", handle: (rc, deps) => botDelete(rc, deps) },
   { method: "GET", path: "/api/bots/order", handle: (rc, deps) => botOrderRead(rc, deps.settings) },
   { method: "POST", path: "/api/bots/order", handle: (rc, deps) => botOrder(rc, deps) },
-  { method: "POST", path: "/api/bots/preflight", handle: (rc, deps) => botPreflight(rc, deps) },
   { method: "POST", path: "/api/bots/retire", handle: (rc, deps) => botRetire(rc, deps) },
   { method: "POST", path: "/api/bots/tv-secret/rotate", handle: (rc, deps) => tvSecretRotate(rc, deps) },
-  { method: "POST", path: "/api/bots/update", handle: (rc, deps) => botUpdate(rc, deps) },
 
   { method: "POST", path: "/api/deals/add-funds", handle: (rc, deps) => dealAddFunds(rc, deps) },
   { method: "POST", path: "/api/deals/close", handle: (rc, deps) => dealClose(rc, deps) },
@@ -885,4 +765,4 @@ export const routes: FamilyRoute[] = [
   { method: "POST", path: "/api/notify/test", handle: (rc, deps) => notifyTest(rc, deps) },
 ];
 
-/** `bots/create` lives in `general.ts`; it is registered there, not repeated. */
+/** Create, update, preflight and delete live in `bot-builder.ts`. */

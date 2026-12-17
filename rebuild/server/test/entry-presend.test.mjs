@@ -10,10 +10,15 @@ import { heldSubmit, holdSubmit, resetHolds } from "../src/execution/holds.ts";
 import { ExecutionService, submitSlot } from "../src/execution/service.ts";
 import { VenueSubmitError } from "../src/execution/types.ts";
 import { dispatch } from "../src/http/dispatch.ts";
+import { setBotTradingReady } from "../src/http/routes/bot-builder.ts";
 import { runGates } from "../src/http/pipeline.ts";
 import { PrintClaims, runTick } from "../src/runtime/tick.ts";
 import { contextsToTick, startTickScheduler } from "../src/runtime/scheduler.ts";
 import { loadSettings, saveSettings } from "../src/state/store.ts";
+
+// These checks are about the scheduler, with exchange-side protection in place,
+// so a settings save may switch a slot back on.
+setBotTradingReady(true);
 
 const CONTEXT = "env:futures";
 const PEER = "peer:futures";
