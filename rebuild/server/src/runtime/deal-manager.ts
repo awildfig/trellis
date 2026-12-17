@@ -501,10 +501,15 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   return done(actions.length ? null : rec.note);
 }
 
+/** A deal that can be told to close now (not still entering, and not already closing). */
+export function dealCanClose(record: DealRecord | null): boolean {
+  return !!record && ["unprotected", "open", "trailing"].includes(record.state);
+}
+
 /** Close the bot's open deal at the market: used by Stop and by a failed stop. */
 export async function closeDeal(botId: string, store: DealStore, now: number): Promise<boolean> {
   const rec = store.get(botId);
-  if (!rec || !["unprotected", "open", "trailing"].includes(rec.state)) return false;
+  if (!rec || !dealCanClose(rec)) return false;
   rec.state = step(DEAL, rec.state, "close");
   rec.history = [...rec.history, { state: rec.state, at: now }];
   rec.updatedAt = now;

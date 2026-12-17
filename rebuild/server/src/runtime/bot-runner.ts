@@ -13,7 +13,7 @@
 import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
 import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
 import type { StartGate } from "./start-gate.ts";
-import { closeDeal, dealIsOpen, tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
+import { closeDeal, dealCanClose, dealIsOpen, tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
 
 /** True while a runner is going in this process: averaging bots can trade. */
 export let runnerActive = false;
@@ -75,7 +75,8 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
         if (options.gate) {
           const at = now();
           // A "close" alert moves an open trade to closing; this tick sends the close.
-          if (options.gate.takeClose(bot.id, at, dealIsOpen(before)) && (await closeDeal(bot.id, options.store, at))) {
+          const trade = !dealIsOpen(before) ? "none" : dealCanClose(before) ? "closable" : "settling";
+          if (options.gate.takeClose(bot.id, at, trade) && (await closeDeal(bot.id, options.store, at))) {
             options.log?.(`${bot.id}: closing on a TradingView alert`);
           }
           const flat = !before || before.state === "flat" || before.state === "cooldown";

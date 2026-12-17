@@ -217,12 +217,25 @@ const zscoreOf = (src: Series, len: number) => {
 
 type Calc = (b: readonly Bar[], p: Params) => Series;
 
-const close = (b: readonly Bar[]) => b.map((x) => x.c);
-const high = (b: readonly Bar[]) => b.map((x) => x.h);
-const low = (b: readonly Bar[]) => b.map((x) => x.l);
-const vol = (b: readonly Bar[]) => b.map((x) => x.v ?? 0);
-const mid = (b: readonly Bar[]) => b.map((x) => (x.h + x.l) / 2);
-const typical = (b: readonly Bar[]) => b.map((x) => (x.h + x.l + x.c) / 3);
+/**
+ * One field of every candle, built once per candle list: formulas read these
+ * inside per-candle callbacks, so rebuilding them each time would be quadratic.
+ * The arrays are shared, so formulas only ever read them.
+ */
+function field(pick: (x: Bar) => number): (b: readonly Bar[]) => Series {
+  const made = new WeakMap<readonly Bar[], Series>();
+  return (b) => {
+    let out = made.get(b);
+    if (!out) { out = b.map(pick); made.set(b, out); }
+    return out;
+  };
+}
+const close = field((x) => x.c);
+const high = field((x) => x.h);
+const low = field((x) => x.l);
+const vol = field((x) => x.v ?? 0);
+const mid = field((x) => (x.h + x.l) / 2);
+const typical = field((x) => (x.h + x.l + x.c) / 3);
 const range = (x: Bar) => x.h - x.l;
 const body = (x: Bar) => Math.abs(x.c - x.o);
 const flag = (b: readonly Bar[], from: number, test: (i: number) => number): Series => b.map((_, i) => (i < from ? NaN : test(i)));

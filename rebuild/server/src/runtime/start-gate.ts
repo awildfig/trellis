@@ -145,7 +145,12 @@ export interface StartGate {
   /** A trade opened for this bot. */
   opened(botId: string, now: number): void;
   /** A waiting close alert for this bot: taken when it has a trade to close, let go when it has none. */
-  takeClose(botId: string, now: number, hasTrade: boolean): boolean;
+  /**
+   * A waiting close alert, for a trade that is: "none" (the alert is not used),
+   * "closable" (taken: the caller closes it) or "settling" (still entering or
+   * already closing, so the alert keeps waiting for the next round).
+   */
+  takeClose(botId: string, now: number, trade: "none" | "closable" | "settling"): boolean;
   /** The last rules check for a bot, for its page. */
   reading(botId: string): RulesReading | null;
 }
@@ -216,11 +221,11 @@ export function createStartGate(options: GateOptions): StartGate {
       const alert = waiting(options.signals, botId, "open", now);
       if (alert) options.signals.update(botId, moveAlert(alert, "take", now, "Opened a trade."));
     },
-    takeClose(botId, now, hasTrade) {
+    takeClose(botId, now, trade) {
       const alert = waiting(options.signals, botId, "close", now);
-      if (!alert) return false;
-      options.signals.update(botId, hasTrade ? moveAlert(alert, "take", now, "Closing the trade.") : moveAlert(alert, "ignore", now, "No trade was open to close."));
-      return hasTrade;
+      if (!alert || trade === "settling") return false;
+      options.signals.update(botId, trade === "closable" ? moveAlert(alert, "take", now, "Closing the trade.") : moveAlert(alert, "ignore", now, "No trade was open to close."));
+      return trade === "closable";
     },
     reading: (botId) => readings.get(botId) ?? null,
   };

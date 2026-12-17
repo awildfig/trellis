@@ -46,7 +46,7 @@ function exportBundle(_rc: RequestContext, deps: Deps): Response {
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, Body>)) {
     for (const bot of Object.values((context?.averagingBots ?? {}) as Record<string, Body>)) {
       const strategy = strategiesOf(settings).find((x) => x.id === bot.settings?.strategyId);
-      bots.push({ market: ctx.slice(ctx.lastIndexOf(":") + 1), name: bot.name, starter: bot.starter ?? null, settings: bot.settings, strategyName: strategy?.name ?? null });
+      bots.push({ market: ctx.slice(ctx.lastIndexOf(":") + 1), name: bot.name, starter: bot.starter ?? null, settings: bot.settings, strategyKey: strategy?.id ?? null, strategyName: strategy?.name ?? null });
     }
   }
   return json(200, {
@@ -54,7 +54,7 @@ function exportBundle(_rc: RequestContext, deps: Deps): Response {
     bundle: {
       kind: BUNDLE_KIND, schemaVersion: BUNDLE_SCHEMA, app: deps.config.version, exportedAt: new Date().toISOString(),
       defaults,
-      strategies: strategiesOf(settings).map((s) => ({ name: s.name, def: s.def })),
+      strategies: strategiesOf(settings).map((s) => ({ key: s.id, name: s.name, def: s.def })),
       bots,
     },
   });
@@ -98,10 +98,12 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   const defaults = bundle.defaults && typeof bundle.defaults === "object" ? bundle.defaults : {};
   for (const key of DEFAULT_BLOCKS) if (defaults[key] && typeof defaults[key] === "object" && !Array.isArray(defaults[key])) next[key] = { ...(next[key] ?? {}), ...defaults[key] };
 
-  // Strategies, with a map from the names in the file to the ids here.
+  // Strategies, with maps from the file's keys (and, for older files, names) to the ids here.
   if (replace) next.strategies = {};
   next.strategies = next.strategies ?? {};
   const strategyIds = new Map<string, string>();
+  const strategyKeys = new Map<string, string>();
+  let strategies = 0;
   for (const raw of Array.isArray(bundle.strategies) ? bundle.strategies : []) {
     const name = String(raw?.name ?? "").trim().slice(0, 48);
     const checked = validateStrategy(raw?.def);
@@ -109,7 +111,9 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
     if (Object.keys(next.strategies).length >= MAX_STRATEGIES) { problems.push(`Strategy "${name}" was skipped: the desk keeps up to ${MAX_STRATEGIES}.`); continue; }
     const id = strategyId(name, Object.keys(next.strategies));
     next.strategies[id] = { name, def: checked.def, updatedAt: Date.now() };
-    strategyIds.set(name, id);
+    strategies += 1;
+    if (!strategyIds.has(name)) strategyIds.set(name, id);
+    if (typeof raw?.key === "string" && raw.key) strategyKeys.set(raw.key, id);
   }
   const oldNames = new Map<string, string>();
   for (const [id, s] of Object.entries((settings.strategies ?? {}) as Record<string, Body>)) oldNames.set(String(s.name), id);
@@ -123,9 +127,13 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
     const name = String(raw?.name ?? "").trim().slice(0, 48) || "Imported bot";
     if (!ctx) { problems.push(`"${name}" was skipped: this desk has no ${market} market yet. Connect an account first.`); continue; }
     const fromFile = raw?.settings ?? {};
-    // A strategy follows its bot by name: the one imported with it, else one already here.
+    // A strategy follows its bot by its key in the file (two strategies may share a
+    // name); files without keys fall back to the name: the one imported with it,
+    // else one already here.
+    const key = typeof raw?.strategyKey === "string" ? raw.strategyKey : "";
     const wanted = typeof raw?.strategyName === "string" ? raw.strategyName : "";
-    const draft = { ...fromFile, strategyId: wanted ? strategyIds.get(wanted) ?? oldNames.get(wanted) ?? "" : "" };
+    const byKey = key ? strategyKeys.get(key) : undefined;
+    const draft = { ...fromFile, strategyId: byKey ?? (wanted ? strategyIds.get(wanted) ?? oldNames.get(wanted) ?? "" : "") };
     const botSettings = applyAveragingDraft(AVERAGING_DEFAULT, draft);
     if (botSettings.startWhen === "rules" && !next.strategies[botSettings.strategyId]) botSettings.strategyId = "";
     const issues = validateAveraging(botSettings).filter((p) => p.path !== "strategyId");
@@ -145,7 +153,7 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   for (const key of Object.keys(deps.settings)) delete (deps.settings as Body)[key];
   Object.assign(deps.settings, next);
   deps.onSettingsPublished?.(previous, deps.settings.contexts);
-  return json(200, { ok: true, imported: { strategies: strategyIds.size, bots }, replaced: replace, problems });
+  return json(200, { ok: true, imported: { strategies, bots }, replaced: replace, problems });
 }
 
 export const routes: FamilyRoute[] = [

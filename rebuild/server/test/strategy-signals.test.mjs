@@ -191,6 +191,18 @@ test("a signal bot opens only on a fresh alert, uses it once, and closes on a cl
   assert.equal(signals.alerts("b1").at(-1).state, "expired");
 });
 
+test("a close alert waits while the trade is still opening, then closes it", () => {
+  const signals = memorySignalStore();
+  const secret = signals.secret("b1");
+  const doc = desk("alert");
+  const gate = createStartGate({ settings: () => doc, signals, bars: async () => [] });
+  receiveAlert(signals, { id: "b1", running: true, hasTrade: true, settings: doc.contexts[CTX].averagingBots.b1.settings }, "b1", { secret, action: "close" }, 1);
+  assert.equal(gate.takeClose("b1", 2, "settling"), false);
+  assert.equal(signals.alerts("b1").at(-1).state, "received", "kept for the next round");
+  assert.equal(gate.takeClose("b1", 3, "closable"), true);
+  assert.equal(signals.alerts("b1").at(-1).state, "taken");
+});
+
 test("an alert for a switched-off bot is kept as not used, with the reason", () => {
   const signals = memorySignalStore();
   const secret = signals.secret("b1");
@@ -291,7 +303,15 @@ test("the webhook and the page's test alert take the same path", async (t) => {
 test("settings move between desks without keys, and bots arrive switched off", async (t) => {
   const from = harness(t);
   await from.call("POST", "/api/strategy/save", { name: "RSI dip", def: DEF });
-  from.deps.settings.contexts[CTX].averagingBots = { b1: { name: "Dip bot", state: "running", enabled: true, settings: { ...AVERAGING_DEFAULT, startWhen: "rules", strategyId: "rsi-dip" } } };
+  // A second strategy with the same name: each bot must keep its own.
+  const deeper = structuredClone(DEF);
+  deeper.long[0].conditions[0].value = 20;
+  await from.call("POST", "/api/strategy/save", { name: "RSI dip", def: deeper });
+  assert.ok(from.deps.settings.strategies["rsi-dip-2"]);
+  from.deps.settings.contexts[CTX].averagingBots = {
+    b1: { name: "Dip bot", state: "running", enabled: true, settings: { ...AVERAGING_DEFAULT, startWhen: "rules", strategyId: "rsi-dip" } },
+    b2: { name: "Deep dip bot", state: "off", enabled: false, settings: { ...AVERAGING_DEFAULT, startWhen: "rules", strategyId: "rsi-dip-2" } },
+  };
   const exported = await from.call("GET", "/api/settings/export-bundle");
   const text = JSON.stringify(exported.body.bundle);
   assert.ok(!/secret|apiKey|password|webhookUrl/i.test(text), "no secrets in the file");
@@ -300,15 +320,18 @@ test("settings move between desks without keys, and bots arrive switched off", a
   await to.call("POST", "/api/strategy/save", { name: "RSI dip", def: DEF });
   const imported = await to.call("POST", "/api/settings/import-bundle", { bundle: exported.body.bundle });
   assert.equal(imported.status, 200, imported.body.error);
-  assert.deepEqual(imported.body.imported, { strategies: 1, bots: 1 });
-  const bot = Object.values(to.deps.settings.contexts[CTX].averagingBots)[0];
-  assert.equal(bot.enabled, false);
-  assert.equal(bot.settings.strategyId, "rsi-dip-2", "the bot follows the strategy imported with it");
+  assert.deepEqual(imported.body.imported, { strategies: 2, bots: 2 });
+  const byName = Object.fromEntries(Object.values(to.deps.settings.contexts[CTX].averagingBots).map((b) => [b.name, b]));
+  assert.equal(byName["Dip bot"].enabled, false);
+  const ruleOf = (b) => to.deps.settings.strategies[b.settings.strategyId].def.long[0].conditions[0].value;
+  assert.equal(byName["Dip bot"].settings.strategyId, "rsi-dip-2", "the bot follows the strategy imported with it");
+  assert.equal(ruleOf(byName["Dip bot"]), DEF.long[0].conditions[0].value);
+  assert.equal(ruleOf(byName["Deep dip bot"]), 20, "same-named strategies stay apart");
 
   const replaced = await to.call("POST", "/api/settings/import-bundle?replace=1", { bundle: exported.body.bundle });
   assert.equal(replaced.status, 200);
-  assert.equal(Object.keys(to.deps.settings.strategies).length, 1);
-  assert.equal(Object.keys(to.deps.settings.contexts[CTX].averagingBots).length, 1);
+  assert.equal(Object.keys(to.deps.settings.strategies).length, 2);
+  assert.equal(Object.keys(to.deps.settings.contexts[CTX].averagingBots).length, 2);
 
   assert.equal((await to.call("POST", "/api/settings/import-bundle", { bundle: { kind: "other" } })).status, 400);
   const newer = await to.call("POST", "/api/settings/import-bundle", { bundle: { ...exported.body.bundle, app: "9.0.0" } });
