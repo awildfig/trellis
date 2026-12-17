@@ -60,7 +60,6 @@ export async function reconcile(
   const checkedAt: Record<string, number> = Object.fromEntries(Object.entries(latest.checkedAt).filter(([ctx]) => contexts.includes(ctx)));
   const failed: Record<string, string> = {};
   const unmanaged: Unmanaged[] = [];
-  const deals = store.all().filter(dealIsOpen);
   for (const ctx of contexts) {
     const reader = readerFor(ctx);
     if (!reader) {
@@ -75,6 +74,9 @@ export async function reconcile(
     try {
       const positions = await reader.positions();
       checkedAt[ctx] = now;
+      // Read the deal book after the exchange answered: a deal that opened while
+      // the read was in flight is already in it.
+      const deals = store.all().filter(dealIsOpen);
       for (const pos of positions) {
         if (!(pos.size > 0)) continue;
         const owned = deals.some((deal) => (deal.account ?? ctx) === ctx && deal.symbol === pos.symbol && deal.side === pos.side);

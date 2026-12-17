@@ -675,3 +675,16 @@ test("a slow account check never holds up the next round", async (t) => {
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.ok(rounds > 4, `only ${rounds} rounds ran while the account check hung`);
 });
+
+test("a deal that opens while the account read is in flight is not reported as stray", async () => {
+  resetReconciliation();
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  const reader = { positions: async () => {
+    await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0); // opens during the read
+    return [{ symbol: "SOLUSDT", side: "long", size: 2 }];
+  } };
+  const r = await reconcile(["env:futures"], () => reader, store, 1);
+  assert.deepEqual(r.unmanaged, []);
+  resetReconciliation();
+});
