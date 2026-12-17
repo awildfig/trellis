@@ -445,4 +445,15 @@ describe("review fixes", () => {
     assert.deepEqual(result.closed, ["ETHUSDT long"]);
     assert.equal((await desk.snapshot(ctx, true)).positions.length, 0);
   });
+
+  test("a limit order that fills later is shown as filled after the next read", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3 })).token);
+    assert.equal(desk.journalFor(ctx)[0].outcome, "placed");
+    bybit.fillResting();
+    await desk.snapshot(ctx, true);
+    const entry = desk.journalFor(ctx).find((e) => e.kind === "open");
+    assert.equal(entry.outcome, "filled");
+    assert.equal(entry.filledQty, 0.1);
+  });
 });

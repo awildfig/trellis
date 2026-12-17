@@ -500,6 +500,7 @@ export class TradingDesk {
           venue.marginMode(),
         ]);
         if (connectionOf(row).state === "key-problem") this.moveConnection(row.id, "connected");
+        await this.reconcile(venue, row.id, orders);
         const ours = new Set(this.readJournal().filter((entry) => entry.accountId === row.id && entry.kind === "open").map((entry) => `${entry.symbol}|${entry.side}`));
         return {
           accountId: row.id,
@@ -529,6 +530,47 @@ export class TradingDesk {
     })();
     this.snapshots.set(row.id, { at: this.now(), value });
     return value;
+  }
+
+  /**
+   * Bring journal entries that are still waiting (a limit order on Bybit, or an
+   * order whose answer was lost) up to date with what Bybit says happened.
+   * A few per read, newest first, so a refresh stays quick.
+   */
+  private async reconcile(venue: BybitVenue, accountId: string, open: BybitOpenOrder[]): Promise<void> {
+    const resting = new Set(open.map((order) => order.orderId));
+    const since = this.now() - 7 * 24 * 60 * 60 * 1000;
+    const waiting = this.readJournal()
+      .filter((entry) => entry.accountId === accountId && (entry.kind === "open" || entry.kind === "close"))
+      .filter((entry) => (entry.outcome === "placed" || entry.outcome === "unknown") && entry.at >= since)
+      .filter((entry) => !entry.orderId || !resting.has(entry.orderId))
+      .slice(0, 5);
+    for (const entry of waiting) {
+      try {
+        let state;
+        if (entry.orderId) {
+          state = await venue.getOrder(entry.symbol, entry.orderId);
+        } else {
+          const lookup = await venue.getOrderByClientId(entry.symbol, entry.id);
+          if (lookup) {
+            entry.orderId = lookup.orderId;
+            state = lookup.state;
+          }
+        }
+        if (!state) continue;
+        if (state.status === "filled" || (state.status === "gone" && state.filledBase > 0)) {
+          entry.filledQty = state.filledBase;
+          entry.avgPrice = state.avgPrice;
+          this.advance(entry, "filled");
+        } else if (state.status === "gone") {
+          this.advance(entry, "cancelled");
+        } else if (entry.outcome === "unknown") {
+          this.advance(entry, "placed");
+        }
+      } catch {
+        // try again on the next read
+      }
+    }
   }
 
   async closedTrades(ctx: string): Promise<BybitClosedTrade[]> {

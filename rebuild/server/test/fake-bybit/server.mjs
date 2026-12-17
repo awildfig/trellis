@@ -328,6 +328,8 @@ export async function startFakeBybit(options = {}) {
     secret: FAKE_SECRET,
     state,
     reset() { Object.assign(state, freshState()); },
+    /** Fill every resting order now, as the market reaching their price would. */
+    fillResting() { for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o); },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

@@ -2642,7 +2642,9 @@ screen({
       { k: "Open result", v: globalThis.DESK.moneyNum(w.unrealisedPnl, true), unit: "USDT", tone: fmt.tone(w.unrealisedPnl), d: `${a.positions.length} ${a.positions.length === 1 ? "position" : "positions"}` },
       { k: "Free margin", v: globalThis.DESK.moneyNum(w.available), unit: "USDT" },
       { k: "Margin in use", v: globalThis.DESK.moneyNum(w.initialMargin), unit: "USDT", d: w.equity ? `${((w.initialMargin || 0) / w.equity * 100).toFixed(1)}% of equity` : "" },
-      { k: "Closed, last 7 days", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: trades.length ? `${trades.length} trades, ${Math.round(wins / trades.length * 100)}% won` : "No trades yet" },
+      closed.ok
+        ? { k: "Closed, last 7 days", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: trades.length ? `${trades.length} trades, ${Math.round(wins / trades.length * 100)}% won` : "No trades yet" }
+        : { k: "Closed, last 7 days", v: "Not read", d: "Bybit's trade history did not load" },
     ]);
 
     const editor = (row) => {
