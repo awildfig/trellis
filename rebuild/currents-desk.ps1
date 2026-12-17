@@ -22,6 +22,7 @@
 param([string]$Command = "status", [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 
 $ErrorActionPreference = "Stop"
+$Rest = @($Rest | Where-Object { $_ })
 $Prefix = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $Prefix "desk.env"
 if (-not (Test-Path $EnvFile)) { Write-Host "Currents Desk is not installed here ($EnvFile is missing). Run the installer again."; exit 1 }
@@ -109,7 +110,12 @@ switch ($Command) {
     Write-Host "Saved $out"
     Write-Host "Keep it private: it holds your encrypted exchange keys and the secret that unlocks them."
   }
-  "uninstall" { & (Join-Path $PSScriptRoot "install.ps1") -Uninstall -Prefix $Prefix }
+  "uninstall" {
+    # Run the uninstaller from a temporary copy: it removes the folder this script is in.
+    $copy = Join-Path ([IO.Path]::GetTempPath()) "currents-desk-uninstall.ps1"
+    Copy-Item -Force (Join-Path $PSScriptRoot "install.ps1") $copy
+    & $copy -Uninstall -Prefix $Prefix
+  }
   "password" {
     if (-not $cfg.CURRENTS_PUBLIC_ORIGIN) { Write-Host "This desk only answers this computer, so it has no password."; exit 1 }
     $env:CURRENTS_DATA = $cfg.CURRENTS_DATA
