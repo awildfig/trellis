@@ -284,8 +284,8 @@ export async function positionModeRead(rc: RequestContext, { settings, execution
   if (result?.kind === "binance") {
     const { mode, changed } = result;
     const refusal = mode === "hedge" ? null : mode === "one-way"
-      ? "Binance is in One-Way Mode. Wick Hunter requires Hedge Mode before sending orders."
-      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Wick Hunter can send orders.";
+      ? "Binance is in One-Way Mode. Currents Desk requires Hedge Mode before sending orders."
+      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Currents Desk can send orders.";
     return json(200, {
       ok: true, ctx, venue: "Binance", supported: true, mode, changed, refusal,
       note: "Changing the position mode is refused by the venue while any position or pending order is open, and it applies to every USDT-M pair on the account.",

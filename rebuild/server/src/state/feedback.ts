@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 
 const KINDS = ["bug", "feature", "idea", "note"];
 const STATUSES = ["new", "planned", "building", "done", "declined"];
-const DIAGNOSTICS_SCHEMA = "wickhunter-bug-report/1";
+const DIAGNOSTICS_SCHEMA = "currents-desk-bug-report/1";
 
 type Update = { ts: number; status: string; note: string };
 type Diagnostics = Record<string, unknown> | unknown[];

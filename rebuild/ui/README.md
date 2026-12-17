@@ -1,7 +1,7 @@
 # Rebuild: operator console
 
 The shipped front end is 26 assets and 2.2 MB, with a 1.6 MB `index.html` at its
-centre. This directory is the clean-room replacement: vanilla ES modules, no
+centre. This directory is the replacement: vanilla ES modules, no
 build step, no package, no CDN, and no request for anything the rebuilt control
 plane does not serve.
 

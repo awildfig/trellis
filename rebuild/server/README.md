@@ -1,8 +1,8 @@
 # Rebuild: control plane
 
 The shipped control plane is an 8 MB Node bundle with 170 inventoried inbound routes. This
-directory is the clean-room replacement: written from `spec/`, no import from
-`vendor/`, no dependency, and measured against the running original with
+directory is the replacement: written here, no import from `vendor/`, no
+dependency, and measured against the running original with
 `harness/http_diff.py`.
 
 ## Run it

@@ -176,7 +176,7 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
       error:
         `The ${ASTER_FIELDS[0].label} must be a 40-character hex wallet address (0x\u2026); this one is` +
         ` ${hexBody(address).length} character(s). \u26a0 If you pasted an Aster API KEY here, that is the` +
-        " V1 credential and Wick Hunter no longer speaks V1 \u2014 Aster stopped issuing V1 keys on 25 March" +
+        " V1 credential and Currents Desk no longer speaks V1 \u2014 Aster stopped issuing V1 keys on 25 March" +
         ` 2026. Create an API wallet at ${ASTER_WALLET_PAGE} (the "Pro API" tab) and use its address.`,
     };
   }
@@ -203,7 +203,7 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
       error:
         `The ${ASTER_FIELDS[2].label} and the ${ASTER_FIELDS[0].label} are the same address. They are two` +
         " different wallets: the API wallet SIGNS, and the master account wallet OWNS it. Aster counts its" +
-        " order limit per ACCOUNT, so Wick Hunter paces every API wallet of one account together \u2014 and" +
+        " order limit per ACCOUNT, so Currents Desk paces every API wallet of one account together \u2014 and" +
         " it can only do that if it knows which account this wallet belongs to. The master wallet is" +
         ` ${ASTER_FIELDS[2].where}.`,
     };
@@ -329,7 +329,7 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
     const prefix = environment === "testnet" ? "Testnet" : `Environment ${JSON.stringify(environment)}`;
     return json(400, {
       error:
-        `${prefix} accounts are not supported \u2014 Wick Hunter trades real or venue-demo accounts only.` +
+        `${prefix} accounts are not supported \u2014 Currents Desk trades real or venue-demo accounts only.` +
         ` Connect a key created in your live ${venue.label} account.`,
       ok: false,
     });

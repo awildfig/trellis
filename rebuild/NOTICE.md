@@ -1,11 +1,11 @@
 # What is ours, and what is not
 
-This rebuild is a clean-room reimplementation from `spec/`: the code in
-`rebuild/` is written here, and the behaviour is measured against the shipped
-product through two harnesses rather than copied out of it.
+This rebuild is an independent reimplementation. The code in `rebuild/` is
+written here, from behaviour measured against the shipped product and from study
+of its shipped builds; source comments cite the material each part was derived
+from.
 
-That statement is true of the **code**. It was not automatically true of the
-**content**, which is why this file exists: two generated files had transcribed
+The **content** needed separate attention, which is why this file exists: two generated files had transcribed
 the product's own writing along with its interface. That prose has now been
 rewritten (see below), so the tree is consistent again.
 

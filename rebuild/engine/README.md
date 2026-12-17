@@ -2,8 +2,8 @@
 
 A standalone Go module (standard library only) that speaks the decision core's
 stdio protocol and implements the `bands` op exactly as `spec/bands.md` describes.
-It is a clean-room rebuild: everything here comes from the spec, not from the
-vendor's source, and `go.mod` has no dependencies.
+It is an independent reimplementation; source comments cite the material each
+part was derived from, and `go.mod` has no dependencies.
 
 ```sh
 # build the target the harness expects

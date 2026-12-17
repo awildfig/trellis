@@ -1,10 +1,10 @@
 # Currents Desk
 
-Currents Desk is an independent, clean-room rebuild of a perpetual-futures
-trading control plane and its decision engine, written for personal use. Nothing
-here is copied out of the product it reimplements: the behaviour was measured
-against the shipped build and recorded in `spec/`, and the code in `rebuild/`
-was written from those records.
+Currents Desk is an independent reimplementation of a perpetual-futures
+trading control plane and its decision engine. It was written by studying the
+behaviour and the shipped builds of the product it reimplements; source comments
+cite the material each part was derived from. It is not affiliated with or
+endorsed by that product's vendor.
 
 The visible product name is Currents Desk, following the Currents Trading Desk
 Brand and Design Guide v1.0 dated 11 December 2026. The code is MIT licensed;

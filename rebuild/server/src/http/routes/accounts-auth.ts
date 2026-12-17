@@ -388,7 +388,7 @@ function settingsImportBundle(rc: RequestContext, settings: Settings, version: s
   }
   if (bundle.kind !== "liqhunter-settings") {
     return json(409, {
-      error: `this file is not a LiqHunter settings bundle (kind ${JSON.stringify(bundle.kind)})`,
+      error: `this file is not a Currents Desk settings bundle (kind ${JSON.stringify(bundle.kind)})`,
       ok: false,
     });
   }
@@ -405,7 +405,7 @@ function settingsImportBundle(rc: RequestContext, settings: Settings, version: s
   const appVersion = String(bundle.app);
   if (versionNewer(appVersion, version)) {
     return json(409, {
-      error: `this bundle was exported from LiqHunter v${appVersion}, which is newer than this install's v${version} \u2014 update this box first`,
+      error: `this bundle was exported from Currents Desk v${appVersion}, which is newer than this install's v${version} \u2014 update this box first`,
       ok: false,
     });
   }

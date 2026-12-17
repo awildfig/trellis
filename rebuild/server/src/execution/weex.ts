@@ -288,7 +288,7 @@ export class WeexVenue implements VenueAdapter {
         "ACCESS-TIMESTAMP": timestamp,
         "ACCESS-PASSPHRASE": this.passphrase,
         "Content-Type": "application/json",
-        "User-Agent": "wickhunter-rebuild/0.1",
+        "User-Agent": "currents-desk/0.1",
       },
     });
 
