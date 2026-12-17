@@ -149,6 +149,8 @@ export interface ProtectionRead extends ProtectionIdentity {
 export interface VenueProtection {
   place(intent: ProtectionIntent, beforeSend?: () => void): Promise<string>;
   read(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null>;
+  /** Removes the stop or target. Resolves when the exchange confirms it is gone. */
+  cancel?(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void>;
 }
 
 /** A refusal the route can print, including whether the slot is still held. */
@@ -207,11 +209,66 @@ export interface Instrument extends MarketRules {
 
 export type AccountPositionMode = "hedge" | "one-way" | "unknown";
 
+export type MarginMode = "isolated" | "cross";
+
+/**
+ * What a key may do, read from the exchange at connect time. `null` means the
+ * exchange does not say (for example Binance demo has no key-permission read),
+ * which the account screen shows as "could not check" rather than as a pass.
+ */
+export interface CredentialCheck {
+  readonly canRead: boolean;
+  readonly canTrade: boolean | null;
+  readonly canWithdraw: boolean | null;
+  /** Plain facts the account screen may show, such as "IP restricted". */
+  readonly notes: readonly string[];
+}
+
+/** One resting order, normal or conditional, as the exchange lists it. */
+export interface OpenOrder {
+  readonly symbol: string;
+  readonly orderId: string;
+  readonly clientId: string;
+  readonly side: Side;
+  readonly positionSide: PositionSide | null;
+  readonly type: string;
+  readonly qty: number;
+  readonly price: number | null;
+  readonly triggerPrice: number | null;
+  readonly reduceOnly: boolean;
+  readonly conditional: boolean;
+}
+
+/**
+ * Account setup an exchange must accept before a bot may trade there. Every
+ * method resolves only when the exchange has confirmed the setting (a "no
+ * change needed" answer counts as confirmed) and rejects otherwise, so a
+ * caller can treat a resolved promise as a fact about the account.
+ */
+export interface VenueSetup {
+  setLeverage(symbol: string, leverage: number): Promise<void>;
+  setMarginMode(symbol: string, mode: MarginMode): Promise<void>;
+  setPositionMode(mode: "hedge" | "one-way"): Promise<void>;
+  verifyCredentials(): Promise<CredentialCheck>;
+  openOrders(symbol?: string): Promise<OpenOrder[]>;
+  /** Cancels every resting order the exchange lists for the symbol, conditionals included. */
+  cancelAll(symbol: string): Promise<void>;
+}
+
+/**
+ * How an exchange attaches a stop: as its own conditional order (`order`),
+ * or as a setting on the position (`position`, Bybit and Bitget).
+ */
+export type ProtectionStyle = "order" | "position";
+
 /** The interface every adapter implements, and the only surface callers see. */
 export interface VenueAdapter {
   readonly venue: VenueId;
   readonly label: string;
   readonly conditionals?: VenueProtection;
+  readonly protectionStyle?: ProtectionStyle;
+  /** Present once the adapter implements every account-setup call. */
+  readonly setup?: VenueSetup;
 
   accountPositionMode?(): Promise<AccountPositionMode>;
 

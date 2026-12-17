@@ -1,0 +1,81 @@
+// The exchange-neutral book a fake exchange keeps: positions, resting orders,
+// conditional orders, account settings. Each fake (fake-<exchange>.mjs)
+// translates its exchange's public API onto this book, so the conformance
+// suite can check the same facts on every adapter.
+//
+// Written from each exchange's public API documents. Exchange quirks and error
+// codes were cross-checked against CCXT (MIT, https://github.com/ccxt/ccxt),
+// which is credited here and not used as a dependency.
+
+export const SYMBOL = "BTCUSDT";
+export const MARK = 50_000;
+
+export function createLedger() {
+  let seq = 1_000_000;
+  const ledger = {
+    positionMode: "one-way",
+    leverage: new Map(),
+    margin: new Map(),
+    orders: new Map(),
+    conditionals: new Map(),
+    positions: new Map(),
+    marks: new Map([[SYMBOL, MARK]]),
+    requests: [],
+    /** Set to true to accept the next order and then lose the answer. */
+    dropNextOrderAnswer: false,
+    nextId() { seq += 1; return String(seq); },
+    positionKey(symbol, leg) { return `${symbol}|${leg}`; },
+    position(symbol, leg) { return ledger.positions.get(ledger.positionKey(symbol, leg)) ?? null; },
+    /** Applies a fill to the book the way a hedge- or one-way account would. */
+    fill(order, price) {
+      const leg = order.positionSide ?? (order.side === "buy" ? "long" : "short");
+      const key = ledger.positionKey(order.symbol, leg);
+      const current = ledger.positions.get(key) ?? { symbol: order.symbol, side: leg, size: 0, entry: 0 };
+      const opening = (leg === "long") === (order.side === "buy");
+      if (opening) {
+        const size = current.size + order.qty;
+        current.entry = (current.entry * current.size + price * order.qty) / size;
+        current.size = size;
+      } else {
+        current.size = Math.max(0, current.size - order.qty);
+      }
+      if (current.size > 0) ledger.positions.set(key, current); else ledger.positions.delete(key);
+      order.status = "filled";
+      order.filled = order.qty;
+      order.avg = price;
+    },
+    place(order) {
+      const row = { id: ledger.nextId(), status: "resting", filled: 0, avg: 0, createdAt: Date.now(), ...order };
+      ledger.orders.set(row.id, row);
+      if (row.type === "market") ledger.fill(row, ledger.marks.get(row.symbol) ?? MARK);
+      return row;
+    },
+    byClientId(clientId) {
+      return [...ledger.orders.values()].find((order) => order.clientId === clientId) ?? null;
+    },
+    conditionalByClientId(clientId) {
+      return [...ledger.conditionals.values()].find((order) => order.clientId === clientId) ?? null;
+    },
+    /** Rounds-trip check: true when `value` sits on the `step` grid. */
+    onGrid(value, step) {
+      const ratio = Number(value) / Number(step);
+      return Math.abs(ratio - Math.round(ratio)) < 1e-9;
+    },
+  };
+  return ledger;
+}
+
+/** A JSON answer the way `fetch` returns one. */
+export function reply(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+/** Query string and form/JSON body merged into one parameter object. */
+export async function paramsOf(url, init) {
+  const out = Object.fromEntries(new URL(url).searchParams);
+  if (init?.body) {
+    const text = String(init.body);
+    try { Object.assign(out, JSON.parse(text)); } catch { Object.assign(out, Object.fromEntries(new URLSearchParams(text))); }
+  }
+  return out;
+}
