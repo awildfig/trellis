@@ -15,6 +15,7 @@ import {
   DEFAULTS, applyDraft, orderSizes, summarise, template, validate,
 } from "../src/domain/bot-builder.ts";
 import { routes, setBotTradingReady } from "../src/http/routes/bot-builder.ts";
+import { configPatch } from "../src/http/routes/config.ts";
 import { contextsToTick } from "../src/runtime/scheduler.ts";
 import { setBotLoopActive } from "../src/state/document.ts";
 import { seedSettings } from "../src/state/store.ts";
@@ -251,4 +252,21 @@ test("the bot and deal machines refuse moves they do not list", async () => {
   for (const event of ["enter", "filled", "protected", "averaged", "protected", "targetReached", "close", "done", "rest", "rest"]) deal = step(DEAL, deal, event);
   assert.equal(deal, "flat");
   assert.throws(() => step(DEAL, "flat", "close"), TransitionRefused);
+});
+
+test("a settings save cannot create, start or change the state of a bot", async (t) => {
+  const { call, deps } = harness(t);
+  await call("POST", "/api/bots/create", { ctx: CTX });
+  const patch = (body) => {
+    const response = configPatch({ url: new URL(`http://desk/api/config?ctx=${CTX}`), body: JSON.stringify(body), method: "PATCH" }, deps.settings, deps.config);
+    return { status: response.status, body: JSON.parse(response.body) };
+  };
+  const on = patch({ contexts: { [CTX]: { botSlots: { bot1: { enabled: true } } } } });
+  assert.equal(on.status, 409);
+  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, false);
+  assert.deepEqual(contextsToTick(deps.settings), []);
+  assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot1: { state: "running" } } } } }).status, 400);
+  assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot2: { created: true } } } } }).status, 400);
+  assert.equal(patch({ contexts: { [CTX]: { averagingBots: { x: { enabled: true } } } } }).status, 400);
+  assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot1: { enabled: false } } } } }).status, 200);
 });

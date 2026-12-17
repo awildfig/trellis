@@ -13,6 +13,7 @@
  */
 
 import { savedSettings, validate } from "../../domain/bot-builder.ts";
+import { botTradingReady } from "./bot-builder.ts";
 import type { Config } from "../../env.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import {
@@ -216,6 +217,24 @@ export function configPatch(
         ? "Save Discord webhooks through the exact notification scope route; settings never store or return that credential."
         : "Bot webhook addresses and secrets are managed from the bot's own settings (Enable, Rotate, Turn off), never through a settings save.";
     return json(400, { error: sentence, ok: false });
+  }
+
+  // Bots are created, started and deleted through the bot builder, which runs
+  // the safety checks. A settings save may only switch a bot off, or back on
+  // once trading with exchange-side protection is ready.
+  for (const [id, change] of Object.entries((patch.contexts ?? {}) as Record<string, any>)) {
+    if (change?.averagingBots !== undefined) {
+      return json(400, { ok: false, error: "Use the bot builder to change averaging bots." });
+    }
+    for (const [slotId, slot] of Object.entries((change?.botSlots ?? {}) as Record<string, any>)) {
+      if (slot && typeof slot === "object" && ("created" in slot || "state" in slot)) {
+        return json(400, { ok: false, error: "Use the bot builder to create a bot or change its state." });
+      }
+      const wasOn = settings.contexts?.[id]?.botSlots?.[slotId]?.enabled === true;
+      if (slot?.enabled === true && !wasOn && !botTradingReady) {
+        return json(409, { ok: false, error: "Bots can't be switched on yet: stops are not placed on the exchange." });
+      }
+    }
   }
 
   const next = structuredClone(settings);
