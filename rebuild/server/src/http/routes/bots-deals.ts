@@ -24,6 +24,7 @@
  *     refusals are exact and the unreachable success says what is missing.
  */
 
+import { ExecutionService } from "../../execution/service.ts";
 import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, CONTEXT_BOT_SLOTS, contextIds, exactContext, saveSettings, type Settings } from "../../state/store.ts";
@@ -611,7 +612,10 @@ function dealClose(rc: RequestContext, deps: FamilyDeps): Response {
   // A connected account means a real position, whose close must book the quote
   // the venue's fill returned. This build has no exit-fill read, so it refuses
   // rather than book a paper loss against a live position.
-  if (accounts(deps.settings).some((candidate) => candidate.contextId === gate.ctx)) {
+  // The key store is the source of truth for live accounts; settings.accounts
+  // alone can be empty while keys are stored.
+  const liveAccount = deps.execution?.hasAccount(ExecutionService.accountOfContext(gate.ctx)) ?? false;
+  if (liveAccount || accounts(deps.settings).some((candidate) => candidate.contextId === gate.ctx)) {
     return json(501, { error: "deal close on a connected account is not implemented", ok: false });
   }
 

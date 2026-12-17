@@ -502,6 +502,18 @@ export class ExecutionService {
   }
 
   /**
+   * Whether the key store holds this account. A store that will not open
+   * answers true, so a caller deciding "is this a live account?" errs safe.
+   */
+  hasAccount(accountId: string): boolean {
+    try {
+      return this.accounts.find(accountId) !== null;
+    } catch {
+      return true;
+    }
+  }
+
+  /**
    * The adapter for one account id, built once and reused.
    *
    * A demo row selects the venue's demo host only when no override names one:
