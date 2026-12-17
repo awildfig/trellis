@@ -657,3 +657,19 @@ test("Stop all bots names scalper trades it cannot close, and the account check 
   assert.equal(res.notClosed, 1);
   assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.closable]), [["liq-scalper", "BTCUSDT", false]]);
 });
+
+test("a slow account check never holds up the next round", async (t) => {
+  const { startBotRunner } = await import("../src/runtime/bot-runner.ts");
+  let rounds = 0;
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  const settings = { accounts: [{ id: "a", contextId: "env:futures" }], contexts: { "env:futures": { averagingBots: {} } } };
+  const stop = startBotRunner({
+    settings: () => { rounds += 1; return settings; },
+    venueFor: () => ({ positions: () => slow.then(() => []) }),
+    store: memoryDealStore(), intervalMs: 5, reconcileMs: 0,
+  });
+  t.after(() => { stop(); release(); });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.ok(rounds > 4, `only ${rounds} rounds ran while the account check hung`);
+});

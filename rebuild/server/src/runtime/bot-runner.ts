@@ -96,19 +96,25 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
   runnerActive = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastCheck = -Infinity;
+  let checking = false;
   const now = options.now ?? Date.now;
   const round = async () => {
     if (stopped) return;
     try {
       await runOnce(options);
-      if (now() - lastCheck >= (options.reconcileMs ?? 30_000)) {
+      // The account check runs beside the rounds, never inside one: a slow or
+      // unreachable account must not hold up looking after open trades.
+      if (!checking && now() - lastCheck >= (options.reconcileMs ?? 30_000)) {
         lastCheck = now();
+        checking = true;
         // Every saved exchange account, by the market it trades.
         const contexts = [...new Set(accounts(options.settings()).map((row) => row.contextId).filter(Boolean))];
-        await reconcile(contexts, (ctx) => {
+        void reconcile(contexts, (ctx) => {
           const venue = options.venueFor(ctx);
           return venue?.positions ? { positions: () => venue.positions!() } : null;
-        }, options.store, now(), options.pairTaken).catch((error) => options.log?.(`account check: ${(error as Error).message}`));
+        }, options.store, now(), options.pairTaken)
+          .catch((error) => options.log?.(`account check: ${(error as Error).message}`))
+          .finally(() => { checking = false; });
       }
     } finally {
       if (!stopped) schedule(options.intervalMs ?? 5000);
