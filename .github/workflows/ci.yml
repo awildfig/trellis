@@ -109,4 +109,5 @@ jobs:
           docker exec desk sh -c 'test -s /data/install.secret && test -s /data/login.hash'
       - name: Container log
         if: always()
-        run: docker logs desk 2>&1 | sed 's/password: .*/password: (hidden)/' | tail -n 40
+        run: |
+          docker logs desk 2>&1 | sed 's/password: .*/password: (hidden)/' | tail -n 40
