@@ -58,6 +58,9 @@ export const AVERAGING_GROUPS: readonly { id: AveragingGroup; title: string; int
 
 const off = "0 turns it off.";
 
+/** The most orders a trade can use. */
+const MAX_ORDERS = 100;
+
 export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
   { path: "symbol", group: "where", kind: "pair" as any, label: "Pair", help: "The pair this bot trades, such as SOLUSDT. BTCUSD is the coin-margined contract." },
   { path: "side", group: "where", kind: "select", label: "Direction", help: "Long buys and averages down; short sells and averages up.",
@@ -67,7 +70,7 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
   { path: "leverage", group: "size", kind: "number", label: "Leverage", help: "Low leverage keeps the exchange's forced close far away.", unit: "x", min: 1, max: 10, step: 0.1 },
   { path: "firstOrderPct", group: "size", kind: "number", label: "First order", help: "The first order's margin, as a percent of your balance.", unit: "%", min: 0.1, max: 100, step: 0.1 },
   { path: "amountScale", group: "size", kind: "number", label: "Each next order", help: "Each order is this many times the one before. 1 keeps them the same.", unit: "x", min: 1, max: 3, step: 0.005 },
-  { path: "orders", group: "average", kind: "number", label: "Orders per trade", help: "Every order a trade can use, the first one included.", min: 1, max: 100, step: 1, integer: true },
+  { path: "orders", group: "average", kind: "number", label: "Orders per trade", help: "Every order a trade can use, the first one included.", min: 1, max: MAX_ORDERS, step: 1, integer: true },
   { path: "activeOrders", group: "average", kind: "number", label: "Orders waiting at once", help: "How many averaging orders rest on the exchange at a time.", min: 1, max: 20, step: 1, integer: true },
   { path: "priceStepPct", group: "average", kind: "number", label: "First gap", help: "Distance from the first entry to the second order.", unit: "%", min: 0.1, max: 50, step: 0.01 },
   { path: "priceStepScale", group: "average", kind: "number", label: "Each next gap", help: "Each gap is this many times the one before. 1 keeps them even.", unit: "x", min: 1, max: 3, step: 0.01 },
@@ -121,11 +124,14 @@ export function starterSettings(id: string): AveragingSettings | null {
 /* -------------------------------------------------------------------------- */
 
 /** Distance of every order from the first entry, in percent. The first is 0. */
+/** Orders per trade, kept to the form's limit so a bad draft cannot run away. */
+const orderCount = (settings: AveragingSettings) => Math.min(MAX_ORDERS, Math.max(0, Math.floor(Number(settings.orders) || 0)));
+
 export function ladder(settings: AveragingSettings): number[] {
   const out = [0];
   let gap = settings.priceStepPct;
   let distance = 0;
-  for (let i = 1; i < settings.orders; i++) {
+  for (let i = 1; i < orderCount(settings); i++) {
     distance += gap;
     out.push(distance);
     gap *= settings.priceStepScale;
@@ -137,11 +143,27 @@ export function ladder(settings: AveragingSettings): number[] {
 export function marginShares(settings: AveragingSettings): number[] {
   const out: number[] = [];
   let share = settings.firstOrderPct;
-  for (let i = 0; i < settings.orders; i++) {
+  for (let i = 0; i < orderCount(settings); i++) {
     out.push(share);
     share *= settings.amountScale;
   }
   return out;
+}
+
+/**
+ * How far from the average entry an isolated position is force-closed, in
+ * percent, the same way the replay works it out. Coin-margined losses grow
+ * faster as the price falls, so a long is closed nearer; a 1x coin-margined
+ * short is never closed out (null).
+ */
+export function forcedCloseDistancePct(settings: Pick<AveragingSettings, "leverage" | "side" | "category">): number | null {
+  const L = settings.leverage;
+  const m = MAINTENANCE * 100;
+  if (settings.category === "inverse") {
+    if (settings.side === "long") return 100 / (L + 1) - m;
+    return L > 1 ? 100 / (L - 1) - m : null;
+  }
+  return 100 / L - m;
 }
 
 export function validateAveraging(settings: AveragingSettings): Problem[] {
@@ -159,9 +181,9 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
   if (settings.activeOrders > Math.max(1, settings.orders - 1) && settings.orders > 1) {
     problems.push({ path: "activeOrders", message: "Orders waiting at once cannot be more than the averaging orders in a trade." });
   }
-  if (settings.stopPct > 0) {
-    const forced = 100 / settings.leverage - 0.5;
-    if (settings.leverage > 1 && settings.stopPct >= forced) {
+  if (settings.stopPct > 0 && Number.isFinite(settings.leverage) && settings.leverage >= 1) {
+    const forced = forcedCloseDistancePct(settings);
+    if (forced !== null && settings.stopPct >= forced) {
       problems.push({ path: "stopPct", message: `At ${settings.leverage}x the exchange closes the trade about ${forced.toFixed(1)}% from the average entry, so the stop must be nearer.` });
     }
   }

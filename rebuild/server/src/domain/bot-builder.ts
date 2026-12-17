@@ -401,7 +401,8 @@ export function forcedCloseDistance(leverage: number): number {
 export function orderSizes(settings: BotSettings): number[] {
   const entry = Number(settings.entry.entrySizeUsd) || 0;
   const sizes = [entry];
-  const count = Math.max(0, Math.floor(Number(settings.strategy.dcaNumOrders) || 0));
+  // Kept to the form's limit, so a rejected draft cannot run away.
+  const count = Math.min(10, Math.max(0, Math.floor(Number(settings.strategy.dcaNumOrders) || 0)));
   let next = (entry * (Number(settings.strategy.firstDcaUsd) || 0)) / 100;
   const multiplier = Number(settings.strategy.dcaMultiplier) || 1;
   for (let i = 0; i < count; i++) {

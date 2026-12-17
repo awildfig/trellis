@@ -270,3 +270,10 @@ test("a settings save cannot create, start or change the state of a bot", async 
   assert.equal(patch({ contexts: { [CTX]: { averagingBots: { x: { enabled: true } } } } }).status, 400);
   assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot1: { enabled: false } } } } }).status, 200);
 });
+
+test("a huge averaging-order count is refused without running away", () => {
+  const draft = applyDraft(template(), { strategy: { dcaNumOrders: 1e9 } });
+  const started = Date.now();
+  assert.ok(validate(draft).some((p) => p.path === "strategy.dcaNumOrders"));
+  assert.ok(Date.now() - started < 1000);
+});

@@ -215,6 +215,20 @@ test("a fall from a high inside the candle counts as a dip", () => {
   assert.ok(r.maxDrawdownPct > 3.8, String(r.maxDrawdownPct));
 });
 
+test("a coin-margined long's stop must sit nearer than its forced close", () => {
+  const btc = STARTERS.find((x) => x.settings.category === "inverse").settings;
+  const problems = validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 40 });
+  assert.ok(problems.some((p) => p.path === "stopPct"), JSON.stringify(problems));
+  assert.ok(!validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 30 }).some((p) => p.path === "stopPct"));
+});
+
+test("a huge order count is refused without building a huge ladder", () => {
+  const s = { ...STARTERS[0].settings, orders: 1e9 };
+  assert.ok(validateAveraging(s).some((p) => p.path === "orders"));
+  assert.ok(ladder(s).length <= 100);
+  assert.ok(marginShares(s).length <= 100);
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
