@@ -26,6 +26,7 @@ function fixture({ detail, open = [], history = [], ack, replace = (text) => tex
     fetch: async (url, { method }) => {
       const request = new URL(url);
       const path = request.pathname;
+      if (path === "/capi/v3/account/accountConfig") return new Response(JSON.stringify({ dualSidePosition: true }));
       calls.push(path);
       if (method === "POST") {
         assert.equal(path, detailPath);

@@ -32,6 +32,7 @@ function fixture(leg) {
   } });
   const adapter = new WeexVenue("fixture", "fixture", "fixture", { baseUrl, marketData, async fetch(url, request) {
     const path = new URL(url).pathname;
+    if (path === "/capi/v3/account/accountConfig") return new Response(JSON.stringify({ dualSidePosition: true }));
     if (path === positionPath) {
       calls.position++;
       return new Response(positions, { status: positionStatus });

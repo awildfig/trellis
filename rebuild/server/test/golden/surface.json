@@ -85,6 +85,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -105,6 +106,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,
@@ -125,8 +127,9 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": null,
-     "hasDemo": false,
+     "hasDemo": true,
      "hasHedgeMode": true,
      "hasLiqFeed": true,
      "hedgeStopsOnExchange": true,
@@ -145,6 +148,7 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": [
       {
        "label": "API wallet address",
@@ -192,6 +196,7 @@
      "tickerReadIsWholeBook": true
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -213,6 +218,7 @@
      "tickerReadIsWholeBook": false
     },
     {
+     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,

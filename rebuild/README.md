@@ -35,7 +35,10 @@ This matters more than the list above, so it is not buried:
   nothing to phone home to. The one thing it adds to outside traffic is a
   Bybit broker ID: every request to Bybit carries the header
   `X-Referer: Jf000991`, which credits that trading volume to the project's
-  Bybit broker account. It sends no keys, account data or usage data.
+  Bybit broker account. Bitget and BloFin have broker slots in
+  `server/src/exchange-brokers.ts`; they are empty today, so nothing is sent,
+  and any ID filled in there will be listed here. It sends no keys, account
+  data or usage data.
 - **No hosted services.** There is no earn screen, marketplace, AI credits,
   community strategy gallery or support chat, because each would need a hosted
   service. Help points to the project's issue tracker instead.

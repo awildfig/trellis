@@ -39,7 +39,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit } from "./classify.ts";
-import { precisionRender } from "./format.ts";
+import { gridAssert, plainDecimal, precisionRender } from "./format.ts";
 import {
   type AccountUsage,
   type Instrument,
@@ -49,6 +49,15 @@ import {
   type PlacedOrder,
   type Position,
   type PositionSide,
+  type AccountPositionMode,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
+  type VenueProtection,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -116,6 +125,21 @@ interface AsterFilter {
 export class AsterVenue implements VenueAdapter {
   readonly venue = "aster" as const;
   readonly label = "Aster";
+  readonly protectionStyle = "order" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
+  private hedgeConfirmed = false;
 
   private readonly transport: Transport;
   private readonly signer: AsterSigner | null;
@@ -343,7 +367,7 @@ export class AsterVenue implements VenueAdapter {
       symbol,
     });
     if (!rendered.ok) throw new VenueSubmitError("rejected", rendered.note ?? "aster: quantity refused");
-    return rendered.text;
+    return this.onStep(symbol, value, rendered.text, filter?.qtyStep, "quantity");
   }
 
   private fmtPx(symbol: string, value: number): string {
@@ -354,13 +378,34 @@ export class AsterVenue implements VenueAdapter {
       symbol,
     });
     if (!rendered.ok) throw new VenueSubmitError("rejected", rendered.note ?? "aster: price refused");
-    return rendered.text;
+    return this.onStep(symbol, value, rendered.text, filter?.priceStep, "price");
+  }
+
+  /**
+   * The render may only restate a number that is already on the step. A
+   * number between steps is refused, never moved to a neighbouring notch: the
+   * order ticket rounds and shows it first.
+   */
+  private onStep(symbol: string, value: number, text: string, step: number | undefined, what: string): string {
+    if (!step) return text;
+    try {
+      gridAssert(value, plainDecimal(step), what, symbol);
+    } catch {
+      throw VenueSubmitError.beforeOrderDispatch(`aster: ${what} ${value} is off the ${plainDecimal(step)} step for ${symbol}; nothing was submitted`);
+    }
+    return text;
   }
 
   /* -------------------------------------------------------------- orders */
 
   async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
     await this.ensurePrecision();
+    try {
+      await this.ensureHedgeMode();
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw VenueSubmitError.beforeOrderDispatch(`aster: pre-submit refused — ${(error as Error).message}`, error);
+    }
     const body: Record<string, unknown> = {
       symbol: request.symbol,
       side: request.side === "buy" ? "BUY" : "SELL",
@@ -524,6 +569,153 @@ export class AsterVenue implements VenueAdapter {
       throw error;
     }
   }
+  /* ------------------------------------------------------ account setup */
+  //
+  // Aster speaks Binance's grammar on `/fapi/v3`: -4046 and -4059 mean
+  // "no need to change", and stops are ordinary STOP_MARKET orders that close
+  // the whole leg (`closePosition`), listed with the other open orders.
+
+  private static codeOf(error: unknown): string {
+    const cause = error instanceof VenueSubmitError ? error.cause : error;
+    return cause instanceof VenueHttpError ? String(cause.code ?? "") : "";
+  }
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    const row = (await this.call("GET", ROUTES.positionSideDual)) as Record<string, unknown> | null;
+    return row?.dualSidePosition === true ? "hedge" : row?.dualSidePosition === false ? "one-way" : "unknown";
+  }
+
+  private async ensureHedgeMode(): Promise<void> {
+    if (this.hedgeConfirmed) return;
+    const mode = await this.accountPositionMode();
+    if (mode !== "hedge") {
+      throw new VenueSubmitError("rejected", mode === "one-way"
+        ? "aster: account is in one-way mode; hedge mode is required before any order is sent. Nothing was submitted."
+        : "aster: account position mode is unreadable; nothing was submitted");
+    }
+    this.hedgeConfirmed = true;
+  }
+
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    try {
+      await this.call("POST", ROUTES.positionSideDual, { dualSidePosition: mode === "hedge" ? "true" : "false" });
+    } catch (error) {
+      if (AsterVenue.codeOf(error) !== "-4059") throw error;
+    }
+    this.hedgeConfirmed = false;
+    const now = await this.accountPositionMode();
+    if (now !== mode) throw new VenueOrderUnreadable(`aster: position mode reads ${now} after asking for ${mode}`);
+  }
+
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    if (!Number.isInteger(leverage) || leverage < 1) throw new VenueRefusal(`aster: leverage must be a whole number of 1 or more, not ${leverage}`);
+    const row = (await this.call("POST", "/fapi/v3/leverage", { symbol, leverage })) as Record<string, unknown> | null;
+    if (asNumber(row?.leverage) !== leverage) throw new VenueOrderUnreadable(`aster: leverage answer did not confirm ${leverage}x on ${symbol}`);
+  }
+
+  private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
+    try {
+      await this.call("POST", "/fapi/v3/marginType", { symbol, marginType: mode === "isolated" ? "ISOLATED" : "CROSSED" });
+    } catch (error) {
+      if (AsterVenue.codeOf(error) !== "-4046") throw error;
+    }
+  }
+
+  /**
+   * An Aster API wallet signs trades for the account; Aster does not report a
+   * separate withdrawal permission for it, so that stays unknown (`null`).
+   */
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    await this.balances();
+    return { canRead: true, canTrade: true, canWithdraw: null, notes: ["Aster API wallets do not report a withdrawal permission"] };
+  }
+
+  private static leg(value: unknown): PositionSide | null {
+    return value === "LONG" ? "long" : value === "SHORT" ? "short" : null;
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    const rows = await this.call("GET", "/fapi/v3/openOrders", symbol ? { symbol } : {});
+    if (!Array.isArray(rows)) throw new Error("aster: open orders response is unreadable");
+    return (rows as Array<Record<string, unknown>>).map((row) => {
+      const type = asText(row.type);
+      return {
+        symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: asText(row.clientOrderId),
+        side: row.side === "SELL" ? "sell" as const : "buy" as const, positionSide: AsterVenue.leg(row.positionSide), type,
+        qty: firstNumber(row, ["origQty"], 0), price: asNumber(row.price) || null, triggerPrice: asNumber(row.stopPrice) || null,
+        reduceOnly: row.reduceOnly === true || row.closePosition === true, conditional: /STOP|TAKE_PROFIT/.test(type),
+      };
+    });
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    await this.call("DELETE", "/fapi/v3/allOpenOrders", { symbol });
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`aster: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  /* -------------------------------------------------------------- stops */
+
+  private static stopType(intent: ProtectionIntent): string {
+    return intent.kind === "stop-loss" ? "STOP_MARKET" : "TAKE_PROFIT_MARKET";
+  }
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let stopPrice: string;
+    try {
+      await this.ensurePrecision();
+      await this.ensureHedgeMode();
+      if (!CLIENT_ID.test(intent.clientId)) throw new VenueRefusal("invalid stop client ID");
+      stopPrice = this.fmtPx(intent.symbol, intent.triggerPrice);
+      const live = (await this.positions()).find((p) => p.symbol === intent.symbol && p.side === intent.positionSide);
+      if (!live) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      if (Math.abs(live.size - intent.qty) > live.size * 1e-12) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
+      }
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`aster: protection pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const row = (await this.call("POST", ROUTES.order, {
+        symbol: intent.symbol, side: intent.positionSide === "long" ? "SELL" : "BUY",
+        positionSide: intent.positionSide.toUpperCase(), type: AsterVenue.stopType(intent), stopPrice,
+        closePosition: "true", workingType: "MARK_PRICE", newClientOrderId: intent.clientId,
+      }, true, beforeSend)) as Record<string, unknown> | null;
+      const id = asText(row?.orderId);
+      if (!id) throw new VenueSubmitError("ambiguous", "aster: stop acknowledgment omitted orderId");
+      return id;
+    } catch (error) {
+      throw classifySubmit("aster", error);
+    }
+  }
+
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    let row: Record<string, unknown>;
+    try {
+      row = (await this.call("GET", ROUTES.order, { symbol: intent.symbol, origClientOrderId: intent.clientId })) as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof VenueHttpError && error.code === "-2013") return null;
+      throw error;
+    }
+    const algoId = asText(row?.orderId);
+    if (!algoId || (expected && expected.algoId !== algoId) || row.clientOrderId !== intent.clientId ||
+        row.type !== AsterVenue.stopType(intent) || AsterVenue.leg(row.positionSide) !== intent.positionSide) {
+      throw new VenueOrderUnreadable("aster: stop read contradicted the owned stop");
+    }
+    const state = this.parseOrder(row);
+    return { algoId, state, cancellable: state.status === "resting" };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    try {
+      await this.call("DELETE", ROUTES.order, { symbol: intent.symbol, orderId: identity.algoId });
+    } catch (error) {
+      if (AsterVenue.codeOf(error) !== "-2011") throw error;
+    }
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`aster: stop ${intent.clientId} is still live after cancel`);
+  }
+
   /* ------------------------------------------------------------ account */
 
   async positions(): Promise<Position[]> {

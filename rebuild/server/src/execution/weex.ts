@@ -4,8 +4,10 @@
  * WEEX is the venue with the most opinionated refusals:
  *
  *  - **No number is reformatted here.** `quantity` and `price` go out as plain
- *    decimals, exponent notation expanded, no step applied at submit. Steps
- *    exist and are used only to *pre-refuse* on min/max.
+ *    decimals, and a size or price off the pair's step is refused before
+ *    sending (the order ticket rounds and shows the size first).
+ *  - **Hedge mode is required.** WEEX has no API call to switch it, so a
+ *    one-way account is refused with a plain instruction to switch in the app.
  *  - **`contracts` is a refusal**: `WEEX linear orders use base
  *    quantity; contracts are unsupported`.
  *  - **The side must agree with the leg**, and `clientId` is mandatory. The id
@@ -34,6 +36,7 @@ import {
 } from "./wire.ts";
 import { classifySubmit } from "./classify.ts";
 import { compareNonnegativeDecimals, multiplyNonnegativeDecimals, plainDecimal, sumNonnegativeDecimals } from "./format.ts";
+import { gridAssert } from "./format.ts";
 import {
   decimalEcho, exactOrderAmount, hasRepeatedJsonMembers, lowerEcho, matchingOrderEcho, matchingWeexOwnership, orderEcho,
   preserveOrderId, stringEcho,
@@ -49,6 +52,15 @@ import {
   type Position,
   type PositionOrderRead,
   type PositionSide,
+  type AccountPositionMode,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
+  type VenueProtection,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -174,6 +186,21 @@ export interface WeexOptions {
 export class WeexVenue implements VenueAdapter {
   readonly venue = "weex" as const;
   readonly label = "WEEX";
+  readonly protectionStyle = "order" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
+  private hedgeConfirmed = false;
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -256,6 +283,7 @@ export class WeexVenue implements VenueAdapter {
     body?: unknown,
     beforeSend?: OrderRequest["beforeSend"],
     exact: boolean | "position-sizes" = false,
+    bodyWhenNoData = false,
   ): Promise<unknown> {
     const queryString = sortedQuery(query);
     const bodyString = body === undefined ? "" : JSON.stringify(body);
@@ -326,6 +354,8 @@ export class WeexVenue implements VenueAdapter {
         return context.source;
       }).data;
     }
+    // Account and algo-order endpoints answer with the bare object or array.
+    if (bodyWhenNoData && (Array.isArray(answer.body) || !Object.hasOwn(envelope, "data"))) return answer.body;
     return envelope.data;
   }
 
@@ -396,6 +426,12 @@ export class WeexVenue implements VenueAdapter {
       : weexEntryInstrument(await (this.marketData?.instruments() ?? this.instrumentsList()), symbol);
     if (!row) {
       throw VenueSubmitError.beforeOrderDispatch(`WEEX entry refused: ${symbol} is not API-eligible`);
+    }
+    try {
+      if (row.qtyStep) gridAssert(request.qty, plainDecimal(row.qtyStep), "quantity", symbol);
+      if (row.priceStep && request.price !== undefined) gridAssert(request.price, plainDecimal(row.priceStep), "price", symbol);
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`WEEX entry refused: ${(error as Error).message}`, error);
     }
     if (request.qty < row.minQty) {
       throw VenueSubmitError.beforeOrderDispatch(
@@ -487,6 +523,12 @@ export class WeexVenue implements VenueAdapter {
         throw error;
       }
     }
+    try {
+      await this.ensureHedgeMode();
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw VenueSubmitError.beforeOrderDispatch(`WEEX order refused before sending: ${(error as Error).message}`, error);
+    }
 
     const body: Record<string, unknown> = {
       symbol,
@@ -516,6 +558,186 @@ export class WeexVenue implements VenueAdapter {
       if (error instanceof VenueSubmitError) throw error;
       throw classifySubmit("weex", error);
     }
+  }
+
+  /* ------------------------------------------------------ account setup */
+  //
+  // Endpoints from WEEX's public contract API v3 documents (`/capi/v3/...`).
+
+  private async accountConfig(): Promise<Record<string, unknown>> {
+    const body = await this.call("GET", "/capi/v3/account/accountConfig", {}, undefined, undefined, false, true);
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("WEEX accountConfig is unreadable");
+    return body as Record<string, unknown>;
+  }
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    const flag = (await this.accountConfig()).dualSidePosition;
+    return flag === true ? "hedge" : flag === false ? "one-way" : "unknown";
+  }
+
+  private async ensureHedgeMode(): Promise<void> {
+    if (this.hedgeConfirmed) return;
+    const mode = await this.accountPositionMode();
+    if (mode !== "hedge") {
+      throw new VenueSubmitError("rejected", mode === "one-way"
+        ? "WEEX account is in one-way mode; switch it to hedge mode in the WEEX app. Nothing was submitted."
+        : "WEEX account position mode is unreadable; nothing was submitted");
+    }
+    this.hedgeConfirmed = true;
+  }
+
+  /** WEEX has no API call to change position mode: confirm it, or say how to change it. */
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    const now = await this.accountPositionMode();
+    if (now !== mode) {
+      throw new VenueRefusal(`WEEX account is in ${now} mode. Switch it to ${mode} mode in the WEEX app (Futures, Settings, Position mode), then try again.`);
+    }
+  }
+
+  private async symbolConfig(symbol: string): Promise<Record<string, unknown>> {
+    const body = await this.call("GET", "/capi/v3/account/symbolConfig", { symbol }, undefined, undefined, false, true);
+    const row = Array.isArray(body) ? body.find((r) => asText((r as Record<string, unknown>)?.symbol) === symbol) : body;
+    if (!row || typeof row !== "object") throw new Error(`WEEX symbolConfig for ${symbol} is unreadable`);
+    return row as Record<string, unknown>;
+  }
+
+  private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
+    const wire = mode === "isolated" ? "ISOLATED" : "CROSSED";
+    if (asText((await this.symbolConfig(symbol)).marginType) !== wire) {
+      await this.call("POST", "/capi/v3/account/marginType", {}, { symbol, marginType: wire }, undefined, false, true);
+    }
+    if (asText((await this.symbolConfig(symbol)).marginType) !== wire) {
+      throw new VenueOrderUnreadable(`WEEX margin mode on ${symbol} did not change to ${mode}`);
+    }
+  }
+
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    if (!Number.isInteger(leverage) || leverage < 1) throw new VenueRefusal(`WEEX leverage must be a whole number of 1 or more, not ${leverage}`);
+    const config = await this.symbolConfig(symbol);
+    const isolated = asText(config.marginType) === "ISOLATED";
+    const value = String(leverage);
+    await this.call("POST", "/capi/v3/account/leverage", {}, isolated
+      ? { symbol, marginType: "ISOLATED", isolatedLongLeverage: value, isolatedShortLeverage: value }
+      : { symbol, marginType: "CROSSED", crossLeverage: value }, undefined, false, true);
+    const after = await this.symbolConfig(symbol);
+    const confirmed = isolated
+      ? Number(after.isolatedLongLeverage) === leverage && Number(after.isolatedShortLeverage) === leverage
+      : Number(after.crossLeverage) === leverage;
+    if (!confirmed) throw new VenueOrderUnreadable(`WEEX leverage on ${symbol} did not change to ${leverage}x`);
+  }
+
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    const config = await this.accountConfig();
+    const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
+    return { canRead: true, canTrade: flag(config.canTrade), canWithdraw: flag(config.canWithdraw), notes: [] };
+  }
+
+  private static leg(value: unknown): PositionSide | null {
+    const text = asText(value).toUpperCase();
+    return text === "LONG" ? "long" : text === "SHORT" ? "short" : null;
+  }
+
+  private async algoRows(path: string, query: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+    const body = await this.call("GET", path, query, undefined, undefined, false, true);
+    const rows = Array.isArray(body) ? body : (body as Record<string, unknown> | null)?.orders ?? [];
+    if (!Array.isArray(rows)) throw new Error(`WEEX ${path} is unreadable`);
+    return rows as Array<Record<string, unknown>>;
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    const scope = symbol ? { symbol: this.symbolOf(symbol) } : {};
+    const plain = await this.algoRows("/capi/v3/openOrders", { ...scope, limit: 100, page: 0 });
+    const algos = await this.algoRows("/capi/v3/openAlgoOrders", scope);
+    const out: OpenOrder[] = plain.map((row) => ({
+      symbol: asText(row.symbol), orderId: firstOf(row, ORDER_IDS), clientId: firstOf(row, CLIENT_IDS),
+      side: asText(row.side).toUpperCase() === "SELL" ? "sell" as const : "buy" as const, positionSide: WeexVenue.leg(row.positionSide),
+      type: asText(row.type), qty: firstNumber(row, ["origQty", "quantity"], 0), price: asNumber(row.price) || null,
+      triggerPrice: null, reduceOnly: row.reduceOnly === true, conditional: false,
+    }));
+    for (const row of algos) {
+      out.push({
+        symbol: asText(row.symbol), orderId: asText(row.algoId), clientId: asText(row.clientAlgoId),
+        side: asText(row.side).toUpperCase() === "SELL" ? "sell" : "buy", positionSide: WeexVenue.leg(row.positionSide),
+        type: asText(row.orderType), qty: firstNumber(row, ["quantity"], 0), price: asNumber(row.price) || null,
+        triggerPrice: asNumber(row.triggerPrice) || asNumber(row.slTriggerPrice) || asNumber(row.tpTriggerPrice),
+        reduceOnly: row.reduceOnly === true || row.closePosition === true, conditional: true,
+      });
+    }
+    return out;
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    const scope = { symbol: this.symbolOf(symbol) };
+    await this.call("DELETE", "/capi/v3/allOpenOrders", scope, undefined, undefined, false, true);
+    await this.call("DELETE", "/capi/v3/algoOpenOrders", scope, undefined, undefined, false, true);
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`WEEX: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  /* -------------------------------------------------------------- stops */
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let triggerPrice: string;
+    try {
+      await this.ensureHedgeMode();
+      const symbol = this.symbolOf(intent.symbol);
+      const row = weexEntryInstrument(await (this.marketData?.instruments() ?? this.instrumentsList()), symbol);
+      triggerPrice = row?.priceStep ? gridAssert(intent.triggerPrice, plainDecimal(row.priceStep), "price", symbol) : plainDecimal(intent.triggerPrice);
+      const live = (await this.positions()).find((p) => p.symbol === symbol && p.side === intent.positionSide);
+      if (!live) throw new VenueRefusal(`no open ${intent.positionSide} position on ${symbol}`);
+      if (Math.abs(live.size - intent.qty) > live.size * 1e-12) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
+      }
+      if (!/^[.A-Z:/a-z0-9_-]{1,36}$/.test(intent.clientId)) throw new VenueRefusal("invalid stop client ID");
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`WEEX protection pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const body = await this.call("POST", "/capi/v3/placeTpSlOrder", {}, {
+        symbol: intent.symbol, clientAlgoId: intent.clientId, planType: intent.kind === "stop-loss" ? "STOP_LOSS" : "TAKE_PROFIT",
+        triggerPrice, executePrice: "0", quantity: "0", positionSide: intent.positionSide.toUpperCase(),
+        triggerPriceType: "MARK_PRICE", reduceOnly: true,
+      }, beforeSend, false, true);
+      const row = (Array.isArray(body) ? body[0] : body) as Record<string, unknown> | null;
+      if (row?.success === false) {
+        throw new VenueSubmitError("rejected", `WEEX refused the stop: ${asText(row.errorMessage) || asText(row.errorCode)}`);
+      }
+      const id = asText(row?.orderId);
+      if (!id) throw new VenueSubmitError("ambiguous", "WEEX stop acknowledgment omitted orderId");
+      return id;
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw classifySubmit("weex", error);
+    }
+  }
+
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    const symbol = this.symbolOf(intent.symbol);
+    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientAlgoId) === intent.clientId);
+    let rows = mine(await this.algoRows("/capi/v3/openAlgoOrders", { symbol }));
+    if (!rows.length) {
+      const now = Date.now();
+      rows = mine(await this.algoRows("/capi/v3/allAlgoOrders", { symbol, startTime: now - 89 * 86_400_000, endTime: now, limit: 1000 }));
+    }
+    if (rows.length > 1) throw new VenueOrderUnreadable(`WEEX stop ${intent.clientId} appears twice`);
+    if (!rows.length) return null;
+    const row = rows[0];
+    const algoId = asText(row.algoId);
+    if (!algoId || (expected && expected.algoId !== algoId) || WeexVenue.leg(row.positionSide) !== intent.positionSide) {
+      throw new VenueOrderUnreadable("WEEX stop read contradicted the owned stop");
+    }
+    const status = asText(row.algoStatus).toUpperCase();
+    const state: OrderState["status"] = ["NEW", "PENDING", "UNTRIGGERED"].includes(status) ? "resting"
+      : status === "FILLED" ? "filled"
+      : status === "CANCELED" ? "gone"
+      : (() => { throw new VenueOrderUnreadable(`WEEX stop status ${status || "<empty>"} is not settled`); })();
+    return { algoId, state: { status: state, filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: state === "resting" };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    await this.call("DELETE", "/capi/v3/algoOrder", { orderId: identity.algoId }, undefined, undefined, false, true);
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`WEEX stop ${intent.clientId} is still live after cancel`);
   }
 
   /**
