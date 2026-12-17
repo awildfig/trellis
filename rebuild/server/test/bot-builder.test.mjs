@@ -181,6 +181,9 @@ test("update saves settings and names, and switching on is refused until every c
   assert.equal(on.status, 200, JSON.stringify(on.body));
   assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, true);
   assert.deepEqual(contextsToTick(deps.settings), [CTX]);
+  deps.settings.botsHalted = true; // Stop all bots halts the scalper loop too
+  assert.deepEqual(contextsToTick(deps.settings), []);
+  delete deps.settings.botsHalted;
 
   // Pausing is never blocked, even when checks would fail.
   setBotTradingReady(false);

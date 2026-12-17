@@ -99,6 +99,11 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       return { orderId: found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
     cancel: (symbol, orderId) => venue.cancelOrder(symbol, orderId),
+    async positions() {
+      return (await venue.openPositions())
+        .filter((p) => p.size > 0)
+        .map((p) => ({ symbol: p.symbol, side: p.side, size: p.size }));
+    },
     async marginMode() {
       const mode = await venue.marginMode();
       if (!mode) return null;

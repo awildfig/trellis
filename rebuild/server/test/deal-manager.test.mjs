@@ -277,6 +277,7 @@ test("the Bybit view sends plain decimal text, books each deal on its side, and 
   await v.protect({ symbol: "SOLUSDT", leg: "long", stopLoss: null, takeProfit: 101.0004 });
   assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", positionIdx: 0, stopLoss: "0", takeProfit: "101.000" });
   assert.equal((await v.position("SOLUSDT", "long")).size, 2);
+  assert.deepEqual(await v.positions(), [{ symbol: "SOLUSDT", side: "long", size: 2 }]);
   // Two-sided (hedge) mode: a short deal is the sell side, positionIdx 2.
   assert.equal((await v.position("HEDGEUSDT", "short")).size, 5);
   assert.equal((await v.position("HEDGEUSDT", "long")).size, 3);
@@ -510,4 +511,235 @@ test("an open deal is looked after only on the account it opened on", async () =
   } };
   const runs = averagingRuns(settings, store);
   assert.deepEqual([...runs.keys()], ["a:futures"]);
+});
+
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { routes as safetyRoutes } from "../src/http/routes/bot-safety.ts";
+import { lastReconciliation, reconcile, resetReconciliation } from "../src/runtime/bot-safety.ts";
+import { dealStoreFor } from "../src/runtime/deal-manager.ts";
+
+test("stopping all bots opens nothing new but still looks after open trades", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const settings = { contexts: { "env:futures": { averagingBots: {
+    "avg-1": { enabled: true, state: "running", settings: base },
+    "avg-2": { enabled: true, state: "running", settings: { ...base, symbol: "XRPUSDT" } },
+  } } } };
+  await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 0 }); // avg-1 opens; avg-2 waits (one fake pair)
+  settings.botsHalted = true;
+  ex.setMark(97.5); // averaging fills
+  const results = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 1000 });
+  assert.equal(results.get("avg-1").state, "open"); // re-protected after the fill
+  assert.ok(ex.pos.takeProfit < 101);
+  assert.equal(results.has("avg-2") && results.get("avg-2").state !== "flat", false);
+  ex.setMark(120);
+  await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 2000 });
+  const after = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 200_000 });
+  assert.equal(after.size, 0); // nothing open, nothing to do while stopped
+  assert.equal(ex.pos, null);
+});
+
+test("the account check lists positions no bot's trade accounts for", async () => {
+  resetReconciliation();
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0);
+  const reader = { positions: async () => [
+    { symbol: "SOLUSDT", side: "long", size: 2 }, // the bot's
+    { symbol: "BTCUSDT", side: "short", size: 0.01 }, // opened by hand
+  ] };
+  const r = await reconcile(["env:futures", "other:futures"], (ctx) => (ctx === "env:futures" ? reader : null), store, 5);
+  assert.deepEqual(r.unmanaged, [{ ctx: "env:futures", symbol: "BTCUSDT", side: "short", size: 0.01 }]);
+  // A failed read keeps what the last good read showed.
+  await reconcile(["env:futures"], () => ({ positions: async () => { throw new Error("timeout"); } }), store, 6);
+  assert.equal(lastReconciliation().unmanaged.length, 1);
+  assert.match(lastReconciliation().failed["env:futures"], /timeout/);
+  // The account cannot be opened at all (say its key no longer decrypts): same.
+  await reconcile(["env:futures"], () => null, store, 7);
+  assert.equal(lastReconciliation().unmanaged.length, 1);
+  assert.match(lastReconciliation().failed["env:futures"], /could not be opened/);
+  const grid = await reconcile(["env:futures"], () => reader, store, 5, (_ctx, symbol) => symbol === "BTCUSDT");
+  assert.deepEqual(grid.unmanaged, []); // a grid's pair is not a stray position
+  resetReconciliation();
+});
+
+test("Stop all bots, with close, closes every open bot trade; Resume undoes the stop", async (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-safety-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const store = dealStoreFor(dataFile);
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0);
+  const deps = { settings: { contexts: {} }, config: { dataFile } };
+  const call = async (method, path, body) => {
+    const route = safetyRoutes.find((r) => r.method === method && r.path === path);
+    const response = await route.handle({ url: new URL(`http://desk${path}`), body: body === undefined ? "" : JSON.stringify(body), method }, deps);
+    return { status: response.status, body: JSON.parse(response.body) };
+  };
+  let r = await call("GET", "/api/bots/safety");
+  assert.equal(r.body.halted, false);
+  assert.equal(r.body.openTrades.length, 1);
+  r = await call("POST", "/api/bots/stop-all", { close: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.halted, true);
+  assert.equal(r.body.closing, 1);
+  assert.equal(deps.settings.botsHalted, true);
+  assert.equal(store.get("avg-1").state, "closing");
+  await tickAveraging({ ...bot(), opensTrades: false, account: "env:futures" }, ex, store, 1000);
+  assert.equal(ex.pos, null);
+  r = await call("POST", "/api/bots/resume");
+  assert.equal(r.body.halted, false);
+  assert.equal(deps.settings.botsHalted, undefined);
+});
+
+test("switching on a trailing entry mid-trade pulls the resting level first", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 1);
+  await tickAveraging(bot({ trailingEntryPct: 0.5 }), ex, store, 1000);
+  assert.deepEqual(await ex.openOrders(), []);
+  ex.setMark(97.5); // nothing rests at 98 any more, so nothing is bought on the way down
+  assert.equal(ex.pos.size, 2);
+});
+
+test("averaging orders keep the leverage the trade opened with", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // 2x: next order 2.04 at 98
+  const [before] = await ex.openOrders();
+  ex.orders.get(before.clientId).status = "gone"; // cancelled; the level comes back
+  await tickAveraging(bot({ leverage: 10 }), ex, store, 1000);
+  const [again] = await ex.openOrders();
+  assert.equal(again.qty, before.qty);
+  assert.equal(ex.leverage, 2);
+});
+
+test("a new trade after a leverage change is sized with the new leverage", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // 2x: 2 SOL
+  ex.setMark(101.5); // target at 101 fires
+  await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(store.get("avg-1").state, "cooldown");
+  const r = await tickAveraging(bot({ leverage: 4 }), ex, store, 70_000);
+  assert.equal(r.state, "open", JSON.stringify(r));
+  assert.equal(ex.leverage, 4);
+  const size = ex.pos.size;
+  assert.ok(size > 3.9 && size < 4.1, String(size)); // 10% of ~1002 at 4x at 101.5
+});
+
+test("a close asked for while the entry is in flight closes the trade once it fills", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let r = await tickAveraging(bot(), ex, store, 0);
+  // This fake fills market orders at once; put the deal back to before the fill was seen.
+  const rec = store.get("avg-1"); rec.state = "entering"; store.put(rec);
+  assert.equal(await closeDeal("avg-1", store, 10), true);
+  r = await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 1000);
+  assert.equal(ex.pos, null);
+  assert.ok(["closing", "cooldown"].includes(r.state), r.state);
+});
+
+test("a pair another kind of bot owns is left to it", async () => {
+  const ex = new FakeExchange();
+  const r = await tickAveraging({ ...bot(), pairTaken: (symbol) => symbol === "SOLUSDT" }, ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Another bot/);
+  assert.equal(ex.sent.length, 0);
+});
+
+test("Stop all bots names scalper trades it cannot close, and the account check counts them as a bot's", async (t) => {
+  const { scalperPairTaken } = await import("../src/runtime/bot-safety.ts");
+  const { writeFileSync, mkdirSync } = await import("node:fs");
+  const { dirname } = await import("node:path");
+  const { dealBookPath } = await import("../src/state/deals.ts");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-scalper-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const book = dealBookPath(dataFile, "env:futures", "bot1");
+  mkdirSync(dirname(book), { recursive: true });
+  writeFileSync(book, JSON.stringify({ open: [{ symbol: "BTCUSDT", state: { side: "short" } }], closed: [] }));
+  const taken = scalperPairTaken(dataFile);
+  assert.equal(taken("env:futures", "BTCUSDT"), true);
+  assert.equal(taken("env:futures", "SOLUSDT"), false);
+  assert.equal(taken("env:futures", "BTCUSDT", "short"), true);
+  assert.equal(taken("env:futures", "BTCUSDT", "long"), false); // a hand-opened long beside it is still a stray
+  const deps = { settings: { contexts: { "env:futures": {} } }, config: { dataFile } };
+  const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
+  const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);
+  assert.equal(res.notClosed, 1);
+  assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.closable]), [["liq-scalper", "BTCUSDT", false]]);
+});
+
+test("Stop all bots closes grids' and hedges' holdings, and the account check counts them as a bot's", async (t) => {
+  const { otherBotsOwn } = await import("../src/runtime/bot-safety.ts");
+  const { gridStoreFor, newGridRecord } = await import("../src/runtime/grid-runner.ts");
+  const { hedgeStoreFor, hedgeId } = await import("../src/runtime/hedge-runner.ts");
+  const { newHedgeRecord } = await import("../src/domain/hedge-engine.ts");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-legbots-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const ctx = "env:futures";
+  const grid = newGridRecord(ctx, { symbol: "ETHUSDT", lower: 1, upper: 2, levels: 3, spacing: "arithmetic", direction: "neutral", orderQuote: 10, leverage: 3, stopPct: 0 }, "", 0);
+  grid.state = "running";
+  grid.cells = [{ index: 0, kind: "long", entry: 1, exit: 1.5, qty: 3, state: "holding", clientId: null, orderId: null, sentAt: null, held: 1, trips: 0, profit: 0, failures: 0 }];
+  gridStoreFor(dataFile).put(grid.id, grid);
+  const hedge = { ...newHedgeRecord(ctx, "XRPUSDT", hedgeId(ctx, "XRPUSDT"), 0), state: "hedging", mainSide: "long" };
+  hedge.legs.push({ id: 1, state: "open", qty: 5, entry: 1, level: 1, history: [] });
+  hedgeStoreFor(dataFile).put(hedge.key, hedge);
+
+  const owns = otherBotsOwn(dataFile);
+  assert.equal(owns(ctx, "ETHUSDT", "short"), true, "a running grid owns both sides of its pair");
+  assert.equal(owns(ctx, "XRPUSDT", "short"), true, "the hedge's steps");
+  assert.equal(owns(ctx, "XRPUSDT", "long"), false, "the trade the hedge protects is not the hedge's");
+  assert.equal(owns("env:other", "ETHUSDT", "long"), false);
+
+  // A grid whose starting market order is sent but not yet confirmed holds nothing on paper.
+  const seeding = newGridRecord(ctx, { symbol: "ADAUSDT", lower: 1, upper: 2, levels: 3, spacing: "arithmetic", direction: "long", orderQuote: 10, leverage: 3, stopPct: 0 }, "", 0);
+  seeding.cells = [{ index: 0, kind: "long", entry: 1, exit: 1.5, qty: 3, state: "ready", clientId: null, orderId: null, sentAt: null, held: null, trips: 0, profit: 0, failures: 0 }];
+  seeding.seed = { clientId: "tg-x-1", leg: "long", qty: 3, cells: [0], sentAt: 0, done: false };
+  gridStoreFor(dataFile).put(seeding.id, seeding);
+
+  const deps = { settings: { contexts: { [ctx]: {} } }, config: { dataFile } };
+  const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
+  const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);
+  assert.equal(res.closing, 3);
+  assert.equal(gridStoreFor(dataFile).get(seeding.id).state, "stopping");
+  assert.equal(res.notClosed, 0);
+  assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.side, row.closable]).sort(),
+    [["grid", "ETHUSDT", "long", true], ["hedge-attach", "XRPUSDT", "short", true]]);
+  assert.equal(gridStoreFor(dataFile).get(grid.id).state, "stopping");
+  assert.equal(hedgeStoreFor(dataFile).get(hedge.key).state, "unwinding");
+});
+
+test("a slow account check never holds up the next round", async (t) => {
+  const { startBotRunner } = await import("../src/runtime/bot-runner.ts");
+  let rounds = 0;
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  const settings = { accounts: [{ id: "a", contextId: "env:futures" }], contexts: { "env:futures": { averagingBots: {} } } };
+  const stop = startBotRunner({
+    settings: () => { rounds += 1; return settings; },
+    venueFor: () => ({ positions: () => slow.then(() => []) }),
+    store: memoryDealStore(), intervalMs: 5, reconcileMs: 0,
+  });
+  t.after(() => { stop(); release(); });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.ok(rounds > 4, `only ${rounds} rounds ran while the account check hung`);
+});
+
+test("a deal that opens while the account read is in flight is not reported as stray", async () => {
+  resetReconciliation();
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  const reader = { positions: async () => {
+    await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0); // opens during the read
+    return [{ symbol: "SOLUSDT", side: "long", size: 2 }];
+  } };
+  const r = await reconcile(["env:futures"], () => reader, store, 1);
+  assert.deepEqual(r.unmanaged, []);
+  resetReconciliation();
 });

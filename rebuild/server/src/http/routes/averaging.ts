@@ -20,6 +20,7 @@ import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from
 import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runtime/backfill.ts";
 import { type Check } from "./bot-builder.ts";
 import { runnerActive } from "../../runtime/bot-runner.ts";
+import { botsHalted } from "../../runtime/bot-safety.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -92,6 +93,9 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
+  if (botsHalted(deps.settings)) {
+    list.push({ id: "halt", ok: false, title: "Bots are not stopped", detail: "All bots were stopped. Press Resume bots on My bots first." });
+  }
   if (settings.stopPct > 0 && settings.stopType === "limit") {
     list.push({ id: "stop", ok: false, title: "Stop can be placed",
       detail: "Stop-limit stops are not placed on the exchange yet. Choose a market stop to switch this bot on." });

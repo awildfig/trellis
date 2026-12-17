@@ -21,6 +21,7 @@
  * late, not concurrent, so two ticks cannot both find the same symbol empty.
  */
 
+import { botsHalted } from "./bot-safety.ts";
 import { readFileSync } from "node:fs";
 import type { EngineClient } from "../engine/index.ts";
 import type { ExecutionService } from "../execution/service.ts";
@@ -232,7 +233,8 @@ export function startTickScheduler(options: TickSchedulerOptions): TickScheduler
               claims,
               now,
               monotonicNow,
-              hasScheduledSlot: () => hasEnabledBot1Slot(options.settings.contexts?.[context]),
+              // Stop all bots, pressed after this tick began, also stops this entry.
+              hasScheduledSlot: () => !botsHalted(options.settings) && hasEnabledBot1Slot(options.settings.contexts?.[context]),
             },
             snapshot,
           );
@@ -289,5 +291,6 @@ function hasEnabledBot1Slot(document: Settings | null | undefined): boolean {
 export function contextsToTick(settings: Settings): string[] {
   const contexts = settings?.contexts;
   if (!contexts || typeof contexts !== "object") return [];
+  if (botsHalted(settings)) return []; // Stop all bots
   return Object.keys(contexts).filter((id) => hasEnabledBot1Slot(contexts[id]));
 }
