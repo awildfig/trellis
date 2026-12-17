@@ -541,6 +541,7 @@ export class TradingDesk {
    */
   private async reconcile(venue: BybitVenue, accountId: string, open: BybitOpenOrder[]): Promise<boolean> {
     let filledAny = false;
+    const protectedNow = new Set<string>();
     const resting = new Set(open.map((order) => order.orderId));
     const since = this.now() - 7 * 24 * 60 * 60 * 1000;
     const waiting = this.readJournal()
@@ -567,7 +568,14 @@ export class TradingDesk {
           this.advance(entry, "filled");
           filledAny = true;
           // A limit order's stop and target start once it fills: check they are on the position.
-          if (entry.kind === "open" && entry.side && (entry.stop || entry.target)) {
+          // Only the newest stop or target asked for on this position counts: an
+          // older order must not loosen a newer one, or one set from Positions.
+          const key = `${entry.symbol}|${entry.side}`;
+          const newer = this.readJournal().some((other) => other.accountId === accountId && other.id !== entry.id
+            && `${other.symbol}|${other.side}` === key && other.at > entry.at
+            && (other.kind === "protect" || (other.kind === "open" && (other.stop || other.target) && other.outcome !== "refused" && other.outcome !== "cancelled")));
+          if (entry.kind === "open" && entry.side && (entry.stop || entry.target) && !newer && !protectedNow.has(key)) {
+            protectedNow.add(key);
             const mode = await venue.symbolPositionMode(entry.symbol);
             const protection = await this.ensureProtection(venue, {
               symbol: entry.symbol,
