@@ -192,25 +192,32 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
 
 /** Plain facts about a set of averaging settings, for the side panel. */
 export function summariseAveraging(settings: AveragingSettings) {
+  const long = settings.side !== "short";
   const steps = ladder(settings);
   const shares = marginShares(settings);
-  const reachable = steps.filter((distance) => distance < 100).length;
+  // A long cannot buy below a price of zero; a short can sell at any height.
+  const placeable = (distance: number) => !long || distance < 100;
+  const reachable = steps.filter(placeable).length;
   let total = 0;
   let affordable = 0;
   for (let i = 0; i < shares.length; i++) {
     total += shares[i];
-    if (total <= 100 && steps[i] < 100) affordable = i + 1;
+    if (total <= 100 && placeable(steps[i])) affordable = i + 1;
   }
   const deepest = steps[Math.max(0, affordable - 1)];
   const marginAll = shares.slice(0, affordable).reduce((a, b) => a + b, 0);
+  const verb = long ? "Buys" : "Sells";
+  const way = long ? "lower" : "higher";
+  const past = long ? "below" : "above";
+  const fall = long ? "falling" : "rising";
   const sentences = [
-    `Buys ${settings.symbol} straight away, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% lower.`,
-    `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% below the first entry and using ${marginAll.toFixed(0)}% of it.`,
+    `${verb} ${settings.symbol} straight away, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
+    `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
     reachable < settings.orders ? `Orders beyond ${reachable} would sit below a price of zero and are never placed.` : null,
     `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,
     settings.stopPct > 0
       ? `Stops out at ${settings.stopPct}% from the average.`
-      : "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back.",
+      : `No stop. If the price keeps ${fall} the trade stays open, holding its margin, until it comes back.`,
   ].filter(Boolean) as string[];
   return {
     ordersAffordable: affordable,

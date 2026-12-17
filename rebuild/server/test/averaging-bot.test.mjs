@@ -229,6 +229,15 @@ test("a huge order count is refused without building a huge ladder", () => {
   assert.ok(marginShares(s).length <= 100);
 });
 
+test("a short's summary counts orders more than 100% above its entry", () => {
+  const s = { ...STARTERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1 };
+  const sum = summariseAveraging(s);
+  assert.equal(sum.ordersAffordable, 3);
+  assert.equal(sum.marginAllPct, 30);
+  assert.ok(sum.sentences.some((line) => line.includes("above the first entry")));
+  assert.ok(!sum.sentences.some((line) => line.includes("below a price of zero")));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
