@@ -34,7 +34,7 @@ function fixture(t, scenario, point) {
     resetHolds();
     rmSync(root, { recursive: true, force: true });
   });
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const ledger = join(root, "pending-submits.json");
   const entry = {
     pairMode: scenario.mode ?? "manual", manualPairs: scenario.mode === "auto" ? ["ETHUSDT"] : [SYMBOL],
@@ -194,7 +194,7 @@ function fixture(t, scenario, point) {
     assert.deepEqual(lookups, expectedLookups);
     assert.equal(callbacks.length, expectedCallbackCount);
     assert.equal(allowed.length, expectedAllowedCount);
-    assert.deepEqual(readdirSync(root).sort(), ["desk.json", "pending-submits.json", "pending-submits.json.writer.sqlite"]);
+    assert.deepEqual(readdirSync(root).sort(), ["pending-submits.json", "pending-submits.json.writer.sqlite", "trellis.json"]);
     const written = readFileSync(ledger);
     // A completed lookup settles its on-disk checkpoint even when it finds no order.
     if (expectedCallbackCount === 0 && expectedLookups.length === 0) assert.deepEqual(written, beforeHold);

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The double-click launcher inside the Mac app and the Linux package.
 #
-# First open (or after a newer package is installed): sets Currents Desk up
+# First open (or after a newer package is installed): sets Trellis up
 # for this user from the files bundled beside this script, using the same
 # install.sh as the one-line install, then opens it in the browser.
 # Every other open: starts it if needed and opens the browser.
@@ -18,22 +18,22 @@ while [ -L "$self" ]; do
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 done
 here="$(cd "$(dirname "$self")" && pwd)"
-bundle="${CURRENTS_BUNDLE:-$here/desk}"
-PREFIX="$HOME/.local/share/currents-desk"
-desk="$PREFIX/bin/currents-desk"
-log="$HOME/.local/share/currents-desk-setup.log"
+bundle="${TRELLIS_BUNDLE:-$here/desk}"
+PREFIX="$HOME/.local/share/trellis"
+desk="$PREFIX/bin/trellis"
+log="$HOME/.local/share/trellis-setup.log"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 notify() {
-  if [ "$(uname -s)" = Darwin ]; then osascript -e "display notification \"$1\" with title \"Currents Desk\"" >/dev/null 2>&1
-  elif command -v notify-send >/dev/null 2>&1; then notify-send "Currents Desk" "$1" >/dev/null 2>&1
+  if [ "$(uname -s)" = Darwin ]; then osascript -e "display notification \"$1\" with title \"Trellis\"" >/dev/null 2>&1
+  elif command -v notify-send >/dev/null 2>&1; then notify-send "Trellis" "$1" >/dev/null 2>&1
   fi
 }
 
 problem() {
   if [ "$(uname -s)" = Darwin ]; then
-    osascript -e "display dialog \"$1\" with title \"Currents Desk\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
-  elif command -v zenity >/dev/null 2>&1; then zenity --error --title="Currents Desk" --text="$1" >/dev/null 2>&1
+    osascript -e "display dialog \"$1\" with title \"Trellis\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
+  elif command -v zenity >/dev/null 2>&1; then zenity --error --title="Trellis" --text="$1" >/dev/null 2>&1
   elif command -v kdialog >/dev/null 2>&1; then kdialog --error "$1" >/dev/null 2>&1
   else notify "$1"; echo "$1" >&2
   fi
@@ -51,16 +51,16 @@ bundled="$(cat "$bundle/VERSION" 2>/dev/null || echo 0)"
 installed="$(cat "$PREFIX/app/VERSION" 2>/dev/null || echo "")"
 
 if [ ! -x "$desk" ] || [ -z "$installed" ] || newer "$bundled" "$installed"; then
-  notify "Setting up Currents Desk $bundled. The first time takes a minute."
+  notify "Setting up Trellis $bundled. The first time takes a minute."
   mkdir -p "$(dirname "$log")"
   if ! bash "$bundle/install.sh" --no-open >"$log" 2>&1; then
-    problem "Currents Desk could not be set up. The details are in $log. You can also install it from a terminal; see the project's README."
+    problem "Trellis could not be set up. The details are in $log. You can also install it from a terminal; see the project's README."
     exit 1
   fi
-  notify "Currents Desk is ready. It now starts by itself when you log in."
+  notify "Trellis is ready. It now starts by itself when you log in."
 fi
 
 if ! "$desk" open >>"$log" 2>&1; then
-  problem "Currents Desk did not start. Run 'currents-desk logs' in a terminal to see why."
+  problem "Trellis did not start. Run 'trellis logs' in a terminal to see why."
   exit 1
 fi

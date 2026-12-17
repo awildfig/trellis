@@ -1,6 +1,6 @@
 # Currents brand assets
 
-The Currents mark in `current-mark.svg` and the Currents Desk branding are part
+The Currents mark in `current-mark.svg` and the Trellis branding are part
 of this project and are MIT licensed like everything else in the repository.
 See the root `LICENSE`.
 

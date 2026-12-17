@@ -1,9 +1,9 @@
 {
-  "name": "currents-desk-server",
+  "name": "trellis-server",
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "The Currents Desk server: HTTP API, state, exchange adapters and bot runtime. No dependencies.",
+  "description": "The Trellis server: HTTP API, state, exchange adapters and bot runtime. No dependencies.",
   "engines": {
     "node": ">=22"
   },

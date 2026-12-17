@@ -15,7 +15,7 @@
  * okx     -> refused: not in the registry at all
  * ```
  *
- * OKX has no order adapter, so there is nothing to place an order with. Gate, Hyperliquid, KuCoin and MEXC are not venues of Currents Desk in any
+ * OKX has no order adapter, so there is nothing to place an order with. Gate, Hyperliquid, KuCoin and MEXC are not venues of Trellis in any
  * form — they have no registry entry, no hostname, no signing recipe and no
  * order path — so they are refused by name rather than guessed at.
  */

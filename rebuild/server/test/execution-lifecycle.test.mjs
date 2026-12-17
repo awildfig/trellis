@@ -5,8 +5,8 @@
  * adapter by hand and hands it a base URL, which proves the wire and nothing
  * more. This file boots `src/server.ts` as its own process, points
  * it at the fake venue through the host overrides an operator actually uses
- * (`CURRENTS_<VENUE>_REST`), gives it an account through the key store at
- * `CURRENTS_ACCOUNTS` sealed with `CURRENTS_SECRET`, and then drives `POST /api/terminal/order/plan` and
+ * (`TRELLIS_<VENUE>_REST`), gives it an account through the key store at
+ * `TRELLIS_ACCOUNTS` sealed with `TRELLIS_SECRET`, and then drives `POST /api/terminal/order/plan` and
  * `POST /api/terminal/order` over HTTP. Nothing here calls an adapter.
  *
  * Five things are proven, in the order the ticket meets them:
@@ -47,7 +47,7 @@ import { AccountStore, NO_SECRET, UNREADABLE_KEY, sealCredential } from "../src/
 test("a late response cannot clear a newer hold even when the client order ID is reused", (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-held-order-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = join(root, "desk.json");
+  const path = join(root, "trellis.json");
   const slot = "env|ticket|BTCUSDT";
   const order = { slot, clientId: "first", symbol: "BTCUSDT", kind: "mo", at: Date.now() };
   const first = holdSubmit(path, order);
@@ -138,7 +138,7 @@ async function waitForHealth(base, child, logs) {
  * rather than as a live one.
  */
 async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } = {}) {
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const accountsFile = join(root, "accounts.json");
   if (!existsSync(accountsFile)) writeAccountStore(accountsFile, { id: "env", venueId });
   const port = await freePort();
@@ -149,23 +149,23 @@ async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } 
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      CURRENTS_DATA: dataFile,
-      CURRENTS_ACCOUNTS: accountsFile,
-      CURRENTS_SECRET: SECRET,
-      CURRENTS_BINANCE_REST: host,
-      CURRENTS_BITGET_REST: host,
-      CURRENTS_BITUNIX_REST: host,
-      CURRENTS_WEEX_REST: host,
-      CURRENTS_BLOFIN_REST: host,
-      CURRENTS_ASTER_REST: host,
-      CURRENTS_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
-      CURRENTS_TICK_MS: "",
-      CURRENTS_UNIVERSE: "0",
-      CURRENTS_BANDS: "0",
+      TRELLIS_DATA: dataFile,
+      TRELLIS_ACCOUNTS: accountsFile,
+      TRELLIS_SECRET: SECRET,
+      TRELLIS_BINANCE_REST: host,
+      TRELLIS_BITGET_REST: host,
+      TRELLIS_BITUNIX_REST: host,
+      TRELLIS_WEEX_REST: host,
+      TRELLIS_BLOFIN_REST: host,
+      TRELLIS_ASTER_REST: host,
+      TRELLIS_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
+      TRELLIS_TICK_MS: "",
+      TRELLIS_UNIVERSE: "0",
+      TRELLIS_BANDS: "0",
       // No decision core on this box: the engine is not what this gate measures,
       // and a spawn failure is logged rather than fatal (src/server.ts).
-      CURRENTS_ENGINE_BIN: join(root, "no-such-core"),
-      CURRENTS_ENGINE_MAX_RESTARTS: "0",
+      TRELLIS_ENGINE_BIN: join(root, "no-such-core"),
+      TRELLIS_ENGINE_MAX_RESTARTS: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1185,7 +1185,7 @@ describe("the rebuilt server, booted against the fake venue", () => {
     const entries = Object.values(holds);
     assert.equal(entries.length, 1);
     assert.equal(entries[0].symbol, "BTCUSDT");
-    assert.match(entries[0].clientId, /^LQ0-mo-/);
+    assert.match(entries[0].clientId, /^TR0-mo-/);
 
     // The next attempt on the same slot refuses before the wire: same slot, and
     // the venue sees no second placement.
