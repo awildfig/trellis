@@ -556,6 +556,8 @@ test("the account check lists positions no bot's trade accounts for", async () =
   await reconcile(["env:futures"], () => ({ positions: async () => { throw new Error("timeout"); } }), store, 6);
   assert.equal(lastReconciliation().unmanaged.length, 1);
   assert.match(lastReconciliation().failed["env:futures"], /timeout/);
+  const grid = await reconcile(["env:futures"], () => reader, store, 5, (_ctx, symbol) => symbol === "BTCUSDT");
+  assert.deepEqual(grid.unmanaged, []); // a grid's pair is not a stray position
   resetReconciliation();
 });
 

@@ -52,6 +52,8 @@ export async function reconcile(
   readerFor: (ctx: string) => PositionReader | null,
   store: DealStore,
   now: number,
+  /** Pairs another kind of bot (a grid, a hedge bot) owns count as managed. */
+  pairTaken?: (ctx: string, symbol: string) => boolean,
 ): Promise<Reconciliation> {
   const checkedAt: Record<string, number> = { ...latest.checkedAt };
   const failed: Record<string, string> = {};
@@ -66,7 +68,7 @@ export async function reconcile(
       for (const pos of positions) {
         if (!(pos.size > 0)) continue;
         const owned = deals.some((deal) => (deal.account ?? ctx) === ctx && deal.symbol === pos.symbol && deal.side === pos.side);
-        if (!owned) unmanaged.push({ ctx, symbol: pos.symbol, side: pos.side, size: pos.size });
+        if (!owned && !pairTaken?.(ctx, pos.symbol)) unmanaged.push({ ctx, symbol: pos.symbol, side: pos.side, size: pos.size });
       }
     } catch (error) {
       failed[ctx] = (error as Error).message;

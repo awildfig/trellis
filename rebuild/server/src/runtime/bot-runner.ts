@@ -106,7 +106,7 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
         await reconcile(contexts, (ctx) => {
           const venue = options.venueFor(ctx);
           return venue?.positions ? { positions: () => venue.positions!() } : null;
-        }, options.store, now()).catch((error) => options.log?.(`account check: ${(error as Error).message}`));
+        }, options.store, now(), options.pairTaken).catch((error) => options.log?.(`account check: ${(error as Error).message}`));
       }
     } finally {
       if (!stopped) schedule(options.intervalMs ?? 5000);
