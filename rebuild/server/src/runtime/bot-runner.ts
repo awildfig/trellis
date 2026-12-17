@@ -1,0 +1,82 @@
+/**
+ * The bot runner: every few seconds, each averaging bot that is running, or
+ * that still has a deal open, gets one deal-manager tick.
+ *
+ * Bots on one market run one after another, so two bots never race on the same
+ * account. A tick that throws is logged and retried next round; it never stops
+ * the other bots.
+ *
+ * The runner knows nothing about exchanges: `venueFor(ctx)` hands it the
+ * market's `DealVenue`, or null when the market has no usable key.
+ */
+
+import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
+import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
+import { tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
+
+export interface RunnerOptions {
+  /** Read live on every round, so switching a bot off takes effect at once. */
+  readonly settings: () => Record<string, any>;
+  readonly venueFor: (ctx: string) => DealVenue | null;
+  readonly store: DealStore;
+  readonly now?: () => number;
+  readonly log?: (line: string) => void;
+}
+
+/** The bots to tick this round, per market. */
+export function averagingRuns(settings: Record<string, any>, store: DealStore): Map<string, AveragingBotRun[]> {
+  const out = new Map<string, AveragingBotRun[]>();
+  for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
+    for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
+      const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
+      const deal = store.get(id);
+      const dealOpen = !!deal && !["flat", "cooldown"].includes(deal.state);
+      if (!opensTrades(state) && !dealOpen) continue;
+      const list = out.get(ctx) ?? [];
+      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state) });
+      out.set(ctx, list);
+    }
+  }
+  return out;
+}
+
+/** One round over every market. Returns each bot's report, or its error. */
+export async function runOnce(options: RunnerOptions): Promise<Map<string, TickReport | { error: string }>> {
+  const now = options.now ?? Date.now;
+  const results = new Map<string, TickReport | { error: string }>();
+  const runs = averagingRuns(options.settings(), options.store);
+  await Promise.all([...runs].map(async ([ctx, bots]) => {
+    const venue = options.venueFor(ctx);
+    if (!venue) {
+      for (const bot of bots) results.set(bot.id, { error: "This market has no exchange key the desk can use." });
+      return;
+    }
+    for (const bot of bots) {
+      try {
+        const report = await tickAveraging(bot, venue, options.store, now());
+        results.set(bot.id, report);
+        if (report.actions.length) options.log?.(`${bot.id}: ${report.actions.join("; ")}`);
+      } catch (error) {
+        results.set(bot.id, { error: (error as Error).message });
+        options.log?.(`${bot.id}: ${(error as Error).message}`);
+      }
+    }
+  }));
+  return results;
+}
+
+/** Start the runner. Rounds never overlap. Returns a stop function. */
+export function startBotRunner(options: RunnerOptions & { intervalMs?: number }): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const round = async () => {
+    if (stopped) return;
+    try {
+      await runOnce(options);
+    } finally {
+      if (!stopped) timer = setTimeout(round, options.intervalMs ?? 5000);
+    }
+  };
+  timer = setTimeout(round, 0);
+  return () => { stopped = true; if (timer) clearTimeout(timer); };
+}
