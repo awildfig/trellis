@@ -402,7 +402,8 @@ const CALC: Record<string, Calc> = {
     for (let i = 0; i < b.length; i++) {
       if (!ok(hh[i])) continue;
       const pos = hh[i] === ll[i] ? 0 : (m[i] - ll[i]) / (hh[i] - ll[i]) - 0.5;
-      value = Math.max(-0.999, Math.min(0.999, 0.66 * pos * 2 + 0.67 * value));
+      // Ehlers: 0.33 * 2 * (position - 0.5) + 0.67 * previous; `pos` is already position - 0.5.
+      value = Math.max(-0.999, Math.min(0.999, 0.66 * pos + 0.67 * value));
       fish = 0.5 * Math.log((1 + value) / (1 - value)) + 0.5 * fish;
       out[i] = fish;
     }

@@ -44,6 +44,13 @@ test("RSI reads low after a steady fall and high after a steady rise", () => {
   assert.ok(Number.isNaN(series("rsi", bars(80))[5]), "not ready before the window fills");
 });
 
+test("Fisher Transform matches Ehlers' formula", () => {
+  // Nine rising midpoints over a 9 candle window: position 1, so value 0.33 and Fisher 0.5*ln(1.33/0.67).
+  const rising = Array.from({ length: 9 }, (_, i) => ({ t: i * MIN, o: 100 + i, h: 100 + i, l: 100 + i, c: 100 + i, v: 1 }));
+  const first = series("fisher", rising, { len: 9 }).at(-1);
+  assert.ok(Math.abs(first - 0.5 * Math.log(1.33 / 0.67)) < 1e-9, String(first));
+});
+
 test("every candle indicator in the catalogue computes; liquidation ones say they can't", () => {
   const b = bars(400, { down: 200 });
   for (const id of ["macd_hist", "adx", "supertrend_dist", "psar_dist", "bb_pctb", "mfi", "ichimoku_tk", "squeeze_on", "stdev_rank", "engulfing"]) {
