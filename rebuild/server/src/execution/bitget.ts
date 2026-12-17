@@ -1,27 +1,23 @@
 /**
  * Bitget, both account models.
  *
- * The reference build constructs one Classic v2 client and wraps it in a UTA
- * shim (`Wl`: `new aIe(...)` then `umt(o, o.utaTransport())`, 200135-200170), so
- * a "Bitget adapter" is two adapters sharing one transport. This module keeps
- * that shape: `mode: "auto"` probes `GET /api/v3/account/settings` once and
- * refuses to run the Classic grammar against a Unified account, exactly as
- * `ensureClassicBoundary` does (196589-196619):
+ * Bitget has two account models, Classic and Unified (UTA), so a "Bitget
+ * adapter" is two adapters sharing one transport. `mode: "auto"` probes
+ * `GET /api/v3/account/settings` once and refuses to run the Classic grammar
+ * against a Unified account:
  *
  *   `bitget: <mode> UTA account is unsupported by this Classic-v2 adapter; no v2
  *    request was sent`
  *
- * Classic v2 (197078-197126) sends `size: As(qty)` with **no contract
- * conversion**, `marginMode: "crossed"` hardcoded, and `side` derived from the
- * leg rather than from the order side (197094). UTA (192671-192716) sends
- * `qty: As(qty)` with `category` per product and verifies the echoed `clientOid`.
+ * Classic v2 sends `size` as a plain decimal with **no contract conversion**,
+ * `marginMode: "crossed"` hardcoded, and `side` derived from the leg rather than
+ * from the order side. UTA sends `qty` with `category` per product and verifies
+ * the echoed `clientOid`.
  *
- * One field is not recoverable from the bundle and is marked as such:
- * `tradeSide: e(x ? 799 : 851)` (197102) reads a decoded string table, so the
- * two literals are table indices. The parser compares `tradeSide` to the literal
- * `"close"` (197144), so `close` is known and `open` is not — spec/execution.md
- * 10 lists it as an open item, and `BITGET_TRADE_SIDE` below is the one literal
- * this build had to choose. It is isolated on purpose.
+ * One field is not confirmed and is marked as such: the `tradeSide` value for an
+ * opening order. `close` is confirmed by the order parser; `open` is an open
+ * item, and `BITGET_TRADE_SIDE` below is the one literal this adapter had to
+ * choose. It is isolated on purpose.
  */
 
 import {
@@ -59,19 +55,19 @@ import {
 } from "./types.ts";
 
 /**
- * The one uncertain literal in this file. `close` is read at 197144; `open` is
- * the other index of an undecodable string table (197102). Change it here only.
+ * The one uncertain literal in this file. `close` is confirmed; `open` is not.
+ * Change it here only.
  */
 export const BITGET_TRADE_SIDE = { open: "open", close: "close" } as const;
 
-/** `PT` (196548-196552): the product-type names Bitget uses for the three markets. */
+/** The product-type names Bitget uses for the three markets. */
 const PRODUCT_TYPE = {
   futures: "USDT-FUTURES",
   usdc: "USDC-FUTURES",
   inverse: "COIN-FUTURES",
 } as const;
 
-/** `T10`-style reverse map: product type back to the internal market id. */
+/** Reverse map: product type back to the internal market id. */
 const MARKET_OF_PRODUCT: Record<string, "futures" | "usdc" | "inverse"> = {
   "USDT-FUTURES": "futures",
   "USDC-FUTURES": "usdc",
@@ -108,10 +104,10 @@ function exactBitgetOrderId(row: unknown): string | null {
   return orderId && matchingOrderEcho(record, ORDER_IDS, orderId, true) ? orderId : null;
 }
 
-/** `submitError` (196681-196690): codes that mean "the submit may have landed". */
+/** Codes that mean "the submit may have landed". */
 const AMBIGUOUS_CODES = new Set(["40010", "40725", "45001"]);
 
-/** Codes for "Bitget has no such order record yet" (197788, 197850). */
+/** Codes for "Bitget has no such order record yet". */
 const ORDER_ABSENT_CODES = new Set(["40109", "40768"]);
 
 export interface BitgetOptions {
@@ -155,7 +151,7 @@ export class BitgetVenue implements VenueAdapter {
   private readonly openRestricted = new Set<string>();
 
   // The signed clock: refreshed from GET /api/v2/public/time on signed calls
-  // only, and only when it accepts `code === "00000"` (196628).
+  // only, and only when it accepts `code === "00000"`.
   private signedOffsetMs = 0;
   private signedAt = 0;
   private refreshingClock: Promise<void> | null = null;
@@ -179,12 +175,12 @@ export class BitgetVenue implements VenueAdapter {
   /* ---------------------------------------------------------------- wire */
 
   /**
-   * `call` (196620-196672): `timestamp + METHOD + pathWithQuery + body`, HMAC-
+   * Signing: `timestamp + METHOD + pathWithQuery + body`, HMAC-
    * SHA256, base64, plus `ACCESS-PASSPHRASE`, `locale: en-US` and — on demo —
    * `paptrading: 1` for non-market paths.
    *
-   * Market-data paths are unsigned and send only `Content-Type` + `locale`
-   * (196648-196651); this adapter only calls them for the contract census.
+   * Market-data paths are unsigned and send only `Content-Type` + `locale`;
+   * this adapter only calls them for the contract census.
    */
   private async call(
     method: string,
@@ -262,7 +258,7 @@ export class BitgetVenue implements VenueAdapter {
     return envelope.data;
   }
 
-  /** The signed clock, refreshed from the public time endpoint (196628). */
+  /** The signed clock, refreshed from the public time endpoint. */
   private async signingTimestamp(): Promise<string> {
     if (!this.signedAt || Date.now() - this.signedAt >= 30 * 60_000) {
       if (!this.refreshingClock) {
@@ -296,7 +292,7 @@ export class BitgetVenue implements VenueAdapter {
 
   /* ----------------------------------------------------------- account model */
 
-  /** `ensureClassicBoundary` (196589) / `accountApiMode`: which grammar to speak. */
+  /** Which grammar to speak: Classic or UTA. */
   async mode(): Promise<"classic" | "uta"> {
     if (this.requestedMode !== "auto") return this.requestedMode;
     if (this.resolvedMode) return this.resolvedMode;
@@ -306,7 +302,7 @@ export class BitgetVenue implements VenueAdapter {
       accountMode = String((data as Record<string, unknown> | null)?.accountMode ?? "").toLowerCase();
     } catch {
       // An unreadable settings read is not a decision either way; the Classic
-      // call will refuse on its own if the account is Unified (196597-196601).
+      // call will refuse on its own if the account is Unified.
       this.resolvedMode = "classic";
       return "classic";
     }
@@ -329,10 +325,10 @@ export class BitgetVenue implements VenueAdapter {
   /* ------------------------------------------------------------- census */
 
   /**
-   * `instruments` + `parseContracts` (196811-196877). `qtyStep` is
+   * The contract census. `qtyStep` is
    * `max(sizeMultiplier, 10^-volumePlace)`; `priceStep` is
    * `10^-pricePlace * priceEndStep`. `limit_open` is close-only and refuses new
-   * exposure rather than being silently traded (197088).
+   * exposure rather than being silently traded.
    */
   private async ensureMarkets(): Promise<void> {
     if (this.markets.size || this.readingMarket) return;
@@ -468,7 +464,7 @@ export class BitgetVenue implements VenueAdapter {
     return (await this.mode()) === "uta" ? this.placeUta(request, closing) : this.placeClassic(request, closing);
   }
 
-  /** Classic v2 `POST /api/v2/mix/order/place-order` (197078-197117). */
+  /** Classic v2 `POST /api/v2/mix/order/place-order`. */
   private async placeClassic(request: OrderRequest, closing: boolean): Promise<PlacedOrder> {
     const market = this.marketOf(request.symbol);
     const productType = PRODUCT_TYPE[market.market];
@@ -505,7 +501,7 @@ export class BitgetVenue implements VenueAdapter {
     }
   }
 
-  /** UTA `POST /api/v3/trade/place-order` (192671-192716). */
+  /** UTA `POST /api/v3/trade/place-order`. */
   private async placeUta(request: OrderRequest, closing: boolean): Promise<PlacedOrder> {
     await this.ensureMarkets();
     const market = this.marketOf(request.symbol);
@@ -548,7 +544,7 @@ export class BitgetVenue implements VenueAdapter {
     }
   }
 
-  /** `submitError` (196681-196690): three codes are ambiguous by name, ahead of `H4`. */
+  /** Three codes are ambiguous by name, ahead of the generic classifier. */
   private submitError(error: unknown): VenueSubmitError {
     if (error instanceof VenueSubmitError) return error;
     const code = venueCode(error);
@@ -585,7 +581,7 @@ export class BitgetVenue implements VenueAdapter {
     }
   }
 
-  /** Classic `parseOrder` (197731-197776). An unrecognised state is never `gone`. */
+  /** Classic order parser. An unrecognised state is never `gone`. */
   private parseClassicOrder(symbol: string, orderId: string, row: unknown): OrderState {
     const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const state = String(record.state ?? record.status ?? "").toLowerCase();
@@ -673,7 +669,7 @@ export class BitgetVenue implements VenueAdapter {
     }
   }
 
-  /** `exactHistoricalOrder` (197801-197838): absence is only concluded from a readable history. */
+  /** Absence is only concluded from a readable history. */
   private async exactHistoricalOrder(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
     const now = Date.now();
     const data = await this.call("GET", "/api/v2/mix/order/orders-history", {
@@ -695,7 +691,7 @@ export class BitgetVenue implements VenueAdapter {
     return this.readClassicPositionOrder(symbol, orderId, matches[0], position);
   }
 
-  /** UTA `order-info` (192730-192741) + `s10` (191892-191931). */
+  /** UTA `order-info`. */
   private async getOrderUta(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
     const category = UTA_CATEGORY[this.marketOf(symbol).market];
     const data = await this.call("GET", "/api/v3/trade/order-info", { orderId }, undefined, true, undefined, Boolean(position));
@@ -737,24 +733,21 @@ export class BitgetVenue implements VenueAdapter {
   }
 
   /**
-   * The order carrying this client id (197839-197857).
+   * The order carrying this client id.
    *
-   * This is the read a lost submit depends on (spec 8.4): the order id was in the
+   * This is the read a lost submit depends on: the order id was in the
    * answer that never arrived, so the client id is the only handle left. Bitget
    * answers it from the same detail endpoint, asked with `clientOid` instead of
    * `orderId`, and the row must echo the id we asked with — compared through
-   * `unwrapClientOid`, because a broker-prefixed `BITGET#` is the same order
-   * (spec 8.2's table).
+   * `unwrapClientOid`, because a broker-prefixed `BITGET#` is the same order.
    *
    * Two absences are typed, one is not: 40109 and 40768 mean "Bitget has no such
    * order record" and are proved absence; a null body is also absence; anything
    * else is raised, because a contradiction must never license a fresh order.
    *
-   * The UTA shim does not re-implement this read: `getOrderByClientId` at
-   * 192808-192813 delegates straight to the Classic implementation, so both
-   * account models ask the same endpoint. That is the reference's choice and it
-   * is kept here rather than "improved", since a different read in UTA mode would
-   * be a rule this build invented.
+   * UTA mode does not have its own version of this read: both account models
+   * ask the same Classic endpoint, since a different read in UTA mode would be
+   * an unverified rule.
    */
   async getOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null> {
     await this.ensureMarkets();
@@ -797,7 +790,7 @@ export class BitgetVenue implements VenueAdapter {
 
   /* ----------------------------------------------------------- account */
 
-  /** Classic `positions` (197913-197967), USDT-FUTURES (the only offered product). */
+  /** Classic positions, USDT-FUTURES (the only offered product). */
   async positions(): Promise<Position[]> {
     await this.ensureMarkets();
     if ((await this.mode()) === "uta") return this.positionsUta();
@@ -860,7 +853,7 @@ export class BitgetVenue implements VenueAdapter {
     return positions;
   }
 
-  /** Classic `accountUsage` (197011-197058): summed `usdtEquity` across product rows. */
+  /** Classic account usage: summed `usdtEquity` across product rows. */
   async balances(): Promise<AccountUsage> {
     await this.ensureMarkets();
     if ((await this.mode()) === "uta") return this.balancesUta();
@@ -897,7 +890,7 @@ export class BitgetVenue implements VenueAdapter {
     };
   }
 
-  /** UTA `GET /api/v3/account/assets` (192478). */
+  /** UTA `GET /api/v3/account/assets`. */
   private async balancesUta(): Promise<AccountUsage> {
     const data = await this.call("GET", "/api/v3/account/assets");
     const rows = Array.isArray(data) ? data : [];
@@ -924,7 +917,7 @@ export class BitgetVenue implements VenueAdapter {
 
 
 /**
- * `unwrapClientOid` (spec/execution.md 8.2's table): Bitget may prefix a client
+ * `unwrapClientOid`: Bitget may prefix a client
  * order id with `BITGET#` on the wire, so the echo is compared with the prefix
  * stripped rather than byte for byte.
  */

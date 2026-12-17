@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"whcore/protocol"
+	"currentsengine/protocol"
 )
 
 // Circle-free aliases keep the math readable while the wire types live in the
@@ -26,18 +26,17 @@ type (
 )
 
 const (
-	// bandEpsilon is the additive epsilon on every band (0x617fe8).
+	// bandEpsilon is the additive epsilon on every band.
 	bandEpsilon = 1e-4
-	// vwapSumVolumeFloor is the "sumVolume < 0.01/close ⇒ 0" constant (0x617e58).
+	// vwapSumVolumeFloor is the "sumVolume < 0.01/close ⇒ 0" constant.
 	vwapSumVolumeFloor = 0.01
-	// typicalDivisor is the (h+l+c)/3 divisor (0x617f90).
+	// typicalDivisor is the (h+l+c)/3 divisor.
 	typicalDivisor = 3.0
-	// sentinel is the "no band computed" value (0x617db8).
+	// sentinel is the "no band computed" value.
 	sentinel = 1.0
 	// windowPrefix is the version-2 digest domain separator.
-	windowPrefix = "wh-bands-window/1\n"
-	// maxCachedWindows / maxCachedCandles bound the delta cache. The original
-	// uses a byte-budgeted LRU whose exact limits were not probed (spec §10).
+	windowPrefix = "cd-bands-window/1\n"
+	// maxCachedWindows / maxCachedCandles bound the delta cache.
 	maxCachedWindows = 64
 	maxCachedCandles = 4096
 )
@@ -121,7 +120,7 @@ func (w *worker) handleBands(j job) {
 }
 
 // composeWindow applies the version-2 delta rules and returns the series to
-// compute over, or the refusal (spec/bands.md §6).
+// compute over, or the refusal.
 func (w *worker) composeWindow(req *OlbBandsRequest) ([]WireCandle, *bool, *ErrorFrame) {
 	if req.ProtocolVersion != 2 {
 		if req.Window != nil {
@@ -171,7 +170,7 @@ func (w *worker) composeWindow(req *OlbBandsRequest) ([]WireCandle, *bool, *Erro
 
 // validWindow mirrors composeBandsWindow's validation: key 1..256 bytes with no
 // character rule, count >= 1, digest 64 lowercase hex, base empty or 64
-// lowercase hex (ghidra-out/protocol.txt:1403-1472, probes in spec §6).
+// lowercase hex.
 func validWindow(w *BandsWindowSync) bool {
 	if len(w.Key) < 1 || len(w.Key) > 256 {
 		return false
@@ -201,8 +200,8 @@ func isLowerHex(s string, n int) bool {
 	return true
 }
 
-// digestCandles is protocol.bandsWindowDigest: sha256 over the domain prefix and
-// the five columns as little-endian float64s (generated/server.deob.js:8583).
+// digestCandles is the window digest: sha256 over the domain prefix and the
+// five columns as little-endian float64s, matching the control plane's digest.
 func digestCandles(cs []WireCandle) string {
 	h := sha256.New()
 	h.Write([]byte(windowPrefix))
@@ -280,7 +279,7 @@ func max1(v float64) float64 {
 	return math.Max(1, math.Trunc(v))
 }
 
-// rollingVWAP is optimizer.CalculateRollingVWAP (ghidra-out/optimizer.txt:27-111).
+// rollingVWAP is optimizer.CalculateRollingVWAP.
 // x must already be max1(period).
 func rollingVWAP(candles []optCandle, x float64) []float64 {
 	n := len(candles)
@@ -312,9 +311,7 @@ func rollingVWAP(candles []optCandle, x float64) []float64 {
 	return out
 }
 
-// optimize is optimizer.OptimizeVWAP (ghidra-out/optimizer.txt:115-333; the
-// instruction audit that settled the loop shapes is
-// ghidra-out/asm-optimizervwap.txt:116-305).
+// optimize searches for the VWAP band widths.
 //
 // It returns the two band fractions, the two timestamps, and — when the series is
 // too short for the period — the refusal sentence.
@@ -399,7 +396,7 @@ func optimize(candles []optCandle, period, longRisk, shortRisk float64) (float64
 }
 
 // formatJSNumber is optimizer.formatJSNumber: the JS-ish rendering used in the
-// one error sentence the optimizer can raise (ghidra-out/optimizer.txt:337-383).
+// one error sentence the optimizer can raise.
 func formatJSNumber(v float64) string {
 	switch {
 	case math.IsNaN(v):

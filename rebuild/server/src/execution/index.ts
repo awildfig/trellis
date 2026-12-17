@@ -1,9 +1,8 @@
 /**
  * The factory, and the list of venues this build refuses to invent.
  *
- * `Wl(venue, apiKey, secret, passphrase, env, extra)` (server.deob.js:200135-200170)
- * is the only construction site in the reference build, and it maps eight
- * declared names onto six adapters:
+ * `createVenue` is the only construction site, and it maps eight declared names
+ * onto six adapters:
  *
  * ```
  * weex    -> requires mainnet + passphrase, else throws
@@ -12,13 +11,12 @@
  * binance -> key + secret
  * blofin  -> key + secret + passphrase
  * aster   -> wallet trio, `null` on a construction failure
- * bybit   -> falls through to `return null`
- * okx     -> not in the registry at all; also `return null`
+ * bybit   -> refused: no order adapter
+ * okx     -> refused: not in the registry at all
  * ```
  *
- * Bybit and OKX are **stubs**: signing helpers for both exist in the bundle, but
- * no adapter class does, so a rebuild has nothing to place an order with (spec
- * 3.3). Gate, Hyperliquid, KuCoin and MEXC are not venues of this product in any
+ * Bybit and OKX have no order adapter, so there is nothing to place an order
+ * with. Gate, Hyperliquid, KuCoin and MEXC are not venues of Currents Desk in any
  * form — they have no registry entry, no hostname, no signing recipe and no
  * order path — so they are refused by name rather than guessed at.
  */
@@ -59,7 +57,7 @@ export interface CreateVenueOptions {
   readonly timeoutMs?: number;
   /** Aster only: the EIP-712 API-wallet signer. */
   readonly signer?: AsterSigner;
-  /** WEEX only: the public-data instrument cache the original reads rules from. */
+  /** WEEX only: the public-data instrument cache the rules are read from. */
   readonly marketData?: WeexMarketData;
 }
 
@@ -68,23 +66,21 @@ export const SUPPORTED_VENUES = ["binance", "bitget", "bitunix", "weex", "blofin
 
 /**
  * Names that must never be constructed, with the reason. Nothing here is a
- * placeholder for future work: each sentence is a fact about the reference build.
+ * placeholder for future work: each sentence states why the name is refused.
  */
 export const UNSUPPORTED_VENUES: ReadonlyMap<string, string> = new Map([
   [
     "bybit",
-    "signing helpers exist (server.deob.js:32700) but no adapter class does, and Wl() returns null for it " +
-      "(200135-200170); spec/execution.md 3.1 and 3.3",
+    "no order adapter yet; Bybit trading is being built",
   ],
   [
     "okx",
-    "not an entry in the Ct registry at all — it survives only in the liquidation feed — and Wl() returns null " +
-      "(spec/venues.md 2.1, spec/execution.md 3.1)",
+    "used only as a liquidation feed; there is no order adapter",
   ],
-  ["gate", "not a venue of this product: no registry entry, no hostname, no adapter (spec/venues.md)"],
-  ["hyperliquid", "not a venue of this product: no registry entry, no hostname, no adapter (spec/venues.md)"],
-  ["kucoin", "not a venue of this product: no registry entry, no hostname, no adapter (spec/venues.md)"],
-  ["mexc", "not a venue of this product: no registry entry, no hostname, no adapter (spec/venues.md)"],
+  ["gate", "not a supported exchange"],
+  ["hyperliquid", "not a supported exchange"],
+  ["kucoin", "not a supported exchange"],
+  ["mexc", "not a supported exchange"],
 ]);
 
 export function isSupportedVenue(id: string): id is VenueId {
@@ -92,9 +88,8 @@ export function isSupportedVenue(id: string): id is VenueId {
 }
 
 /**
- * Build an adapter, or refuse with the reason. This is `Wl` with its silent
- * fallback removed: an unknown name throws instead of becoming Bybit
- * (`Z0` at 1502 is the defect spec 3.1 asks a rebuild to fix, not copy).
+ * Build an adapter, or refuse with the reason. There is no silent fallback: an
+ * unknown name throws instead of becoming Bybit.
  */
 export function createVenue(
   venue: string,
@@ -125,7 +120,7 @@ export function createVenue(
   switch (id) {
     case "weex":
       // "WEEX supports mainnet USDT-M futures only" and "WEEX requires an API
-      // passphrase" (200136-200137), both verbatim.
+      // passphrase", both verbatim.
       if (env !== "mainnet") throw new VenueRefusal("WEEX supports mainnet USDT-M futures only");
       if (!passphrase) throw new VenueRefusal("WEEX requires an API passphrase");
       return new WeexVenue(apiKey, apiSecret, passphrase, {

@@ -1,0 +1,6397 @@
+{
+ "GET /api/health": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true,
+   "version": "<volatile>"
+  }
+ },
+ "GET /api/features": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "features": {
+    "bands": false,
+    "grids": false,
+    "hedge": false,
+    "strategyBuilder": false,
+    "updater": false
+   },
+   "ok": true
+  }
+ },
+ "GET /api/auth/session": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "authed": true,
+   "enabled": false,
+   "localOnly": true,
+   "ok": true
+  }
+ },
+ "GET /api/accounts": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "accountCapacity": {
+    "atLimit": false,
+    "limit": null,
+    "remaining": null,
+    "used": 0
+   },
+   "accounts": [],
+   "activeId": "<volatile>",
+   "primaryContext": "env:futures"
+  }
+ },
+ "GET /api/accounts/connect-info": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true,
+   "serverAddress": {
+    "addresses": [],
+    "note": "This server has no public address on its own network interface (it is probably behind a router or NAT). Find its public IP in your hosting provider's control panel.",
+    "source": "none"
+   }
+  }
+ },
+ "GET /api/venues": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ok": true,
+   "venues": [
+    {
+     "credentialFields": null,
+     "hasDemo": true,
+     "hasHedgeMode": true,
+     "hasLiqFeed": true,
+     "hedgeStopsOnExchange": true,
+     "id": "bybit",
+     "klinePageRows": 200,
+     "klinesIncludeForming": true,
+     "klinesPageEndMs": "<volatile>",
+     "label": "Bybit",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "note": "USDT perpetual contracts are the only instrument traded in this build.",
+     "tickerReadIsWholeBook": false
+    },
+    {
+     "credentialFields": null,
+     "hasDemo": false,
+     "hasHedgeMode": true,
+     "hasLiqFeed": false,
+     "hedgeStopsOnExchange": true,
+     "id": "bitunix",
+     "klinePageRows": 200,
+     "klinesIncludeForming": false,
+     "klinesPageEndMs": "<volatile>",
+     "label": "Bitunix",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "note": "USDT-margined futures only, and only on the main Bitunix account.",
+     "tickerPollSharedPerHost": true,
+     "tickerReadIsWholeBook": false
+    },
+    {
+     "credentialFields": null,
+     "hasDemo": true,
+     "hasHedgeMode": true,
+     "hasLiqFeed": false,
+     "hedgeStopsOnExchange": true,
+     "id": "bitget",
+     "klinePageRows": 1000,
+     "klinesIncludeForming": true,
+     "klinesPageEndMs": "<volatile>",
+     "label": "Bitget",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "needsPassphrase": true,
+     "note": "USDT futures on Classic and Unified Bitget accounts are supported here.",
+     "tickerReadIsWholeBook": true
+    },
+    {
+     "credentialFields": null,
+     "hasDemo": false,
+     "hasHedgeMode": true,
+     "hasLiqFeed": true,
+     "hedgeStopsOnExchange": true,
+     "id": "binance",
+     "klinePageRows": 1500,
+     "klinesIncludeForming": true,
+     "klinesPageEndMs": "<volatile>",
+     "label": "Binance",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 200,
+     "note": "USDT perpetuals only; check regional availability before connecting an account.",
+     "requiresHedgeMode": true,
+     "tickerReadIsWholeBook": true
+    },
+    {
+     "credentialFields": [
+      {
+       "label": "API wallet address",
+       "placeholder": "0x… (40 hex characters)",
+       "required": true,
+       "slot": "apiKey",
+       "where": "Open https://www.asterdex.com/en/api-wallet, choose the Pro API tab, and copy the API wallet's own address",
+       "wire": "signer"
+      },
+      {
+       "label": "API wallet private key",
+       "placeholder": "0x… (64 hex characters)",
+       "required": true,
+       "slot": "apiSecret",
+       "where": "Open https://www.asterdex.com/en/api-wallet, choose the Pro API tab; the key is shown once, when the wallet is created",
+       "wire": "signerPrivateKey"
+      },
+      {
+       "label": "Master account wallet address",
+       "placeholder": "0x… (your Aster login wallet)",
+       "required": true,
+       "slot": "passphrase",
+       "where": "The wallet address you sign in to Aster with; it appears at the top right of the app and beside the API wallet on the same page",
+       "wire": "user"
+      }
+     ],
+     "hasDemo": false,
+     "hasHedgeMode": true,
+     "hasLiqFeed": false,
+     "hedgeStopsOnExchange": true,
+     "id": "aster",
+     "klinePagePublicationLagMs": "<volatile>",
+     "klinePageRows": 1000,
+     "klinesIncludeForming": true,
+     "klinesPageEndMs": "<volatile>",
+     "label": "Aster",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "needsWalletAddress": true,
+     "note": "USDT perpetuals only, on the main Aster account.",
+     "requiresHedgeMode": true,
+     "tickerReadIsWholeBook": true
+    },
+    {
+     "credentialFields": null,
+     "hasDemo": false,
+     "hasHedgeMode": true,
+     "hasLiqFeed": false,
+     "hedgeStopsOnExchange": true,
+     "id": "weex",
+     "klinePageRows": 100,
+     "klinesIncludeForming": true,
+     "klinesPageEndMs": "<volatile>",
+     "label": "WEEX",
+     "live": true,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "needsPassphrase": true,
+     "note": "USDT perpetuals on the main account only.",
+     "requiresHedgeMode": true,
+     "tickerReadIsWholeBook": false
+    },
+    {
+     "credentialFields": null,
+     "hasDemo": true,
+     "hasHedgeMode": true,
+     "hasLiqFeed": false,
+     "hedgeStopsOnExchange": false,
+     "id": "blofin",
+     "klinePageRows": 100,
+     "klinesIncludeForming": false,
+     "klinesPageEndMs": "<volatile>",
+     "label": "BloFin",
+     "live": false,
+     "markets": [
+      "futures"
+     ],
+     "maxConditionalOrders": 10,
+     "needsPassphrase": true,
+     "note": "this build does not offer it, so no new BloFin account can be added.",
+     "tickerReadIsWholeBook": true
+    }
+   ]
+  }
+ },
+ "GET /api/support/faq": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "faqs": [],
+   "ok": true
+  }
+ },
+ "GET /api/strategy/indicators": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "indicators": [
+    {
+     "cat": "momentum",
+     "defThreshold": 30,
+     "edu": {
+      "caveats": "A sustained trend can hold it beyond an extreme for a long stretch, so the extreme alone is not a reason to trade against the move.",
+      "pairs": "ADX to judge whether ranging conditions really hold, plus a moving-average distance row as a trend filter.",
+      "settings": "Length 14 suits most intraday work; shorter lengths react sooner and repeat more often, longer lengths suit higher timeframes.",
+      "use": "Reach for it when you want a bounded oscillator to judge stretched conditions in a market that is not trending hard.",
+      "what": "Average gain measured against average loss over the window, rescaled to run between 0 and 100."
+     },
+     "id": "rsi",
+     "liq": false,
+     "name": "RSI",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "The high-low span shrinks in a quiet market, which makes the reading jumpy, and a low reading in a downtrend only describes the downtrend.",
+      "pairs": "Bollinger %B for a second view of the same range, and a trend filter so crosses are only taken with the larger move.",
+      "settings": "Length 14 with smoothing 3 is a balanced start; the smoothing removes single-bar spikes at the cost of a bar or two of delay.",
+      "use": "Useful for timing entries inside a range or a pullback, particularly a cross back above the lower threshold.",
+      "what": "Where the close sits between the highest high and the lowest low of the window, scaled from 0 to 100."
+     },
+     "id": "stoch_k",
+     "liq": false,
+     "name": "Stochastic %K",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "smooth",
+       "label": "Smooth",
+       "max": 20,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "Each extra smoothing step adds delay, so a reversal that fails quickly will look confirmed well after the fact.",
+      "pairs": "Run %K as the trigger and %D as its confirmation rather than reading them as two separate signals.",
+      "settings": "%D length 3 over the smoothed %K gives the slow setting in common use; raise it if you want fewer crossings.",
+      "use": "Reach for it when %K is too restless and you want the slower line to confirm that a turn out of an extreme actually held.",
+      "what": "The moving average of %K, so the same range position with a few bars of noise smoothed out."
+     },
+     "id": "stoch_d",
+     "liq": false,
+     "name": "Stochastic %D",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "smooth",
+       "label": "Smooth",
+       "max": 20,
+       "min": 1
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "dLen",
+       "label": "%D length",
+       "max": 20,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "It reaches an extreme constantly, so most of its readings carry no information and it should never set direction.",
+      "pairs": "A slow trend definition such as an EMA cross or SuperTrend, which decides which resets are worth acting on.",
+      "settings": "14 for both the RSI length and the stochastic length is standard; raising either slows it noticeably.",
+      "use": "A timing layer inside an established trend, where you wait for the reset and act on the turn back out of it.",
+      "what": "A stochastic calculation applied to the RSI series instead of price, so it swings between its own extremes very quickly."
+     },
+     "id": "stoch_rsi",
+     "liq": false,
+     "name": "Stochastic RSI",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "rsiLen",
+       "label": "RSI length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Stoch length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is a lagging construction by definition, and in a sideways market the bars change sign without meaning anything.",
+      "pairs": "ADX to skip the sideways stretches, and RSI divergence when you want warning before the histogram turns.",
+      "settings": "12/26/9 is the usual starting point; shorten all three for lower timeframes and lengthen them for daily charts.",
+      "use": "Confirms that a move still has momentum behind it, and warns that a leg is tiring before price turns.",
+      "what": "How far the MACD line stands above or below its signal line, which reports whether momentum is building or fading."
+     },
+     "id": "macd_hist",
+     "liq": false,
+     "name": "MACD histogram",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      },
+      {
+       "def": 9,
+       "int": true,
+       "key": "signal",
+       "label": "Signal",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -100,
+     "edu": {
+      "caveats": "Being unbounded, it can keep extending through a cascade while the reading stays extreme, so it cannot time a reversal alone.",
+      "pairs": "Liquidation volume when fading a flush, and ATR for position sizing.",
+      "settings": "Length 20 is conventional; readings within about 100 either side of zero are ordinary and beyond 200 are unusual.",
+      "use": "Mean reversion when the market is ranging, and breakout confirmation when it pushes past 100 in the direction of the trend.",
+      "what": "Price minus its typical-price average, divided by the mean absolute deviation, so the result has no upper or lower bound."
+     },
+     "id": "cci",
+     "liq": false,
+     "name": "CCI",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -80,
+     "edu": {
+      "caveats": "It carries the same information as the stochastic, so running both double counts a single signal.",
+      "pairs": "A volume measure to confirm the move was climactic, plus a trend filter.",
+      "settings": "Length 14 is standard, and 10 or less suits faster intraday fades.",
+      "use": "A cross up out of the lower threshold times dip buys, and a cross down out of the upper one times fades of a rally.",
+      "what": "How far the close sits below the window's highest high, expressed as a negative percentage between -100 and 0."
+     },
+     "id": "willr",
+     "liq": false,
+     "name": "Williams %R",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 30,
+     "edu": {
+      "caveats": "Mixing several lengths together makes it late to acknowledge a reversal, so an exit based on it alone arrives late.",
+      "pairs": "A faster trigger such as Stochastic RSI, once the blended reading agrees with your direction.",
+      "settings": "7/14/28 with the weights favouring the shortest length is the usual arrangement, and the lengths are kept in ascending order.",
+      "use": "Useful when one momentum reading should span several horizons without the churn of a single fast length.",
+      "what": "A weighted blend of buying pressure across three lookback lengths, presented as one figure between 0 and 100."
+     },
+     "id": "uo",
+     "liq": false,
+     "name": "Ultimate Oscillator",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "a",
+       "label": "Fast",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "b",
+       "label": "Mid",
+       "max": 100,
+       "min": 3
+      },
+      {
+       "def": 28,
+       "int": true,
+       "key": "d",
+       "label": "Slow",
+       "max": 200,
+       "min": 4
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is unsmoothed, so one large bar moves it sharply, and an old spike dropping out of the window moves it just as hard.",
+      "pairs": "ADX or a moving-average distance row, to separate a fast trend from a fast unwind.",
+      "settings": "Length 10 is a reasonable default; long lengths turn it into a regime measure rather than a signal.",
+      "use": "A regime filter, for example only taking longs while the reading is positive, or a crude spike detector at short lengths.",
+      "what": "The percentage change in the close over the window, with no smoothing and no bounds."
+     },
+     "id": "roc",
+     "liq": false,
+     "name": "Rate of Change",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 1
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "On its own it is noisy whenever the market is not trending, because the spread changes sign readily.",
+      "pairs": "ADX, which supplies the permission the spread lacks, and a volatility row for the range conditions in between.",
+      "settings": "Length 14 matches a conventional ADX row, and the two are normally kept at the same length.",
+      "use": "Choosing a side once a trend is established, particularly when the spread crosses zero while ADX is rising.",
+      "what": "The difference between the positive and negative directional movement averages, which says which side is doing the pushing."
+     },
+     "id": "di_diff",
+     "liq": false,
+     "name": "DI+ − DI− spread",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 25,
+     "edu": {
+      "caveats": "It confirms trends after the fact, and a falling reading means cooling rather than reversal.",
+      "pairs": "Almost every other row, since it decides which of them are worth trusting in the current conditions.",
+      "settings": "Length 14 is usual. Values below roughly 20 mean chop, 25 and above mean a trend, and 40 and above a strong one.",
+      "use": "A filter rather than a signal: restrict reversion rules to quiet conditions and breakout rules to a rising reading.",
+      "what": "The strength of directional movement over the window, with no regard for which direction that is."
+     },
+     "id": "adx",
+     "liq": false,
+     "name": "ADX",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "In a flat market price crosses the line repeatedly, so a threshold on the size of the gap matters more than the cross itself.",
+      "pairs": "ADX to discount crosses during chop, and liquidation volume for stretch fades.",
+      "settings": "Lengths 20, 50 and 200 cover fast, working and regime uses, and the short ones suit intraday charts.",
+      "use": "Two jobs: a regime filter that requires a positive value, and a stretch fade when the gap grows unusually wide.",
+      "what": "The percentage gap between the close and an exponential moving average of the same series."
+     },
+     "id": "ema_dist",
+     "liq": false,
+     "name": "Price vs EMA",
+     "params": [
+      {
+       "def": 50,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is the slowest of the averages to turn, so it lags most at reversals.",
+      "pairs": "A faster exponential average row for timing inside the regime it defines.",
+      "settings": "The 200 length on daily candles is the widely watched regime line; shorter lengths suit faster work.",
+      "use": "The higher-timeframe regime row, while faster rows handle the timing.",
+      "what": "The percentage gap between the close and a simple moving average, which turns more slowly than the exponential version."
+     },
+     "id": "sma_dist",
+     "liq": false,
+     "name": "Price vs SMA",
+     "params": [
+      {
+       "def": 50,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Because it tracks price closely it crosses zero often, so a threshold works better than a bare cross.",
+      "pairs": "A slower average row as the regime, since the cross condition alone passes far too much noise here.",
+      "settings": "Length 20 is typical, and the weighting puts it between an exponential and a simple average in responsiveness.",
+      "use": "Pullback entries in a trend where price never quite reaches a slower average.",
+      "what": "The gap between price and a weighted moving average, where the most recent bars carry the most weight."
+     },
+     "id": "wma_dist",
+     "liq": false,
+     "name": "Price vs WMA",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "On thin pairs a few quiet bars make it jump, so check the volume context before acting.",
+      "pairs": "Volume spike, since the two together separate accumulation from a blow-off.",
+      "settings": "Length 20 is standard. The reading separates from a plain average exactly when volume is one-sided, and that gap is the interesting part.",
+      "use": "A trend anchor, where a stretch is a reversion candidate once volume has been lopsided.",
+      "what": "The gap between price and a volume-weighted moving average, which tracks where volume actually traded."
+     },
+     "id": "vwma_dist",
+     "liq": false,
+     "name": "Price vs VWMA",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "This is a rolling calculation rather than a session-anchored one, so it will not match an exchange's session VWAP exactly.",
+      "pairs": "CCI or RSI to judge the stretch itself, and liquidation prints for the flush.",
+      "settings": "Length 96 on 15-minute bars covers roughly a day; choose a window that matches the session you trade.",
+      "use": "Reversion after a stretch from the average, and reclaim entries when price crosses back through it.",
+      "what": "The gap between price and the average price of recent bars, weighted by the volume in each."
+     },
+     "id": "vwap_dist",
+     "liq": false,
+     "name": "Price vs rolling VWAP",
+     "params": [
+      {
+       "def": 96,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 2000,
+       "min": 10
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Crosses arrive after the turn and repeat in a range, which is why this is often the first rule anyone writes and the first one to disappoint.",
+      "pairs": "ADX to skip crosses during chop, and a volume row for conviction.",
+      "settings": "9/21 suits intraday work and 50/200 suits slow regime work; the fast length stays below the slow one.",
+      "use": "A trend regime row, where a widening gap is confirmation and a narrowing one is a reason to tighten.",
+      "what": "The percentage gap between a fast and a slow exponential average, whose sign says which of the two is on top."
+     },
+     "id": "ema_cross",
+     "liq": false,
+     "name": "EMA fast vs slow",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 200,
+       "min": 2
+      },
+      {
+       "def": 21,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 400,
+       "min": 3
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It flips repeatedly in a sideways market, which is the well-known weakness of the construction.",
+      "pairs": "ADX above 20 as a restriction, and liquidation volume when a flip lands on a heavy day.",
+      "settings": "Length 10 with a multiplier of 3 is the common arrangement; raise the multiplier on volatile pairs so single wicks do not flip it.",
+      "use": "Gives a regime and a stop level in one row, which some traders use with nothing else but a filter.",
+      "what": "The gap between price and the SuperTrend line, whose sign defines the current regime."
+     },
+     "id": "supertrend_dist",
+     "liq": false,
+     "name": "Price vs SuperTrend",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "ATR length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": false,
+       "key": "mult",
+       "label": "Multiplier",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "In a range it flips every few bars, so it belongs only in trending conditions.",
+      "pairs": "An ADX filter above 25 before a flip is trusted.",
+      "settings": "A step of 0.02 with a maximum of 0.2 is conventional; a larger step trails tighter and flips sooner.",
+      "use": "Mainly a trailing exit and a late-trend warning, since a shrinking gap shows the trail catching up.",
+      "what": "The gap between price and the parabolic stop and reverse dots, which accelerate as a trend matures."
+     },
+     "id": "psar_dist",
+     "liq": false,
+     "name": "Price vs Parabolic SAR",
+     "params": [
+      {
+       "def": 0.02,
+       "int": false,
+       "key": "step",
+       "label": "Step",
+       "max": 0.2,
+       "min": 0.001
+      },
+      {
+       "def": 0.2,
+       "int": false,
+       "key": "max",
+       "label": "Max step",
+       "max": 0.5,
+       "min": 0.01
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "That responsiveness produces false starts off one-bar spikes.",
+      "pairs": "A MACD histogram turning in the same direction, as confirmation.",
+      "settings": "Length 25 is standard. What matters is how recently an extreme was set, not how large it was.",
+      "use": "Flags a new trend early, because a single fresh extreme moves it at once.",
+      "what": "How recently the window's high and low were set, expressed as a difference running from -100 to 100."
+     },
+     "id": "aroon_diff",
+     "liq": false,
+     "name": "Aroon up − down",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Fading and riding are opposite trades, so decide which regime you are in before acting on the value.",
+      "pairs": "Bollinger bandwidth for the regime, and RSI to confirm a fade.",
+      "settings": "Length 20 with 2 deviations is the usual pair, and the same settings should be used wherever the bands are referenced.",
+      "use": "Readings outside the 0 to 1 range are the event: fade them in a range, or ride them through a squeeze release.",
+      "what": "Where the close sits between the Bollinger bands, with 0 at the lower band and 1 at the upper."
+     },
+     "id": "bb_pctb",
+     "liq": false,
+     "name": "Bollinger %B",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "Std devs",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 4,
+     "edu": {
+      "caveats": "Direction is not in the reading, only the tightness of the recent series.",
+      "pairs": "Bollinger %B or a directional spread once the squeeze releases.",
+      "settings": "20/2 is standard. Compare the reading with the same pair's own history rather than with a fixed number.",
+      "use": "Squeeze detection before expansion, and the reverse: an unusually wide reading arms mean reversion instead.",
+      "what": "The width of the Bollinger bands as a percentage of price, which is a direct read on recent volatility."
+     },
+     "id": "bb_width",
+     "liq": false,
+     "name": "Bollinger bandwidth",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "Std devs",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1,
+     "edu": {
+      "caveats": "It has no direction and cools slowly after a volatility spike.",
+      "pairs": "Grid spacing sanity checks, and liquidation counts when volatility and forced selling rise together.",
+      "settings": "Length 14, smoothed the Wilder way, matches most charting software.",
+      "use": "Entry gating, either refusing a market that is too hot or requiring a floor so a target is reachable.",
+      "what": "The average true range as a percentage of price, so volatility is comparable between pairs."
+     },
+     "id": "atr_pct",
+     "liq": false,
+     "name": "ATR %",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 3,
+     "edu": {
+      "caveats": "Spikes cluster around funding times and news, and a spike on its own says nothing about direction.",
+      "pairs": "Candle patterns, since a reversal bar on heavy volume reads very differently from the same bar on average volume.",
+      "settings": "A 20-bar average works well; read the multiple rather than the absolute figure.",
+      "use": "A conviction filter on breakouts, and exhaustion evidence when the multiple is very large into an extreme.",
+      "what": "Volume on the current bar divided by its recent average, so the result is comparable across pairs."
+     },
+     "id": "vol_spike",
+     "liq": false,
+     "name": "Volume spike",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Average window",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "×"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Perpetual volume carries liquidation and wash flow, so it is cleaner on major pairs than on small ones.",
+      "pairs": "A volume-weighted average distance row, since flat price with rising flow above that anchor is a loaded setup.",
+      "settings": "Length 20 is standard, and the result reads as a number of average bars of net buying or selling pressure.",
+      "use": "Divergence work, where price is flat while the flow climbs, or the reverse.",
+      "what": "How much on-balance volume has changed across the window, measured in bars of typical turnover."
+     },
+     "id": "obv_slope",
+     "liq": false,
+     "name": "OBV net flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "bars"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "It holds an extreme through a trend just as RSI does, and it inherits the volume quirks of perpetual markets.",
+      "pairs": "Use it instead of RSI rather than alongside, since the two answer the same question.",
+      "settings": "Length 14 is standard, and the extremes are usually set at 80 and 20 rather than 70 and 30.",
+      "use": "The same trades you would take with RSI, when the extreme should have been paid for in real turnover.",
+      "what": "A momentum oscillator over the window that weights each bar by its money flow instead of treating every bar alike."
+     },
+     "id": "mfi",
+     "liq": false,
+     "name": "Money Flow Index",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "On a fast timeframe the pattern appears constantly, so it only carries weight at a level or after an extreme.",
+      "pairs": "Volume spike for conviction, and a momentum row for context.",
+      "settings": "No parameters; compare the value with zero, positive for bullish and negative for bearish.",
+      "use": "Times a reversal at a level that another part of your rules has already identified.",
+      "what": "A bar whose body spans the previous bar's body in the opposite direction, reported as 1, -1 or 0."
+     },
+     "id": "engulfing",
+     "liq": false,
+     "name": "Engulfing candle",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "A rejection bar in the middle of nowhere is noise; the location and the volume decide whether it means anything.",
+      "pairs": "Liquidation volume and an extreme CCI reading, which together describe a flush that failed.",
+      "settings": "Fixed definition: the wick must be at least 60 percent of the range and the body small.",
+      "use": "The plainest rejection read in the library, and the natural companion to a liquidation flush.",
+      "what": "A bar with a long wick and a small body, reported as 1 when the low was rejected and -1 when the high was."
+     },
+     "id": "pinbar",
+     "liq": false,
+     "name": "Pin bar",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It supplies timing rather than direction; the break is the signal.",
+      "pairs": "Bollinger bandwidth to confirm the compression, and a directional spread for the break.",
+      "settings": "No parameters. Several in a row mark a tighter coil.",
+      "use": "Arms a continuation entry once price breaks the surrounding bar in the direction of the trend.",
+      "what": "The current bar's range sits entirely inside the previous bar's range, reported as 1 or 0."
+     },
+     "id": "inside_bar",
+     "liq": false,
+     "name": "Inside bar",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -50,
+     "edu": {
+      "caveats": "It is noisier than RSI because nothing inside it is smoothed.",
+      "pairs": "Use it instead of RSI when the zero cross matters, never both.",
+      "settings": "Length 14 is standard, with plus or minus 50 as the working extremes.",
+      "use": "Works like RSI but is symmetric about zero, which makes a zero cross usable as a small trend signal.",
+      "what": "Net momentum as a percentage of total movement, so the result runs from -100 to 100 with nothing smoothed inside."
+     },
+     "id": "cmo",
+     "liq": false,
+     "name": "Chande Momentum",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Heavy smoothing guarantees delay, so it should never be asked to time an entry.",
+      "pairs": "A fast trigger once the direction is agreed.",
+      "settings": "Length 9 is usual, and the triple smoothing makes it behave like a much longer average.",
+      "use": "A slow confirmation that a trend has turned, firing rarely and usually on the right side.",
+      "what": "The one-bar percentage change of a triple-smoothed exponential average."
+     },
+     "id": "trix",
+     "liq": false,
+     "name": "TRIX",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Values are in price units, so a threshold that works on one pair means nothing on another; prefer the zero cross.",
+      "pairs": "The accelerator oscillator, which is built from it.",
+      "settings": "The 5 and 34 lengths are fixed by the construction.",
+      "use": "A zero cross gives direction, and the twin-peak pattern around the zero line gives the reversal read.",
+      "what": "The difference between a 5-bar and a 34-bar simple average of the bar midpoint, in price units."
+     },
+     "id": "ao",
+     "liq": false,
+     "name": "Awesome Oscillator",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It changes sign often and belongs only in a confirmation role.",
+      "pairs": "The awesome oscillator, since the two are designed to be read together.",
+      "settings": "Fixed by construction, with no parameters.",
+      "use": "An early warning row: a shift against your position while the oscillator still agrees is a reason to reduce risk.",
+      "what": "The awesome oscillator minus its own short average, so it reports the change in momentum rather than momentum itself."
+     },
+     "id": "ac",
+     "liq": false,
+     "name": "Accelerator Oscillator",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It lags in the same way MACD does.",
+      "pairs": "ADX as a filter, and prefer it to the MACD histogram when cross-pair thresholds matter.",
+      "settings": "12/26 matches the MACD lengths, and the percentage framing is the point.",
+      "use": "Where a threshold has to mean the same thing on several pairs, which raw MACD cannot do.",
+      "what": "The MACD spread expressed as a percentage of price, so it stays comparable across pairs with very different prices."
+     },
+     "id": "ppo",
+     "liq": false,
+     "name": "PPO",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "The units are huge and pair-specific, so only the sign and the cross travel between pairs.",
+      "pairs": "An exponential average distance row, following Elder's own three-part structure.",
+      "settings": "Length 13 is conventional, and 2 gives a raw thrust reading instead.",
+      "use": "A zero cross confirms that a move is being paid for, and a divergence warns that it is not.",
+      "what": "The bar's price change multiplied by its volume and smoothed, which weights moves by the volume behind them."
+     },
+     "id": "force_index",
+     "liq": false,
+     "name": "Force Index",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "Smoothing",
+       "max": 100,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is blind to trend on purpose, so it must never set direction.",
+      "pairs": "An ADX filter below 20, since cycles are only worth trading when there is no trend.",
+      "settings": "Length 20 is common; set it near the cycle length you are trading.",
+      "use": "Cycle timing in a range, buying troughs and fading crests.",
+      "what": "Price with a centred average subtracted, which removes the trend and leaves the cycle position around zero."
+     },
+     "id": "dpo",
+     "liq": false,
+     "name": "Detrended Price Osc",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It describes only the bullish half of the picture.",
+      "pairs": "The bear power row and a trend filter, which together make the full reading.",
+      "settings": "Length 13 is the conventional value for the Elder Ray pair.",
+      "use": "In an uptrend, a dip below zero that turns back up marks the pullback entry.",
+      "what": "How far the bar's high reaches above the exponential average, as a percentage of price."
+     },
+     "id": "elder_bull",
+     "liq": false,
+     "name": "Elder Ray bull power",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is half of a pair and says nothing on its own about direction.",
+      "pairs": "The bull power row and a trend filter.",
+      "settings": "Length 13 is conventional.",
+      "use": "In a downtrend, a pop above zero that rolls over marks the mirror of the bull power entry.",
+      "what": "How far the bar's low undercuts the exponential average, as a percentage of price."
+     },
+     "id": "elder_bear",
+     "liq": false,
+     "name": "Elder Ray bear power",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Its speed comes with overshoot, so it wobbles in chop much as price does.",
+      "pairs": "A slower average row as the regime, with this row as the trigger.",
+      "settings": "Length 21 is typical; very short lengths make it track price almost exactly.",
+      "use": "Trend entries where a plain exponential average is too slow to be useful.",
+      "what": "The gap between price and a Hull moving average, which is built to turn quickly without much noise."
+     },
+     "id": "hma_dist",
+     "liq": false,
+     "name": "Price vs Hull MA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 4
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Sharp turns still produce overshoot, though less than the faster alternatives.",
+      "pairs": "The triple exponential row for more speed, or the plain exponential for less.",
+      "settings": "Length 21 is typical.",
+      "use": "A middle setting between a calm average and a fast one, useful for both distance and cross rules.",
+      "what": "The gap between price and a double exponential average, which is a lag-compensated version of the plain one."
+     },
+     "id": "dema_dist",
+     "liq": false,
+     "name": "Price vs DEMA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It overshoots more than anything else in the family, so sideways markets punish it.",
+      "pairs": "An ADX filter, which is close to mandatory for this row.",
+      "settings": "Length 21 is typical.",
+      "use": "Fast trend following in clean, directional markets.",
+      "what": "The gap between price and a triple exponential average, with more of the lag cancelled than the double version."
+     },
+     "id": "tema_dist",
+     "liq": false,
+     "name": "Price vs TEMA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "When the line is flat it carries no trend information at all.",
+      "pairs": "The Tenkan and Kijun spread as the trigger inside that regime.",
+      "settings": "Length 26 is conventional, matching the standard Ichimoku setting.",
+      "use": "The line works as a regime: above it is bullish, and a touch of it inside an established move is a natural add point.",
+      "what": "The gap between price and the Kijun line, which is the midpoint of the window's range rather than an average of closes."
+     },
+     "id": "ichimoku_kijun",
+     "liq": false,
+     "name": "Price vs Kijun",
+     "params": [
+      {
+       "def": 26,
+       "int": true,
+       "key": "kijunLen",
+       "label": "Kijun length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Both lines are midpoints, so they ignore where bars closed, which hides a lot of damage inside the bar.",
+      "pairs": "Price against the Kijun line as the regime row.",
+      "settings": "9 and 26 are the conventional pair.",
+      "use": "A trend start trigger used inside the regime that the Kijun line defines.",
+      "what": "The difference between the short and long Ichimoku midpoints, as a percentage of the long one."
+     },
+     "id": "ichimoku_tk",
+     "liq": false,
+     "name": "Tenkan − Kijun spread",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "tenkanLen",
+       "label": "Tenkan",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "kijunLen",
+       "label": "Kijun",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Near zero it flips readily in a sideways market, like every direction measure of this kind.",
+      "pairs": "ADX or the choppiness index as a filter.",
+      "settings": "Length 14 is standard.",
+      "use": "A directional signal that often shifts a few bars ahead of a moving-average cross.",
+      "what": "The difference between the upward and downward vortex measures, which compare range crossings in each direction."
+     },
+     "id": "vortex_diff",
+     "liq": false,
+     "name": "Vortex VI+ − VI−",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1,
+     "edu": {
+      "caveats": "ATR bands ignore how tightly closes cluster, so they miss squeezes a deviation band would catch.",
+      "pairs": "Bollinger bandwidth, since the relationship between the two defines the squeeze, and a trend row for the break.",
+      "settings": "Length 20 with a 2 ATR multiple is the common arrangement.",
+      "use": "Half of the squeeze definition, and a straightforward band touch for fades.",
+      "what": "Where price sits between Keltner bands drawn from an average and an ATR multiple, with 1 at the upper band."
+     },
+     "id": "keltner_pos",
+     "liq": false,
+     "name": "Keltner position",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "ATR mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 4,
+     "edu": {
+      "caveats": "It registers a volatility spike more slowly than a deviation-based width.",
+      "pairs": "Bollinger bandwidth, since the gap between the two is itself the signal.",
+      "settings": "Length 20 and a 2 ATR multiple is standard.",
+      "use": "A volatility regime row that is steadier than its Bollinger counterpart.",
+      "what": "The width of the Keltner channel as a percentage of price, which reads ATR volatility through a channel."
+     },
+     "id": "keltner_width",
+     "liq": false,
+     "name": "Keltner width",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "ATR mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 95,
+     "edu": {
+      "caveats": "It is late by construction, since it rewards strength rather than value.",
+      "pairs": "Volume spike and a rising ADX, because a breakout without fuel tends to fail.",
+      "settings": "Length 20 is the conventional breakout channel; much longer windows describe major structure.",
+      "use": "Breakout rules read values near 95 or 5 as pressing one edge of the range.",
+      "what": "Where the close falls within the window's high-low channel, from 0 at the low to 100 at the high."
+     },
+     "id": "donchian_pos",
+     "liq": false,
+     "name": "Donchian position",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 5,
+     "edu": {
+      "caveats": "One wick can set the width for the whole window.",
+      "pairs": "The Donchian position row for the break, once the width says the market is coiled.",
+      "settings": "Length 20 is standard.",
+      "use": "A contraction screen, where a narrow channel alongside narrow bands suggests a spring being loaded.",
+      "what": "The window's high-low range as a percentage of price, which is the plainest volatility measure available."
+     },
+     "id": "donchian_width",
+     "liq": false,
+     "name": "Donchian width",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 2,
+     "edu": {
+      "caveats": "It is two-sided and cannot tell an upward storm from a downward one.",
+      "pairs": "A direction row, and ATR percentage, since the two disagree in informative ways.",
+      "settings": "Length 20 is standard.",
+      "use": "Volatility filtering without any band framing, and a useful input to position sizing.",
+      "what": "Realised volatility stated plainly: the spread of closes over the window, as a percentage of price."
+     },
+     "id": "stdev_pct",
+     "liq": false,
+     "name": "StDev %",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": -2,
+     "edu": {
+      "caveats": "It assumes the mean is meaningful, and after a regime change the reading can stay extreme while price continues in one direction.",
+      "pairs": "Liquidation volume, and the choppiness index so you only fade in quiet conditions.",
+      "settings": "Length 20 is standard; about two deviations is a band touch and three is rare.",
+      "use": "Mean reversion with a statistical frame, particularly when it lines up with a liquidation flush.",
+      "what": "The close expressed as a count of standard deviations away from its rolling mean."
+     },
+     "id": "zscore",
+     "liq": false,
+     "name": "Price Z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "σ"
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 60,
+     "edu": {
+      "caveats": "It lags a regime change by roughly half its window.",
+      "pairs": "ADX, which answers a similar question and disagrees in the interesting cases.",
+      "settings": "Length 14 is standard; readings above about 62 suggest chop and below about 38 suggest direction.",
+      "use": "The regime picker for a rule set: reversion rules in high readings, breakout rules in low ones.",
+      "what": "How much of the window's movement went into net travel rather than sideways noise."
+     },
+     "id": "choppiness",
+     "liq": false,
+     "name": "Choppiness Index",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 27,
+     "edu": {
+      "caveats": "It indicates that something is ending and never what begins, so a direction row has to accompany it.",
+      "pairs": "A directional spread or a Kijun cross to take the side once the bulge appears.",
+      "settings": "The sum length of 25 is conventional, and the usual signal is a bulge above 27 followed by a drop below 26.5.",
+      "use": "Direction is not in the reading: a bulge says the range structure behind the current move is failing.",
+      "what": "An oscillation of range expansion against range contraction, built from ratios of smoothed ranges."
+     },
+     "id": "mass_index",
+     "liq": false,
+     "name": "Mass Index",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "sum",
+       "label": "Sum window",
+       "max": 100,
+       "min": 10
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Bars with large wicks distort it, and wash volume in perpetual markets dilutes it.",
+      "pairs": "On-balance volume flow, since agreement between the two is real conviction.",
+      "settings": "Length 20 is standard; readings of about 0.05 are meaningful and 0.25 is strong.",
+      "use": "A trend health check, where a rising market with a negative reading is suspect.",
+      "what": "Volume-weighted close position summed over the window, which shows whether closes are landing near highs or lows."
+     },
+     "id": "cmf",
+     "liq": false,
+     "name": "Chaikin Money Flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "The units follow the accumulation line, so the sign and the cross travel between pairs and thresholds do not.",
+      "pairs": "A structure row such as a Donchian edge, where a flow divergence is worth acting on.",
+      "settings": "The 3 and 10 averages are fixed by the construction.",
+      "use": "Catches flow turning before price, both at zero crosses and as a divergence.",
+      "what": "The difference between two exponential averages of the accumulation and distribution line, so it measures the momentum of money flow."
+     },
+     "id": "chaikin_osc",
+     "liq": false,
+     "name": "Chaikin Oscillator",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It inherits every volume caveat that perpetual markets carry.",
+      "pairs": "Choose between this and the on-balance flow row rather than running both.",
+      "settings": "Length 20 is standard.",
+      "use": "Divergence hunting with slightly more nuance than on-balance volume, since partial bars count partially.",
+      "what": "How much the accumulation and distribution line has changed across the window, measured in bars of typical turnover."
+     },
+     "id": "ad_slope",
+     "liq": false,
+     "name": "A/D line flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "bars"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It has no direction, because volume expands on a dump just as readily as on a rally.",
+      "pairs": "A Donchian or N-bar high row for the break, plus a candle pattern.",
+      "settings": "12/26 mirrors the MACD lengths.",
+      "use": "A fuel gauge for breakouts, where a structure break is only taken while the reading is positive.",
+      "what": "The percentage spread between fast and slow averages of volume, so it shows whether turnover is expanding or drying up."
+     },
+     "id": "pvo",
+     "liq": false,
+     "name": "Volume oscillator (PVO)",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 200,
+     "edu": {
+      "caveats": "It is blunt and spiky, and funding times produce artefacts.",
+      "pairs": "Volume spike, which is the smoothed version and misses the single-bar events this one catches.",
+      "settings": "Length 10 is standard; a reading of a couple of hundred percent is a genuine event.",
+      "use": "An event filter that answers only whether something unusual is happening on the pair right now.",
+      "what": "The raw percentage change in volume against the same bar N periods back."
+     },
+     "id": "vol_roc",
+     "liq": false,
+     "name": "Volume ROC",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 1
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Breakouts fail often, so this row finds candidates and the rest of your rules qualify them.",
+      "pairs": "A volume row for fuel, and the choppiness index to avoid taking them inside a range.",
+      "settings": "Length 20 suits swing structure, and longer windows suit major structure.",
+      "use": "A clean breakout condition, since a value crossing above zero means price has cleared the prior high.",
+      "what": "The close measured against the highest high of the preceding window, as a percentage."
+     },
+     "id": "hh_dist",
+     "liq": false,
+     "name": "Distance to N-bar high",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Lookback",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Breakdowns fail as often as breakouts, and stop runs make them look more decisive than they are.",
+      "pairs": "Liquidation volume, since a breakdown with a cascade behind it is not yet a buying opportunity.",
+      "settings": "Length 20 is standard.",
+      "use": "Breakdown detection, or the inverse: requiring the value to stay positive as a health check on longs.",
+      "what": "The close measured against the lowest low of the preceding window, as a percentage."
+     },
+     "id": "ll_dist",
+     "liq": false,
+     "name": "Distance to N-bar low",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Lookback",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 1,
+     "edu": {
+      "caveats": "It describes one bar and nothing more.",
+      "pairs": "Volume spike, so a large body is matched with large turnover.",
+      "settings": "No parameters; the threshold depends on your timeframe, since one percent is large on 15 minutes and ordinary on a day.",
+      "use": "Confirms that an entry bar actually committed to a direction.",
+      "what": "The signed move from open to close on the current bar, as a percentage of price."
+     },
+     "id": "body_pct",
+     "liq": false,
+     "name": "Candle body %",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 3,
+     "edu": {
+      "caveats": "Those two readings imply opposite trades, so the regime decides and the count does not.",
+      "pairs": "The choppiness index, which says whether to fade a run or follow it.",
+      "settings": "No parameters; the value is capped at ten in each direction.",
+      "use": "Either an exhaustion read after a long run, or a persistence filter when a run of three suggests real pressure.",
+      "what": "A signed count of consecutive closes in the same direction, capped in both directions."
+     },
+     "id": "consec",
+     "liq": false,
+     "name": "Consecutive closes",
+     "params": [],
+     "unit": "bars"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0.5,
+     "edu": {
+      "caveats": "Rare on major pairs, and on an illiquid pair a gap is often just a wide spread print.",
+      "pairs": "Liquidation volume and a z-score for the stretch.",
+      "settings": "No parameters. Since crypto trades continuously, a real gap is a violent event rather than an overnight drift.",
+      "use": "Dislocation fades, especially where a gap arrives with liquidation prints and a rejection wick.",
+      "what": "The current bar's open against the previous close, as a percentage."
+     },
+     "id": "gap_pct",
+     "liq": false,
+     "name": "Open gap %",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is too lagging to time anything, so treat it as permission rather than a trigger.",
+      "pairs": "A fast trigger that fires inside the regime it defines.",
+      "settings": "25 and 13 are the conventional smoothing lengths, and the construction is deliberately slow.",
+      "use": "A regime line: above zero favours longs, below zero favours shorts, and a zero cross is rare enough to note.",
+      "what": "A double-smoothed momentum reading between -100 and 100, which combines direction with the quality of the move."
+     },
+     "id": "tsi",
+     "liq": false,
+     "name": "True Strength Index",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "long",
+       "label": "Long",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 13,
+       "int": true,
+       "key": "short",
+       "label": "Short",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -1.5,
+     "edu": {
+      "caveats": "Sharp does not mean reliable, and against a strong trend it will hook early and often.",
+      "pairs": "Liquidation volume for the flush, and the true strength index as a regime filter.",
+      "settings": "Length 9 is standard, with plus or minus 1.5 marking a genuine extreme and 2.5 being rare.",
+      "use": "Reversal timing, particularly when the line hooks back from beyond an extreme.",
+      "what": "A transform that remaps price position within its range onto a sharper scale, so turns appear as peaks rather than soft extremes."
+     },
+     "id": "fisher",
+     "liq": false,
+     "name": "Fisher Transform",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 3
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is noisy when ranges are tiny and means nothing without trend context.",
+      "pairs": "Up-volume share, since both ask who wins the close, and an EMA ribbon for direction.",
+      "settings": "Length 10 is standard.",
+      "use": "A conviction check: price climbing while this falls means rallies are being sold into.",
+      "what": "Where bars close within their own range, smoothed and scaled, so it reports whether buyers or sellers are finishing the work."
+     },
+     "id": "rvi",
+     "liq": false,
+     "name": "Relative Vigor Index",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "All that smoothing makes it late, so an intraday cross is usually stale by the time it prints.",
+      "pairs": "The Coppock curve, since agreement between them is a stronger signal than either alone.",
+      "settings": "10, 15, 20 and 30 with 10-bar smoothing is the daily-chart arrangement; scale the lengths down for intraday use.",
+      "use": "Swing regime work on higher timeframes, where a zero cross marks a cycle turn with less churn than a single rate of change.",
+      "what": "A weighted blend of four rate-of-change horizons into one smoothed momentum series."
+     },
+     "id": "kst",
+     "liq": false,
+     "name": "Know Sure Thing",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "r1",
+       "label": "ROC 1",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 15,
+       "int": true,
+       "key": "r2",
+       "label": "ROC 2",
+       "max": 60,
+       "min": 2
+      },
+      {
+       "def": 20,
+       "int": true,
+       "key": "r3",
+       "label": "ROC 3",
+       "max": 80,
+       "min": 2
+      },
+      {
+       "def": 30,
+       "int": true,
+       "key": "r4",
+       "label": "ROC 4",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 10,
+       "int": true,
+       "key": "s",
+       "label": "Smooth",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It was designed for bottoms, and its record on the sell side is poor.",
+      "pairs": "Liquidation volume, since capitulation prints with a turning curve describe a cycle low.",
+      "settings": "10 with 14 and 11 is the canonical arrangement; on crypto it works best on the higher timeframes.",
+      "use": "A move up out of negative territory following a long decline, which is the accumulation read it was designed for.",
+      "what": "A weighted average of two summed rate-of-change lengths, built to mark long-cycle lows."
+     },
+     "id": "coppock",
+     "liq": false,
+     "name": "Coppock Curve",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "wma",
+       "label": "WMA",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "r1",
+       "label": "ROC 1",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 11,
+       "int": true,
+       "key": "r2",
+       "label": "ROC 2",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Two derivations make it twice as twitchy, so it needs a trend filter around it.",
+      "pairs": "The RSI level itself, since one gives the level and the other the turn.",
+      "settings": "14 for the RSI and 14 for its average is a reasonable start; a shorter average flips sooner.",
+      "use": "Earlier than waiting for an RSI level, since a zero cross taken while RSI is still low marks the start of a turn.",
+      "what": "The gap between RSI and an average of RSI, so it measures the momentum of momentum."
+     },
+     "id": "rsi_ma_diff",
+     "liq": false,
+     "name": "RSI vs its MA",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "rsiLen",
+       "label": "RSI length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "maLen",
+       "label": "MA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It carries no timing information, so pair it with a trigger.",
+      "pairs": "The MACD histogram, since a rising line with falling bars flags a tiring move.",
+      "settings": "12/26 is standard. The signal length is carried for the shared shape but does not affect this series.",
+      "use": "A clean regime split, with the line above zero meaning the upward structure is intact.",
+      "what": "The MACD line against zero, which says whether the fast average sits above or below the slow one."
+     },
+     "id": "macd_line",
+     "liq": false,
+     "name": "MACD line",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      },
+      {
+       "def": 9,
+       "int": true,
+       "key": "signal",
+       "label": "Signal",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "One window gives one answer, so a reversal inside the window reads as flat.",
+      "pairs": "The regression distance row, since slope gives direction and distance gives stretch.",
+      "settings": "Length 20 is standard, and longer windows give the larger picture.",
+      "use": "A quantified trend filter, where a clearly positive slope is required before taking longs.",
+      "what": "How steeply the best-fit line through the window is rising or falling, as a percentage of price per bar."
+     },
+     "id": "linreg_slope",
+     "liq": false,
+     "name": "Regression slope",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%/bar"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": -2,
+     "edu": {
+      "caveats": "The line is recalculated every bar, so the anchor moves along with the stretch.",
+      "pairs": "The regression slope row, so stretches are only faded against an intact slope.",
+      "settings": "Length 20 is standard; the threshold needs calibrating to the pair's volatility.",
+      "use": "Trend-respecting dips, where a stretch below a rising line is the entry rather than a reason to worry.",
+      "what": "The gap between price and its regression line, as a percentage."
+     },
+     "id": "linreg_dist",
+     "liq": false,
+     "name": "Regression distance",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": -2,
+     "edu": {
+      "caveats": "A median moves in steps rather than smoothly, so expect small jumps in the reading itself.",
+      "pairs": "Liquidation volume, since a flush well below a median that has not moved is the wick worth examining.",
+      "settings": "Length 20 is standard.",
+      "use": "Reversion that is not dragged around by the very wicks it is trying to fade.",
+      "what": "The gap between price and the median close of the window, as a percentage."
+     },
+     "id": "median_dist",
+     "liq": false,
+     "name": "Median distance",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "The slope turns after price does, so it confirms rather than calls.",
+      "pairs": "Any reversion trigger, which should only fire when the slope favours the bounce.",
+      "settings": "An EMA of 20 measured over 5 bars is the default; a longer average and more bars make the read more strategic.",
+      "use": "An anti-chop filter, since there is little point acting on oscillators while the average is flat.",
+      "what": "The percentage change of an exponential average over the last N bars, which reports whether the average itself is moving."
+     },
+     "id": "ema_slope",
+     "liq": false,
+     "name": "EMA slope",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 200,
+       "min": 2
+      },
+      {
+       "def": 5,
+       "int": true,
+       "key": "bars",
+       "label": "Over bars",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "A score near zero only means transition, and direction has to come from somewhere else.",
+      "pairs": "An oscillator reset inside an ordered ribbon, which is the usual continuation entry.",
+      "settings": "The 8, 13, 21, 34 and 55 lengths are fixed; there is nothing to tune but the threshold.",
+      "use": "An extreme marks an established trend where pullbacks are tradeable with it, and a score leaving an extreme warns that the trend is unwinding.",
+      "what": "A stacking score for a five-length exponential ribbon, running from 100 when perfectly ordered to -100 when inverted."
+     },
+     "id": "ribbon",
+     "liq": false,
+     "name": "EMA ribbon score",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1.2,
+     "edu": {
+      "caveats": "It measures energy and not direction.",
+      "pairs": "The squeeze condition first, then this reading crossing above 1.2 as the release.",
+      "settings": "7 and 28 are the defaults, which is a week against a month in bars.",
+      "use": "A regime switch, where breakout rules want the reading above about 1.2 and reversion rules want it below 0.9.",
+      "what": "Recent average range against a longer average of the same measure, so a value above 1 means volatility is rising."
+     },
+     "id": "atr_ratio",
+     "liq": false,
+     "name": "ATR ratio (fast/slow)",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 28,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It says when and never which way, and the first release can be a false break.",
+      "pairs": "A momentum row for direction at the release, and the ATR ratio to confirm expansion.",
+      "settings": "Bollinger at 20 with 2 deviations against Keltner at 20 with a 1.5 ATR multiple is the standard definition.",
+      "use": "While it is on, the market is loading; the cross from on to off is the release, and that is when the break is tradeable.",
+      "what": "Reports whether the Bollinger bands sit entirely inside the Keltner channel, which means volatility is compressed."
+     },
+     "id": "squeeze_on",
+     "liq": false,
+     "name": "Squeeze (BB in KC)",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "bbLen",
+       "label": "BB length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "bbMult",
+       "label": "BB mult",
+       "max": 5,
+       "min": 0.5
+      },
+      {
+       "def": 20,
+       "int": true,
+       "key": "kcLen",
+       "label": "KC length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 1.5,
+       "int": false,
+       "key": "kcMult",
+       "label": "KC mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "Percentiles are relative, so the ninetieth rank on a quiet pair can still describe a small absolute move.",
+      "pairs": "The squeeze condition, which measures the same idea with bands, and liquidation pace at the high end.",
+      "settings": "A 20-bar deviation ranked over 100 bars is the default.",
+      "use": "Low readings suit breakout hunting and high readings suit fades, in units that compare across pairs.",
+      "what": "Where current volatility sits within its own recent history, as a percentile."
+     },
+     "id": "stdev_rank",
+     "liq": false,
+     "name": "Volatility percentile",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Stdev length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 100,
+       "int": true,
+       "key": "rank",
+       "label": "Rank window",
+       "max": 500,
+       "min": 20
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 2,
+     "edu": {
+      "caveats": "It reads one bar, so a cascade spread across five bars can slip past it.",
+      "pairs": "Volume spike, which reads the same event as a ratio, and liquidation volume, which says why the volume printed.",
+      "settings": "Length 20 is standard, where about 2 marks the top few percent of bars and 3 is climactic.",
+      "use": "Confirmation currency: a breakout or a washout on a high reading is worth more than the same event on an ordinary bar.",
+      "what": "How far the current bar's turnover lies from its recent average, counted in standard deviations."
+     },
+     "id": "vol_zscore",
+     "liq": false,
+     "name": "Volume z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Raw values vary widely with price and volume regimes, so absolute thresholds do not travel between pairs.",
+      "pairs": "Up-volume share, and Donchian breaks, where travel through a level on little volume is a genuine break.",
+      "settings": "Length 14 is standard; the scale depends on the pair, so the threshold needs calibrating.",
+      "use": "A path-of-least-resistance read, where a rising value suggests little resistance above and cheap continuation.",
+      "what": "The distance price travels for each unit of volume, scaled for readability."
+     },
+     "id": "eom",
+     "liq": false,
+     "name": "Ease of Movement",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Smooth",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 60,
+     "edu": {
+      "caveats": "A bar's whole volume takes the colour of its close, so nuance within the bar is lost.",
+      "pairs": "The relative vigour index, which asks the same question from closes, and liquidation imbalance for forced versus voluntary flow.",
+      "settings": "Length 14 is standard; 50 is balanced and a reading above 60 shows buying dominating.",
+      "use": "Divergence hunting, especially price making lows while the share climbs, which reads as accumulation into the flush.",
+      "what": "The proportion of turnover in the window that came from bars closing above their open."
+     },
+     "id": "upvol_share",
+     "liq": false,
+     "name": "Up-volume share",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 2,
+     "edu": {
+      "caveats": "It inherits the whole-bar colour convention beneath it, which normalising does not fix.",
+      "pairs": "Up-volume share, since one is windowed and the other cumulative, and agreement is conviction.",
+      "settings": "Length 20 is standard.",
+      "use": "Where the raw line's scale means nothing, a reading above 2 marks unusually aggressive accumulation.",
+      "what": "On-balance volume normalised against its own recent distribution, so flow pressure becomes comparable across pairs."
+     },
+     "id": "obv_zscore",
+     "liq": false,
+     "name": "OBV z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "In a sideways market they appear constantly, so the location carries the whole signal.",
+      "pairs": "The N-bar high and low distances, so they only count at an extreme, and liquidation volume.",
+      "settings": "A body of at most 10 percent of the range is the default threshold.",
+      "use": "After a stretch, a doji is the first sign that conviction is cracking.",
+      "what": "Reports a bar whose open and close are almost identical, so the bar was fought over and settled nowhere."
+     },
+     "id": "doji",
+     "liq": false,
+     "name": "Doji",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "bodyMaxPct",
+       "label": "Max body %",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "A hammer into support is evidence, while the same bar inside a collapse is just a pause.",
+      "pairs": "Liquidation volume and an extreme CCI reading.",
+      "settings": "The lower wick must be at least twice the body by default.",
+      "use": "The reversal signature to look for when a forced sell-off is being absorbed.",
+      "what": "A bar with a long lower wick and a small body near its high, so a sell-off was rejected inside the bar."
+     },
+     "id": "hammer",
+     "liq": false,
+     "name": "Hammer",
+     "params": [
+      {
+       "def": 2,
+       "int": false,
+       "key": "ratio",
+       "label": "Wick/body min",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "The location rule is the same as for the hammer: at resistance it means something, mid-collapse it does not.",
+      "pairs": "Liquidation imbalance on the side being squeezed, and Williams %R near its upper threshold.",
+      "settings": "The upper wick must be at least twice the body by default.",
+      "use": "Fades of a short squeeze, where a spike gets sold back inside the same bar.",
+      "what": "The inverse of a hammer: a long upper wick with the body near the low, so a rally was sold within the bar."
+     },
+     "id": "shooting_star",
+     "liq": false,
+     "name": "Shooting star",
+     "params": [
+      {
+       "def": 2,
+       "int": false,
+       "key": "ratio",
+       "label": "Wick/body min",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Late in a long move, this level of conviction often marks the exhaustion bar.",
+      "pairs": "Volume z-score for real turnover behind it, and the ribbon for direction.",
+      "settings": "A body of at least 85 percent of the range is the default.",
+      "use": "A conviction bar for continuation entries in the direction of the trend.",
+      "what": "A bar with almost no wick, reported as 1 for bullish and -1 for bearish, so one side owned the whole range."
+     },
+     "id": "marubozu",
+     "liq": false,
+     "name": "Marubozu",
+     "params": [
+      {
+       "def": 85,
+       "int": true,
+       "key": "bodyMinPct",
+       "label": "Min body %",
+       "max": 100,
+       "min": 50
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "The pattern has no direction of its own, so the close decides.",
+      "pairs": "Close position for the verdict, and liquidation counts for the cause.",
+      "settings": "No parameters.",
+      "use": "A volatility event marker, where the side the bar closes on usually carries the next few bars.",
+      "what": "A bar whose range covers the whole of the previous bar's range, so both sides ran their stops inside one candle."
+     },
+     "id": "outside_bar",
+     "liq": false,
+     "name": "Outside bar",
+     "params": [],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "By the third bar the move is already several bars old, so any entry needs a plan for the pullback.",
+      "pairs": "A regression slope turning positive, and a low volatility percentile at the start.",
+      "settings": "Three bars with bodies of at least 55 percent of range is the default.",
+      "use": "A trend starting out of a base, or a warning of overextension when the pattern appears far from the mean.",
+      "what": "Several consecutive strong-bodied bars closing higher, which reads as sustained buying rather than one spike."
+     },
+     "id": "three_soldiers",
+     "liq": false,
+     "name": "Soldiers (bull run)",
+     "params": [
+      {
+       "def": 3,
+       "int": true,
+       "key": "n",
+       "label": "Candles",
+       "max": 5,
+       "min": 2
+      },
+      {
+       "def": 55,
+       "int": true,
+       "key": "minBodyPct",
+       "label": "Min body %",
+       "max": 95,
+       "min": 10
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "It is late by construction, and in a range the third bar is often the local low.",
+      "pairs": "Liquidation volume on the last bar, which turns it into a reversal watch.",
+      "settings": "Three bars with bodies of at least 55 percent of range is the default.",
+      "use": "Confirmation of a breakdown, or a capitulation marker when liquidation volume spikes on the final bar.",
+      "what": "The mirror of the soldiers: several consecutive strong-bodied bars closing lower."
+     },
+     "id": "three_crows",
+     "liq": false,
+     "name": "Crows (bear run)",
+     "params": [
+      {
+       "def": 3,
+       "int": true,
+       "key": "n",
+       "label": "Candles",
+       "max": 5,
+       "min": 2
+      },
+      {
+       "def": 55,
+       "int": true,
+       "key": "minBodyPct",
+       "label": "Min body %",
+       "max": 95,
+       "min": 10
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 60,
+     "edu": {
+      "caveats": "One bar of rejection is not a top, so look for it at a stretched level.",
+      "pairs": "Distance to the N-bar high near zero, and liquidation imbalance on the side being squeezed.",
+      "settings": "No parameters; the threshold does the work, and 60 percent or more means rejection dominates the bar.",
+      "use": "A continuous alternative to the shooting star, where you set your own rejection threshold.",
+      "what": "The upper wick as a percentage of the bar's range, which measures the share of the bar given back from its high."
+     },
+     "id": "wick_upper",
+     "liq": false,
+     "name": "Upper wick %",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 60,
+     "edu": {
+      "caveats": "In a genuine breakdown the first flush that gets bought back is often flushed again.",
+      "pairs": "Liquidation volume, and the median distance row for a flush below an unmoved median.",
+      "settings": "No parameters, and 60 percent or more means most of the bar is a flush that was bought back.",
+      "use": "The hammer pattern turned into a dial, so the threshold can be tuned to the pair.",
+      "what": "The lower wick as a percentage of the bar's range, which is how much of a sell-off was bought back."
+     },
+     "id": "wick_lower",
+     "liq": false,
+     "name": "Lower wick %",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 2,
+     "edu": {
+      "caveats": "Readings on a single bar are spiky by nature, which is the purpose of the measure.",
+      "pairs": "ATR percentage, the smoothed version, for comparing this bar with normal conditions.",
+      "settings": "No parameters.",
+      "use": "Either an event detector when the reading is high or a quiet filter while it is low.",
+      "what": "The span from high to low on the current bar, as a percentage of price, with no smoothing."
+     },
+     "id": "range_pct",
+     "liq": false,
+     "name": "Bar range %",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Compression predicts expansion and never direction.",
+      "pairs": "The squeeze condition, so two compression measures agree, and the break itself for direction.",
+      "settings": "N of 7 is the conventional choice, and the value is available for any N in the allowed range.",
+      "use": "Breakout timing, since a narrow bar inside a squeeze marks the tightest point of the coil.",
+      "what": "Reports whether the current bar has the tightest range out of the last N bars."
+     },
+     "id": "nr7",
+     "liq": false,
+     "name": "Narrow range (NR-n)",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "n",
+       "label": "Lookback",
+       "max": 20,
+       "min": 3
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "Two bars are thin evidence, so the third bar either confirms it or ruins it.",
+      "pairs": "Liquidation volume on the first bar, and the lower wick measure on both.",
+      "settings": "The lows must match within 0.1 percent by default; widen the tolerance on volatile pairs.",
+      "use": "A reversal read at a tested low, where the second test holding plus a colour flip says the level is real.",
+      "what": "Two consecutive bars whose lows match closely, the first closing lower and the second higher, so one level was defended twice."
+     },
+     "id": "tweezer_bottom",
+     "liq": false,
+     "name": "Tweezer bottom",
+     "params": [
+      {
+       "def": 0.1,
+       "int": false,
+       "key": "tolPct",
+       "label": "Low match %",
+       "max": 1,
+       "min": 0.01
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "edu": {
+      "caveats": "A strong trend will run straight through it, so a regime filter is essential.",
+      "pairs": "The EMA ribbon, so the fade is only taken against a tangled or bearish stack, and the shooting star.",
+      "settings": "The highs must match within 0.1 percent by default.",
+      "use": "Fading a squeeze into a defended level, alongside evidence of who was being liquidated.",
+      "what": "Two consecutive bars whose highs match closely, the first closing higher and the second lower, so one level rejected price twice."
+     },
+     "id": "tweezer_top",
+     "liq": false,
+     "name": "Tweezer top",
+     "params": [
+      {
+       "def": 0.1,
+       "int": false,
+       "key": "tolPct",
+       "label": "High match %",
+       "max": 1,
+       "min": 0.01
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 20,
+     "edu": {
+      "caveats": "It only means something when the bar actually travelled, so gate it with the range measure.",
+      "pairs": "The outside bar row, where this decides which side of the stop run won, and most other patterns.",
+      "settings": "No parameters.",
+      "use": "A qualifier for any other signal bar, since a close near the top or bottom of the range carries its conviction forward.",
+      "what": "Where the bar closed within its own range, from 0 at the low to 100 at the high."
+     },
+     "id": "close_pos",
+     "liq": false,
+     "name": "Close position in bar",
+     "params": [],
+     "unit": "%"
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 100000,
+     "edu": {
+      "caveats": "The archive only fills while a live feed is running, because no historical endpoint exists, so a young install has little to compare against.",
+      "pairs": "An oscillator extreme and a rejection wick, which supply confirmation and timing.",
+      "settings": "A 5-minute window is the default, and the threshold has to be calibrated to the pair, since six figures is large on a small pair and ordinary on a major.",
+      "use": "The primary cascade detector: a spike while price is stretched from its volume-weighted anchor describes the reversal this family exists to find.",
+      "what": "The dollar total of forced liquidations on the pair over the last N minutes, taken from the local print archive."
+     },
+     "id": "liq_volume",
+     "liq": true,
+     "name": "Liquidation volume",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "USD"
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 5,
+     "edu": {
+      "caveats": "Counts scale with pair size, and the archive shares the young-install limitation of the volume measure.",
+      "pairs": "The liquidation volume row, since the two together separate a single large exit from a retail grind.",
+      "settings": "A 5-minute window is the default, and five or more prints is a cluster rather than a stray stop.",
+      "use": "Cluster detection, where many prints with moderate volume read as a grinding squeeze rather than a single flush.",
+      "what": "The number of separate liquidation prints in the window, which distinguishes a crowd from a single large position."
+     },
+     "id": "liq_count",
+     "liq": true,
+     "name": "Liquidation prints",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": ""
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 50,
+     "edu": {
+      "caveats": "Readings near zero describe a two-sided washout, which is usually the case to leave alone.",
+      "pairs": "Volume for size, this row for direction, and a wick pattern for timing.",
+      "settings": "A 5-minute window is the default, and beyond about 50 in either direction the cascade is clearly one-sided.",
+      "use": "Supplies direction once the volume measure has established that a cascade is happening.",
+      "what": "Which side of the book is being liquidated, running from -100 when only shorts are liquidated to 100 when only longs are."
+     },
+     "id": "liq_imbalance",
+     "liq": true,
+     "name": "Liquidation imbalance",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "%"
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 50000,
+     "edu": {
+      "caveats": "One global threshold cannot work across pairs with different typical position sizes.",
+      "pairs": "A low print count alongside a high maximum, which is the signature of one position being closed out.",
+      "settings": "A 5-minute window is the default, and the threshold needs calibrating per pair because typical position sizes differ enormously.",
+      "use": "Detection of a single forced exit, since one very large print often marks the extreme of a move where a series of small prints would not.",
+      "what": "The largest single liquidation print in the window."
+     },
+     "id": "liq_max",
+     "liq": true,
+     "name": "Largest liquidation",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "USD"
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 3,
+     "edu": {
+      "caveats": "Ratios misbehave when the base window is nearly empty, so an absolute floor on volume belongs alongside it.",
+      "pairs": "A liquidation volume floor below, and a hammer above, which quantifies the exhaustion reversal.",
+      "settings": "A 5-minute window puts the last five minutes against the five minutes before it.",
+      "use": "Tells you whether a cascade is building or exhausting, with a falling ratio after a spike being the exhaustion read.",
+      "what": "Liquidation volume in the current window divided by the volume in the window before it, capped at 99."
+     },
+     "id": "liq_pace",
+     "liq": true,
+     "name": "Liquidation acceleration",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 60,
+       "min": 1
+      }
+     ],
+     "unit": "×"
+    }
+   ],
+   "ok": true,
+   "timeframes": [
+    "1m",
+    "3m",
+    "5m",
+    "15m",
+    "30m",
+    "1h",
+    "4h",
+    "1d"
+   ]
+  }
+ },
+ "GET /api/state": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "accumulated": 0,
+   "apiHealth": null,
+   "avgDurMs": "<volatile>",
+   "best": 0,
+   "botInstances": [],
+   "bots": [
+    {
+     "configNamespace": "root",
+     "created": false,
+     "ctxs": [],
+     "enabled": false,
+     "haltedIn": [],
+     "id": "bot1",
+     "name": "Liq Scalper",
+     "note": "Trades the bounce after a wave of liquidations.",
+     "running": false,
+     "side": {
+      "label": "both",
+      "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
+     },
+     "stats": null,
+     "status": "active",
+     "symbolScope": {
+      "kind": "watched"
+     },
+     "type": "liq-scalper"
+    },
+    {
+     "configNamespace": "root",
+     "created": true,
+     "ctx": "env:futures",
+     "ctxs": [
+      "env:futures"
+     ],
+     "enabled": false,
+     "haltReason": null,
+     "haltedIn": [],
+     "id": "bot1",
+     "name": "Liq Scalper",
+     "note": "Trades the bounce after a wave of liquidations.",
+     "running": false,
+     "side": {
+      "label": "both",
+      "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
+     },
+     "stats": {
+      "closedTrades": 0,
+      "mode": null,
+      "openPositions": 0,
+      "pnlHistory": {
+       "accountingPendingTrades": 0,
+       "available": false,
+       "feeUnknownTrades": 0,
+       "pendingTrades": 0,
+       "period": "all-available",
+       "readHeadline": null,
+       "readIncomplete": false,
+       "source": "exchange-history",
+       "unpricedTrades": 0,
+       "unverifiedTrades": 0,
+       "withheld": false,
+       "withheldSymbols": []
+      },
+      "realizedPnl": null,
+      "running": false,
+      "watchedCount": 0,
+      "winRate": null
+     },
+     "status": "active",
+     "symbolScope": {
+      "kind": "watched"
+     },
+     "type": "liq-scalper"
+    },
+    {
+     "configNamespace": "tvSignal",
+     "created": false,
+     "ctx": "env:futures",
+     "ctxs": [
+      "env:futures"
+     ],
+     "enabled": false,
+     "haltedIn": [
+      "env:futures"
+     ],
+     "id": "bot2",
+     "name": "TV Signal",
+     "note": "Opens trades when your TradingView alerts fire, then averages in, takes profit and stops out for you.",
+     "running": false,
+     "side": {
+      "label": "both",
+      "title": "“TV Signal” opens both directions. This is that bot's own setting, not any other bot's."
+     },
+     "stats": {
+      "closedTrades": 0,
+      "mode": null,
+      "openPositions": 0,
+      "realizedPnl": 0,
+      "running": false,
+      "watchedCount": 0,
+      "winRate": 0
+     },
+     "status": "active",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "tv-signal"
+    },
+    {
+     "configNamespace": "hedgeAttach",
+     "created": false,
+     "ctxs": [],
+     "enabled": false,
+     "haltedIn": [],
+     "id": "bot3",
+     "name": "Hedge Bot",
+     "note": "Hedges any position on the exchange, manual trades included. Set up on its own page.",
+     "running": false,
+     "side": {
+      "label": "",
+      "title": "The Hedge Bot has no direction of its own — it hedges whichever way the position it is attached to runs."
+     },
+     "stats": null,
+     "status": "active",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "hedge-attach"
+    },
+    {
+     "configNamespace": "grid",
+     "created": false,
+     "ctx": "env:futures",
+     "ctxs": [
+      "env:futures"
+     ],
+     "enabled": false,
+     "haltedIn": [],
+     "id": "bot5",
+     "name": "Grid",
+     "note": "Buys and sells across a price range you choose.",
+     "running": false,
+     "side": {
+      "label": "",
+      "title": "A grid's direction belongs to each grid — every grid card names its own."
+     },
+     "stats": {
+      "closedTrades": 0,
+      "mode": null,
+      "openPositions": 0,
+      "realizedPnl": 0,
+      "running": false,
+      "watchedCount": 0,
+      "winRate": 0
+     },
+     "status": "active",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "grid"
+    },
+    {
+     "configNamespace": "strategyBuilder",
+     "created": false,
+     "ctxs": [],
+     "enabled": false,
+     "haltedIn": [],
+     "id": "bot6",
+     "name": "Strategy Builder",
+     "note": "Build entry rules from indicators. The desk handles each trade after it opens.",
+     "running": false,
+     "side": {
+      "label": "both",
+      "title": "The Strategy Builder opens both directions. This is that bot's own setting, not any other bot's."
+     },
+     "stats": null,
+     "status": "active",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "strategy-builder"
+    },
+    {
+     "configNamespace": "manualBot",
+     "created": false,
+     "ctxs": [],
+     "enabled": false,
+     "haltedIn": [],
+     "id": "bot90",
+     "name": "Manual Bot",
+     "note": "Looks after positions you opened yourself on the exchange: averaging in, take profit and stop loss. While it is off, no bot touches a position it did not open.",
+     "running": false,
+     "side": {
+      "label": "picks up both",
+      "title": "The Manual Bot picks up positions you opened yourself: long or short, on any pair, including ones listed after you set this. This decides what it TAKES ON. Anything it already manages keeps its ladder and its exits until it closes, whatever you change here."
+     },
+     "stats": null,
+     "status": "active",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "manual"
+    }
+   ],
+   "closed": [],
+   "closest": [],
+   "closestUnpriced": [],
+   "closestVolatility": [],
+   "contexts": [
+    {
+     "accountId": "<volatile>",
+     "accountLabel": "env keys",
+     "accountLocked": null,
+     "bitunixMultiTrade": [],
+     "bots": 1,
+     "botsRunning": 0,
+     "deals": 0,
+     "equity": null,
+     "feedHealth": "stale",
+     "key": "env:futures",
+     "keysAccountId": "<volatile>",
+     "label": "Futures USDT",
+     "lastUniverseRefresh": "<volatile>",
+     "liqPrints": 0,
+     "marginPct": null,
+     "market": "futures",
+     "noTrade": true,
+     "parkReason": null,
+     "primary": true,
+     "refreshPending": false,
+     "venue": null,
+     "walletBalance": null,
+     "watched": []
+    }
+   ],
+   "ctx": "env:futures",
+   "dayPnl": 0,
+   "dayPnlUnpriced": 0,
+   "dayPnlWithheld": null,
+   "dealMarket": "futures",
+   "entryGate": {
+    "accountLabel": "env keys",
+    "checkedAt": "<volatile>",
+    "ctx": "env:futures",
+    "managingExisting": true,
+    "reasons": [],
+    "state": "open"
+   },
+   "entryRefusalSummaries": [],
+   "equity": 0,
+   "equityCurve": "<volatile>",
+   "equityCurveUsdt": "<volatile>",
+   "equityWeek": [],
+   "equityWeekUsdt": [],
+   "exchangeOnlyPositions": [],
+   "feed": [],
+   "filteredOut": [],
+   "filteredOutCount": 0,
+   "flags": {
+    "asterVenue": true,
+    "dcaStyles": true,
+    "marketCapAudit": false,
+    "terminal": true,
+    "terminalTicket": true
+   },
+   "frozenHistoricalCustody": [],
+   "funding": null,
+   "gridListCount": 0,
+   "hedgeAccountingNote": null,
+   "hedgeCaution": null,
+   "hedgeDiagnostic": null,
+   "hedgeInformation": null,
+   "hedgeOnlyPositions": [],
+   "hedgeStubbed": true,
+   "hedgeUnavailableReason": "Hedge Bot requires a live Bybit perpetual context; no executable hedge service is running here.",
+   "heldPrimaryCustody": [],
+   "hostCpus": 16,
+   "idleCount": 0,
+   "lastUniverseRefresh": "<volatile>",
+   "liqActive": false,
+   "liveAccounts": [
+    {
+     "id": "env",
+     "label": "env keys"
+    }
+   ],
+   "marginUsedPct": null,
+   "marginUsedUsd": null,
+   "maxContexts": 8,
+   "maxOlbBots": 30,
+   "maxOpen": 0,
+   "maxOpenDetail": {
+    "accountCap": null,
+    "binding": "none",
+    "botCapacity": 0,
+    "bots": [],
+    "configuredBotCapacity": 0,
+    "configuredBots": [],
+    "effective": 0
+   },
+   "maxTvBots": 10,
+   "mode": null,
+   "multiAccount": true,
+   "multiAccountVerified": false,
+   "multiContext": false,
+   "nativeCoreAuthority": {
+    "authorizationReady": null,
+    "authorizationReason": null,
+    "build": null,
+    "counts": {
+     "bands": {
+      "core": 0,
+      "unavailable": 0
+     },
+     "hedgeTick": {
+      "core": 0,
+      "unavailable": 0
+     },
+     "hedgeTickFinish": {
+      "core": 0,
+      "unavailable": 0
+     },
+     "lifecycle.tick.decision": {
+      "core": 0,
+      "unavailable": 0
+     },
+     "liqEntry": {
+      "core": 0,
+      "unavailable": 0
+     },
+     "trigger": {
+      "core": 0,
+      "unavailable": 0
+     }
+    },
+    "enabled": true,
+    "lastUnavailableAt": "<volatile>",
+    "lastUnavailableReason": null,
+    "protocolVersion": null,
+    "ready": false,
+    "reason": "<mentions the data folder>",
+    "restartCount": 0,
+    "workerChannel": "native"
+   },
+   "nativeCoreShadow": {
+    "compared": 0,
+    "enabled": false,
+    "lastMismatchAt": "<volatile>",
+    "mismatched": 0,
+    "workerState": "disabled"
+   },
+   "nativeUniverseWarmFailure": null,
+   "nextUniverseRefresh": "<volatile>",
+   "noLiqCoverage": [],
+   "noLiqCoverageCount": 0,
+   "notRunningReason": null,
+   "notSubscribed": [],
+   "notSubscribedCount": 0,
+   "observations": {
+    "fired24h": 0,
+    "observed24h": 0
+   },
+   "olbBots": [],
+   "olbSignals": [],
+   "openCount": 0,
+   "pairFilterCapability": {
+    "active": [
+     {
+      "field": "minLeverage",
+      "label": "Min pair leverage"
+     },
+     {
+      "field": "minPositionSizeUsd",
+      "label": "Limit order capacity"
+     },
+     {
+      "field": "minMarketOrderSizeUsd",
+      "label": "Market order capacity"
+     },
+     {
+      "field": "maxFundingAbs",
+      "label": "Max funding rate"
+     },
+     {
+      "field": "excludeStTagged",
+      "label": "Exclude ST-tagged"
+     },
+     {
+      "field": "excludeDelisting",
+      "label": "Exclude delisted"
+     },
+     {
+      "field": "max4hMovePct",
+      "label": "Max 4h move"
+     },
+     {
+      "field": "max30dMovePct",
+      "label": "Max 30d move"
+     }
+    ],
+    "stale": [],
+    "summary": "Running on Bybit: Min pair leverage, Limit order capacity, Market order capacity, Max funding rate, Exclude ST-tagged, Exclude delisted, Max 4h move, Max 30d move.",
+    "unavailable": [],
+    "venue": "Bybit"
+   },
+   "pairFilterCategories": [
+    "Main (regular crypto)",
+    "Innovation Zone",
+    "Stock",
+    "ETF",
+    "Commodity",
+    "Forex",
+    "Pre-Market",
+    "New listing (≤30d)"
+   ],
+   "pairFilterSupport": {},
+   "pairFilterVenue": "Bybit",
+   "pendingAdoptions": [],
+   "pendingEntries": [],
+   "pnl": {
+    "closedTrades": 0,
+    "deployed": 0,
+    "gross": 0,
+    "netProfit": 0,
+    "profitFactor": 0,
+    "unrealized": 0,
+    "winRate": 0
+   },
+   "pnlByMarket": {},
+   "pnlReadStatus": null,
+   "pnlSource": "local",
+   "pnlSourceLabel": null,
+   "posStream": {
+    "accel": null,
+    "checkEveryMs": "<volatile>",
+    "counts": null,
+    "health": "off",
+    "killSwitch": false,
+    "lastMsgAt": "<volatile>",
+    "topics": [],
+    "why": "not started"
+   },
+   "positions": [],
+   "rebootRecovery": null,
+   "recentOpens": [],
+   "refreshFloorMin": 10,
+   "refreshMin": 60,
+   "refreshPending": false,
+   "riskLimits": [],
+   "runAccountId": "<volatile>",
+   "runBookMarket": "futures",
+   "runCtx": "env:futures",
+   "runMarket": "futures",
+   "runMarketLabel": "Futures USDT",
+   "sbActive": false,
+   "sbClosest": [],
+   "settings": {
+    "__botCtx": "bot-ctx-v1",
+    "__botFrame": "bot-frame-v1",
+    "__botFrame2": "bot-frame-v2",
+    "__contextBotSlots": "context-bot-slots-v1",
+    "__contextSlotRetiredCleanup": "context-slot-retired-cleanup-v1",
+    "__contexts": "contexts-v1",
+    "__dealOverrideRekey": "deal-override-ctx-key-v1",
+    "__etfCategory": "etf-category-v1",
+    "__hedgeBotName": "hedge-bot-name-v1",
+    "__hedgeDecisions": "hedge-decisions-v1",
+    "__isolationRetired": "isolation-retired-v1",
+    "__liqSourceOverlaySeeded": [
+     "env:futures"
+    ],
+    "__manualAdoptScope": "manual-adopt-scope-v1",
+    "__manualBot": "manual-bot-v1",
+    "__marketMarginCap": "market-margin-used-v1",
+    "__olbOwnFilters": "olb-own-filters-v1",
+    "__profile": "scalper100-v2",
+    "__retire63": true,
+    "__retireGate": "retire-dca-gate-v1",
+    "__retireHedgeLeverage": "retire-hedge-leverage-v1",
+    "__retireHedgeRetrace": "retire-hedge-retrace-v1",
+    "__retireSurfaces": "retire-surfaces-v1",
+    "__tpScaleFix": "tpscale-v1",
+    "__tpTrailingSource": "tp-trailing-source-v1",
+    "__unconfigured": true,
+    "__v": 8,
+    "botConfigs": {
+     "aiStrategy": {
+      "model": "claude-opus-4-8"
+     },
+     "credits": {
+      "dailyUsdCap": 5,
+      "enforce": true,
+      "markup": 3,
+      "mode": "owner",
+      "monthlyUsdCap": 50,
+      "packages": [
+       {
+        "credits": 500,
+        "usd": 5
+       },
+       {
+        "credits": 1100,
+        "usd": 10
+       },
+       {
+        "credits": 3000,
+        "usd": 25
+       },
+       {
+        "credits": 6500,
+        "usd": 50
+       }
+      ],
+      "rewards": {
+       "discord": 100,
+       "referral": 500,
+       "tweet": 250
+      }
+     },
+     "grid": {
+      "defaults": {
+       "levels": 12,
+       "leverage": 5,
+       "orderQuote": 20,
+       "spacing": "geometric"
+      }
+     },
+     "hedgeAttach": {
+      "autoAttach": false,
+      "blacklist": []
+     },
+     "manualBot": {
+      "__unconfigured": true,
+      "adoption": {
+       "pairScope": "all",
+       "pairs": [],
+       "side": "both"
+      },
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "longBandPct": 0,
+       "manualPairs": [],
+       "maxOpenPairs": 50,
+       "maxPerSide": 50,
+       "minLiqUsd": 0,
+       "pairMode": "manual",
+       "shortBandPct": 0,
+       "side": "both",
+       "sizeType": "dollar",
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "filters": {
+       "blacklist": []
+      },
+      "strategy": {
+       "baseOrderQuote": 10,
+       "dcaDeviation": 8,
+       "dcaMaxResting": 3,
+       "dcaMultiplier": 2,
+       "dcaNumOrders": 3,
+       "dcaSizeType": "dollar",
+       "dcaStepScale": 2,
+       "firstDcaUsd": 10,
+       "levels": [
+        8,
+        24,
+        56
+       ],
+       "slPct": 5,
+       "takerFeePct": 0,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     },
+     "strategyBuilder": {
+      "__unconfigured": true,
+      "cooldownSec": 900,
+      "def": {
+       "long": [],
+       "short": []
+      },
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "longBandPct": 2,
+       "manualPairs": [],
+       "maxOpenPairs": 2,
+       "maxPerSide": 2,
+       "minLiqUsd": 0,
+       "pairMode": "manual",
+       "shortBandPct": 2,
+       "side": "both",
+       "sizeType": "dollar",
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "evalSec": 20,
+      "filters": {
+       "blacklist": []
+      },
+      "pairs": [],
+      "strategy": {
+       "baseOrderQuote": 10,
+       "dcaDeviation": 8,
+       "dcaMaxResting": 3,
+       "dcaMultiplier": 2,
+       "dcaNumOrders": 3,
+       "dcaSizeType": "pctEntry",
+       "dcaStepScale": 2,
+       "firstDcaUsd": 100,
+       "levels": [
+        8,
+        24,
+        56
+       ],
+       "slPct": 5,
+       "takerFeePct": 0,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     },
+     "tvSignal": {
+      "__unconfigured": true,
+      "cooldownSec": 300,
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "longBandPct": 2,
+       "manualPairs": [],
+       "maxOpenPairs": 2,
+       "maxPerSide": 2,
+       "minLiqUsd": 0,
+       "pairMode": "auto",
+       "shortBandPct": 2,
+       "side": "both",
+       "sizeType": "dollar",
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "entryMode": "signal",
+      "filters": {
+       "blacklist": []
+      },
+      "secret": "<volatile>",
+      "strategy": {
+       "baseOrderQuote": 10,
+       "dcaDeviation": 8,
+       "dcaMaxResting": 3,
+       "dcaMultiplier": 2,
+       "dcaNumOrders": 3,
+       "dcaSizeType": "pctEntry",
+       "dcaStepScale": 2,
+       "firstDcaUsd": 100,
+       "levels": [
+        8,
+        24,
+        56
+       ],
+       "slPct": 5,
+       "takerFeePct": 0,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     }
+    },
+    "bots": [
+     {
+      "configNamespace": "root",
+      "created": true,
+      "ctx": "env:futures",
+      "enabled": false,
+      "id": "bot1",
+      "name": "Liq Scalper",
+      "symbolScope": {
+       "kind": "watched"
+      },
+      "type": "liq-scalper"
+     },
+     {
+      "configNamespace": "tvSignal",
+      "created": false,
+      "enabled": false,
+      "id": "bot2",
+      "name": "TV Signal",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "tv-signal"
+     },
+     {
+      "configNamespace": "hedgeAttach",
+      "created": false,
+      "enabled": false,
+      "id": "bot3",
+      "name": "Hedge Bot",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "hedge-attach"
+     },
+     {
+      "configNamespace": "aiStrategy",
+      "created": false,
+      "enabled": false,
+      "id": "bot4",
+      "name": "AI Strategy",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "ai-strategy"
+     },
+     {
+      "configNamespace": "grid",
+      "created": false,
+      "enabled": false,
+      "id": "bot5",
+      "name": "Grid",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "grid"
+     },
+     {
+      "configNamespace": "strategyBuilder",
+      "created": false,
+      "enabled": false,
+      "id": "bot6",
+      "name": "Strategy Builder",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "strategy-builder"
+     },
+     {
+      "configNamespace": "manualBot",
+      "created": false,
+      "enabled": false,
+      "id": "bot90",
+      "name": "Manual Bot",
+      "symbolScope": {
+       "kind": "none"
+      },
+      "type": "manual"
+     }
+    ],
+    "contexts": {
+     "env:futures": {
+      "botConfigs": {
+       "hedgeAttach": {
+        "autoAttach": false,
+        "blacklist": []
+       },
+       "manualBot": {
+        "__unconfigured": true,
+        "adoption": {
+         "pairScope": "all",
+         "pairs": [],
+         "side": "both"
+        },
+        "entry": {
+         "entrySizeUsd": 20,
+         "leverage": 3,
+         "longBandPct": 0,
+         "manualPairs": [],
+         "maxOpenPairs": 50,
+         "maxPerSide": 50,
+         "minLiqUsd": 0,
+         "pairMode": "manual",
+         "shortBandPct": 0,
+         "side": "both",
+         "sizeType": "dollar",
+         "vwmaPeriod": 5,
+         "vwmaTimeframe": "1m"
+        },
+        "filters": {
+         "blacklist": []
+        },
+        "strategy": {
+         "baseOrderQuote": 10,
+         "dcaDeviation": 8,
+         "dcaMaxResting": 3,
+         "dcaMultiplier": 2,
+         "dcaNumOrders": 3,
+         "dcaSizeType": "dollar",
+         "dcaStepScale": 2,
+         "firstDcaUsd": 10,
+         "levels": [
+          8,
+          24,
+          56
+         ],
+         "slPct": 5,
+         "takerFeePct": 0,
+         "tpPct": 0.7,
+         "tpType": "fixed"
+        }
+       },
+       "strategyBuilder": {
+        "__unconfigured": true,
+        "cooldownSec": 900,
+        "def": {
+         "long": [],
+         "short": []
+        },
+        "entry": {
+         "entrySizeUsd": 20,
+         "leverage": 3,
+         "longBandPct": 2,
+         "manualPairs": [],
+         "maxOpenPairs": 2,
+         "maxPerSide": 2,
+         "minLiqUsd": 0,
+         "pairMode": "manual",
+         "shortBandPct": 2,
+         "side": "both",
+         "sizeType": "dollar",
+         "vwmaPeriod": 5,
+         "vwmaTimeframe": "1m"
+        },
+        "evalSec": 20,
+        "filters": {
+         "blacklist": []
+        },
+        "pairs": [],
+        "strategy": {
+         "baseOrderQuote": 10,
+         "dcaDeviation": 8,
+         "dcaMaxResting": 3,
+         "dcaMultiplier": 2,
+         "dcaNumOrders": 3,
+         "dcaSizeType": "pctEntry",
+         "dcaStepScale": 2,
+         "firstDcaUsd": 100,
+         "levels": [
+          8,
+          24,
+          56
+         ],
+         "slPct": 5,
+         "takerFeePct": 0,
+         "tpPct": 0.7,
+         "tpType": "fixed"
+        }
+       },
+       "tvSignal": {
+        "entry": {
+         "entrySizeUsd": 20,
+         "leverage": 3,
+         "longBandPct": 2,
+         "manualPairs": [],
+         "maxOpenPairs": 2,
+         "maxPerSide": 2,
+         "minLiqUsd": 0,
+         "pairMode": "auto",
+         "shortBandPct": 2,
+         "side": "both",
+         "sizeType": "dollar",
+         "vwmaPeriod": 5,
+         "vwmaTimeframe": "1m"
+        },
+        "filters": {
+         "blacklist": []
+        },
+        "strategy": {
+         "baseOrderQuote": 10,
+         "dcaDeviation": 8,
+         "dcaMaxResting": 3,
+         "dcaMultiplier": 2,
+         "dcaNumOrders": 3,
+         "dcaSizeType": "pctEntry",
+         "dcaStepScale": 2,
+         "firstDcaUsd": 100,
+         "levels": [
+          8,
+          24,
+          56
+         ],
+         "slPct": 5,
+         "takerFeePct": 0,
+         "tpPct": 0.7,
+         "tpType": "fixed"
+        }
+       }
+      },
+      "botSlots": {
+       "bot1": {
+        "created": true,
+        "enabled": false,
+        "name": "Liq Scalper"
+       }
+      },
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "liqSources": [
+        "bybit-usdt"
+       ],
+       "longBandPct": 2,
+       "maxOpenPairs": 2,
+       "maxPerSide": 2,
+       "minLiqUsd": 300,
+       "shortBandPct": 2,
+       "side": "both",
+       "sizeType": "dollar",
+       "vwmaIncludeForming": false,
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "filters": {
+       "blacklist": [
+        "LUNAUSDT",
+        "HMSTRUSDT"
+       ],
+       "excludeDelisting": true,
+       "excludeStTagged": true,
+       "excludedCategories": [],
+       "max30dMovePct": 60,
+       "max4hCandles": 1,
+       "max4hMovePct": 30,
+       "maxFundingAbs": 0.1,
+       "minLeverage": 12,
+       "minMarketOrderSizeUsd": 5000,
+       "minPositionSizeUsd": 15000,
+       "minRolling24hVolumeUsdt": 0,
+       "refreshMin": 60
+      },
+      "strategy": {
+       "baseOrderQuote": 10,
+       "dcaDeviation": 12,
+       "dcaMaxResting": 3,
+       "dcaMode": "static",
+       "dcaMultiplier": 1.5,
+       "dcaNumOrders": 4,
+       "dcaSizeType": "pctEntry",
+       "dcaStepScale": 1.9,
+       "firstDcaUsd": 100,
+       "levels": [
+        12,
+        26,
+        45,
+        70
+       ],
+       "slPct": 5,
+       "takerFeePct": 0,
+       "tpPct": 0.5,
+       "tpType": "fixed"
+      }
+     }
+    },
+    "dealOverrides": {},
+    "entry": {
+     "entrySizeUsd": 20,
+     "leverage": 3,
+     "liqSources": [
+      "bybit-usdt"
+     ],
+     "longBandPct": 2,
+     "maxOpenPairs": 2,
+     "maxPerSide": 2,
+     "minLiqUsd": 300,
+     "shortBandPct": 2,
+     "side": "both",
+     "sizeType": "dollar",
+     "vwmaIncludeForming": false,
+     "vwmaPeriod": 5,
+     "vwmaTimeframe": "1m"
+    },
+    "filters": {
+     "blacklist": [
+      "LUNAUSDT",
+      "HMSTRUSDT"
+     ],
+     "excludeDelisting": true,
+     "excludeStTagged": true,
+     "excludedCategories": [],
+     "max30dMovePct": 60,
+     "max4hCandles": 1,
+     "max4hMovePct": 30,
+     "maxFundingAbs": 0.1,
+     "minLeverage": 3,
+     "minMarketOrderSizeUsd": 5000,
+     "minPositionSizeUsd": 15000,
+     "minRolling24hVolumeUsdt": 0,
+     "refreshMin": 60
+    },
+    "hedge": {
+     "enabled": false,
+     "hedgeTrailAdvancePct": 2,
+     "hedgeTrailCooldownMs": "<volatile>",
+     "hedgeTrailEnabled": true,
+     "hedgeTrailTriggerProfit": 10,
+     "levels": [
+      {
+       "distance": 8,
+       "maxWithoutStop": 20,
+       "size": 20
+      },
+      {
+       "distance": 12,
+       "maxWithoutStop": 25,
+       "size": 40
+      },
+      {
+       "distance": 16,
+       "maxWithoutStop": 25,
+       "size": 60
+      },
+      {
+       "distance": 20,
+       "maxWithoutStop": 30,
+       "size": 100
+      },
+      {
+       "distance": 24,
+       "maxWithoutStop": 35,
+       "size": 150
+      },
+      {
+       "distance": 28,
+       "maxWithoutStop": 40,
+       "size": 200
+      },
+      {
+       "distance": 32,
+       "maxWithoutStop": 45,
+       "size": 250
+      }
+     ],
+     "liqTiers": [],
+     "maxWithoutStop": 35,
+     "minTranchePct": 10,
+     "pairedTP": 0.7,
+     "pairedTPDenominator": "combined",
+     "safeZone": 0.4,
+     "tpActivation": 4,
+     "tpActivationCap": 0,
+     "tpActivationScale": 0,
+     "tpOffset": 1,
+     "tpOffsetCap": 0,
+     "tpOffsetScale": 0
+    },
+    "hedgeOverrides": {},
+    "hedgeSideMode": "one",
+    "notifications": {
+     "closeDayPnl": false,
+     "closeTotalPnl": false,
+     "closeWallet": false,
+     "enabled": false,
+     "onClose": true,
+     "onDca": true,
+     "onHedge": true,
+     "onOpen": true,
+     "onSystem": true,
+     "webhookUrl": ""
+    },
+    "runMarkets": {},
+    "strategy": {
+     "baseOrderQuote": 10,
+     "dcaDeviation": 12,
+     "dcaMaxResting": 3,
+     "dcaMode": "static",
+     "dcaMultiplier": 1.5,
+     "dcaNumOrders": 4,
+     "dcaSizeType": "pctEntry",
+     "dcaStepScale": 1.9,
+     "firstDcaUsd": 100,
+     "levels": [
+      12,
+      26,
+      45,
+      70
+     ],
+     "slPct": 5,
+     "takerFeePct": 0,
+     "tpPct": 0.5,
+     "tpType": "fixed"
+    }
+   },
+   "sizingBalance": null,
+   "sizingBalanceAt": "<volatile>",
+   "strandedBots": [],
+   "switchError": null,
+   "switching": false,
+   "switchingForMs": "<volatile>",
+   "tickPacing": {
+    "dealTicks": 0,
+    "disabledReason": null,
+    "enabled": true,
+    "factor": 1,
+    "hotIntervalMs": "<volatile>",
+    "intervalMs": "<volatile>",
+    "lastCadencePct": null,
+    "lastP99Ms": "<volatile>",
+    "level": 0,
+    "nearPct": 1,
+    "quietSkips": 0,
+    "reason": "normal",
+    "since": "<volatile>"
+   },
+   "tradingBlocked": {
+    "chip": "NOT TRADING",
+    "code": "no-credentials",
+    "sentence": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts."
+   },
+   "ts": "<volatile>",
+   "tvBots": [
+    {
+     "created": false,
+     "ctx": "env:futures",
+     "enabled": false,
+     "equity": null,
+     "id": "bot2",
+     "name": "TV Signal",
+     "openCount": 0,
+     "secret": "<volatile>",
+     "walletBalance": null,
+     "webhookPath": "<volatile>"
+    }
+   ],
+   "tvSignals": [],
+   "tvWebhookPath": "<volatile>",
+   "universeCount": 0,
+   "usdtEquity": null,
+   "usdtWalletBalance": null,
+   "version": "<volatile>",
+   "viewAccountId": "<volatile>",
+   "viewCtx": "env:futures",
+   "viewIsOtherAccount": false,
+   "viewMarket": "futures",
+   "viewMarketLabel": "Futures USDT",
+   "viewMode": null,
+   "walletBalance": null,
+   "walletCurve": [],
+   "walletCurveUsdt": [],
+   "walletWeek": [],
+   "walletWeekUsdt": [],
+   "watchBudget": 0,
+   "watched": [],
+   "watchedCount": 0,
+   "worst": 0
+  }
+ },
+ "GET /api/strategy": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "__unconfigured": true,
+   "cooldownSec": 900,
+   "ctx": "env:futures",
+   "def": {
+    "long": [],
+    "short": []
+   },
+   "enabled": false,
+   "entry": {
+    "entrySizeUsd": 15,
+    "leverage": 10,
+    "longBandPct": 2,
+    "manualPairs": [],
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 0,
+    "pairMode": "manual",
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "evalSec": 20,
+   "ok": true,
+   "pairs": [],
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 8,
+    "dcaMaxResting": 3,
+    "dcaMultiplier": 2,
+    "dcaNumOrders": 3,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 2,
+    "firstDcaUsd": 100,
+    "levels": [
+     8,
+     24,
+     56
+    ],
+    "slPct": 0,
+    "takerFeePct": 0,
+    "tpPct": 0.7,
+    "tpType": "fixed"
+   }
+  }
+ },
+ "GET /api/liq/sources": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "market": "futures",
+   "ok": true,
+   "selected": [
+    "bybit-usdt"
+   ],
+   "sources": []
+  }
+ },
+ "GET /api/liq/screener": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "agg5m": {
+    "biggest": null,
+    "count": 0,
+    "longUsd": 0,
+    "shortUsd": 0
+   },
+   "ctx": "env:futures",
+   "ok": true,
+   "rows": [],
+   "scoped": true,
+   "sources": [
+    "bybit-usdt"
+   ],
+   "watched": [],
+   "watchedBases": [],
+   "watchedContexts": 1
+  }
+ },
+ "GET /api/liq/percentiles": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "generatedAtMs": "<volatile>",
+   "ok": true,
+   "rows": [],
+   "source": "local",
+   "sourceLabels": {
+    "bybit-usdt": "Bybit USDT Perps"
+   },
+   "sources": [
+    "bybit-usdt"
+   ],
+   "stops": [
+    20,
+    40,
+    50,
+    60,
+    75,
+    80,
+    90,
+    95,
+    99
+   ],
+   "targetPrints": 1000,
+   "windowDays": 30
+  }
+ },
+ "GET /api/pnl/summary": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "avgHoldMs": "<volatile>",
+   "ctx": "env:futures",
+   "daily": [],
+   "dcaHisto": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3+": 0
+   },
+   "episodes": 0,
+   "gridQuotes": [],
+   "market": "futures",
+   "ok": true,
+   "perPair": [],
+   "readStatus": null,
+   "source": "local",
+   "unpricedTrades": 0
+  }
+ },
+ "GET /api/pnl/trades": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "feesExcluded": null,
+   "fundingExcluded": null,
+   "fundingResidual": null,
+   "history": {
+    "backfilledToTs": 0,
+    "complete": false,
+    "deepSource": null,
+    "fillLedger": null,
+    "note": "Bybit history incomplete — nothing synced yet.",
+    "oldestRowTs": null,
+    "rows": 0,
+    "running": false,
+    "venueLookbackDays": 730,
+    "withheldSymbols": []
+   },
+   "market": "futures",
+   "ok": true,
+   "readStatus": null,
+   "source": "local",
+   "trades": [],
+   "verify": {
+    "blockedAt": "<volatile>",
+    "blockedKind": null,
+    "blockedReason": null,
+    "buildVersion": "0.1.0",
+    "checkedThrough": 0,
+    "correctedDelta": 0,
+    "correctedRows": 0,
+    "correctionLine": null,
+    "detail": "No closed trades are old enough to be stable — the exchange may still be writing them.",
+    "gapDelta": 0,
+    "gapList": [],
+    "gapTrades": 0,
+    "gaps": 0,
+    "gapsHealed": 0,
+    "gapsUnlisted": 0,
+    "lastRefreshAt": "<volatile>",
+    "lastRunAt": "<volatile>",
+    "lastVerifyAt": "<volatile>",
+    "line": "Nothing to verify yet.",
+    "needsAttention": false,
+    "recentCheck": null,
+    "verifiedTo": 0,
+    "windowsVerified": 0
+   }
+  }
+ },
+ "GET /api/diag/ws": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "dropped": 0,
+   "max": 800,
+   "ok": true,
+   "on": true,
+   "rows": []
+  }
+ },
+ "GET /api/grids": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "defaults": {
+    "levels": 12,
+    "leverage": 5,
+    "orderQuote": 20,
+    "spacing": "geometric"
+   },
+   "enabled": false,
+   "grids": [],
+   "live": false,
+   "ok": true,
+   "quarantined": []
+  }
+ },
+ "GET /api/grids/pairs": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "lev": {},
+   "levNote": "Bybit's instrument table has not loaded yet, so no maximum-leverage figure is shown for any pair — the app will not guess one.",
+   "ok": true,
+   "pairs": [],
+   "strictCatalogue": false,
+   "tradedExchange": "Bybit"
+  }
+ },
+ "GET /api/grids/editability": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "ok": false,
+   "reason": "grid  is not in context env:futures"
+  }
+ },
+ "GET /api/hedge-attach": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "attachable": [],
+   "attached": [],
+   "attachedAll": [],
+   "autoAttach": false,
+   "blacklist": [],
+   "bot": "bot3",
+   "bots": [],
+   "ctx": "env:futures",
+   "enabled": false,
+   "excludeBots": [],
+   "excludeManual": false,
+   "groupStop": null,
+   "live": false,
+   "minimumDcaBots": [
+    {
+     "created": true,
+     "ctx": "env:futures",
+     "id": "bot1",
+     "name": "Liq Scalper",
+     "type": "liq-scalper"
+    }
+   ],
+   "note": "Hedge Bot is not available in this trading context.",
+   "ok": true,
+   "orphaned": [],
+   "pairMode": "all",
+   "pairs": [],
+   "pnlUnresolved": [],
+   "releasedLegs": [],
+   "stopOutcomes": []
+  }
+ },
+ "GET /api/hedge-attach/status": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this trading context",
+   "ok": false
+  }
+ },
+ "GET /api/hedge-attach/tp-owners": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "live": false,
+   "ok": true,
+   "owners": []
+  }
+ },
+ "GET /api/venue/position-mode": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "mode": null,
+   "note": "Bybit publishes no account-level position-mode read; this app can only learn the mode from an open position here.",
+   "ok": true,
+   "refusal": null,
+   "supported": false,
+   "venue": "Bybit"
+  }
+ },
+ "GET /api/olb/scope": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "cold": false,
+   "ctx": "env:futures",
+   "id": "",
+   "ok": true,
+   "rejected": [],
+   "running": false,
+   "watched": []
+  }
+ },
+ "GET /api/olb/values": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "instances": [],
+   "ok": true
+  }
+ },
+ "GET /api/olb/chart": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "name a pair",
+   "ok": false
+  }
+ },
+ "GET /api/pair-info": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "no Futures USDT venue data for , or that market's universe has not been built yet",
+   "ok": false
+  }
+ },
+ "GET /api/config": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "__botCtx": "bot-ctx-v1",
+   "__botFrame": "bot-frame-v1",
+   "__botFrame2": "bot-frame-v2",
+   "__contextBotSlots": "context-bot-slots-v1",
+   "__contextSlotRetiredCleanup": "context-slot-retired-cleanup-v1",
+   "__contexts": "contexts-v1",
+   "__dealOverrideRekey": "deal-override-ctx-key-v1",
+   "__etfCategory": "etf-category-v1",
+   "__hedgeBotName": "hedge-bot-name-v1",
+   "__hedgeDecisions": "hedge-decisions-v1",
+   "__isolationRetired": "isolation-retired-v1",
+   "__liqSourceOverlaySeeded": [
+    "env:futures"
+   ],
+   "__manualAdoptScope": "manual-adopt-scope-v1",
+   "__manualBot": "manual-bot-v1",
+   "__marketMarginCap": "market-margin-used-v1",
+   "__olbOwnFilters": "olb-own-filters-v1",
+   "__profile": "scalper100-v2",
+   "__retire63": true,
+   "__retireGate": "retire-dca-gate-v1",
+   "__retireHedgeLeverage": "retire-hedge-leverage-v1",
+   "__retireHedgeRetrace": "retire-hedge-retrace-v1",
+   "__retireSurfaces": "retire-surfaces-v1",
+   "__tpScaleFix": "tpscale-v1",
+   "__tpTrailingSource": "tp-trailing-source-v1",
+   "__unconfigured": true,
+   "__v": 8,
+   "botConfigs": {
+    "aiStrategy": {
+     "model": "claude-opus-4-8"
+    },
+    "credits": {
+     "dailyUsdCap": 5,
+     "enforce": true,
+     "markup": 3,
+     "mode": "owner",
+     "monthlyUsdCap": 50,
+     "packages": [
+      {
+       "credits": 500,
+       "usd": 5
+      },
+      {
+       "credits": 1100,
+       "usd": 10
+      },
+      {
+       "credits": 3000,
+       "usd": 25
+      },
+      {
+       "credits": 6500,
+       "usd": 50
+      }
+     ],
+     "rewards": {
+      "discord": 100,
+      "referral": 500,
+      "tweet": 250
+     }
+    },
+    "grid": {
+     "defaults": {
+      "levels": 12,
+      "leverage": 5,
+      "orderQuote": 20,
+      "spacing": "geometric"
+     }
+    },
+    "hedgeAttach": {
+     "autoAttach": false,
+     "blacklist": []
+    },
+    "manualBot": {
+     "__unconfigured": true,
+     "adoption": {
+      "pairScope": "all",
+      "pairs": [],
+      "side": "both"
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 0,
+      "manualPairs": [],
+      "maxOpenPairs": 50,
+      "maxPerSide": 50,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 0,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": []
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "dollar",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 10,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "strategyBuilder": {
+     "__unconfigured": true,
+     "cooldownSec": 900,
+     "def": {
+      "long": [],
+      "short": []
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "evalSec": 20,
+     "filters": {
+      "blacklist": []
+     },
+     "pairs": [],
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "tvSignal": {
+     "__unconfigured": true,
+     "cooldownSec": 300,
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "auto",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "entryMode": "signal",
+     "filters": {
+      "blacklist": []
+     },
+     "secret": "<volatile>",
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    }
+   },
+   "bots": [
+    {
+     "configNamespace": "root",
+     "created": true,
+     "ctx": "env:futures",
+     "enabled": false,
+     "id": "bot1",
+     "name": "Liq Scalper",
+     "symbolScope": {
+      "kind": "watched"
+     },
+     "type": "liq-scalper"
+    },
+    {
+     "configNamespace": "tvSignal",
+     "created": false,
+     "enabled": false,
+     "id": "bot2",
+     "name": "TV Signal",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "tv-signal"
+    },
+    {
+     "configNamespace": "hedgeAttach",
+     "created": false,
+     "enabled": false,
+     "id": "bot3",
+     "name": "Hedge Bot",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "hedge-attach"
+    },
+    {
+     "configNamespace": "aiStrategy",
+     "created": false,
+     "enabled": false,
+     "id": "bot4",
+     "name": "AI Strategy",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "ai-strategy"
+    },
+    {
+     "configNamespace": "grid",
+     "created": false,
+     "enabled": false,
+     "id": "bot5",
+     "name": "Grid",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "grid"
+    },
+    {
+     "configNamespace": "strategyBuilder",
+     "created": false,
+     "enabled": false,
+     "id": "bot6",
+     "name": "Strategy Builder",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "strategy-builder"
+    },
+    {
+     "configNamespace": "manualBot",
+     "created": false,
+     "enabled": false,
+     "id": "bot90",
+     "name": "Manual Bot",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "manual"
+    }
+   ],
+   "contexts": {
+    "env:futures": {
+     "botConfigs": {
+      "hedgeAttach": {
+       "autoAttach": false,
+       "blacklist": []
+      },
+      "manualBot": {
+       "__unconfigured": true,
+       "adoption": {
+        "pairScope": "all",
+        "pairs": [],
+        "side": "both"
+       },
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 0,
+        "manualPairs": [],
+        "maxOpenPairs": 50,
+        "maxPerSide": 50,
+        "minLiqUsd": 0,
+        "pairMode": "manual",
+        "shortBandPct": 0,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "filters": {
+        "blacklist": []
+       },
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "dollar",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 10,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      },
+      "strategyBuilder": {
+       "__unconfigured": true,
+       "cooldownSec": 900,
+       "def": {
+        "long": [],
+        "short": []
+       },
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 2,
+        "manualPairs": [],
+        "maxOpenPairs": 2,
+        "maxPerSide": 2,
+        "minLiqUsd": 0,
+        "pairMode": "manual",
+        "shortBandPct": 2,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "evalSec": 20,
+       "filters": {
+        "blacklist": []
+       },
+       "pairs": [],
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "pctEntry",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 100,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      },
+      "tvSignal": {
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 2,
+        "manualPairs": [],
+        "maxOpenPairs": 2,
+        "maxPerSide": 2,
+        "minLiqUsd": 0,
+        "pairMode": "auto",
+        "shortBandPct": 2,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "filters": {
+        "blacklist": []
+       },
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "pctEntry",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 100,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      }
+     },
+     "botSlots": {
+      "bot1": {
+       "created": true,
+       "enabled": false,
+       "name": "Liq Scalper"
+      }
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "liqSources": [
+       "bybit-usdt"
+      ],
+      "longBandPct": 2,
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 300,
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaIncludeForming": false,
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": [
+       "LUNAUSDT",
+       "HMSTRUSDT"
+      ],
+      "excludeDelisting": true,
+      "excludeStTagged": true,
+      "excludedCategories": [],
+      "max30dMovePct": 60,
+      "max4hCandles": 1,
+      "max4hMovePct": 30,
+      "maxFundingAbs": 0.1,
+      "minLeverage": 12,
+      "minMarketOrderSizeUsd": 5000,
+      "minPositionSizeUsd": 15000,
+      "minRolling24hVolumeUsdt": 0,
+      "refreshMin": 60
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 12,
+      "dcaMaxResting": 3,
+      "dcaMode": "static",
+      "dcaMultiplier": 1.5,
+      "dcaNumOrders": 4,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 1.9,
+      "firstDcaUsd": 100,
+      "levels": [
+       12,
+       26,
+       45,
+       70
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.5,
+      "tpType": "fixed"
+     }
+    }
+   },
+   "ctx": "env:futures",
+   "dealOverrides": {},
+   "entry": {
+    "entrySizeUsd": 20,
+    "leverage": 3,
+    "liqSources": [
+     "bybit-usdt"
+    ],
+    "longBandPct": 2,
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 300,
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaIncludeForming": false,
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "filters": {
+    "blacklist": [
+     "LUNAUSDT",
+     "HMSTRUSDT"
+    ],
+    "excludeDelisting": true,
+    "excludeStTagged": true,
+    "excludedCategories": [],
+    "max30dMovePct": 60,
+    "max4hCandles": 1,
+    "max4hMovePct": 30,
+    "maxFundingAbs": 0.1,
+    "minLeverage": 3,
+    "minMarketOrderSizeUsd": 5000,
+    "minPositionSizeUsd": 15000,
+    "minRolling24hVolumeUsdt": 0,
+    "refreshMin": 60
+   },
+   "hedge": {
+    "enabled": false,
+    "hedgeTrailAdvancePct": 2,
+    "hedgeTrailCooldownMs": "<volatile>",
+    "hedgeTrailEnabled": true,
+    "hedgeTrailTriggerProfit": 10,
+    "levels": [
+     {
+      "distance": 8,
+      "maxWithoutStop": 20,
+      "size": 20
+     },
+     {
+      "distance": 12,
+      "maxWithoutStop": 25,
+      "size": 40
+     },
+     {
+      "distance": 16,
+      "maxWithoutStop": 25,
+      "size": 60
+     },
+     {
+      "distance": 20,
+      "maxWithoutStop": 30,
+      "size": 100
+     },
+     {
+      "distance": 24,
+      "maxWithoutStop": 35,
+      "size": 150
+     },
+     {
+      "distance": 28,
+      "maxWithoutStop": 40,
+      "size": 200
+     },
+     {
+      "distance": 32,
+      "maxWithoutStop": 45,
+      "size": 250
+     }
+    ],
+    "liqTiers": [],
+    "maxWithoutStop": 35,
+    "minTranchePct": 10,
+    "pairedTP": 0.7,
+    "pairedTPDenominator": "combined",
+    "safeZone": 0.4,
+    "tpActivation": 4,
+    "tpActivationCap": 0,
+    "tpActivationScale": 0,
+    "tpOffset": 1,
+    "tpOffsetCap": 0,
+    "tpOffsetScale": 0
+   },
+   "hedgeOverrides": {},
+   "hedgeSideMode": "one",
+   "notifications": {
+    "closeDayPnl": false,
+    "closeTotalPnl": false,
+    "closeWallet": false,
+    "enabled": false,
+    "onClose": true,
+    "onDca": true,
+    "onHedge": true,
+    "onOpen": true,
+    "onSystem": true,
+    "webhookUrl": ""
+   },
+   "runMarkets": {},
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 12,
+    "dcaMaxResting": 3,
+    "dcaMode": "static",
+    "dcaMultiplier": 1.5,
+    "dcaNumOrders": 4,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 1.9,
+    "firstDcaUsd": 100,
+    "levels": [
+     12,
+     26,
+     45,
+     70
+    ],
+    "slPct": 5,
+    "takerFeePct": 0,
+    "tpPct": 0.5,
+    "tpType": "fixed"
+   }
+  }
+ },
+ "GET /api/config/export": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "pass ?bot=<id> or ?all=1",
+   "ok": false
+  }
+ },
+ "GET /api/dca/atr-preview": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bot": "bot1",
+   "counts": null,
+   "ctx": "env:futures",
+   "length": 14,
+   "maxPct": 0,
+   "minPct": 0,
+   "mult": 1,
+   "name": "bot1",
+   "nativeTimeframeMin": 1,
+   "note": "This bot is on the static DCA ladder — its levels are the same on every pair, and the table below only means anything for Scaled ATR.",
+   "ok": true,
+   "orders": 4,
+   "pairsFromId": "<volatile>",
+   "pairsFromName": "bot1",
+   "rows": [],
+   "side": "both",
+   "source": "bybit",
+   "stepScale": 1.9,
+   "style": "static",
+   "timeframe": "5m",
+   "unsaved": true
+  }
+ },
+ "GET /api/qfl/chart": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "QFL bot not found on this account and market",
+   "ok": false
+  }
+ },
+ "GET /api/resistance-fade/chart": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "Resistance Fade bot not found on this account and market",
+   "ok": false
+  }
+ },
+ "GET /api/strategy/eval": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "evaluating": true,
+   "ok": true,
+   "rows": []
+  }
+ },
+ "GET /api/terminal/order/protection": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Name the owned symbol, positionSide, kind and clientId.",
+   "ok": false
+  }
+ },
+ "GET /api/bots/command-webhook": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "only a Liq Scalper or Optimized Liq bot has webhook commands",
+   "ok": false
+  }
+ },
+ "GET /api/preflight/hedge-coverage": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "byReason": {},
+   "ctx": "env:futures",
+   "ok": true,
+   "openDeals": 0,
+   "rows": [],
+   "unprotected": 0
+  }
+ },
+ "GET /api/feedback": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "counts": {
+    "byKind": {},
+    "byStatus": {},
+    "open": 0,
+    "total": 0
+   },
+   "items": [],
+   "kinds": [
+    "bug",
+    "feature",
+    "idea",
+    "note"
+   ],
+   "ok": true,
+   "statuses": [
+    "new",
+    "planned",
+    "building",
+    "done",
+    "declined"
+   ],
+   "storage": {
+    "ok": true
+   }
+  }
+ },
+ "GET /api/bots/order": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "ok": true,
+   "order": []
+  }
+ },
+ "GET /api/notify/routing": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "accountId": "<volatile>",
+   "ctx": "env:futures",
+   "notification": {
+    "configured": false,
+    "customConfigured": false,
+    "error": "shared Discord webhook is not configured",
+    "scope": "shared",
+    "sharedConfigured": false,
+    "webhookInUse": {
+     "fingerprint": null,
+     "savedAt": "<volatile>",
+     "scope": "none",
+     "source": "install"
+    }
+   },
+   "ok": true
+  }
+ },
+ "GET /api/weex/canary": {
+  "status": 404,
+  "type": null,
+  "body": "not found"
+ },
+ "GET /api/grids/fills": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "id required",
+   "ok": false
+  }
+ },
+ "GET /api/grids/suggest": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol required",
+   "ok": false
+  }
+ },
+ "GET /api/logs": {
+  "status": 501,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "error": "activity read not implemented",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/book": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Order book read refused: name a symbol.",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/deal": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "dealId required",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/exchange-position": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "This exchange-only position is no longer available. Reload the page.",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/hedge-position": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "positionId required",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/order/owners": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "managed": true,
+   "ok": true,
+   "owner": "bot1",
+   "ownerName": "Liq Scalper",
+   "ownerNote": "The Manual Bot is not available on this market, so Liq Scalper (bot1) will look after this position.",
+   "owners": [
+    {
+     "eligible": true,
+     "holdsSymbol": false,
+     "id": "bot1",
+     "isManual": false,
+     "name": "Liq Scalper",
+     "reason": null,
+     "type": "liq-scalper"
+    },
+    {
+     "eligible": false,
+     "holdsSymbol": false,
+     "id": "bot2",
+     "isManual": false,
+     "name": "TV Signal",
+     "reason": "not created on this market — create it from the Create gallery",
+     "type": "tv-signal"
+    },
+    {
+     "eligible": false,
+     "holdsSymbol": false,
+     "id": "bot6",
+     "isManual": false,
+     "name": "Strategy Builder",
+     "reason": "deleted on this market — its engine is stopped",
+     "type": "strategy-builder"
+    },
+    {
+     "eligible": false,
+     "holdsSymbol": false,
+     "id": "bot90",
+     "isManual": true,
+     "name": "Manual Bot",
+     "reason": "deleted on this market — its engine is stopped",
+     "type": "manual"
+    }
+   ]
+  }
+ },
+ "POST /api/bots/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts.",
+   "ok": false
+  }
+ },
+ "PATCH /api/config": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "__botCtx": "bot-ctx-v1",
+   "__botFrame": "bot-frame-v1",
+   "__botFrame2": "bot-frame-v2",
+   "__contextBotSlots": "context-bot-slots-v1",
+   "__contextSlotRetiredCleanup": "context-slot-retired-cleanup-v1",
+   "__contexts": "contexts-v1",
+   "__dealOverrideRekey": "deal-override-ctx-key-v1",
+   "__etfCategory": "etf-category-v1",
+   "__hedgeBotName": "hedge-bot-name-v1",
+   "__hedgeDecisions": "hedge-decisions-v1",
+   "__isolationRetired": "isolation-retired-v1",
+   "__liqSourceOverlaySeeded": [
+    "env:futures"
+   ],
+   "__manualAdoptScope": "manual-adopt-scope-v1",
+   "__manualBot": "manual-bot-v1",
+   "__marketMarginCap": "market-margin-used-v1",
+   "__olbOwnFilters": "olb-own-filters-v1",
+   "__profile": "scalper100-v2",
+   "__retire63": true,
+   "__retireGate": "retire-dca-gate-v1",
+   "__retireHedgeLeverage": "retire-hedge-leverage-v1",
+   "__retireHedgeRetrace": "retire-hedge-retrace-v1",
+   "__retireSurfaces": "retire-surfaces-v1",
+   "__tpScaleFix": "tpscale-v1",
+   "__tpTrailingSource": "tp-trailing-source-v1",
+   "__unconfigured": true,
+   "__v": 8,
+   "botConfigs": {
+    "aiStrategy": {
+     "model": "claude-opus-4-8"
+    },
+    "credits": {
+     "dailyUsdCap": 5,
+     "enforce": true,
+     "markup": 3,
+     "mode": "owner",
+     "monthlyUsdCap": 50,
+     "packages": [
+      {
+       "credits": 500,
+       "usd": 5
+      },
+      {
+       "credits": 1100,
+       "usd": 10
+      },
+      {
+       "credits": 3000,
+       "usd": 25
+      },
+      {
+       "credits": 6500,
+       "usd": 50
+      }
+     ],
+     "rewards": {
+      "discord": 100,
+      "referral": 500,
+      "tweet": 250
+     }
+    },
+    "grid": {
+     "defaults": {
+      "levels": 12,
+      "leverage": 5,
+      "orderQuote": 20,
+      "spacing": "geometric"
+     }
+    },
+    "hedgeAttach": {
+     "autoAttach": false,
+     "blacklist": []
+    },
+    "manualBot": {
+     "__unconfigured": true,
+     "adoption": {
+      "pairScope": "all",
+      "pairs": [],
+      "side": "both"
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 0,
+      "manualPairs": [],
+      "maxOpenPairs": 50,
+      "maxPerSide": 50,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 0,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": []
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "dollar",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 10,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "strategyBuilder": {
+     "__unconfigured": true,
+     "cooldownSec": 900,
+     "def": {
+      "long": [],
+      "short": []
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "manual",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "evalSec": 20,
+     "filters": {
+      "blacklist": []
+     },
+     "pairs": [],
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "tvSignal": {
+     "__unconfigured": true,
+     "cooldownSec": 300,
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "longBandPct": 2,
+      "manualPairs": [],
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 0,
+      "pairMode": "auto",
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "entryMode": "signal",
+     "filters": {
+      "blacklist": []
+     },
+     "secret": "<volatile>",
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 8,
+      "dcaMaxResting": 3,
+      "dcaMultiplier": 2,
+      "dcaNumOrders": 3,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 2,
+      "firstDcaUsd": 100,
+      "levels": [
+       8,
+       24,
+       56
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    }
+   },
+   "bots": [
+    {
+     "configNamespace": "root",
+     "created": true,
+     "ctx": "env:futures",
+     "enabled": false,
+     "id": "bot1",
+     "name": "Liq Scalper",
+     "symbolScope": {
+      "kind": "watched"
+     },
+     "type": "liq-scalper"
+    },
+    {
+     "configNamespace": "tvSignal",
+     "created": false,
+     "enabled": false,
+     "id": "bot2",
+     "name": "TV Signal",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "tv-signal"
+    },
+    {
+     "configNamespace": "hedgeAttach",
+     "created": false,
+     "enabled": false,
+     "id": "bot3",
+     "name": "Hedge Bot",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "hedge-attach"
+    },
+    {
+     "configNamespace": "aiStrategy",
+     "created": false,
+     "enabled": false,
+     "id": "bot4",
+     "name": "AI Strategy",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "ai-strategy"
+    },
+    {
+     "configNamespace": "grid",
+     "created": false,
+     "enabled": false,
+     "id": "bot5",
+     "name": "Grid",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "grid"
+    },
+    {
+     "configNamespace": "strategyBuilder",
+     "created": false,
+     "enabled": false,
+     "id": "bot6",
+     "name": "Strategy Builder",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "strategy-builder"
+    },
+    {
+     "configNamespace": "manualBot",
+     "created": false,
+     "enabled": false,
+     "id": "bot90",
+     "name": "Manual Bot",
+     "symbolScope": {
+      "kind": "none"
+     },
+     "type": "manual"
+    }
+   ],
+   "contexts": {
+    "env:futures": {
+     "botConfigs": {
+      "hedgeAttach": {
+       "autoAttach": false,
+       "blacklist": []
+      },
+      "manualBot": {
+       "__unconfigured": true,
+       "adoption": {
+        "pairScope": "all",
+        "pairs": [],
+        "side": "both"
+       },
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 0,
+        "manualPairs": [],
+        "maxOpenPairs": 50,
+        "maxPerSide": 50,
+        "minLiqUsd": 0,
+        "pairMode": "manual",
+        "shortBandPct": 0,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "filters": {
+        "blacklist": []
+       },
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "dollar",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 10,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      },
+      "strategyBuilder": {
+       "__unconfigured": true,
+       "cooldownSec": 900,
+       "def": {
+        "long": [],
+        "short": []
+       },
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 2,
+        "manualPairs": [],
+        "maxOpenPairs": 2,
+        "maxPerSide": 2,
+        "minLiqUsd": 0,
+        "pairMode": "manual",
+        "shortBandPct": 2,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "evalSec": 20,
+       "filters": {
+        "blacklist": []
+       },
+       "pairs": [],
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "pctEntry",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 100,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      },
+      "tvSignal": {
+       "entry": {
+        "entrySizeUsd": 20,
+        "leverage": 3,
+        "longBandPct": 2,
+        "manualPairs": [],
+        "maxOpenPairs": 2,
+        "maxPerSide": 2,
+        "minLiqUsd": 0,
+        "pairMode": "auto",
+        "shortBandPct": 2,
+        "side": "both",
+        "sizeType": "dollar",
+        "vwmaPeriod": 5,
+        "vwmaTimeframe": "1m"
+       },
+       "filters": {
+        "blacklist": []
+       },
+       "strategy": {
+        "baseOrderQuote": 10,
+        "dcaDeviation": 8,
+        "dcaMaxResting": 3,
+        "dcaMultiplier": 2,
+        "dcaNumOrders": 3,
+        "dcaSizeType": "pctEntry",
+        "dcaStepScale": 2,
+        "firstDcaUsd": 100,
+        "levels": [
+         8,
+         24,
+         56
+        ],
+        "slPct": 5,
+        "takerFeePct": 0,
+        "tpPct": 0.7,
+        "tpType": "fixed"
+       }
+      }
+     },
+     "botSlots": {
+      "bot1": {
+       "created": true,
+       "enabled": false,
+       "name": "Liq Scalper"
+      }
+     },
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "liqSources": [
+       "bybit-usdt"
+      ],
+      "longBandPct": 2,
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 300,
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaIncludeForming": false,
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": [
+       "LUNAUSDT",
+       "HMSTRUSDT"
+      ],
+      "excludeDelisting": true,
+      "excludeStTagged": true,
+      "excludedCategories": [],
+      "max30dMovePct": 60,
+      "max4hCandles": 1,
+      "max4hMovePct": 30,
+      "maxFundingAbs": 0.1,
+      "minLeverage": 12,
+      "minMarketOrderSizeUsd": 5000,
+      "minPositionSizeUsd": 15000,
+      "minRolling24hVolumeUsdt": 0,
+      "refreshMin": 60
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 12,
+      "dcaMaxResting": 3,
+      "dcaMode": "static",
+      "dcaMultiplier": 1.5,
+      "dcaNumOrders": 4,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 1.9,
+      "firstDcaUsd": 100,
+      "levels": [
+       12,
+       26,
+       45,
+       70
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.5,
+      "tpType": "fixed"
+     }
+    }
+   },
+   "ctx": "env:futures",
+   "dealOverrides": {},
+   "entry": {
+    "entrySizeUsd": 20,
+    "leverage": 3,
+    "liqSources": [
+     "bybit-usdt"
+    ],
+    "longBandPct": 2,
+    "maxOpenPairs": 2,
+    "maxPerSide": 2,
+    "minLiqUsd": 300,
+    "shortBandPct": 2,
+    "side": "both",
+    "sizeType": "dollar",
+    "vwmaIncludeForming": false,
+    "vwmaPeriod": 5,
+    "vwmaTimeframe": "1m"
+   },
+   "filters": {
+    "blacklist": [
+     "LUNAUSDT",
+     "HMSTRUSDT"
+    ],
+    "excludeDelisting": true,
+    "excludeStTagged": true,
+    "excludedCategories": [],
+    "max30dMovePct": 60,
+    "max4hCandles": 1,
+    "max4hMovePct": 30,
+    "maxFundingAbs": 0.1,
+    "minLeverage": 3,
+    "minMarketOrderSizeUsd": 5000,
+    "minPositionSizeUsd": 15000,
+    "minRolling24hVolumeUsdt": 0,
+    "refreshMin": 60
+   },
+   "hedge": {
+    "enabled": false,
+    "hedgeTrailAdvancePct": 2,
+    "hedgeTrailCooldownMs": "<volatile>",
+    "hedgeTrailEnabled": true,
+    "hedgeTrailTriggerProfit": 10,
+    "levels": [
+     {
+      "distance": 8,
+      "maxWithoutStop": 20,
+      "size": 20
+     },
+     {
+      "distance": 12,
+      "maxWithoutStop": 25,
+      "size": 40
+     },
+     {
+      "distance": 16,
+      "maxWithoutStop": 25,
+      "size": 60
+     },
+     {
+      "distance": 20,
+      "maxWithoutStop": 30,
+      "size": 100
+     },
+     {
+      "distance": 24,
+      "maxWithoutStop": 35,
+      "size": 150
+     },
+     {
+      "distance": 28,
+      "maxWithoutStop": 40,
+      "size": 200
+     },
+     {
+      "distance": 32,
+      "maxWithoutStop": 45,
+      "size": 250
+     }
+    ],
+    "liqTiers": [],
+    "maxWithoutStop": 35,
+    "minTranchePct": 10,
+    "pairedTP": 0.7,
+    "pairedTPDenominator": "combined",
+    "safeZone": 0.4,
+    "tpActivation": 4,
+    "tpActivationCap": 0,
+    "tpActivationScale": 0,
+    "tpOffset": 1,
+    "tpOffsetCap": 0,
+    "tpOffsetScale": 0
+   },
+   "hedgeOverrides": {},
+   "hedgeSideMode": "one",
+   "notifications": {
+    "closeDayPnl": false,
+    "closeTotalPnl": false,
+    "closeWallet": false,
+    "enabled": false,
+    "onClose": true,
+    "onDca": true,
+    "onHedge": true,
+    "onOpen": true,
+    "onSystem": true,
+    "webhookUrl": ""
+   },
+   "runMarkets": {},
+   "strategy": {
+    "baseOrderQuote": 10,
+    "dcaDeviation": 12,
+    "dcaMaxResting": 3,
+    "dcaMode": "static",
+    "dcaMultiplier": 1.5,
+    "dcaNumOrders": 4,
+    "dcaSizeType": "pctEntry",
+    "dcaStepScale": 1.9,
+    "firstDcaUsd": 100,
+    "levels": [
+     12,
+     26,
+     45,
+     70
+    ],
+    "slPct": 5,
+    "takerFeePct": 0,
+    "tpPct": 0.5,
+    "tpType": "fixed"
+   }
+  }
+ },
+ "POST /api/grids/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Grid bots are not offered in this release.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/backtest": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol required",
+   "ok": false
+  }
+ },
+ "POST /api/grids/delete": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "grid  is not in context env:futures",
+   "grids": [],
+   "ok": false
+  }
+ },
+ "POST /api/grids/restart": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "grid  is not in context env:futures",
+   "grids": [],
+   "ok": false
+  }
+ },
+ "POST /api/grids/stop": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "grid  is not in context env:futures",
+   "grids": [],
+   "ok": false
+  }
+ },
+ "POST /api/grids/update": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "applied": [],
+   "grids": [],
+   "ok": false,
+   "reason": "unknown grid",
+   "refused": []
+  }
+ },
+ "POST /api/hedge-attach/attach": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this trading context",
+   "ok": false
+  }
+ },
+ "POST /api/hedge-attach/detach": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this trading context",
+   "ok": false
+  }
+ },
+ "POST /api/hedge-attach/close-tranches": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this trading context",
+   "ok": false
+  }
+ },
+ "POST /api/hedge-attach/retry-stops": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this trading context",
+   "ok": false
+  }
+ },
+ "POST /api/hedge-attach/resolve-close-accounting": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "error": "Hedge Bot is not available in this account",
+   "ok": false
+  }
+ },
+ "POST /api/hedge/simulate": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "ctx": null,
+   "error": "Hedge Bot simulator requires an exact ctx.",
+   "ok": false
+  }
+ },
+ "POST /api/contexts/run-markets": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "accountId": "<volatile>",
+   "alsoWrote": null,
+   "applying": [],
+   "keeping": [],
+   "live": true,
+   "maxContexts": 8,
+   "multiAccount": true,
+   "multiAccountVerified": false,
+   "note": "saved — nothing to start or stop, this is already what is running",
+   "ok": true,
+   "plan": [
+    "env:futures"
+   ],
+   "planAccountRefused": null,
+   "planAccounts": [
+    "env"
+   ],
+   "planCrossAccount": false,
+   "planForeignAccounts": [],
+   "planOrphans": [],
+   "planPending": [],
+   "planRefused": null,
+   "planUnknownAccounts": [],
+   "runMarkets": [],
+   "stopping": [],
+   "viewCtx": "env:futures",
+   "viewMoved": null
+  }
+ },
+ "POST /api/refresh-universe": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "added": [],
+   "ctx": "env:futures",
+   "dropped": [],
+   "ok": true,
+   "reason": "no exchange account configured",
+   "skipped": true
+  }
+ },
+ "POST /api/universe/preview": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Pair preview needs the exact selected account and market",
+   "ok": false
+  }
+ },
+ "POST /api/venue/position-mode": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "mode must be \"HEDGE\" or \"ONE_WAY\"",
+   "ok": false
+  }
+ },
+ "POST /api/strategy/save": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "errors": [
+    "strategy needs at least one condition group"
+   ],
+   "ok": false
+  }
+ },
+ "POST /api/strategy/visualize": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol required",
+   "ok": false
+  }
+ },
+ "POST /api/strategy/backtest": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol required",
+   "ok": false
+  }
+ },
+ "POST /api/strategies/publish": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "ok": false
+  }
+ },
+ "POST /api/strategies/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "ok": false
+  }
+ },
+ "POST /api/strategies/vote": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "ok": false
+  }
+ },
+ "POST /api/terminal/order/plan": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Order preview requires an exact ctx.",
+   "ok": false,
+   "owners": []
+  }
+ },
+ "POST /api/terminal/order": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Order requires an exact ctx.",
+   "ok": false
+  }
+ },
+ "DELETE /api/terminal/order/protection": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "Protection requires an exact futures context.",
+   "ok": false
+  }
+ },
+ "POST /api/terminal/plan": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "ctx": null,
+   "error": "Terminal plan requires an exact ctx.",
+   "ok": false
+  }
+ },
+ "PATCH /api/accounts/active": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "unknown account id"
+  }
+ },
+ "POST /api/accounts/adopt": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "no outstanding first-boot adoption offer for account (none named)",
+   "ok": false
+  }
+ },
+ "POST /api/accounts/bitunix-single-trade": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "unknown account",
+   "ok": false
+  }
+ },
+ "POST /api/accounts/remove": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "accountCapacity": {
+    "atLimit": false,
+    "limit": null,
+    "remaining": null,
+    "used": 0
+   },
+   "accountId": "<volatile>",
+   "accounts": [],
+   "activeId": "<volatile>",
+   "canOverride": false,
+   "error": "unknown account id  — there is nothing in the key store to remove.",
+   "held": [],
+   "ok": false,
+   "warning": null
+  }
+ },
+ "POST /api/accounts/trade-mode": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "unknown account",
+   "ok": false
+  }
+ },
+ "POST /api/accounts/update": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "unknown account",
+   "ok": false
+  }
+ },
+ "POST /api/auth/password": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "login is disabled because this server is loopback-only",
+   "ok": false
+  }
+ },
+ "POST /api/settings/import-bundle": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "error": "no settings bundle was supplied",
+   "ok": false
+  }
+ },
+ "POST /api/bots/command-webhook": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "only a Liq Scalper or Optimized Liq bot has webhook commands",
+   "ok": false
+  }
+ },
+ "POST /api/bots/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "unknown bot id: ",
+   "ok": false
+  }
+ },
+ "POST /api/bots/order": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Bot order must be a list of bot ids",
+   "ok": false
+  }
+ },
+ "POST /api/bots/preflight": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Pre-flight needs the exact selected account and market",
+   "ok": false
+  }
+ },
+ "POST /api/bots/retire": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "unknown bot id — there is no registration on file to retire.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/tv-secret/rotate": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "type ROTATE to acknowledge that every existing TradingView alert for this bot will stop until its message is updated",
+   "ok": false
+  }
+ },
+ "POST /api/bots/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "unknown bot id: ",
+   "ok": false
+  }
+ },
+ "POST /api/deals/add-funds": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol/dealId and usd > 0 required",
+   "ok": false
+  }
+ },
+ "POST /api/deals/close": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol or dealId required",
+   "ok": false
+  }
+ },
+ "POST /api/deals/dca-now": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol or dealId required",
+   "ok": false
+  }
+ },
+ "POST /api/deals/dca-retry": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol or dealId required",
+   "ok": false
+  }
+ },
+ "POST /api/deals/override": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "symbol or dealId required",
+   "ok": false
+  }
+ },
+ "POST /api/feedback": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "say a little more than nothing",
+   "ok": false
+  }
+ },
+ "PATCH /api/notify/routing": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "ctx": null,
+   "error": "Notification routing update requires an exact ctx.",
+   "ok": false
+  }
+ },
+ "POST /api/notify/test": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "ctx": null,
+   "error": "Notification test requires an exact ctx.",
+   "ok": false
+  }
+ },
+ "POST /api/accounts": {
+  "status": 501,
+  "type": "application/json",
+  "body": {
+   "error": "account creation not implemented",
+   "ok": false
+  }
+ },
+ "POST /api/weex/canary": {
+  "status": 404,
+  "type": null,
+  "body": "not found"
+ }
+}

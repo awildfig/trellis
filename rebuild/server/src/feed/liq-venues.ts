@@ -74,7 +74,7 @@ export function* okxPrints(
       const ts = Number(order?.ts ?? now);
       yield {
         source, nativeSymbol, price,
-        // The reference uses the reported price only for linear contracts.
+        // The reported price is used only for linear contracts.
         sizeUsd: qty * contract.value * (contract.inverse ? 1 : price),
         side: side === "sell" ? "long" : "short",
         ts: Number.isFinite(ts) && ts > 0 ? ts : now,

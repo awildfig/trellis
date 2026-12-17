@@ -3,14 +3,10 @@
  *
  * Nothing here reads a clock beyond `Date.now()`, a venue or a bot runtime:
  * every number is either copied from the row (`quoteSpent`, `avgEntry`,
- * `baseSize`, the ladder in `openedWith`) or computed from those fields the way
- * the product computes it. That distinction is the point of the module. A
+ * `baseSize`, the ladder in `openedWith`) or computed from those fields. That
+ * distinction is the point of the module. A
  * figure this file cannot derive is `null`, never `0`, because `0` reads as
  * "checked, and it is zero" and would overstate or understate a real position.
- *
- * The measured evidence for the shapes is `harness/fixtures-state/deal-ref.json`
- * (one open deal) and a closed-deal probe recorded in `spec/deals.md`; the
- * arithmetic for a close is `spec/bot-engine.md` 4.2.
  */
 
 import type { OwnedRow } from "./deals.ts";
@@ -41,7 +37,7 @@ function levels(row: Row): number[] {
 /**
  * A take-profit or DCA price from the entry and a percentage. Long rungs sit
  * below the entry and the take profit above it; short is the mirror. The
- * product's own floating-point result is reproduced by using the same
+ * floating-point result comes straight from the plain
  * expression (`entry * (1 - pct / 100)`), which is why a 70% rung prints as
  * `19500.000000000004` rather than `19500`.
  */
@@ -58,9 +54,8 @@ function rungSize(row: Row, index: number): number {
 }
 
 /**
- * `Wv` (`server.deob.js:7711362`): seconds under a minute, then `Nm Ns`, then
- * `Nh Nm`. The venueSync sentence quotes an elapsed time, and the product's own
- * rounding is the difference between "at the restart 59s ago" and "1m ago".
+ * Seconds under a minute, then `Nm Ns`, then `Nh Nm`. The venueSync sentence
+ * quotes an elapsed time, and the rounding is the difference between "at the restart 59s ago" and "1m ago".
  */
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
@@ -114,7 +109,7 @@ function exitBlock(row: Row): Row {
 }
 
 /**
- * `positions[]`: one open deal, decorated the way spec/state.md describes.
+ * `positions[]`: one open deal, decorated for the state document.
  *
  * The decorations that need a venue read (a live mark, unrealised P&L, where a
  * stop actually rests, whether the exchange still holds the position) are the
@@ -193,11 +188,11 @@ export function positionRow(row: OwnedRow, context: string, market: string, now 
       code: "stop-off",
       conditionalId: null,
       placedAt: null,
-      // `eJe` (`server.deob.js:4399671`) keeps one ladder of stop states. With a
-      // live position whose stop trigger is unreadable it answers `stop-off`
-      // with this sentence and residency `refused`: the deal deliberately has no
-      // stop, which is not the same claim as "no stop was ever asked for". The
-      // wording is the product's, so the UI's warning reads as it always has.
+      // One ladder of stop states. With a live position whose stop trigger is
+      // unreadable the answer is `stop-off` with this sentence and residency
+      // `refused`: the deal deliberately has no stop, which is not the same
+      // claim as "no stop was ever asked for". The UI's warning reads this
+      // sentence as is.
       reason: "The stop is off \u2014 nothing closes this position on an adverse move.",
       residency: "refused",
       triggerPrice: null,
@@ -237,12 +232,10 @@ export function positionRow(row: OwnedRow, context: string, market: string, now 
       tickLock: null,
     },
     venueSync: {
-      // `f6` (`server.deob.js:7715179`), the `restored && readAppliedAt ===
-      // null` arm: a row restored from this app's own file has not been checked
-      // against the exchange yet, and says so with the product's own chip. The
-      // position book behind that arm does not exist in this build, so the
-      // elapsed time is measured from this process's boot, which is what the arm
-      // uses when it has a book but no applied read.
+      // The `restored && readAppliedAt === null` case: a row restored from this
+      // app's own file has not been checked against the exchange yet, and says
+      // so with the sync chip. There is no position book behind it yet, so the
+      // elapsed time is measured from this process's boot.
       bucket: "unverified",
       chip: "Syncing with the exchange",
       note: `Restored from this app's saved state at the restart ${elapsedLabel(now - BOOT_AT)} ago and not yet checked against the exchange's position list.`,
@@ -252,7 +245,7 @@ export function positionRow(row: OwnedRow, context: string, market: string, now 
   };
 }
 
-/** The five verification keys every closed row carries (spec/state.md). */
+/** The five verification keys every closed row carries. */
 function verification(): Row {
   return {
     verified: null,
@@ -269,9 +262,8 @@ function verification(): Row {
  * block, `mkt`) and `replay`, which is `no-record` because this build keeps no
  * episode log to replay against.
  *
- * The owning `botId` is not part of a closed row. The reference decorates open
- * positions with it (`S(...)`, spec/state.md) and never adds it here, so it is
- * dropped from the copy rather than carried through from the book reader.
+ * The owning `botId` is not part of a closed row. Open positions are decorated
+ * with it and closed rows never are, so it is dropped from the copy rather than carried through from the book reader.
  */
 export function closedStateRow(row: OwnedRow, market: string): Row {
   const rest: Row = { ...row };
@@ -293,7 +285,7 @@ export function closedStateRow(row: OwnedRow, market: string): Row {
 
 /**
  * A `/api/pnl/trades` row from the context's own closed list. This is the
- * product's third fallback (spec/pnl.md step 3): `openedAt = ts - durationMs`
+ * third fallback: `openedAt = ts - durationMs`
  * when both are finite and positive, `market` `linear`, `quote` `USDT`, `bot`
  * defaulting to `bot1`, and `pnlUsd` the closed P&L unconverted. `botId` is the
  * reader's label, not a trade field, so it does not reach the answer.
@@ -354,7 +346,7 @@ export function pnlSummary(open: readonly OwnedRow[], closed: readonly OwnedRow[
   };
 }
 
-/** `daily`: one row per UTC day, ascending, wins strictly positive (spec/pnl.md). */
+/** `daily`: one row per UTC day, ascending, wins strictly positive. */
 export function dailyRows(closed: readonly OwnedRow[]): Row[] {
   const days = new Map<string, { day: string; net: number; trades: number; wins: number }>();
   for (const row of closed) {

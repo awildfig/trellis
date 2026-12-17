@@ -9,16 +9,15 @@
 # machine (and therefore CI) could not build its own artefact and the installed
 # build check skipped there. This is the same staging in the tools Linux has.
 #
-# What goes in and what never goes in are the same rules as release.ps1: the
-# rebuild, not the study of the original. vendor/, ghar*, evidence/, corpus/ and
-# fixtures are not part of a release.
+# What goes in and what never goes in are the same rules as release.ps1: only
+# the files listed there. Test fixtures are not part of a release.
 
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$here")"
-brand="${WH_BRAND:-currents-desk}"
-display="${WH_DISPLAY_NAME:-Currents Desk}"
+brand="${CURRENTS_BRAND:-currents-desk}"
+display="${CURRENTS_DISPLAY_NAME:-Currents Desk}"
 version=""
 stage_only=0
 
@@ -50,7 +49,7 @@ find "$stage/server" "$stage/ui" -maxdepth 1 -type f -name "*.log" -delete 2>/de
 # The core, under the name install.sh looks for. Build it when a Go toolchain is
 # present so the archive cannot quietly carry a stale binary.
 engine=""
-for candidate in "$here/engine/wh-core-linux-amd64" "$here/engine/wh-core" "$here/engine/bin/engine"; do
+for candidate in "$here/engine/currents-engine-linux-amd64" "$here/engine/currents-engine" "$here/engine/bin/engine"; do
   [ -f "$candidate" ] && engine="$candidate" && break
 done
 if command -v go >/dev/null 2>&1; then

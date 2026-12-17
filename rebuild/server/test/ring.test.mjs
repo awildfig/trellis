@@ -1,9 +1,8 @@
 /**
  * The liquidation print ring and the Bybit ingester, offline.
  *
- * Every rule here is recovered from the shipped bundle and cited in
- * `spec/liq-feeds.md`; this file is the proof that the code does what the spec
- * says. Nothing here opens a socket: the dial is injected, so the decode path
+ * This file is the proof that the ring and the ingester follow their rules.
+ * Nothing here opens a socket: the dial is injected, so the decode path
  * and the retry clock are exercised without a venue.
  */
 
@@ -61,18 +60,18 @@ describe("the venue symbol normaliser (`my`/`QJ`)", () => {
     assert.equal(ringSymbol("SOL-USDT-SWAP"), "SOLUSDT");
   });
 
-  test("the two base aliases the reference carries", () => {
+  test("the two base aliases the ring accepts", () => {
     assert.equal(ringSymbol("XBTUSD"), "BTCUSD");
     assert.equal(ringSymbol("XDGUSDT"), "DOGEUSDT");
   });
 
-  test("a bare PERP quote is USDC, as the reference reads it", () => {
+  test("a bare PERP quote is read as USDC", () => {
     assert.deepEqual(splitVenueSymbol("BTC-PERP"), { base: "BTC", quote: "USDC" });
   });
 
   test("a symbol that is not a pair still stays visible on the tape", () => {
-    // `QJ` falls back to the upper-cased venue spelling, which is the reference
-    // keeping an unrecognised symbol on the tape rather than dropping it.
+    // The normaliser falls back to the upper-cased venue spelling, keeping an
+    // unrecognised symbol on the tape rather than dropping it.
     assert.equal(splitVenueSymbol("XYZ"), null);
     assert.equal(ringSymbol("xyz"), "XYZ");
   });
@@ -85,7 +84,7 @@ describe("the accept rule (`VM0`)", () => {
     assert.equal(refusedBy(print()), null);
   });
 
-  test("each field refuses in the reference's order", () => {
+  test("each field refuses in a fixed order", () => {
     assert.equal(refusedBy(null), "print");
     assert.equal(refusedBy({}), "source");
     assert.equal(refusedBy(print({ source: 7 })), "source");
@@ -161,7 +160,7 @@ describe("the tape (`JY`)", () => {
     assert.deepEqual(ring.all().map((row) => row.price), [2, 3]);
   });
 
-  test("a stored row keeps the reference's key order and the producer's extras", () => {
+  test("a stored row keeps its key order and the producer's extras", () => {
     const ring = new LiqRing();
     const row = ring.ingest(
       print({ timestampOrigin: "venue", venueTimestamp: AT }),
@@ -398,7 +397,7 @@ describe("the feed's health and clock (`wsHealth`)", () => {
 });
 
 describe("the source rows (`/api/liq/sources`)", () => {
-  test("the catalogue is the reference's eight lanes", () => {
+  test("the catalogue has eight lanes", () => {
     assert.deepEqual(
       LIQ_SOURCE_CATALOGUE.map((entry) => entry.id),
       [

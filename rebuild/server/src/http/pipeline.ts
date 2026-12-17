@@ -1,11 +1,10 @@
 /**
  * The request pipeline.
  *
- * One place decides everything, in a fixed order, exactly as the shipped
- * dispatcher does (spec/server.md 3). A refusal ends the request; nothing later
- * in the chain can soften it. Keeping every gate in one readable function is
- * the point: a rebuild that scatters these checks across handlers reproduces
- * the routes but not the behaviour.
+ * One place decides everything, in a fixed order. A refusal ends the request;
+ * nothing later in the chain can soften it. Keeping every gate in one readable
+ * function is the point: scattering these checks across handlers keeps the
+ * routes but loses the behaviour.
  *
  * Implemented here: URL parsing, Host checks, cross-site and cross-origin
  * refusals, the health short-circuit, and the 404 tail. Not implemented in this
@@ -34,9 +33,9 @@ const TEXT = "text/plain";
 const JSON_TYPE = "application/json; charset=utf-8";
 
 export function text(status: number, body: string, extra?: Record<string, string>): Response {
-  // The shipped server sends plain sentences as text/plain and nothing else:
-  // no charset, no newline conventions of its own. A rewrite that adds a charset
-  // is friendlier and no longer byte-compatible.
+  // Plain sentences go out as text/plain and nothing else: no charset, no
+  // newline conventions of its own. Adding a charset would change the header
+  // clients already compare against.
   return { status, body, contentType: TEXT, headers: extra };
 }
 
@@ -51,7 +50,7 @@ export function isMutating(method: string): boolean {
 
 export function isLoopbackHostname(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0";
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
 function hostOf(url: URL, request: Request): string {
@@ -75,7 +74,7 @@ function hostnameOf(value: string): string {
  */
 export function unsupportedGates(config: Config): string | null {
   if (config.mode === "public") {
-    return "public mode needs sessions, CSRF and the login page, which this build does not have yet; run without LIQHUNTER_LOGIN_PASSWORD and without LIQHUNTER_PUBLIC_ORIGIN";
+    return "public mode needs sessions, CSRF and the login page, which this build does not have yet; run without CURRENTS_LOGIN_PASSWORD and without CURRENTS_PUBLIC_ORIGIN";
   }
   return null;
 }
@@ -84,6 +83,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
+  // The page is one file with inline script and style; it talks only to this
+  // server. Fonts are the one outside fetch until they are bundled.
+  "content-security-policy":
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; " +
+    "base-uri 'none'; form-action 'self'",
+  "x-frame-options": "DENY",
 };
 
 export function applySecurityHeaders(response: Response): Response {
@@ -124,15 +130,17 @@ export function runGates(request: Request, config: Config, body = ""): GateResul
 
   // Gate 3 is public mode only, which this build refuses at boot.
 
-  // Gate 4: a browser telling us the request is cross-site is believed.
+  // Gate 4: a browser telling us the request came from another site, or from
+  // another port on this machine (same-site), is believed and refused. Only
+  // the desk's own page (same-origin) and typed addresses (none) pass.
   const fetchSite = (request.headers.get("sec-fetch-site") ?? "").toLowerCase();
-  if (fetchSite === "cross-site") {
+  if (fetchSite === "cross-site" || fetchSite === "same-site") {
     return { kind: "answer", response: text(403, "cross-site request refused") };
   }
 
   // Gate 5: a mutating request needs a trusted origin, and a browser always
   // sends one. A non-browser client (no Origin) is allowed through, which is
-  // how the shipped product behaves for scripts and the TradingView webhook.
+  // what scripts and the TradingView webhook rely on.
   if (isMutating(method)) {
     const origin = request.headers.get("origin");
     if (origin && !isTrustedOrigin(origin, url, config)) {
@@ -154,9 +162,7 @@ function isTrustedOrigin(origin: string, url: URL, config: Config): boolean {
   if (config.publicOrigin) {
     return parsed.origin === config.publicOrigin.origin;
   }
-  // Loopback installs trust the origin they were reached on, plus loopback.
-  if (parsed.origin === `http://${url.host}` || parsed.origin === `https://${url.host}`) {
-    return true;
-  }
-  return isLoopbackHostname(parsed.hostname);
+  // Loopback installs trust only the exact origin they were reached on. Other
+  // pages on localhost (a dev server on another port) are not the desk.
+  return parsed.origin === `http://${url.host}` || parsed.origin === `https://${url.host}`;
 }

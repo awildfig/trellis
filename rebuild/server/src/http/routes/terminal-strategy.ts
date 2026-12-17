@@ -8,18 +8,15 @@
  * install they are therefore refusals, and the refusal is the behaviour: it is
  * the sentence the UI prints next to the button that failed.
  *
- * Two things here are easy to get wrong and are kept as the bundle has them:
+ * Two things here are easy to get wrong:
  *
  *  - The QFL and Resistance Fade branches match their prefix *including the
- *    question mark* (spec/misc-routes.md), so a request with no query string
+ *    question mark*, so a request with no query string
  *    never reaches them. `/status?` is implemented in `general.ts`; `/chart?`
  *    is the pair that lives here, and it obeys the same rule.
- *  - The gallery write routes are only ever reached with no local store: the
- *    shipped client build has none, so all three fall through to the hub and
- *    answer "no hub is set up" rather than validating their bodies first.
- *
- * Written from spec/misc-routes.md, spec/strategy-routes.md and the recorded
- * answers in `corpus/http-full-baseline.json`.
+ *  - The gallery write routes are only ever reached with no local store: this
+ *    build has none, so all three fall through to the hub and answer "no hub is
+ *    set up" rather than validating their bodies first.
  */
 
 import { createHmac, randomBytes } from "node:crypto";
@@ -43,7 +40,7 @@ function notFound(): Response {
 }
 
 /**
- * The request body, parsed the way the shipped `E0` helper does it: a body that
+ * The request body: a body that
  * is not JSON becomes `{}` rather than a 400, because every one of these routes
  * reads named fields and treats their absence as a validation failure.
  */
@@ -60,7 +57,7 @@ function bodyOf(rc: RequestContext): Record<string, any> {
 }
 
 /**
- * `ps` (spec/misc-routes.md): the soft context resolver. A request that names no
+ * The soft context resolver. A request that names no
  * context falls back to the single live one, which is why a strategy body with
  * no `ctx` still reaches the document validator instead of refusing.
  */
@@ -70,7 +67,7 @@ function looseContext(settings: Settings, raw: unknown) {
   return resolveContext(settings, named);
 }
 
-/** The two refusal sentences `ps` produces, and the label each route passes. */
+/** The two refusal sentences the context gate produces, and the label each route passes. */
 function contextRefusal(label: string, raw: unknown): string {
   const named = typeof raw === "string" ? raw.trim() : "";
   if (!named) {
@@ -82,11 +79,11 @@ function contextRefusal(label: string, raw: unknown): string {
 /* ------------------------------------------------- the scanner chart reads */
 
 function scannerChart(rc: RequestContext, path: string, label: string): Response {
-  // Spec/misc-routes.md: the branch is `startsWith("<path>?")`, so the query
+  // The branch is `startsWith("<path>?")`, so the query
   // string is part of the match. Without one the request falls the whole way
   // through the dispatcher and ends as the tail, not as a scanner refusal.
   if (!rc.request.url.includes(`${path}?`)) return notFound();
-  // Spec/misc-routes.md: one sentence covers every reason the scanner cannot be
+  // One sentence covers every reason the scanner cannot be
   // found (unknown id, wrong bot type, missing ctx, wrong owner, two claimants),
   // and a fresh install has no scanner at all.
   return json(404, { error: `${label} bot not found on this account and market`, ok: false });
@@ -125,10 +122,10 @@ interface DefAccepted {
 }
 
 /**
- * `y4` (`spec/strategy-routes.md` §save). The whole document validator is long;
- * this keeps the parts whose sentences the UI shows and that a fresh install can
+ * The strategy document validator. The whole validator is long; this keeps the
+ * parts whose sentences the UI shows and that a fresh install can
  * reach: the unknown keys, the group and condition limits, the vocabulary, and
- * the empty-document refusal that the recorded `save` case answers with.
+ * the empty-document refusal a bare `save` answers with.
  */
 function validateDef(raw: unknown): DefAccepted | DefRefusal {
   const errors: string[] = [];
@@ -219,7 +216,7 @@ function storedDef(settings: Settings): unknown {
 /* ------------------------------------------------ the Strategy Builder verbs */
 
 function strategyEval(rc: RequestContext, settings: Settings): Response {
-  // Spec/strategy-routes.md: the strict resolver here, and the refusal carries
+  // The strict resolver here, and the refusal carries
   // the ctx the request named so the UI can say which one went missing.
   const raw = rc.url.searchParams.get("ctx");
   const named = raw ?? null;
@@ -238,7 +235,7 @@ function strategyEval(rc: RequestContext, settings: Settings): Response {
       ctx: named,
     });
   }
-  // `sbService` exists for every live context (bot6 is in the shipped seed), so
+  // `sbService` exists for every live context (bot6 is in the default seed), so
   // the dashboard is attached and the service reports itself as evaluating. No
   // candle has been read yet, so it holds no rows: nulls, not a guess.
   return json(200, { ok: true, ctx: ctx.id, rows: [], evaluating: true });
@@ -246,7 +243,7 @@ function strategyEval(rc: RequestContext, settings: Settings): Response {
 
 function strategySave(rc: RequestContext, settings: Settings): Response {
   const body = bodyOf(rc);
-  // Spec/strategy-routes.md: `ps` answers 409 with the sentence inside `errors`,
+  // The context gate answers 409 with the sentence inside `errors`,
   // because this route's envelope reports validation failures the same way.
   const ctx = looseContext(settings, body.ctx);
   if (!ctx) {
@@ -277,7 +274,7 @@ function strategySave(rc: RequestContext, settings: Settings): Response {
 
 function strategyVisualize(rc: RequestContext, settings: Settings): Response {
   const body = bodyOf(rc);
-  // Spec/strategy-routes.md: the symbol gate precedes the context gate here, and
+  // The symbol gate precedes the context gate here, and
   // a blank symbol is refused before anything else is looked at.
   const symbol = String(body.symbol ?? "").toUpperCase();
   if (!symbol) return json(400, { ok: false, error: "symbol required" });
@@ -295,7 +292,7 @@ function strategyVisualize(rc: RequestContext, settings: Settings): Response {
 
 function strategyBacktest(rc: RequestContext, settings: Settings): Response {
   const body = bodyOf(rc);
-  // Spec/strategy-routes.md: `symbols` wins over `symbol`, upper-cased, trimmed,
+  // `symbols` wins over `symbol`, upper-cased, trimmed,
   // de-duplicated and sorted, and the gate answers before the context is asked
   // for.
   const symbols = [
@@ -332,14 +329,13 @@ const HUB_NO_KEY =
 const HUB_UNREACHABLE = "the community hub could not be reached";
 
 /**
- * `hS()`/`w8e()` (spec/strategy-routes.md §gallery). With no local store every
+ * Gallery writes. With no local store every
  * write route forwards to the hub, and an install with no hub key never even
  * tries: it answers 400 and says no hub is set up.
  *
  * A keyed install would take the forwarding branch. There is no hub client in
  * this slice, so it reports the hub as unreachable (502) with the sentence the
- * client prints when its 10-second forward fails, rather than a 501 that would
- * not exist in the product.
+ * client prints when its 10-second forward fails, rather than a 501.
  */
 function hubWrite(settings: Settings): Response {
   const key = [settings.hubKey, settings.hub?.key]
@@ -364,7 +360,7 @@ function strategiesVote(_rc: RequestContext, settings: Settings): Response {
 
 function terminalPlan(rc: RequestContext, settings: Settings): Response {
   const body = bodyOf(rc);
-  // Spec/misc-routes.md: `Dn(m.ctx, "Terminal plan")`, and the refusal echoes the
+  // The "Terminal plan" context gate, and the refusal echoes the
   // ctx the body named — null when it named none.
   const raw = body.ctx ?? null;
   const named = typeof raw === "string" ? raw.trim() : "";
@@ -396,7 +392,7 @@ function terminalPlan(rc: RequestContext, settings: Settings): Response {
 
 function terminalOrderPlan(rc: RequestContext, deps: FamilyDeps): Response | Promise<Response> {
   const body = bodyOf(rc);
-  // Spec/misc-routes.md: the order-ticket gate, labelled "Order preview", and its
+  // The order-ticket gate, labelled "Order preview", and its
   // refusal always carries the (empty) owner list the ticket panel renders.
   const raw = body.ctx ?? null;
   const named = typeof raw === "string" ? raw.trim() : "";
@@ -417,8 +413,8 @@ function terminalOrderPlan(rc: RequestContext, deps: FamilyDeps): Response | Pro
   }
   // Past the context gate the ticket is priced from the venue's own instrument
   // facts, so the route needs the execution service and the account's stored key.
-  // The handler stays synchronous up to here so the recorded corpus case (no ctx)
-  // is answered without a promise; only the live branch is asynchronous.
+  // The handler stays synchronous up to here so a request with no ctx is
+  // answered without a promise; only the live branch is asynchronous.
   if (!deps.execution) {
     return json(501, { ok: false, error: "order preview not implemented", owners: [] });
   }
@@ -429,7 +425,7 @@ function terminalOrderPlan(rc: RequestContext, deps: FamilyDeps): Response | Pro
 }
 
 /**
- * The two steps the ticket exists for (spec/misc-routes.md): a preview that
+ * The two steps the ticket exists for: a preview that
  * prices the order, then a send that carries `confirmQty` back.
  *
  * The plan is not stored on the server: the operator's confirmation is compared
@@ -457,7 +453,7 @@ function terminalOrderSend(rc: RequestContext, deps: FamilyDeps): Response | Pro
   return sendTicket(ctx.id, deps.execution, body);
 }
 
-/** The ticket body, narrowed to the adapter's own request (spec 5.1). */
+/** The ticket body, narrowed to the adapter's own request. */
 function ticketOf(body: Record<string, any>): TicketRequest | string {
   const symbol = String(body.symbol ?? "").trim().toUpperCase();
   if (!symbol) return "Name a symbol. Nothing was sent.";
@@ -470,6 +466,12 @@ function ticketOf(body: Record<string, any>): TicketRequest | string {
   const qty = Number(body.qty);
   if (!Number.isFinite(qty) || qty <= 0) return "qty must be a positive number. Nothing was sent.";
   const declared = String(body.positionSide ?? "").trim().toLowerCase();
+  const closing = body.reduceOnly === true || body.closing === true;
+  // A close has to name the leg it closes; guessing the leg from the side
+  // would turn "sell to close a long" into "sell to open a short".
+  if (closing && declared !== "long" && declared !== "short") {
+    return "A closing order needs an explicit positionSide (long or short). Nothing was sent.";
+  }
   const positionSide = declared === "short" ? "short" : declared === "long" ? "long" : side === "buy" ? "long" : "short";
   const price = body.price === undefined || body.price === null ? undefined : Number(body.price);
   let protection: TicketRequest["protection"];
@@ -496,7 +498,7 @@ function ticketOf(body: Record<string, any>): TicketRequest | string {
   };
 }
 
-/** The client id a preview minted, echoed back by the send (spec 8.2). */
+/** The client id a preview minted, echoed back by the send. */
 function clientIdOf(body: Record<string, any>): string | undefined {
   const raw = body.clientId;
   return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
@@ -664,8 +666,8 @@ async function terminalProtection(rc: RequestContext, deps: FamilyDeps): Promise
 /* ----------------------------------------------------------------- export */
 
 export const routes: FamilyRoute[] = [
-  // Spec/misc-routes.md: both chart branches require the question mark, exactly
-  // as the shipped `startsWith("<path>?")` test does.
+  // Both chart branches require the question mark: the test is
+  // `startsWith("<path>?")`.
   { method: "GET", path: "/api/qfl/chart", handle: (rc) => scannerChart(rc, "/api/qfl/chart", "QFL") },
   {
     method: "GET",
@@ -704,10 +706,9 @@ export const routes: FamilyRoute[] = [
   //   GET  /api/qfl/status, /api/resistance-fade/status
   //                                     `general.ts`, same question-mark rule
   //
-  // The other four `/api/terminal/*` rows in the corpus are POSTs on routes the
-  // bundle declares as GET, so they never match a branch and answer the plain
-  // `not found` tail (`/api/terminal/deal`, `/exchange-position`,
-  // `/hedge-position`, `/order/owners`). `GET /api/webhooks` is also the tail:
-  // it is a string in the UI bundle only, and the server has no branch for it.
+  // POSTs to the GET-only `/api/terminal/*` routes (`/api/terminal/deal`,
+  // `/exchange-position`, `/hedge-position`, `/order/owners`) never match a
+  // branch and answer the plain `not found` tail. `GET /api/webhooks` is also
+  // the tail: the server has no branch for it.
   // A route here would turn a tail into a wrong answer, so they are left out.
 ];

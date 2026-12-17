@@ -1,10 +1,9 @@
 /**
- * The submit classifier (`H4`, server.deob.js:193832-193841) and the
- * message-shape test it leans on (`H10`, 193828-193831).
+ * The submit classifier and the message-shape test it leans on.
  *
  * The default is the load-bearing part: **when there is no explicit `ambiguous`
  * flag and the message does not look like a duplicate, the outcome is
- * `ambiguous`.** The safe default is "unknown", not "failed" (spec 9.1). A
+ * `ambiguous`.** The safe default is "unknown", not "failed". A
  * duplicate-client-id message is also ambiguous, because the order may exist and
  * the id is the only handle on it.
  */
@@ -12,7 +11,7 @@
 import { VenueHttpError } from "./wire.ts";
 import { VenueRefusal, VenueSubmitError } from "./types.ts";
 
-/** `H10` (193828-193831): the closest thing the original has to a meaning table. */
+/** Messages that read as "the venue may or may not have it". */
 export function looksAmbiguous(message: string): boolean {
   return (
     /\b(?:timed?\s*out|timeout|system\s+(?:busy|error)|internal(?:\s+error)?|server\s+error|unknown\s+error|processing|unavailable|try\s+again\s+later)\b/i.test(
@@ -24,7 +23,7 @@ export function looksAmbiguous(message: string): boolean {
   );
 }
 
-/** The duplicate-client-id shapes the original treats as "the order may exist". */
+/** The duplicate-client-id shapes, treated as "the order may exist". */
 export function looksDuplicate(message: string): boolean {
   return /duplicate|client(?:order)?(?:id|oid).*exist|already\s+(?:exists?|used)|repeated\s+(?:client|order)/i.test(
     message,
@@ -32,15 +31,15 @@ export function looksDuplicate(message: string): boolean {
 }
 
 /**
- * `H4(venue, error)` (193832-193841), verbatim in behaviour:
+ * Classify a failed submit:
  *
- * ```
- * if (error.notAttempted === true) return rejected("… order was not submitted — …")
- * let n = /duplicate|…/.test(message),
- *     i = typeof error.ambiguous == "boolean" ? error.ambiguous : undefined,
- *     s = n || i === undefined || i || H10(message) ? "ambiguous" : "rejected"
- * return new v0(s, venue + ": order submit " + s + " — " + message, error)
- * ```
+ *  - an error marked `notAttempted` is `rejected`: nothing was sent;
+ *  - otherwise it is `ambiguous` when the message looks like a duplicate, when
+ *    the error carries no boolean `ambiguous` flag, when that flag is true, or
+ *    when the message looks ambiguous; only an explicit `ambiguous: false` with
+ *    an unambiguous message is `rejected`.
+ *
+ * The message is `<venue>: order submit <outcome> — <venue message>`.
  */
 export function classifySubmit(venue: string, error: unknown): VenueSubmitError {
   if (error instanceof VenueSubmitError) return error;

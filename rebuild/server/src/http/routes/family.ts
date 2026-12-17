@@ -3,10 +3,10 @@
  *
  * Dispatch keeps one ordered table (see `dispatch.ts`): order is part of the
  * contract, so a family module does not register itself. It exports a list and
- * the table includes it at the position the spec says the family sits.
+ * the table includes it at the position where the family sits.
  *
  * Handlers are synchronous and answer with a `Response`. The body has already
- * been read into `ctx.body` (spec/config.md), so nothing here needs the request
+ * been read into `ctx.body`, so nothing here needs the request
  * stream.
  */
 

@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Single-file installer for the rebuild, on Windows.
+  Single-file installer for Currents Desk, on Windows.
 
 .DESCRIPTION
   ./install.ps1                    install to %LOCALAPPDATA%\currents-desk and start it at logon
-  ./install.ps1 -Prefix D:\wh      install somewhere else
+  ./install.ps1 -Prefix D:\currents-desk      install somewhere else
   ./install.ps1 -Port 8790         choose the port
   ./install.ps1 -NoTask            install the files, do not register the logon task
   ./install.ps1 -Uninstall         stop the task, remove the files, keep the data
@@ -32,8 +32,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "currents-desk" }
-$DisplayName = if ($env:WH_DISPLAY_NAME) { $env:WH_DISPLAY_NAME } else { "Currents Desk" }
+$Brand = if ($env:CURRENTS_BRAND) { $env:CURRENTS_BRAND } else { "currents-desk" }
+$DisplayName = if ($env:CURRENTS_DISPLAY_NAME) { $env:CURRENTS_DISPLAY_NAME } else { "Currents Desk" }
 if (-not $Prefix) { $Prefix = Join-Path $env:LOCALAPPDATA $Brand }
 $App = Join-Path $Prefix "app"
 $AppPrev = Join-Path $Prefix "app.prev"
@@ -127,7 +127,7 @@ $enginePath = $null
 foreach ($candidate in @(
     (Join-Path $PSScriptRoot "engine.exe"),
     (Join-Path $PSScriptRoot "engine/engine.exe"),
-    (Join-Path $PSScriptRoot "engine/wh-core.exe"),
+    (Join-Path $PSScriptRoot "engine/currents-engine.exe"),
     (Join-Path $PSScriptRoot "engine/bin/engine.exe"))) {
   if (Test-Path $candidate) { $enginePath = $candidate; break }
 }
@@ -180,13 +180,13 @@ $lines = @(
   "@echo off",
   "set PORT=$Port",
   "set HOST=$BindHost",
-  "set LIQHUNTER_DATA=$Data\state.json",
+  "set CURRENTS_DATA=$Data\state.json",
   "cd /d `"$App`""
 )
 # The engine sits beside the app, not in rebuild/engine where the source default
 # looks. Naming it here is the difference between an install that decides and one
 # that answers every route while quietly refusing every tick.
-if ($enginePath) { $lines += "set WH_CORE_BIN=$App\engine.exe" }
+if ($enginePath) { $lines += "set CURRENTS_ENGINE_BIN=$App\engine.exe" }
 $lines += "`"$($node.Source)`" --experimental-strip-types src\server.ts"
 Set-Content -Path $runCmd -Value $lines -Encoding ascii
 Say "launcher written to $runCmd"

@@ -1,22 +1,16 @@
-// PROSE REWRITTEN: see rebuild/NOTICE.md. tools/gen_domain_ts.py refuses to
-// overwrite this file without --allow-prose-overwrite, because regenerating it
-// from the reference would restore the original vendor's sentences.
 /**
  * The indicator catalogue.
  *
  * Served by GET /api/strategy/indicators: identifiers, parameter names, ranges,
  * defaults, units, and a short explanation shown beside each entry.
  *
- * The structure is interface. It was transcribed from the shipped product on
- * purpose, because a compatible rebuild has to answer with the same keys, the
- * same defaults and the same catalogue order.
+ * The structure is interface: clients read the keys, the defaults and the
+ * catalogue order, so change them only together with the code that reads them.
+ * The prose in the edu blocks is explanation for the operator and can be edited
+ * freely.
  *
- * The prose in the edu blocks is not interface and is not the shipped product's
- * writing. It was rewritten from scratch for this rebuild, from the definitions
- * themselves, in the file's own words (see rebuild/NOTICE.md).
- *
- * Typed loosely on purpose: the payload has to match, and a strict interface
- * invented before the last entry is read would be a guess.
+ * Typed loosely on purpose: the entries differ in shape, and a strict interface
+ * would have to be widened for every new one.
  */
 
 export const timeframes = ["1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d"] as const;

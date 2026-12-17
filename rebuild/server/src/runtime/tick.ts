@@ -2,27 +2,26 @@
  * One decision tick for one context: the missing link between the engine and the
  * exchange.
  *
- * The engine answers `trigger` frame by frame (proven in `rebuild/engine`), and
- * the execution service places, holds and reconciles an order (proven against
- * `harness/fake-venue`), but nothing turned a market signal into an engine
+ * The engine answers `trigger` frame by frame, and the execution service
+ * places, holds and reconciles an order, but nothing else turns a market signal into an engine
  * decision and then an order. This module is that path, and only that path: one
  * pass over the prints a context has seen, each print through the gates the
  * liquidation scalper documents, one `trigger` frame per print that survives
  * Gate A, and, on an entry, one order and one deal row.
  *
- *   1. print selection and freshness  spec/bot-liq-scalper.md §1.1, §1.2, §1.3
- *   2. Gate A, Node-side, before the core asks    spec/bot-liq-scalper.md §3.1
- *   3. the `trigger` frame                          spec/payloads.md §3
- *   4. Gate B, the core's verdict                   spec/entry-gate.md § `trigger`
- *   5. Gate C, Node-side, after the verdict         spec/bot-liq-scalper.md §3.3
- *   6. Gate D, capacity and cooldown                spec/bot-liq-scalper.md §3.4, §4
- *   7. size, order, acknowledgement, deal row       spec/bot-engine.md §1.2, §2.1
+ *   1. print selection and freshness
+ *   2. Gate A, Node-side, before the core asks
+ *   3. the `trigger` frame
+ *   4. Gate B, the core's verdict
+ *   5. Gate C, Node-side, after the verdict
+ *   6. Gate D, capacity and cooldown
+ *   7. size, order, acknowledgement, deal row
  *
- * The rule this file is built on is the one `spec/licence.md` states and the
- * engine client already keeps: refusing to open is a business decision, refusing
- * to close is how you lose money. Every branch here either does what the spec
- * records or does nothing. Where the spec is silent the branch says
- * `Open: <question>` and the answer is "no order".
+ * The rule this file is built on is the one the engine client already keeps:
+ * refusing to open is a business decision, refusing to close is how you lose
+ * money. Every branch here either does what its rule settles or does nothing.
+ * Where the rule is not settled the branch says `Open: <question>` and the
+ * answer is "no order".
  *
  * Nothing here reads a market feed. The tick is handed a snapshot (watched
  * symbols, band records, prints, marks) because reading the feed is the
@@ -43,23 +42,23 @@ import {
 } from "../state/deals.ts";
 import type { Settings } from "../state/store.ts";
 
-/** Band staleness: `max(3 x timeframe, 15 min)` (§2.3, `RX` / `WHt`). */
+/** Band staleness: `max(3 x timeframe, 15 min)`. */
 const BAND_STALE_CANDLES = 3;
 const BAND_STALE_FLOOR_MS = 15 * 60 * 1000;
 
-/** The print claim window and its cap (§1.1, `pEe` at :14247 and :14447). */
+/** The print claim window and its cap. */
 const CLAIM_WINDOW_MS = 60_000;
 const CLAIM_CAP = 20_000;
 
-/** The liq-scalper slot (§ bots.md: one `liq-scalper` per context, slot `bot1`). */
+/** The liq-scalper slot. */
 export const TICK_BOT_ID = "bot1";
 
 export type LiqSide = "long" | "short";
 
 /**
- * One accepted liquidation print, in the shape the hub hands a bot (§1.1).
+ * One accepted liquidation print, in the shape the hub hands a bot.
  *
- * `triggers` is the flag `:246685` reads: a print with `triggers: false` is
+ * `triggers` is the hub's trigger flag: a print with `triggers: false` is
  * recorded and never opens a deal. It is optional because a producer that never
  * sets it produces trigger prints (the hub only skips an explicit false).
  */
@@ -81,12 +80,12 @@ export interface LiqPrint {
 }
 
 /**
- * One band cache record, as much of it as the request needs (§2.1).
+ * One band cache record, as much of it as the request needs.
  *
  * `long` and `short` are the widths the core returned, as the cache stores them:
- * fractions. The settings carry percents (§2.2, `entry.longBandPct = 2` is 2%),
+ * fractions. The settings carry percents,
  * so the request builder divides by 100. That conversion is not cosmetic: the
- * two ops disagree about the unit and the wire is observable (§2.2).
+ * two ops disagree about the unit and the wire is observable.
  */
 export interface BandRecord {
   readonly symbol: string;
@@ -97,20 +96,19 @@ export interface BandRecord {
   readonly candles: number;
   readonly target: number;
   readonly computedAt: number;
-  /** The eight-part cache key for these band inputs (§2.2). */
+  /** The eight-part cache key for these band inputs. */
   readonly cfgKey: string;
-  /** `null` when the band is not ready or is stale (§2.3, `liveVwap`). */
+  /** `null` when the band is not ready or is stale. */
   readonly vwap: number | null;
-  /** The cache's own staleness sentence, when it has one (§2.3). */
+  /** The cache's own staleness sentence, when it has one. */
   readonly staleReason?: string | null;
 }
 
 /**
  * What one tick is allowed to know about the context.
  *
- * `watched` is the pair list the bot actually runs. spec/bot-liq-scalper.md §7.1
- * records that the resolver filling `watched()` was not read, so the only source
- * this slice can name is `entry.manualPairs`; a snapshot may pass a resolved list
+ * `watched` is the pair list the bot actually runs. There is no resolver for an
+ * automatic pair list yet, so the only source this slice can name is `entry.manualPairs`; a snapshot may pass a resolved list
  * and the manual list is the fallback.
  */
 export interface TickSnapshot {
@@ -119,9 +117,9 @@ export interface TickSnapshot {
   readonly bands: Readonly<Record<string, BandRecord>>;
   /** The execution venue's live price per symbol: the `mark` on the wire. */
   readonly marks?: Readonly<Record<string, number>>;
-  /** 24 h rolling volume per symbol, for Gate A's volume floor (§3.1 A5-A6). */
+  /** 24 h rolling volume per symbol, for Gate A's volume floor. */
   readonly volume24h?: Readonly<Record<string, number>>;
-  /** `deps.paused()` in the reference: the bot is halted (§3.1 A1, §3.4 D3). */
+  /** The bot is halted. */
   readonly paused?: boolean;
 }
 
@@ -140,7 +138,7 @@ export interface EntrySettings {
   readonly maxPerSide: number;
   readonly maxLong: number | null;
   readonly maxShort: number | null;
-  /** `cOe`: 0 when absent, `null` when the saved value is unusable (§4.2). */
+  /** 0 when absent, `null` when the saved value is unusable. */
   readonly minEntryIntervalSec: number | null;
   readonly vwmaPeriod: number;
   readonly vwmaTimeframe: string;
@@ -166,7 +164,7 @@ export interface TickDeps {
   readonly hasScheduledSlot?: () => boolean;
   /**
    * The claim ledger. Share one across ticks so a print that arrives in two
-   * consecutive snapshots is still one signal (§1.1).
+   * consecutive snapshots is still one signal.
    */
   readonly claims?: PrintClaims;
 }
@@ -224,9 +222,9 @@ function optionalNumber(value: unknown): number | null {
 }
 
 /**
- * `cOe` (:15347-:15368): 0 for an absent field, the value for a safe integer in
+ * 0 for an absent field, the value for a safe integer in
  * 0..604800, and `null` for anything else. `null` is a hard block, not "off",
- * and the sentence says so (§4.2).
+ * and the sentence says so.
  */
 function entryInterval(value: unknown): number | null {
   if (value === undefined || value === null || value === "") return 0;
@@ -238,10 +236,10 @@ function entryInterval(value: unknown): number | null {
 /**
  * Read the `entry` block a context's liq-scalper runs with.
  *
- * Defaults are `spec/bot-config.md`'s read-path defaults, not invented ones:
- * `liqSizeMode` is `usd` and `liqSizePercentile` 90 when absent (:9291, :9000),
- * `sizeType` is `dollar` unless it is exactly `percent` (bot-engine §2.1), and
- * any `entry.side` other than `long`/`short` normalises to `both` (§5.1).
+ * Defaults are the settings read path's defaults, not invented ones:
+ * `liqSizeMode` is `usd` and `liqSizePercentile` 90 when absent,
+ * `sizeType` is `dollar` unless it is exactly `percent`, and
+ * any `entry.side` other than `long`/`short` normalises to `both`.
  */
 export function readEntrySettings(settings: Settings, context: string): EntrySettings | null {
   const document = settings?.contexts?.[context];
@@ -278,7 +276,7 @@ export function readEntrySettings(settings: Settings, context: string): EntrySet
 }
 
 /**
- * The pairs a `manual` context watches. §7.1 lists the resolver as unread, so a
+ * The pairs a `manual` context watches. There is no automatic resolver yet, so a
  * snapshot may hand in a resolved list; absent one, the manual pair list is the
  * only list this slice can name, and `auto` with no resolved list watches
  * nothing rather than inventing a universe.
@@ -292,14 +290,14 @@ export function watchedSymbols(entry: EntrySettings): string[] {
 /* -------------------------------------------------------------------------- */
 
 /**
- * `pEe`'s exact-key claim (§1.1): `source|nativeSymbol|ts|side|price|sizeUsd.toFixed(4)`.
+ * The exact-key claim: `source|nativeSymbol|ts|side|price|sizeUsd.toFixed(4)`.
  *
- * The other spelling the reference accepts (`source|observation:<id>`) needs a
+ * The other claim spelling (`source|observation:<id>`) needs a
  * producer timestamp origin, which this slice has no field for, so a print that
  * carries one is claimed on the exact key like every other print. Open: whether
  * an observation-id producer exists in this slice. Two genuinely different
  * prints that agree on all six fields are one print, and that is deliberate:
- * deduping on `(symbol, ts)` alone would drop prints the original kept.
+ * deduping on `(symbol, ts)` alone would drop genuinely distinct prints.
  */
 export function printClaimKey(print: LiqPrint): string {
   return [
@@ -312,7 +310,7 @@ export function printClaimKey(print: LiqPrint): string {
   ].join("|");
 }
 
-/** The claim ledger: one entry per key, a 60 s window, a 20,000 key cap (§1.1). */
+/** The claim ledger: one entry per key, a 60 s window, a 20,000 key cap. */
 export class PrintClaims {
   private readonly claimed = new Map<string, number>();
   private readonly routed = new WeakSet<LiqPrint>();
@@ -358,20 +356,19 @@ export interface TriggerRequestInput {
 }
 
 /**
- * Build the `trigger` body (spec/payloads.md §3).
+ * Build the `trigger` body.
  *
  * Envelope keys are the client's (`src/engine/client.ts` writes them in the
  * order the core's queue-deadline peek requires), so everything here is the body.
  *
- * The four decisions that are easy to get wrong, each measured in
- * `spec/entry-gate.md`:
+ * The four decisions that are easy to get wrong:
  *
  *   - band widths are FRACTIONS on this op (`band.long = 0.02` is 2%), while the
  *     settings carry percents; divide by 100 here and nowhere else;
  *   - `liqSizeMode: "both"` is refused by the core, so the caller collapses it to
- *     `percentile` before sending (entry-gate, "What the probes settled");
- *   - `contextKey` and `botId` are both the bot id, not the account (:9874);
- *   - a band that is not ready sends `vwap: null` and `mark: 0` (:9859), which is
+ *     `percentile` before sending;
+ *   - `contextKey` and `botId` are both the bot id, not the account;
+ *   - a band that is not ready sends `vwap: null` and `mark: 0`, which is
  *     a decision the core words, not a malformed request.
  */
 export function triggerRequest(input: TriggerRequestInput): Record<string, unknown> {
@@ -386,15 +383,15 @@ export function triggerRequest(input: TriggerRequestInput): Record<string, unkno
     symbol,
     configRevision: cfgKey,
     inputRevision: band ? `${cfgKey}@${band.computedAt}` : "no-band",
-    // The fixture family sets this to the band's computedAt (trigger-band-cold:
-    // observedAtMs 1700000000000 with the same computedAt), so the rebuild does.
+    // The observation time is the band's computedAt: the band is what was
+    // observed, so its age is the input's age.
     observedAtMs: band?.computedAt ?? now,
     side: print.side,
     sizeUsd: print.sizeUsd,
     minLiqUsd: entry.minLiqUsd,
     liqSizeMode: entry.liqSizeMode === "both" ? "percentile" : entry.liqSizeMode,
     liqSizePercentile: entry.liqSizePercentile,
-    // Open: the percentile table (spec/bot-liq-scalper.md §1.4, /api/liq/percentiles)
+    // Open: the percentile table
     // has no reader in this slice, so the threshold is always null. In percentile
     // mode the core then refuses with "No liquidation size history for this pair
     // yet", which is the safe answer rather than a floor invented here.
@@ -410,7 +407,7 @@ export function triggerRequest(input: TriggerRequestInput): Record<string, unkno
       : band
         ? { ready: false, long: entry.longBandPct / 100, short: entry.shortBandPct / 100, candles: band.candles, target: band.target }
         : null,
-    // We can always measure the band's age, so the probe is wired (§2.4).
+    // We can always measure the band's age, so the probe is wired.
     staleWired: true,
     staleReason: band?.staleReason ?? null,
     vwap,
@@ -419,7 +416,7 @@ export function triggerRequest(input: TriggerRequestInput): Record<string, unkno
 }
 
 /**
- * `ready = record.ready && cfgKey matches && now - computedAt <= RX` (§2.3).
+ * `ready = record.ready && cfgKey matches && now - computedAt <= RX`.
  *
  * The key half is the record's own: this slice has no resolver for the eight
  * inputs, so there is no second key to compare against and a record is trusted
@@ -433,7 +430,7 @@ function bandIsReady(band: BandRecord, entry: EntrySettings, now: number): boole
   return age <= bandStaleWindowMs(entry);
 }
 
-/** `RX(refreshMs) = max(3 x tfMs, 15 min)` (§2.3). */
+/** Band staleness window: `max(3 x tfMs, 15 min)`. */
 function bandStaleWindowMs(entry: EntrySettings): number {
   return Math.max(BAND_STALE_CANDLES * timeframeMs(entry.vwmaTimeframe), BAND_STALE_FLOOR_MS);
 }
@@ -456,7 +453,7 @@ function timeframeMs(text: string): number {
  * Run exactly one decision tick for one context.
  *
  * Prints are walked oldest first: Open: the ring's iteration order is not
- * recorded, and oldest first means the earliest signal wins and a later print
+ * settled, and oldest first means the earliest signal wins and a later print
  * for the same symbol meets the entry the first one produced.
  */
 export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<TickOutcome> {
@@ -497,9 +494,9 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
     if (print.side !== "long" && print.side !== "short") continue;
     const side: LiqSide = print.side;
 
-    // A print for a pair the bot is not watching is counted, not traded (§1.2
-    // rule 3); `triggers: false` prints are recorded and never open a deal
-    // (§1.2 rule 1). Neither is a decision, so neither is an attempt.
+    // A print for a pair the bot is not watching is counted, not traded;
+    // `triggers: false` prints are kept and never open a deal. Neither is a
+    // decision, so neither is an attempt.
     if (!watched.has(symbol)) continue;
     if (print.triggers === false) continue;
 
@@ -510,13 +507,13 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
     const expiry = route?.expiresAt ?? print[ENTRY_EXPIRY] ?? printExpiry(freshAt, tickStarted, tickStartedMono);
     const fresh = () => isFreshPrint(freshAt, expiry, clock(), monotonicClock());
 
-    // §1.1: one claim per exact key inside the 60 s window.
+    // One claim per exact key inside the 60 s window.
     if (!claims.claim(print, now, route !== undefined)) {
       attempts.push({ symbol, side, stage: "duplicate", reason: "the same print was already claimed inside the 60 s window" });
       continue;
     }
 
-    // §1.3: the print's own freshness ceiling, before the gate is asked.
+    // The print's own freshness ceiling, before the gate is asked.
     if (!fresh()) {
       attempts.push({
         symbol,
@@ -555,14 +552,14 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
 
     // Keep the turnover observed for this decision across the later policy checks.
     const turnover = volume24h[symbol];
-    // Gate A: Node, before the core is asked (§3.1).
+    // Gate A: Node, before the core is asked.
     const refusedA = gateA({ entry, symbol, side, paused: snapshot.paused === true, turnover });
     if (refusedA) {
       attempts.push({ symbol, side, stage: "gate-a", reason: refusedA });
       continue;
     }
 
-    // Gate B: the core's verdict (spec/entry-gate.md, the `trigger` ladder).
+    // Gate B: the core's verdict.
     const body = triggerRequest({
       context: deps.context,
       botId: deps.botId,
@@ -591,13 +588,13 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
     const verdict = isRecord(reply.verdict) ? reply.verdict : null;
     if (!verdict) {
       // A refusal that is not a decision: `kind: "error"`, or a shape this client
-      // does not know (spec/entry-gate.md, "Refusals that are not decisions").
+      // does not know.
       attempts.push({ symbol, side, stage: "engine", reason: refusalSentence(reply) });
       continue;
     }
     if (verdict.kind !== "enter") {
       // The reason is the sentence the UI shows, so it is copied, not reworded
-      // (spec/entry-gate.md: `enteredOn` and `reason` are part of the contract).
+      //.
       attempts.push({
         symbol,
         side,
@@ -616,7 +613,7 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
     const enteredSide: LiqSide = verdict.side;
 
     // Settings can publish while the worker is deciding. Re-read bot1's
-    // eligibility policy at Gate C (§3.3). The tick still owns its other inputs.
+    // eligibility policy at Gate C. The tick still owns its other inputs.
     const isBot1 = deps.botId === TICK_BOT_ID;
     const policy = isBot1 ? readEntrySettings(deps.settings, deps.context) : entry;
     const refusedC = gateC({
@@ -673,7 +670,7 @@ function entryPolicyRefusal(
   if (!policy) return "Entry context no longer exists";
   if (hasScheduledSlot && !hasScheduledSlot()) return "Scheduled bot slot is no longer enabled";
 
-  // A2: the side filter, applied to the side that would be entered (§5.1).
+  // A2: the side filter, applied to the side that would be entered.
   if (policy.side !== "both" && policy.side !== side) {
     return policy.side === "long" ? "Longs only (side filter)" : "Shorts only (side filter)";
   }
@@ -700,7 +697,7 @@ function entryPolicyRefusal(
 }
 
 /**
- * Gate A, in check order (§3.1). A reason from an earlier gate always wins, and
+ * Gate A, in check order. A reason from an earlier gate always wins, and
  * each reason is the sentence the feed row shows.
  */
 function gateA(input: GateInput, policy: EntrySettings | null = input.entry, hasScheduledSlot?: () => boolean): string | null {
@@ -710,14 +707,14 @@ function gateA(input: GateInput, policy: EntrySettings | null = input.entry, has
   if (input.paused) return "Bot is paused — no new entries";
 
   // A8: the `both` composite sentence needs the percentile table and the dollar
-  // floor composed (§3.1 A8). Open: compose it here once a percentile table is
+  // floor composed. Open: compose it here once a percentile table is
   // wired. Until then `both` is sent as `percentile` and the core refuses with
   // its own percentile sentence, so no entry is possible and no sentence is
   // invented.
   return entryPolicyRefusal(policy, symbol, side, turnover, hasScheduledSlot);
 }
 
-/** Gate C repeats Gate A and adds the post-verdict freshness re-check (§3.3). */
+/** Gate C repeats Gate A and adds the post-verdict freshness re-check. */
 function gateC(
   input: GateInput & { readonly fresh: () => boolean }, policy: EntrySettings | null, hasScheduledSlot?: () => boolean,
 ): string | null {
@@ -753,8 +750,8 @@ interface EnterResult {
 }
 
 /**
- * Everything between a verdict and a booked deal: Gate D in order (§3.4), the
- * configured notional (§2.1 of bot-engine), one order through the execution
+ * Everything between a verdict and a booked deal: Gate D in order, the
+ * configured notional, one order through the execution
  * service, and one open row in this bot's book.
  */
 async function enter(input: EnterInput): Promise<EnterResult> {
@@ -766,7 +763,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
   const book = readDealBook(deps.dataFile, deps.context, deps.botId, { verifyAbsence: isRegularPositionEntry });
   if (book.problems.length > 0) {
     for (const problem of book.problems) log(`${prefix} ${problem.file} ${problem.reason}`);
-    // The store tolerates a broken book by serving what it can (spec/deals.md),
+    // The store tolerates a broken book by serving what it can,
     // but an entry is not a read: the counters that keep this bot inside its caps
     // are exactly what a broken book makes unknowable, so nothing is opened.
     return fail("gate-d", "the deal book cannot be read, so capacity cannot be counted and nothing was opened");
@@ -783,23 +780,22 @@ async function enter(input: EnterInput): Promise<EnterResult> {
 
   // D19: an opposite side already open on this pair. Whether the venue is one-way
   // is not read here, so the bot's own book is the evidence: Open: the venue's
-  // position mode, which the reference reads per market. Refusing is the safe
+  // position mode, which is a per-market fact. Refusing is the safe
   // direction, because an entry that the venue treats as a close is not an entry.
   if (onSymbol.some((row) => rowSide(row) !== side)) {
     return fail("gate-d", "One-way market: opposite side already open on this pair");
   }
 
   // D20: a previous close's cleanup is still pending, keyed `dealId + ":" + side`
-  // (§4.3). The `#` suffix of a stacked dealId is not part of the symbol.
+  //. The `#` suffix of a stacked dealId is not part of the symbol.
   if (pendingCleanupSymbols(book).has(symbol)) {
     return fail("gate-d", "Previous close cleanup is still pending on this pair");
   }
 
   // D22 / D23: the deal cap for this mode. Position mode is one deal per symbol.
   if (entry.tradeMode === "stacked") {
-    // Open: spec/bot-liq-scalper.md §3.4 D22 names a per pair and side cap but
-    // spec/bot-config.md does not name the field it reads, so this tick refuses a
-    // stacked entry rather than trading without the cap.
+    // Open: D22 is a per pair and side cap whose settings field is not settled,
+    // so this tick refuses a stacked entry rather than trading without the cap.
     return fail("gate-d", "a stacked entry is refused: the per pair and side cap is not wired in this tick");
   }
   if (onSymbol.length > 0) return fail("gate-d", "Already in position");
@@ -807,21 +803,21 @@ async function enter(input: EnterInput): Promise<EnterResult> {
   // D24: an entry in flight on this pair.
   if (input.inFlight.has(symbol)) return fail("gate-d", "Entry already in flight");
 
-  // D25: the bot-wide open cap, counting deals and entries in flight (§4.1).
+  // D25: the bot-wide open cap, counting deals and entries in flight.
   if (own.length + input.inFlight.size >= entry.maxOpenPairs) return fail("gate-d", "Max pairs open");
 
   // D26: the symbol is claimed by another bot or grid on this context.
   const claimed = claimElsewhereReason(deps, symbol);
   if (claimed) return fail("gate-d", claimed);
 
-  // D27: the per-side cap, `maxLong`/`maxShort` first, then `maxPerSide` (§4.1).
+  // D27: the per-side cap, `maxLong`/`maxShort` first, then `maxPerSide`.
   const sideCap = side === "long" ? entry.maxLong ?? entry.maxPerSide : entry.maxShort ?? entry.maxPerSide;
   const sideCount =
     own.filter((row) => rowSide(row) === side).length +
     [...input.inFlight.values()].filter((value) => value === side).length;
   if (sideCount >= sideCap) return fail("gate-d", side === "long" ? "Max longs open" : "Max shorts open");
 
-  // D32: the entry cooldown, measured open to open (§4.2).
+  // D32: the entry cooldown, measured open to open.
   const cooldown = cooldownReason(entry, book.document.lastNewEntryAt, input.inFlight.size > 0, deps.now?.() ?? Date.now());
   if (cooldown) return fail("gate-d", cooldown);
 
@@ -844,7 +840,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
     return fail("submit", reason);
   }
 
-  // The notional the bot is configured for (§2.1 of bot-engine).
+  // The notional the bot is configured for.
   let quote: number;
   try {
     quote = await configuredQuote(entry, adapter);
@@ -859,7 +855,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
   if (!(mark > 0)) return fail("size", "No live price for symbol");
 
   // The service prices a base quantity, so the notional is converted at the mark.
-  // Open: the reference's `marketByQuote` lets the adapter derive the base from
+  // Open: a `marketByQuote` order would let the adapter derive the base from
   // the quote; the service's `TicketRequest` takes base units, and converting
   // here is the same arithmetic the adapter would do, at the mark the request
   // already used.
@@ -868,7 +864,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
   if (rules) {
     // Floor, never round: the order may come out smaller than the configured
     // notional, never larger. The step is the venue's published one, and the same
-    // step `service.plan` stages against (spec/execution.md 7.3).
+    // step `service.plan` stages against.
     const step = rules.marketQtyStep && rules.marketQtyStep > 0 ? rules.marketQtyStep : rules.qtyStep;
     qty = stepFloor(step, decimalCountOfStep(step), qty);
     const notional = qty * mark;
@@ -877,8 +873,8 @@ async function enter(input: EnterInput): Promise<EnterResult> {
       (rules.minQty > 0 && qty < rules.minQty) ||
       (rules.minNotional !== null && rules.minNotional > 0 && notional < rules.minNotional);
     if (tooSmall) {
-      // Open: spec/execution.md has no sentence for a configured size that floors
-      // below the venue's own minimum; ours says what happened and sends nothing.
+      // Open: a configured size that floors below the venue's own minimum has
+      // no settled wording; this one says what happened and sends nothing.
       return fail("size", `${symbol}: ${quote} of notional floors to ${qty} at ${mark}, below the venue's minimum, so no order was sent`);
     }
   }
@@ -932,7 +928,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
 
   let submitted;
   try {
-    // The hold, the client id and the read back are the service's (§8.3-8.5); a
+    // The hold, the client id and the read back are the service's; a
     // refusal here is definite, ambiguous or held, and every one of them means no
     // deal row.
     submitted = await deps.execution.submit(accountId, ticket, plan, { beforeSend });
@@ -944,7 +940,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
 
   const filled = submitted.reconciliation.state;
   if (!(filled.filledBase > 0)) {
-    // spec/bot-engine.md §1.4: a deal is open (S1) only after the main fill, so an
+    // A deal is open (S1) only after the main fill, so an
     // acknowledgement with no fill is a pending entry, not a deal. Open: the
     // pending-entry record (S0) is not modelled in this slice; the position is
     // unmanaged until a fill read finds it, and the log says so.
@@ -960,7 +956,7 @@ async function enter(input: EnterInput): Promise<EnterResult> {
       ? `${symbol}#${(rows.length + 1).toString(36)}${now.toString(36).slice(-5)}`
       : symbol;
 
-  // The row is the product's (spec/bot-engine.md §1.2): the state flags are
+  // The row's state flags are
   // orthogonal, and `isOpen` is true only because a fill was just read.
   const row: DealRow = {
     dealId,
@@ -1096,11 +1092,11 @@ function positionEntryFailure(
 }
 
 /**
- * The configured notional (§2.1 of bot-engine):
+ * The configured notional:
  *
  *     g = entry.entrySizeUsd
  *     if sizeType === "percent": g = equity * entry.entrySizeUsd / 100, and an
- *     unknown balance refuses with the product's own sentence.
+ *     unknown balance refuses with a sentence.
  */
 async function configuredQuote(entry: EntrySettings, adapter: VenueAdapter): Promise<number> {
   if (entry.sizeType !== "percent") return entry.entrySizeUsd;
@@ -1113,7 +1109,7 @@ async function configuredQuote(entry: EntrySettings, adapter: VenueAdapter): Pro
 }
 
 /**
- * The fee-adjusted basis (§2.1): a long starts with a slightly worse cost basis
+ * The fee-adjusted basis: a long starts with a slightly worse cost basis
  * and a short with a slightly better one, and realised P&L inherits that.
  */
 function entryBasis(quote: number, side: LiqSide, takerFeePct: number): number {
@@ -1121,7 +1117,7 @@ function entryBasis(quote: number, side: LiqSide, takerFeePct: number): number {
   return side === "short" ? quote - fee : quote + fee;
 }
 
-/** `cooldown-entry`: off, elapsed, in flight, invalid, and the boundary (§4.2). */
+/** `cooldown-entry`: off, elapsed, in flight, invalid, and the boundary. */
 function cooldownReason(
   entry: EntrySettings,
   lastNewEntryAt: unknown,
@@ -1144,7 +1140,7 @@ function cooldownReason(
   return `Entry cooldown: next entry allowed in ${formatDuration(intervalMs - elapsed)}.`;
 }
 
-/** `fmtDuration` (spec/strategy.md): Ns under a minute, Nm under an hour, Nh[ Mm]. */
+/** `fmtDuration`: Ns under a minute, Nm under an hour, Nh[ Mm]. */
 export function formatDuration(ms: number): string {
   const total = Math.floor(ms / 1000 + 0.5);
   if (total < 60) return `${total}s`;
@@ -1166,7 +1162,7 @@ function rawOpen(book: DealBook): DealRow[] {
 }
 
 /**
- * Whether a row consumes this bot's capacity (§4.1): `isOpen !== false`, not
+ * Whether a row consumes this bot's capacity: `isOpen !== false`, not
  * `=== true`, so a row with no flag counts as open, and a marketplace copy does
  * not consume local capacity.
  */
@@ -1216,7 +1212,7 @@ export function contextMarket(context: string): string {
   return separator < 0 ? "futures" : context.slice(separator + 1).toLowerCase();
 }
 
-/** `Bot1` -> 1, for the `LQ<bot>-<kind>-...` client id (spec/execution.md 8.2). */
+/** `Bot1` -> 1, for the `LQ<bot>-<kind>-...` client id. */
 function botNumber(botId: string): number {
   const match = /(\d+)/.exec(botId);
   return match ? Number(match[1]) : 0;

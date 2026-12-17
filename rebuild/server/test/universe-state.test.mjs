@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -39,7 +39,7 @@ async function waitFor(ready) {
 
 async function fixture(mode) {
   const ids = mode === "single" ? [south] : [north, south];
-  const root = mkdtempSync(join(tmpdir(), "wh-universe-state-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-universe-state-")));
   const dataFile = join(root, "settings.json");
   const settings = {
     accounts: [], universalBlacklist: [],
@@ -52,10 +52,10 @@ async function fixture(mode) {
   writeFileSync(dataFile, bytes);
   const savedStat = statSync(dataFile, { bigint: true });
   Object.assign(process.env, {
-    HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: dataFile,
-    LIQHUNTER_ACCOUNTS: join(root, "absent-accounts.json"),
-    WH_CORE_BIN: join(root, "absent-core"), WH_CORE_MAX_RESTARTS: "0",
-    WH_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10",
+    HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile,
+    CURRENTS_ACCOUNTS: join(root, "absent-accounts.json"),
+    CURRENTS_ENGINE_BIN: join(root, "absent-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
+    CURRENTS_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10",
   });
 
   const localFetch = globalThis.fetch;
@@ -253,7 +253,7 @@ if (process.argv[2] === "--fixture") {
   for (const mode of ["forward", "reverse", "recovery", "single", "off"]) {
     test("state universe facts: " + mode, (t) => {
       const env = Object.fromEntries(Object.entries(process.env)
-        .filter(([key]) => !/^(WH_|LIQHUNTER_|UNIVERSE_|MIN_TURNOVER$|NODE_OPTIONS$)/i.test(key)));
+        .filter(([key]) => !/^(CURRENTS_|CURRENTS_|UNIVERSE_|MIN_TURNOVER$|NODE_OPTIONS$)/i.test(key)));
       const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--fixture", mode],
         { env, encoding: "utf8", timeout: 25_000 });
       assert.equal(child.status, 0, child.error?.message ?? child.stderr);

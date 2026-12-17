@@ -3,8 +3,7 @@
  * Bot's command surface, context planning, the DCA preview, universe refresh
  * and position mode.
  *
- * Written from the recorded answers in `corpus/http-full-baseline.json` and the
- * specs named per handler. On a credential-free install most of these are
+ * On a credential-free install most of these are
  * refusals, and the refusal sentence is the behaviour: it is what the UI shows
  * next to the button that failed.
  */
@@ -27,7 +26,7 @@ const HEDGE_CONTEXT = "Hedge Bot is not available in this trading context";
 const HEDGE_ACCOUNT = "Hedge Bot is not available in this account";
 
 /**
- * `Jq`'s two sentences (spec/grids.md step 3). Which one a caller sees depends
+ * The grid credential gate's two sentences. Which one a caller sees depends
  * on whether any account is stored at all, not on the context: with one
  * connected the UI is told to pick it in the header, with none to go and add one.
  */
@@ -42,11 +41,9 @@ function ctxOrSole(rc: RequestContext, settings: Record<string, any>): string {
 }
 
 /**
- * The body reader every grid POST uses: `E0(r)` with exceptions disabled, so
- * malformed JSON becomes `{}` and the handler's own validation produces the
- * 400 (spec/grids.md, "Context resolution"). There is no invalid-JSON path on
- * these routes, and a rebuild that added one would answer a status the shipped
- * build never sends.
+ * The body reader every grid POST uses, with exceptions disabled, so malformed
+ * JSON becomes `{}` and the handler's own validation produces the 400. There is
+ * deliberately no invalid-JSON path on these routes.
  */
 function bodyOf(rc: RequestContext): Record<string, any> {
   if (!rc.body.trim()) return {};
@@ -62,7 +59,7 @@ function bodyOf(rc: RequestContext): Record<string, any> {
 }
 
 /**
- * `ps(body.ctx, label, u)` (spec/grids.md, "Context resolution").
+ * `ps(body.ctx, label, u)`.
  *
  * `u` is the single live context key captured once per request, or null when
  * the install did not have exactly one — which is why the two `u`-shaped
@@ -104,12 +101,12 @@ function ps(
 }
 
 /**
- * `POST /api/grids/create` (spec/grids.md, "Create").
+ * `POST /api/grids/create`.
  *
  * The gate runs before the context is even resolved, so a flag-off install
  * refuses identically for every body. Everything after the gate is implemented
  * up to the first branch that needs a live venue: context resolution, then
- * `Jq`'s credentials refusal, then the missing grid service. On a
+ * the credentials refusal, then the missing grid service. On a
  * credential-free install that is the whole reachable surface — the grid engine
  * itself has nothing to place an order on.
  */
@@ -123,10 +120,10 @@ function gridCreate(rc: RequestContext, settings: Settings, config: Config): Res
   const resolved = ps(body, "Grid create", u, settings);
   if (!resolved.ok) return json(409, { error: resolved.error, ok: false });
 
-  // `Jq({hasCredentials: !ctx.noTrade, sim: ctx.mode === "sim", accountsConnected})`.
+  // The credential gate takes `hasCredentials`, `sim` and `accountsConnected`.
   // A context holds keys only through a stored account, so on this slice the
   // context has credentials exactly when an account exists. `sim` is a context
-  // mode the document does not carry here, so it is false — the shipped seed
+  // mode the document does not carry here, so it is false — the default seed
   // has no demo workspace either.
   const connected = accountsOf(settings).length;
   const hasCredentials = connected > 0;
@@ -135,9 +132,8 @@ function gridCreate(rc: RequestContext, settings: Settings, config: Config): Res
     return json(409, { error: connected > 0 ? NO_CREDENTIALS : NO_ACCOUNT, ok: false });
   }
 
-  // Past the credential refusal the context must own a grid service. This
-  // rebuild has no engine, so it says so with the shipped sentence rather than
-  // pretending a grid was priced.
+  // Past the credential refusal the context must own a grid service. There is
+  // no grid engine yet, so it says so rather than pretending a grid was priced.
   return json(503, { error: "grid service not ready", ok: false });
 }
 
@@ -155,12 +151,12 @@ function gridId(rc: RequestContext): string {
 function gridRefusal(rc: RequestContext, settings: Record<string, any>): Response {
   const ctx = ctxOrSole(rc, settings);
   const id = gridId(rc);
-  // Two spaces after "grid" are the product's own: the id is interpolated into
-  // the sentence and the shipped string does not trim it.
+  // Two spaces after "grid" are expected when the id is empty: the id is
+  // interpolated into the sentence and not trimmed.
   return json(404, { error: `grid ${id} is not in context ${ctx}`, grids: [], ok: false });
 }
 
-/** `POST /api/grids/backtest` (spec/grids.md: the symbol gate precedes the run). */
+/** `POST /api/grids/backtest`. */
 function gridBacktest(rc: RequestContext): Response {
   let symbol = "";
   try {
@@ -194,13 +190,12 @@ function gridEditability(rc: RequestContext, settings: Record<string, any>): Res
  * The plan is the settings document's own contexts, in document order: with one
  * context there is nothing to start or stop, which is what the note says.
  *
- * The write is part of the contract, not a side effect: the shipped handler
- * stores `settings.runMarkets` (account id to the markets that validated) on the
- * settings document, and every later `GET /api/state` reports it. Measured on a
- * fresh reference copy: the key is absent before the first call and `{}` after
- * it, and a second call is idempotent. With no connected account no market can
- * validate, so the map stays empty — but it exists from then on, which is why
- * the sweep used to skip this case rather than compare it.
+ * The write is part of the contract, not a side effect: the handler stores
+ * `settings.runMarkets` (account id to the markets that validated) on the
+ * settings document, and every later `GET /api/state` reports it. On a fresh
+ * install the key is absent before the first call and `{}` after it, and a
+ * second call is idempotent. With no connected account no market can validate,
+ * so the map stays empty — but it exists from then on.
  */
 function runMarkets(rc: RequestContext, settings: Settings, config: Config): Response {
   const ids = contextIds(settings);
@@ -244,7 +239,7 @@ function runMarkets(rc: RequestContext, settings: Settings, config: Config): Res
 }
 
 /**
- * `GET /api/dca/atr-preview` (spec/bot-config.md, the DCA ladder section).
+ * `GET /api/dca/atr-preview`.
  *
  * A static ladder is the same on every pair, so the per-pair table is empty and
  * the note says so. `counts` is null for the same reason: there is no ATR to
@@ -305,8 +300,8 @@ function positionMode(rc: RequestContext): Response {
   if (mode !== "HEDGE" && mode !== "ONE_WAY") {
     return json(400, { error: 'mode must be "HEDGE" or "ONE_WAY"', ok: false });
   }
-  // Not observed on a credential-free install: the recorded case never sends a
-  // valid mode. Refuse rather than guess what the venue would answer.
+  // A valid mode needs a live venue to change it.
+  // Refuse rather than guess what the venue would answer.
   return json(501, { error: "position mode change not implemented", ok: false });
 }
 

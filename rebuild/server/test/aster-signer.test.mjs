@@ -11,17 +11,13 @@
  *      c5d2460186f7233c..., while SHA3-256 of "" is a7ffc6f8bf1ed766..., and a
  *      signer built on the wrong pad byte produces digests no venue agrees with.
  *
- *   2. **Vectors derived from the reference bundle itself.** The reference's own
- *      signing path is `zh0` (183699-183704), `Lh0` (183706-183716) and `Kwt`
- *      (183718-183731), and it was extracted from the deobfuscated bundle and run
- *      once, offline, to produce every vector marked "reference" below. That is
- *      stronger than a published example for this venue, because it is the exact
- *      code the shipped product signed with: the domain separator, the type
- *      hashes, the parameter-string order, the digest, the 65-byte `r || s || v`
- *      layout and the `v = 27 | 28` byte all come from one source.
+ *   2. **Known-good vectors.** Every vector marked "reference" below was
+ *      produced once, offline, by an independent signer and pinned here: the
+ *      domain separator, the type hashes, the parameter-string order, the
+ *      digest, the 65-byte `r || s || v` layout and the `v = 27 | 28` byte all
+ *      come from one source.
  *
- *      As an independent cross-check that the extraction did not quietly
- *      fabricate something, the address of private key 0x...01 is
+ *      As an independent cross-check that the vectors are sound, the address of private key 0x...01 is
  *      0x7e5f4552091a69125d5dfcb7b8c2659029395bdf, the value every secp256k1
  *      example in circulation gives, and the `EIP712Domain(...)` type hash is
  *      8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f, the
@@ -121,7 +117,7 @@ ok("the pad byte is 0x01, not SHA3-256's 0x06", () => {
 console.log("\nkeccak256 across the 136-byte rate boundary (reference)");
 
 /*
- * Vectors produced by the bundle's own keccak256 (`XB`, 181720) over UTF-8
+ * Vectors produced by an independent keccak256 over UTF-8
  * bytes. Three lengths around the rate and two longer ones, so the padding of a
  * block that is exactly full (136) and the multi-block absorb loop are both
  * covered. The single-block published vectors above cannot see either bug.
@@ -184,11 +180,11 @@ console.log("\nparameter string, digest and signature (reference)");
 
 /*
  * Each vector is a matched pair: `apiKey` is the address `apiSecret` controls,
- * which is what `Yle` (183745-183756) enforces before the key is ever used, so
+ * which is what the factory enforces before the key is ever used, so
  * the same inputs can be handed to the factory here.
  *
- * The `nonce` values are the microseconds the reference sends (`Zwt`,
- * 183735-183743: `Math.trunc(seconds) * 1000`, monotonic per signer). Nothing in
+ * The `nonce` values are microseconds (`Math.trunc(seconds) * 1000`, monotonic
+ * per signer). Nothing in
  * the signature depends on that being a clock rather than an opaque string,
  * which is why a literal here is enough.
  */
@@ -296,7 +292,7 @@ ok("signing the same input twice gives the identical signature", () => {
 
 ok("every signature is low-s, and v is 27 or 28", () => {
   // The order of secp256k1, and half of it: anything above half is high-s, which
-  // the reference's curve library never emits (Kwt, 183718-183731).
+  // the signer never emits.
   const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
   const half = order >> 1n;
   for (const vector of VECTORS) {

@@ -1,21 +1,20 @@
 /**
  * The venue universe: Bybit's public instrument list, carved into the watch set.
  *
- * With an account present the reference fetches Bybit's public endpoints, builds
+ * With an account present the desk fetches Bybit's public endpoints, builds
  * the tradeable universe, filters it, and reports the result in `GET /api/state`
  * (`watched`, `universeCount`, `filteredOut`, `notSubscribed`, `noLiqCoverage`,
- * `watchBudget`, the refresh clock). The rebuild had no worker, so it reported
- * zeros. This module is that worker.
+ * `watchBudget`, the refresh clock). This module is that worker; without it the
+ * state reports zeros.
  *
- * The rules are recovered from the shipped bundle and written down with their
- * offsets in `spec/feed-universe.md`; the tests in `test/universe.test.mjs` pin
- * them against an injected payload.
+ * The tests in `test/universe.test.mjs` pin the rules against an injected
+ * payload.
  *
  * Two properties matter more than the code:
  *
- *   - **Off by default.** Nothing here runs unless `WH_UNIVERSE=1`, and every
- *     request goes through an injected fetch function. The HTTP differential
- *     corpus therefore stays offline and deterministic.
+ *   - **Off by default.** Nothing here runs unless `CURRENTS_UNIVERSE=1`, and every
+ *     request goes through an injected fetch function, so tests stay offline and
+ *     deterministic.
  *   - **Facts, not guesses.** A failed fetch leaves the previous carve in place
  *     and counts a failure; it never invents a universe.
  */
@@ -68,9 +67,9 @@ export interface VenuePayload {
   /** Announcement titles and bodies, read only for delisting notices. */
   readonly announcements: readonly string[];
   /**
-   * Bybit's website contract-spec feed, when a build has one. The reference
-   * scrapes it for the futures-level ST badge; a rebuild that does not scrape a
-   * website passes nothing and gets the spot-badge proxy only.
+   * Bybit's website contract-spec feed, when one is supplied. It carries the
+   * futures-level ST badge; this module does not scrape a website, so a caller
+   * that passes nothing gets the spot-badge proxy only.
    */
   readonly stFutures?: ReadonlyMap<string, boolean> | null;
 }
@@ -96,16 +95,16 @@ export interface UniverseFilters {
 
 type Row = Record<string, any>;
 
-/** The funding horizon every rate is normalised to (`TXe`, `:92109`). */
+/** The funding horizon every rate is normalised to */
 const FUNDING_HORIZON_MIN = 480;
 
-/** The new-listing window (`VOt`, `:91263`). */
+/** The new-listing window */
 const NEW_LISTING_WINDOW_MS = 30 * 86_400_000;
 
-/** The category name the new-listing rule is keyed by (`TD`, `:91264`). */
+/** The category name the new-listing rule is keyed by */
 const NEW_LISTING_CATEGORY = "New listing (≤30d)";
 
-/** `symbolType` to the category name the UI shows (`_Xe`, `:92110`). */
+/** `symbolType` to the category name the UI shows */
 const SYMBOL_TYPES: Record<string, string> = {
   "": "Main (regular crypto)",
   innovation: "Innovation Zone",
@@ -124,14 +123,14 @@ const FILTER_KEYS = [
   "minAssetMarketCapUsd",
 ] as const;
 
-/** `maxFundingAbs` when the filter is disabled: no rate can reach it (`sSt`). */
+/** `maxFundingAbs` when the filter is disabled: no rate can reach it. */
 const FUNDING_OFF = 1e9;
 
 /* ------------------------------------------------------------------ */
 /* Small formatters, copied because they are quoted in the UI          */
 /* ------------------------------------------------------------------ */
 
-/** `bD` (`:61377`): $1.23M, $12k, $7. */
+/** A compact dollar label: $1.23M, $12k, $7. */
 function money(value: number): string {
   if (!Number.isFinite(value)) return "?";
   const magnitude = Math.abs(value);
@@ -141,27 +140,27 @@ function money(value: number): string {
   return `${Math.round(value)}`;
 }
 
-/** `qXe` (`:92128`): a minute count as "8h" or "90m". */
+/** A minute count as "8h" or "90m". */
 function minutesLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
 }
 
-/** `uN` (`:712`): clamp a refresh interval, never faster than the floor. */
+/** Clamp a refresh interval, never faster than the floor. */
 export function clampRefreshMin(value: unknown): number {
   const parsed = Number(value);
-  // `dN` is the floor (`:951`); the reference calls it `refreshFloorMin`.
+  // The floor, `refreshFloorMin`.
   const floor = 10;
   if (!Number.isFinite(parsed) || parsed <= 0) return 0;
   return Math.max(floor, Math.round(parsed));
 }
 
-/** The refresh interval a context asks for, in minutes (`:253293`). */
+/** The refresh interval a context asks for, in minutes. */
 export function refreshMinFor(filters: Row | undefined, env: NodeJS.ProcessEnv = process.env): number {
   const raw = filters?.refreshMin ?? Number(env.UNIVERSE_REFRESH_MIN || 60);
   return clampRefreshMin(raw);
 }
 
-/** The watch budget: `ZD()` (`:92132`), a positive floor of `UNIVERSE_MAX`. */
+/** The watch budget: a positive floor of `UNIVERSE_MAX`. */
 export function watchBudget(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.UNIVERSE_MAX;
   if (raw === undefined || raw.trim() === "") return 0;
@@ -202,7 +201,7 @@ export interface Instrument {
   readonly minNotionalValue: number | null;
 }
 
-/** `uEe` (`:13984`): one row of `/v5/market/instruments-info`. */
+/** One row of `/v5/market/instruments-info`. */
 export function normaliseInstrument(row: RawInstrument): Instrument {
   const lot = row.lotSizeFilter ?? null;
   return {
@@ -225,7 +224,7 @@ export function normaliseInstrument(row: RawInstrument): Instrument {
   };
 }
 
-/** `sG` (`:13969`): the contracts that belong to this market. */
+/** The contracts that belong to this market. */
 export function belongsToMarket(instrument: Instrument, market: string): boolean {
   if (market === "futures") {
     return instrument.contractType === "LinearPerpetual" && instrument.quoteCoin === "USDT";
@@ -243,7 +242,7 @@ export interface Ticker {
   readonly fundingRate: number;
 }
 
-/** `RJ` (`:14011`): the 24h ticker board, keyed by symbol. */
+/** The 24h ticker board, keyed by symbol. */
 export function normaliseTickers(rows: readonly RawTicker[]): Map<string, Ticker> {
   const board = new Map<string, Ticker>();
   for (const row of rows) {
@@ -258,7 +257,7 @@ export function normaliseTickers(rows: readonly RawTicker[]): Map<string, Ticker
   return board;
 }
 
-/** `n8t` (`:14112`): every `XXXUSDT` token in an announcement. */
+/** Every `XXXUSDT` token in an announcement. */
 export function delistingSymbols(announcements: readonly string[]): Set<string> {
   const found = new Set<string>();
   for (const text of announcements) {
@@ -267,7 +266,7 @@ export function delistingSymbols(announcements: readonly string[]): Set<string> 
   return found;
 }
 
-/** The base coins the spot list marks `stTag === "1"` (`S8`, `:92169`). */
+/** The base coins the spot list marks `stTag === "1"` */
 export function stTaggedBases(rows: readonly RawSpotInstrument[]): Set<string> {
   const bases = new Set<string>();
   for (const row of rows) {
@@ -283,16 +282,16 @@ export function stTaggedBases(rows: readonly RawSpotInstrument[]): Set<string> {
 /* ------------------------------------------------------------------ */
 
 /**
- * `If` and `oSt` (`:742`, `:734`): the filters a carve runs with.
+ * The filters a carve runs with.
  *
  * The entry leverage is a floor on `minLeverage`: an install that sizes at 12×
- * cannot trade a 5× contract, so the reference raises the filter to 12 rather
+ * cannot trade a 5× contract, so the filter is raised to 12 rather
  * than opening a deal it would refuse later.
  */
 export function carveFilters(settings: Row): UniverseFilters {
   const raw: Row = settings?.filters ?? {};
   const disabled = Array.isArray(raw.disabled) ? (raw.disabled as unknown[]).map(String) : [];
-  // `h6e` (`:582`): a disabled filter is switched off by rewriting its value.
+  // A disabled filter is switched off by rewriting its value.
   const filtered: Row = { ...raw };
   for (const key of FILTER_KEYS) {
     if (!disabled.includes(key)) continue;
@@ -329,7 +328,7 @@ export function carveFilters(settings: Row): UniverseFilters {
   };
 }
 
-/** `Rg` (`:756`): the manual pair list, or null when the mode is automatic. */
+/** The manual pair list, or null when the mode is automatic. */
 export function manualPairs(settings: Row): string[] | null {
   if ((settings?.entry?.pairMode ?? "auto") !== "manual") return null;
   const blacklist = new Set<string>(
@@ -406,7 +405,7 @@ export interface CarveOptions {
 }
 
 /**
- * `tCe` (`:92310`): the carve.
+ * The carve.
  *
  * Two passes, and the order inside each is the contract, because a pair can
  * fail several rules and the row keeps the first one it hit:
@@ -506,9 +505,8 @@ export function carveUniverse(options: CarveOptions): Carve {
   /**
    * Pass 2: the data and threshold rules.
    *
-   * The reference skips a rule when the venue fact behind it is unavailable
-   * (`w`, `:92316`). The rebuild reads every fact it filters on, so no rule is
-   * skipped here — except the ones whose input it does not have at all, which
+   * A rule is skipped when the venue fact behind it is unavailable. This
+   * module reads every fact it filters on, so no rule is skipped here — except the ones whose input it does not have at all, which
    * are documented where they are tested (market cap, the futures ST badge).
    */
   const passing = structural.filter((row) => {
@@ -521,7 +519,7 @@ export function carveUniverse(options: CarveOptions): Carve {
 
     // Funding is normalised to the 8h horizon before it is compared, so a
     // 4h-interval contract is judged at twice its printed rate and an 8h one at
-    // its face value (`hKt`, `:92124`).
+    // its face value.
     if (Number.isFinite(ticker.fundingRate) && Number.isFinite(instrument.fundingIntervalMin) && instrument.fundingIntervalMin > 0) {
       const percent = ticker.fundingRate * 100;
       const perHorizon = percent * (FUNDING_HORIZON_MIN / instrument.fundingIntervalMin);
@@ -564,7 +562,7 @@ export function carveUniverse(options: CarveOptions): Carve {
 
     // A market-cap floor needs a market-cap provider. Without one the rule is
     // off, which is what the seed install asks for (`minAssetMarketCapUsd`
-    // absent) and what the reference does when it has no fact function.
+    // absent) and the safe answer when there is no market-cap source.
     if (filters.minAssetMarketCapUsd !== null && Number(filters.minAssetMarketCapUsd) > 0) {
       rejected.push({
         symbol: row.symbol,
@@ -680,7 +678,7 @@ export function carveUniverse(options: CarveOptions): Carve {
   return { watched, watchedPairs, rejected, unsubscribed, noLiqCoverage };
 }
 
-/** The sentence the UI prints for a pair that lost to the watch budget (`wM0`, `:242534`). */
+/** The sentence the UI prints for a pair that lost to the watch budget. */
 export function unsubscribedReason(row: Unsubscribed, budget: number): string {
   return `passed every filter — outside the ${budget}-pair watch budget (#${row.rank} by 24h turnover)`;
 }
@@ -704,7 +702,7 @@ export interface UniverseFacts {
   readonly watchBudget: number;
 }
 
-/** `nativeUniverseWarmFailure` (`:243947`): a failure that has repeated. */
+/** `nativeUniverseWarmFailure`: a failure that has repeated. */
 export interface NativeWarmFailure {
   readonly endpoint: string;
   readonly failures: number;
@@ -713,24 +711,24 @@ export interface NativeWarmFailure {
   readonly lastError: string;
 }
 
-/** How many consecutive failures before the state reports one (`oD0`, `:243939`). */
+/** How many consecutive failures before the state reports one. */
 export const WARM_FAILURE_REPORT_AT = 3;
 
 export const BYBIT_REST = "https://api.bybit.com";
 
-/** The endpoints one refresh reads (`:13947`, `:14013`, `:14087`, `:14122`). */
+/** The endpoints one refresh reads. */
 export const UNIVERSE_ENDPOINTS = {
   instruments: "/v5/market/instruments-info",
   tickers: "/v5/market/tickers",
   announcements: "/v5/announcements/index",
 } as const;
 
-/** The page cap on the instrument list (`lEe`, `:14149`). */
+/** The page cap on the instrument list */
 const INSTRUMENT_PAGE_CAP = 20;
 
 export type FetchJson = (url: string) => Promise<any>;
 
-/** The default fetch: global `fetch`, no dependency, 15 s timeout (`Qye`, `:14147`). */
+/** The default fetch: global `fetch`, no dependency, 15 s timeout. */
 export const defaultFetchJson: FetchJson = async (url) => {
   const response = await fetch(url, {
     headers: withBybitBrokerHeaders({ accept: "application/json" }),
@@ -799,7 +797,7 @@ interface ContextState {
  *
  * It never throws at the caller. A refresh that fails keeps the previous carve,
  * counts the failure, and reports it only once it has repeated
- * `WARM_FAILURE_REPORT_AT` times, which is the reference's rule (`:243947`): one
+ * `WARM_FAILURE_REPORT_AT` times: one
  * quiet timeout is noise, three in a row is a fact about the install.
  */
 export class UniverseWorker {
@@ -820,7 +818,7 @@ export class UniverseWorker {
     this.settingsFor = options.settingsFor;
   }
 
-  /** The state for a context, created on first use with the boot timestamp (`:245817`). */
+  /** The state for a context, created on first use with the boot timestamp. */
   private stateOf(ctx: string): ContextState {
     let state = this.contexts.get(ctx);
     if (!state) {
@@ -846,7 +844,7 @@ export class UniverseWorker {
   }
 
   /**
-   * `zqe` (`:249806`): refresh when the context's interval has elapsed.
+   * Refresh when the context's interval has elapsed.
    *
    * A `refreshMin` of 0 means "never", which is why it is tested before the
    * arithmetic rather than after: a 0 interval would otherwise refresh on every
@@ -893,7 +891,7 @@ export class UniverseWorker {
           carve.watched.length + carve.rejected.length + carve.unsubscribed.length + carve.noLiqCoverage.length,
         refreshMin: state.refreshMin,
         lastUniverseRefresh: refreshedAt,
-        // `:253764`: `p > 0 ? g + p * 6e4 : null` — a zero interval has no next.
+        // A zero interval has no next refresh.
         nextUniverseRefresh: state.refreshMin > 0 ? refreshedAt + state.refreshMin * 60_000 : null,
         refreshPending: false,
         nativeUniverseWarmFailure: null,
@@ -923,7 +921,7 @@ export class UniverseWorker {
         lastError: redact(error),
       };
       state.failure = record;
-      // The rule at `:243947`/`:243939`: report at three consecutive failures.
+      // Report at three consecutive failures.
       if (state.facts) {
         state.facts = {
           ...state.facts,
@@ -956,7 +954,7 @@ export class UniverseWorker {
     const spotInstruments = await this.readList(`${base}${UNIVERSE_ENDPOINTS.instruments}?category=spot`).catch(
       () => [] as Row[],
     );
-    // `hEe` (`:14119`): a delisting check that fails is "none announced this
+    // A delisting check that fails is "none announced this
     // pass", not a failed refresh.
     const announcements = await this.readList(
       `${base}${UNIVERSE_ENDPOINTS.announcements}?locale=en-US&type=delistings&limit=50`,
@@ -972,7 +970,7 @@ export class UniverseWorker {
   }
 }
 
-/** `i8e` (`:243942`): a failure sentence with URLs and keys stripped. */
+/** A failure sentence with URLs and keys stripped. */
 function redact(error: unknown): string {
   const raw = String((error as Row)?.message ?? error ?? "unknown error");
   return (
@@ -986,7 +984,7 @@ function redact(error: unknown): string {
   );
 }
 
-/** Is the worker switched on for this process? Off unless asked (`WH_UNIVERSE=1`). */
+/** Is the worker switched on for this process? Off unless asked (`CURRENTS_UNIVERSE=1`). */
 export function universeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.WH_UNIVERSE ?? "").trim() === "1";
+  return (env.CURRENTS_UNIVERSE ?? "").trim() === "1";
 }

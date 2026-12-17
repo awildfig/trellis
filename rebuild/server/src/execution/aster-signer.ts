@@ -1,73 +1,48 @@
 /**
  * Aster's EIP-712 API-wallet signer, in pure TypeScript.
  *
- * Every fact in this file came out of the reference bundle. The signing path is
- * `zh0` (183699-183704), `Lh0` (183706-183716) and `Kwt` (183718-183731), with
- * the typed-data constants in `_le` (183594-183599). Line numbers are of the
- * deobfuscated, pretty-printed bundle the rest of `spec/` cites.
+ * How a request is signed:
  *
- * What the bundle says, in its own order:
- *
- *  1. The domain is `_le` (183594-183599): `name: "AsterSignTransaction"`,
- *     `version: "1"`, `chainId: 1666`,
+ *  1. The domain is `name: "AsterSignTransaction"`, `version: "1"`,
+ *     `chainId: 1666`,
  *     `verifyingContract: "0x0000000000000000000000000000000000000000"`.
- *  2. The only struct is `Message(string msg)` (string table index 231), so the
- *     type hash is `keccak256("Message(string msg)")` and the message value is
- *     the parameter string itself, not a field of an object.
- *  3. `zh0` (183699-183704) is:
+ *  2. The only struct is `Message(string msg)`, so the type hash is
+ *     `keccak256("Message(string msg)")` and the message value is the
+ *     parameter string itself, not a field of an object.
+ *  3. The struct hash is `keccak256(typeHash || keccak256(msg))`, with the
+ *     dynamic string collapsed to its hash rather than ABI-encoded with offset
+ *     and length words. Keccak here is Keccak-256 (rate 136, suffix 1) and
+ *     **not** SHA3-256. The digest is the standard
+ *     `0x1901 || domain || struct`.
+ *  4. The domain separator is built from the four-field type string, `uint256`
+ *     for the chain id and a left-padded address word.
+ *  5. The parameter string is the params in `Object.entries` order, skipping
+ *     `undefined`, then `nonce`, then `signer`, through `URLSearchParams`. Both
+ *     keys and values must match `/^[A-Za-z0-9._:\/-]*$/`, otherwise the signer
+ *     refuses, because Aster's two published signing examples encode non-ASCII
+ *     differently and a guess would produce a signature the venue rejects.
+ *  6. The digest is signed without prehashing (it is already 32 bytes) and the
+ *     signature is 65 bytes as `r || s || v` with `v = 27 | 28`, hex, `0x`
+ *     prefix. `s` is normalised to the lower half of the order on every
+ *     signature, so the output is always low-s.
  *
- *     ```js
- *     function zh0(r) {
- *         let e = vh0(_le.name, _le.version, _le.chainId, _le.verifyingContract),
- *             x = XB(T6(XB(E6("Message(string msg)")), XB(E6(r))));
- *         return XB(T6(new Uint8Array([25, 1]), e, x))
- *     }
- *     ```
+ * Two things this file deliberately does **not** do:
  *
- *     `E6` is UTF-8 bytes (181522), `XB` is keccak256 (181720, rate 136 with
- *     suffix 1, i.e. Keccak-256 and **not** SHA3-256), `T6` is concatenation
- *     (181527). So the struct hash is `keccak256(typeHash || keccak256(msg))`,
- *     with the dynamic string collapsed to its hash rather than ABI-encoded with
- *     offset and length words (the shape viem's `encodeField` produces for a
- *     dynamic field, which is the likely provenance of this code). The digest is
- *     the standard `0x1901 || domain || struct`.
- *  4. `vh0` (183672-183676) builds the domain separator from the four-field
- *     type string, `uint256` for the chain id and a left-padded address word.
- *  5. `Lh0` (183706-183716) builds the parameter string: `Object.entries` order,
- *     skipping `undefined`, then `nonce`, then `signer`, through
- *     `URLSearchParams`. Both keys and values must match
- *     `/^[A-Za-z0-9._:\/-]*$/` (`oGe`, 183602), otherwise it refuses, because
- *     "Aster's two published signing examples encode [non-ASCII] differently".
- *  6. `Kwt` (183718-183731) signs the digest with `prehash: false` (the digest
- *     is already 32 bytes) and `format: "recovered"`, then emits
- *
- *     ```js
- *     i.set(n.subarray(1), 0), i[64] = 27 + n[0], { signature: "0x" + lP(i) }
- *     ```
- *
- *     i.e. 65 bytes as `r || s || v` with `v = 27 | 28`, hex, `0x` prefix. The
- *     underlying curve library normalises `s` to the lower half of the order on
- *     every signature, which is why `r || s || v` here is always low-s.
- *
- * Two things this file deliberately does **not** claim:
- *
- *  - the master wallet (`passphrase` slot) is not in the signature. The reference
- *    passes only `signer` and `privateKey` to `Kwt` (199139-199144); the master
- *    wallet is used for the account order lane (`UF`, 56434) and is required by
- *    the credential validator (`GIe`, 209371), not by the digest. It is accepted
- *    and validated here because the operator has to supply it and a wrong one
- *    means the wrong account, but it does not change a byte of the signature;
- *  - the reference's `LIQHUNTER_ASTER_NON_ASCII_SIGNING=encoded` escape hatch is
- *    not rebuilt. Its default is `"off"` (183610-183616), which is the branch
- *    implemented here: a parameter key or value outside `oGe` is refused. The
- *    escape hatch depends on `ja(r, { maxCodePoints: 64 })`, a canonicaliser
- *    this tree has not recovered, so it is refused rather than guessed at.
+ *  - the master wallet (`passphrase` slot) is not in the signature. Only
+ *    `signer` and `privateKey` feed the digest; the master wallet is used for
+ *    the account order lane and is required by the credential validator. It is
+ *    accepted and validated here because the operator has to supply it and a
+ *    wrong one means the wrong account, but it does not change a byte of the
+ *    signature;
+ *  - there is no mode that signs non-ASCII parameters. A parameter key or value
+ *    outside the allowed set is refused rather than encoded one of two
+ *    incompatible ways.
  *
  * `node:crypto` is used for exactly one primitive, HMAC-SHA256, in the RFC 6979
  * nonce derivation. That algorithm is stable in every Node build, which is the
  * property that matters. Keccak-256 and secp256k1 are implemented here instead:
  * `node:crypto` has secp256k1 ECDSA but its digest list is whatever the
- * platform's OpenSSL build happens to provide, so a rebuild that read keccak256
+ * platform's OpenSSL build happens to provide, so a signer that read keccak256
  * out of it would sign on one machine and throw on the next.
  */
 
@@ -82,14 +57,14 @@ import { VenueRefusal } from "./types.ts";
 
 const HEX_DIGITS = "0123456789abcdef";
 
-/** Lower-case hex, no `0x`, exactly what `lP` (181488-181493) produces. */
+/** Lower-case hex, no `0x`. */
 export function bytesToHex(bytes: Uint8Array): string {
   let text = "";
   for (const byte of bytes) text += HEX_DIGITS[byte >> 4] + HEX_DIGITS[byte & 15];
   return text;
 }
 
-/** Hex to bytes, tolerant of a `0x` prefix and of either case (`dP`, 181499). */
+/** Hex to bytes, tolerant of a `0x` prefix and of either case. */
 export function hexToBytes(text: string): Uint8Array {
   const body = text.startsWith("0x") || text.startsWith("0X") ? text.slice(2) : text;
   if (body.length % 2 !== 0) throw new RangeError("hex string expected, got an odd number of characters");
@@ -102,7 +77,7 @@ export function hexToBytes(text: string): Uint8Array {
   return bytes;
 }
 
-/** UTF-8 bytes, the `E6` primitive (181522-181525). */
+/** UTF-8 bytes. */
 export function utf8(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
@@ -140,8 +115,8 @@ function bigIntToBytes(value: bigint, length: number): Uint8Array {
 /* ========================================================================== */
 
 /*
- * Keccak-f[1600], the original Keccak permutation with the `0x01` padding that
- * Ethereum uses (`XB`, 181720: rate 136, suffix 1, output 32). SHA3-256 is the
+ * Keccak-f[1600], the pre-standard Keccak permutation with the `0x01` padding that
+ * Ethereum uses (rate 136, suffix 1, output 32). SHA3-256 is the
  * same permutation with `0x06` padding and is a different function; a signer
  * built on SHA3 produces a digest no venue will ever agree with.
  *
@@ -249,9 +224,9 @@ export function keccak256Hex(value: Uint8Array | string): string {
 /* ========================================================================== */
 
 /*
- * Field and curve constants. `p`, `n`, `Gx`, `Gy` are the literals the bundle's
- * curve library carries (`sGe`, 183531-183539), written out here so the two can
- * be diffed by eye rather than taken on trust.
+ * Field and curve constants. `p`, `n`, `Gx`, `Gy` are the published secp256k1
+ * parameters, written out here so they can be checked by eye against SEC 2
+ * rather than taken on trust.
  */
 
 const FIELD = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
@@ -332,8 +307,7 @@ function multiplyPoint(scalar: bigint, point: Point): Point | null {
 
 /**
  * The address a private key controls: the last 20 bytes of `keccak256(x || y)`
- * over the uncompressed public key without its `0x04` prefix (`wh0`,
- * 183654-183659, which is `getPublicKey(key, false).subarray(1)`, hashed, tail).
+ * over the uncompressed public key without its `0x04` prefix.
  */
 export function privateKeyToAddress(privateKey: Uint8Array | string): string {
   const scalar = bytesToBigInt(typeof privateKey === "string" ? hexToBytes(privateKey) : privateKey);
@@ -351,8 +325,8 @@ export function privateKeyToAddress(privateKey: Uint8Array | string): string {
 /* ========================================================================== */
 
 /*
- * RFC 6979 section 3.2 with HMAC-SHA256. The reference bundle's curve library
- * uses the same derivation, which is why the signatures below are reproducible:
+ * RFC 6979 section 3.2 with HMAC-SHA256. Common secp256k1 libraries use the
+ * same derivation, which is why the signatures below are reproducible:
  * a signing scheme that picked `k` at random would produce a different valid
  * signature every time and could not be compared byte for byte with the venue's
  * own example.
@@ -393,9 +367,8 @@ function* candidateNonces(privateKey: bigint, digest: Uint8Array): Generator<big
 /**
  * Sign a 32-byte digest, producing `r || s || v` with `v = 27 | 28`.
  *
- * `v` is the recovery id plus 27, which is the byte `Kwt` writes last
- * (183727): `i[64] = 27 + n[0]`. `s` is always normalised to the lower half of
- * the order, and when that flip happens the recovery parity flips with it, which
+ * `v` is the recovery id plus 27, written as the last byte. `s` is always
+ * normalised to the lower half of the order, and when that flip happens the recovery parity flips with it, which
  * is what keeps `recoverAddress` honest for the low-s form.
  */
 export function signDigest(digest: Uint8Array, privateKey: Uint8Array | string): Uint8Array {
@@ -412,9 +385,8 @@ export function signDigest(digest: Uint8Array, privateKey: Uint8Array | string):
     if (!point) continue;
     // `r` is the x coordinate reduced modulo the order. When the coordinate
     // itself is at least the order, the recovery id would need the "x - n" form
-    // and `v` would be 29 or 30 rather than 27 or 28. The reference would emit
-    // that (its library allows ids 0..3), but no signature in the venue's own
-    // examples does, and this build cannot express the form in 65 bytes without
+    // and `v` would be 29 or 30 rather than 27 or 28. Some libraries emit that
+    // (allowing ids 0..3), but no signature in the venue's own examples does, and this build cannot express the form in 65 bytes without
     // inventing a convention, so the candidate is skipped. Probability ~2^-128.
     if (point.x >= ORDER) continue;
     const r = point.x;
@@ -481,7 +453,7 @@ export function recoverAddress(digest: Uint8Array, signature: Uint8Array): strin
 /* EIP-712                                                                    */
 /* ========================================================================== */
 
-/** `_le` (183594-183599), verbatim. */
+/** Aster's EIP-712 domain. */
 export const ASTER_EIP712_DOMAIN = {
   name: "AsterSignTransaction",
   version: "1",
@@ -500,7 +472,7 @@ const MESSAGE_TYPE = "Message(string msg)";
 export const ASTER_DOMAIN_TYPE_HASH = keccak256(utf8(DOMAIN_TYPE));
 export const ASTER_MESSAGE_TYPE_HASH = keccak256(utf8(MESSAGE_TYPE));
 
-/** `vh0` (183672-183676): the domain separator for the constant above. */
+/** The domain separator for the constant above. */
 export function asterDomainSeparator(): Uint8Array {
   return keccak256(
     concatBytes([
@@ -514,7 +486,7 @@ export function asterDomainSeparator(): Uint8Array {
 }
 
 /**
- * `zh0` (183699-183704): the digest Aster verifies.
+ * The digest Aster verifies.
  *
  * The whole parameter string is the `msg` field, hashed as one dynamic string
  * (`keccak256(typeHash || keccak256(msg))`, no ABI offset or length words).
@@ -529,15 +501,15 @@ export function asterTypedDataDigest(paramString: string): Uint8Array {
 /* ========================================================================== */
 
 /**
- * `oGe` (183602): what a key and a value are allowed to contain.
+ * What a key and a value are allowed to contain.
  *
  * A `symbol` of `BTCUSDT`, a side, a decimal price and an address all pass. A
- * pair name with a non-ASCII character does not, and the reference refuses it by
- * default too: see the note at the top of this file.
+ * pair name with a non-ASCII character does not: see the note at the top of
+ * this file.
  */
 const SIGNING_SAFE = /^[A-Za-z0-9._:/-]*$/;
 
-/** `HK` (183636-183642): trim, lower-case, require 40 hex, return `0x` + it. */
+/** Trim, lower-case, require 40 hex, return `0x` + it. */
 function normaliseAddress(value: string, label: string): string {
   const trimmed = String(value ?? "").trim().toLowerCase();
   const body = trimmed.startsWith("0x") ? trimmed.slice(2) : trimmed;
@@ -550,7 +522,7 @@ function normaliseAddress(value: string, label: string): string {
   return `0x${body}`;
 }
 
-/** `aGe` (183644-183652): 64 hex, in `[1, n)`, returned as `0x` + it. */
+/** 64 hex, in `[1, n)`, returned as `0x` + it. */
 function normalisePrivateKey(value: string): string {
   const trimmed = String(value ?? "").trim().toLowerCase();
   const body = trimmed.startsWith("0x") ? trimmed.slice(2) : trimmed;
@@ -567,7 +539,7 @@ function normalisePrivateKey(value: string): string {
 }
 
 /**
- * `Lh0` (183706-183716): the exact string Aster signs and receives.
+ * The exact string Aster signs and receives.
  *
  * Order is `Object.entries(params)` insertion order, then `nonce`, then
  * `signer`; `URLSearchParams` does the encoding, so the string that is signed is
@@ -599,7 +571,7 @@ export function asterParamString(
 /* The factory                                                                */
 /* ========================================================================== */
 
-/** The three Aster credential slots, in the order `spec/execution.md` lists them. */
+/** The three Aster credential slots. */
 export interface AsterCredentials {
   /** `apiKey` slot: the API wallet address, 40 hex characters. */
   readonly apiKey?: string;
@@ -620,8 +592,7 @@ export interface AsterWalletSigner extends AsterSigner {
  * Build a signer from the three slots, or refuse with the sentence that says
  * which one is wrong.
  *
- * `Yle` (183745-183756) is the same function: validate the address, validate the
- * key, derive the address the key controls, and refuse a mismatch here rather
+ * Validate the address, validate the key, derive the address the key controls, and refuse a mismatch here rather
  * than let the venue answer an undifferentiated "Signature check failed".
  */
 export function createAsterSigner(credentials: AsterCredentials = {}): AsterWalletSigner {

@@ -1,13 +1,12 @@
 /**
- * G3: an order placed, acknowledged and reconciled through the rebuilt server.
+ * G3: an order placed, acknowledged and reconciled through the server.
  *
  * What makes this different from `execution.test.mjs`: that file constructs an
  * adapter by hand and hands it a base URL, which proves the wire and nothing
- * about the product. This file boots `src/server.ts` as its own process, points
+ * more. This file boots `src/server.ts` as its own process, points
  * it at the fake venue through the host overrides an operator actually uses
- * (`LIQHUNTER_<VENUE>_REST`, spec/execution.md 4.1), gives it an account through
- * the key store at `LIQHUNTER_ACCOUNTS` sealed with `LIQHUNTER_SECRET`
- * (spec/accounts.md), and then drives `POST /api/terminal/order/plan` and
+ * (`CURRENTS_<VENUE>_REST`), gives it an account through the key store at
+ * `CURRENTS_ACCOUNTS` sealed with `CURRENTS_SECRET`, and then drives `POST /api/terminal/order/plan` and
  * `POST /api/terminal/order` over HTTP. Nothing here calls an adapter.
  *
  * Five things are proven, in the order the ticket meets them:
@@ -34,7 +33,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -46,9 +45,9 @@ import { heldSubmit, holdSubmit, releaseSubmit, resetHolds } from "../src/execut
 import { AccountStore, NO_SECRET, UNREADABLE_KEY, sealCredential } from "../src/state/account-store.ts";
 
 test("a late response cannot clear a newer hold even when the client order ID is reused", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-held-order-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-held-order-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = join(root, "liqhunter.json");
+  const path = join(root, "desk.json");
   const slot = "env|ticket|BTCUSDT";
   const order = { slot, clientId: "first", symbol: "BTCUSDT", kind: "mo", at: Date.now() };
   const first = holdSubmit(path, order);
@@ -65,7 +64,7 @@ test("a late response cannot clear a newer hold even when the client order ID is
 const here = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(here, "..", "src", "server.ts");
 const SECRET = "g3-harness-secret";
-const TIMEOUT_MS = 1_000; // the caller's budget; the adapter gets +5000 (spec 8.7)
+const TIMEOUT_MS = 1_000; // the caller's budget; the adapter gets +5000
 
 let venue;
 let venueUrl;
@@ -85,7 +84,7 @@ function freePort() {
 }
 
 function tempRoot(label) {
-  const dir = mkdtempSync(join(tmpdir(), `wh-g3-${label}-`));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `cd-g3-${label}-`)));
   roots.push(dir);
   return dir;
 }
@@ -109,7 +108,7 @@ function writeAccountStore(path, { id, venueId, secret = SECRET }) {
     ],
   };
   // Written through the store's own primitive, so the test seals and writes the
-  // same way the product will.
+  // same way the server will.
   new AccountStore({ path, secret }).write(file);
   return file;
 }
@@ -132,14 +131,14 @@ async function waitForHealth(base, child, logs) {
 }
 
 /**
- * Boot the rebuilt server against the fake venue.
+ * Boot the server against the fake venue.
  *
  * Every venue host is overridden, not just the one this boot trades, so a route
  * that reached a real exchange by accident would show up as a fake-venue request
  * rather than as a live one.
  */
 async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } = {}) {
-  const dataFile = join(root, "liqhunter.json");
+  const dataFile = join(root, "desk.json");
   const accountsFile = join(root, "accounts.json");
   if (!existsSync(accountsFile)) writeAccountStore(accountsFile, { id: "env", venueId });
   const port = await freePort();
@@ -150,23 +149,23 @@ async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } 
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      LIQHUNTER_DATA: dataFile,
-      LIQHUNTER_ACCOUNTS: accountsFile,
-      LIQHUNTER_SECRET: SECRET,
-      LIQHUNTER_BINANCE_REST: host,
-      LIQHUNTER_BITGET_REST: host,
-      LIQHUNTER_BITUNIX_REST: host,
-      LIQHUNTER_WEEX_REST: host,
-      LIQHUNTER_BLOFIN_REST: host,
-      LIQHUNTER_ASTER_REST: host,
-      WH_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
-      WH_TICK_MS: "",
-      WH_UNIVERSE: "0",
-      WH_BANDS: "0",
+      CURRENTS_DATA: dataFile,
+      CURRENTS_ACCOUNTS: accountsFile,
+      CURRENTS_SECRET: SECRET,
+      CURRENTS_BINANCE_REST: host,
+      CURRENTS_BITGET_REST: host,
+      CURRENTS_BITUNIX_REST: host,
+      CURRENTS_WEEX_REST: host,
+      CURRENTS_BLOFIN_REST: host,
+      CURRENTS_ASTER_REST: host,
+      CURRENTS_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
+      CURRENTS_TICK_MS: "",
+      CURRENTS_UNIVERSE: "0",
+      CURRENTS_BANDS: "0",
       // No decision core on this box: the engine is not what this gate measures,
       // and a spawn failure is logged rather than fatal (src/server.ts).
-      WH_CORE_BIN: join(root, "no-such-core"),
-      WH_CORE_MAX_RESTARTS: "0",
+      CURRENTS_ENGINE_BIN: join(root, "no-such-core"),
+      CURRENTS_ENGINE_MAX_RESTARTS: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1136,7 +1135,7 @@ describe("the rebuilt server, booted against the fake venue", () => {
   test("an acknowledgement that never arrives is resolved by the client id, and no second order is sent", async () => {
     const before = venue.state.orders.size;
     // The venue books the order and holds the answer past the caller's deadline,
-    // which is the one case a client id exists for (spec 8.3-8.4).
+    // which is the one case a client id exists for.
     await armHold({ delayMs: TIMEOUT_MS + 5_000 + 1_000, record: true });
 
     const sent = await post(server, "/api/terminal/order", {

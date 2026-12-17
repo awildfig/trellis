@@ -1,3 +1,3 @@
-module whcore
+module currentsengine
 
 go 1.22

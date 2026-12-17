@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -144,7 +144,7 @@ for (const [side, leg] of [["buy", "long"], ["sell", "short"]]) {
 
   for (const lost of [false, true]) {
     test(`WEEX ${leg} ${lost ? "lost" : "acknowledged"} entry holds then books exactly once across service restarts`, async (t) => {
-      const dir = mkdtempSync(join(tmpdir(), "weex-entry-fixture-"));
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "weex-entry-fixture-")));
       t.after(() => rmSync(dir, { recursive: true, force: true }));
       const dataFile = join(dir, "settings.json");
       const journal = join(dir, "pending-submits.json");
@@ -214,7 +214,7 @@ for (const [side, leg] of [["buy", "long"], ["sell", "short"]]) {
   for (const fault of ["compatible", "known", "before", "landed", "live"]) {
     const agrees = fault === "compatible";
     test(`WEEX ${leg} legacy quote holds its own evidence through ${fault}`, async (t) => {
-      const dir = mkdtempSync(join(tmpdir(), "weex-legacy-amount-"));
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "weex-legacy-amount-")));
       t.after(() => rmSync(dir, { recursive: true, force: true }));
       const dataFile = join(dir, "settings.json");
       const journal = join(dir, "pending-submits.json");

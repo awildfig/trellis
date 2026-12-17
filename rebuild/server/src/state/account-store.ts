@@ -1,33 +1,30 @@
 /**
  * The account key store: where an order's credentials come from.
  *
- * `spec/accounts.md` ("Keys at rest") records the shipped file, the cipher and
- * the three consequences an operator meets. This module is that file and that
- * cipher, and nothing else:
+ * This module is the key file and its cipher, and nothing else:
  *
- *   - `data/accounts.json`, overridable with `LIQHUNTER_ACCOUNTS`, roots at
+ *   - `data/accounts.json`, overridable with `CURRENTS_ACCOUNTS`, roots at
  *     `{salt, activeId, accounts: [...]}`;
  *   - each row stores `apiKeyEnc`, `apiSecretEnc`, `apiPassphraseEnc`, never the
  *     plaintext;
- *   - `key = scryptSync(LIQHUNTER_SECRET, salt, 32)`, `iv` is 12 random bytes,
+ *   - `key = scryptSync(CURRENTS_SECRET, salt, 32)`, `iv` is 12 random bytes,
  *     the cipher is `aes-256-gcm` and a sealed value is `{iv, tag, data}` in hex.
  *
  * Why this lives beside `store.ts` rather than inside it: the settings document
- * is the product's own seed and carries no credentials, while the key store is
+ * is seeded from a template and carries no credentials, while the key store is
  * a separate file with a separate lifetime. A route may read both; neither may
  * write the other.
  *
- * The refusal sentences are the reference's, verbatim, because they are what the
- * Accounts screen prints:
+ * The refusal sentences are fixed, because they are what the Accounts screen
+ * prints:
  *
- *   - no secret: `LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys`
- *   - a key that will not open: `stored key unreadable (LIQHUNTER_SECRET changed?)`
+ *   - no secret: `CURRENTS_SECRET not set - cannot encrypt/decrypt account keys`
+ *   - a key that will not open: `stored key unreadable (CURRENTS_SECRET changed?)`
  *   - an id with no row: the loud `unknown account id …` sentence, which exists
  *     because a context asking for one account and receiving another would trade
  *     the wrong book.
  *
- * A missing or malformed file is an empty store with a fresh salt (`Ed`, line
- * 165946), not a crash: an install that has never connected an account has no
+ * A missing or malformed file is an empty store with a fresh salt, not a crash: an install that has never connected an account has no
  * key store yet.
  */
 
@@ -72,8 +69,8 @@ export interface AccountCredentials {
 export const DEFAULT_ACCOUNTS_FILE = join("data", "accounts.json");
 
 /** The two sentences an operator will recognise from the UI. */
-export const NO_SECRET = "LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys";
-export const UNREADABLE_KEY = "stored key unreadable (LIQHUNTER_SECRET changed?)";
+export const NO_SECRET = "CURRENTS_SECRET not set - cannot encrypt/decrypt account keys";
+export const UNREADABLE_KEY = "stored key unreadable (CURRENTS_SECRET changed?)";
 
 /** A refusal raised while reading a key, carrying the sentence the UI shows. */
 export class AccountKeyError extends Error {
@@ -168,17 +165,18 @@ export class AccountStore {
         accounts,
       };
     } catch {
-      // A malformed store is an empty store with a fresh salt (`Ed`): the next
-      // write replaces it, which is the one place this plane can lose data and
-      // the reference accepts that rather than guessing at a broken file.
+      // A malformed store is an empty store with a fresh salt: the next write
+      // replaces it, which is the one place this plane can lose data, accepted
+      // rather than guessing at a broken file.
       return emptyFile();
     }
   }
 
   /** Write the file back, creating the directory the data file lives in. */
   write(file: AccountStoreFile): void {
-    mkdirSync(dirname(this.path), { recursive: true });
-    writeFileSync(this.path, JSON.stringify(file, null, 2), "utf8");
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    // Encrypted API keys: readable by the owner only.
+    writeFileSync(this.path, JSON.stringify(file, null, 2), { encoding: "utf8", mode: 0o600 });
   }
 
   list(): StoredAccount[] {
@@ -256,19 +254,19 @@ export class AccountStore {
 
 /**
  * The store the server boots with: the environment names the file and the
- * secret, exactly as the shipped product reads them (spec/accounts.md 54-81).
+ * secret.
  */
 export function loadAccountStore(options: {
   dataFile?: string;
   env?: NodeJS.ProcessEnv;
 } = {}): AccountStore {
   const env = options.env ?? process.env;
-  const configured = (env.LIQHUNTER_ACCOUNTS ?? "").trim();
+  const configured = (env.CURRENTS_ACCOUNTS ?? "").trim();
   // Beside the data file when nothing names a path, which is where the installer
   // puts both (`rebuild/install.ps1`).
   const beside = options.dataFile ? join(dirname(options.dataFile), basename(DEFAULT_ACCOUNTS_FILE)) : DEFAULT_ACCOUNTS_FILE;
   return new AccountStore({
     path: configured || beside,
-    secret: (env.LIQHUNTER_SECRET ?? "").trim(),
+    secret: (env.CURRENTS_SECRET ?? "").trim(),
   });
 }

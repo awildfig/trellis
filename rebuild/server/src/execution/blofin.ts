@@ -2,23 +2,23 @@
  * BloFin USDT-M futures (and coin-M for reads).
  *
  * BloFin is the venue that converts base quantity to contracts, and the only
- * one whose sizing policy rounds silently (spec 7.4):
+ * one whose sizing policy rounds silently:
  *
- *   `size = As(toContracts(sym, contracts ?? qty))`
+ *   `size = plainDecimal(toContracts(sym, contracts ?? qty))`
  *
- * `toContracts` (198428-198437) is `NEAREST_LOT`: `Math.round` (half **up**),
+ * `toContracts` is `NEAREST_LOT`: `Math.round` (half **up**),
  * `Math.max(lot, ...)` so dust becomes a whole contract, `a + 2` decimals, and
  * `contractValue` defaulting to `1` when a linear instrument omits `ctVal`. All
  * four are reproduced; none is tidied.
  *
  * Two other details are load-bearing:
- *  - the client id is **not** the ledger id: `ymt` (193673-193681) strips
+ *  - the client id is **not** the ledger id: the wire id strips
  *    hyphens from a canonical id, so a direct comparison never reconciles;
  *  - a place-order answer is an *event* array whose `code` must be `"0"`; a
- *    duplicate-id message is `ambiguous`, not `rejected` (198660-198663).
+ *    duplicate-id message is `ambiguous`, not `rejected`.
  *
  * `live: false` in the registry does not make the adapter a stub — the adapter is
- * real and the offerability is not (spec 5.9). Nothing here gates on it.
+ * real and the offerability is not. Nothing here gates on it.
  */
 
 import {
@@ -93,7 +93,7 @@ export class BlofinVenue implements VenueAdapter {
   /* ---------------------------------------------------------------- wire */
 
   /**
-   * `call` (198351-198386): `pathWithQuery + METHOD + timestamp + nonce + body`,
+   * `call`: `pathWithQuery + METHOD + timestamp + nonce + body`,
    * HMAC-SHA256 to hex, then base64 **of that hex text**.
    */
   private async call(
@@ -151,7 +151,7 @@ export class BlofinVenue implements VenueAdapter {
 
   /* ------------------------------------------------------- symbol & census */
 
-  /** `toInst` (198329-198332): `BTCUSDT` -> `BTC-USDT`. */
+  /** `toInst`: `BTCUSDT` -> `BTC-USDT`. */
   static toInst(symbol: string): string {
     if (symbol.endsWith("USDT")) return `${symbol.slice(0, -4)}-USDT`;
     if (symbol.endsWith("USDC")) return `${symbol.slice(0, -4)}-USDC`;
@@ -159,12 +159,12 @@ export class BlofinVenue implements VenueAdapter {
     return symbol;
   }
 
-  /** `fromInst` (198333-198335): `BTC-USDT-SWAP` -> `BTCUSDT`. */
+  /** `fromInst`: `BTC-USDT-SWAP` -> `BTCUSDT`. */
   static fromInst(instId: string): string {
     return instId.replace(/-(USDT|USDC|USD)(-SWAP)?$/, "$1").replace(/-/g, "");
   }
 
-  /** `marketOfInst` (198336-198339). */
+  /** `marketOfInst`. */
   static marketOfInst(instId: string): "futures" | "usdc" | "inverse" | null {
     if (/-USDT(-SWAP)?$/.test(instId)) return "futures";
     if (/-USDC(-SWAP)?$/.test(instId)) return "usdc";
@@ -172,7 +172,7 @@ export class BlofinVenue implements VenueAdapter {
     return null;
   }
 
-  /** `instruments` (198447-198482). */
+  /** `instruments`. */
   private async ensureInstruments(): Promise<void> {
     if (this.instrumentRows.length) return;
     if (this.loading) return this.loading;
@@ -232,7 +232,7 @@ export class BlofinVenue implements VenueAdapter {
     return row ? { ...row } : null;
   }
 
-  /** `contractValue` (198422-198426): `x || 1`, so a missing `ctVal` is silently one unit. */
+  /** `contractValue`: `x || 1`, so a missing `ctVal` is silently one unit. */
   private contractValue(symbol: string): number {
     const value = this.contractValueOf.get(symbol);
     const market = this.marketOfSymbol.get(symbol);
@@ -242,13 +242,13 @@ export class BlofinVenue implements VenueAdapter {
     return value || 1;
   }
 
-  /** `toContracts` (198428-198437) — the NEAREST_LOT policy, `As`-formatted by the caller. */
+  /** The NEAREST_LOT policy, formatted as a plain decimal by the caller. */
   toContracts(symbol: string, baseQty: number): number {
     const lot = this.lotSizeOf.get(symbol) || 1;
     return nearestLot(baseQty, this.contractValue(symbol), lot);
   }
 
-  /** `baseOf` (198438-198446): contracts back to base quantity. */
+  /** `baseOf`: contracts back to base quantity. */
   private baseOf(symbol: string, contracts: number): number {
     return contracts * this.contractValue(symbol);
   }
@@ -256,7 +256,7 @@ export class BlofinVenue implements VenueAdapter {
   /* -------------------------------------------------------------- orders */
 
   /**
-   * `ymt` (193673-193681): a canonical id loses its hyphens, and an id that
+   * The wire id: a canonical id loses its hyphens, and an id that
    * cannot be represented uniquely in 32 alphanumeric characters is `rejected`
    * before submit.
    */
@@ -320,7 +320,7 @@ export class BlofinVenue implements VenueAdapter {
     }
   }
 
-  /** `cancelOrder` (198674-198685): the echo must match and `code` must be `"0"`. */
+  /** `cancelOrder`: the echo must match and `code` must be `"0"`. */
   async cancelOrder(symbol: string, orderId: string): Promise<void> {
     const data = await this.call("POST", "/api/v1/trade/cancel-order", {}, {
       instId: BlofinVenue.toInst(symbol),
@@ -337,7 +337,7 @@ export class BlofinVenue implements VenueAdapter {
     }
   }
 
-  /** `parseOrder` (198810-198848). */
+  /** `parseOrder`. */
   private parseOrder(symbol: string, row: unknown): OrderState {
     const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const state = String(record.state ?? record.status ?? "").toLowerCase();
@@ -363,7 +363,7 @@ export class BlofinVenue implements VenueAdapter {
     return body;
   }
 
-  /** `getOrder` (198849-198892): detail, then pending, then history; absence needs all three. */
+  /** `getOrder`: detail, then pending, then history; absence needs all three. */
   async getOrder(symbol: string, orderId: string): Promise<OrderState | null> {
     await this.ensureInstruments();
     const instId = BlofinVenue.toInst(symbol);
@@ -412,13 +412,13 @@ export class BlofinVenue implements VenueAdapter {
   }
 
   /**
-   * The order carrying this client id (`getOrderByClientId`, 198898-198921).
+   * The order carrying this client id.
    *
    * BloFin's wire id is the canonical id with every non-alphanumeric character
-   * stripped (`ymt`), so the lookup is made with that mangled form and the echo
+   * stripped, so the lookup is made with that mangled form and the echo
    * is compared to it, not to the caller's id. An id that mangles to more than
-   * 32 characters cannot be looked up without truncation, and the reference
-   * refuses rather than guess (spec 8.4).
+   * 32 characters cannot be looked up without truncation, so this refuses
+   * rather than guess.
    */
   async getOrderByClientId(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
     await this.ensureInstruments();
@@ -446,7 +446,7 @@ export class BlofinVenue implements VenueAdapter {
   }
 
   /* ------------------------------------------------------------ account */
-  /** `positions` (198932-198963). */
+  /** `positions`. */
   async positions(): Promise<Position[]> {
     await this.ensureInstruments();
     const data = await this.call("GET", "/api/v1/account/positions");
@@ -484,7 +484,7 @@ export class BlofinVenue implements VenueAdapter {
     return positions;
   }
 
-  /** `equityUsd` (198581-198598). */
+  /** `equityUsd`. */
   async balances(): Promise<AccountUsage> {
     const data = await this.call("GET", "/api/v1/account/balance", { productType: "USDT-FUTURES" });
     const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;

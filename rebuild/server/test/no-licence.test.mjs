@@ -8,17 +8,16 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { routes as accountRoutes } from "../src/http/routes/accounts-auth.ts";
-import { routes as supportRoutes } from "../src/http/routes/marketplace-support.ts";
-import { earn } from "../src/http/routes/general.ts";
+import { routes as allRoutes } from "../src/http/dispatch.ts";
 import { seedSettings } from "../src/state/store.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "currents-no-licence-"));
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-no-licence-")));
 const config = {
-  dataFile: join(dir, "liqhunter.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
+  dataFile: join(dir, "desk.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
   mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false, gridCreateEnabled: false,
 };
 const deps = { settings: seedSettings(), config };
@@ -50,18 +49,8 @@ test("the seed opens new trades with no licence reason", () => {
   assert.deepEqual(seed.entryGate.reasons, []);
 });
 
-test("support, update and Earn answers never ask for a licence", async () => {
-  const checks = [
-    ["GET", "/api/support/chat"],
-    ["POST", "/api/support/release-channel/refresh"],
-    ["GET", "/api/support/revert"],
-  ];
-  for (const [method, path] of checks) {
-    const route = find(supportRoutes, method, path);
-    assert.ok(route, `${method} ${path} is served`);
-    const { json } = await answer(await route.handle(rc(method, path), deps));
-    assert.doesNotMatch(JSON.stringify(json), /licen[cs]e/i, `${method} ${path}`);
-  }
-  const { json } = await answer(earn(rc("GET", "/api/earn"), deps));
-  assert.doesNotMatch(JSON.stringify(json), /licen[cs]e/i);
+test("no paid-hub, updater or licence route is served", () => {
+  const gone = /^\/(api\/)?(earn|credits|ai\/|marketplace|license|licence|support\/(chat|release-channel|revert|self-update)|strategies\/gallery)/;
+  const left = allRoutes.filter((route) => gone.test(route.path)).map((route) => `${route.method} ${route.path}`);
+  assert.deepEqual(left, []);
 });

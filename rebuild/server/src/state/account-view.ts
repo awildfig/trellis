@@ -1,16 +1,13 @@
 /**
  * The account read model.
  *
- * `GET /api/accounts` is not the stored record: the product decorates every
- * account with a connection verdict, the markets it can run, a trading chip and
- * its runtime contexts (spec/accounts.md, "Dotting the i's"). This module builds
- * that view from the record this rebuild stores, and derives every value it can
- * from the record rather than repeating a constant.
+ * `GET /api/accounts` is not the stored record: every account is decorated with
+ * a connection verdict, the markets it can run, a trading chip and its runtime
+ * contexts. This module builds that view from the stored record, and derives
+ * every value it can from the record rather than repeating a constant.
  *
- * The rebuild stores accounts inside its settings document instead of the
- * product's separate `data/accounts.json`, and it cannot hold exchange keys: it
- * has no encrypted key store, so an account here always reports that it has no
- * usable credential. That is a fact about this build, not a placeholder.
+ * Accounts are stored inside the settings document; keys are not. An account
+ * here reports that it has no usable credential unless the key store holds one.
  */
 
 import type { Settings } from "./store.ts";
@@ -43,7 +40,7 @@ export function accountForContext(settings: Settings, contextKey: string): Accou
   return list.find((account) => account && account.contextId === contextKey) ?? null;
 }
 
-/** `env keys` is the product's label for an install with no connected account. */
+/** `env keys` is the label for an install with no connected account. */
 export function accountLabelFor(settings: Settings, contextKey: string): string {
   return accountForContext(settings, contextKey)?.label ?? "env keys";
 }
@@ -54,7 +51,7 @@ export function accountIdOf(contextKey: string): string {
   return cut > 0 ? contextKey.slice(0, cut) : contextKey;
 }
 
-/** The active account, which this rebuild takes to be the first one stored. */
+/** The active account, taken to be the first one stored. */
 export function activeAccount(settings: Settings): AccountRecord | null {
   const list = Array.isArray(settings.accounts) ? (settings.accounts as AccountRecord[]) : [];
   return list[0] ?? null;
@@ -62,8 +59,7 @@ export function activeAccount(settings: Settings): AccountRecord | null {
 
 /**
  * The primary context: the active account's own context when one is connected,
- * otherwise the first context in the settings document. The product's global is
- * written by the same two cases.
+ * otherwise the first context in the settings document.
  */
 export function primaryContextOf(settings: Settings): string {
   const account = activeAccount(settings);
@@ -72,8 +68,7 @@ export function primaryContextOf(settings: Settings): string {
 }
 
 /**
- * The sentence a keyless account gets in the Accounts list. The reference's own
- * wording, captured in `harness/fixtures-state/account-ref.json`, and different
+ * The sentence a keyless account gets in the Accounts list. It is different
  * from the state document's `tradingBlocked` sentence on purpose: one names the
  * account row, the other names the market the header is showing.
  */
@@ -93,7 +88,7 @@ function marketsOf(account: AccountRecord): string[] {
 
 function tradeModeOf(account: AccountRecord): string {
   // The stored field is either the deal mode (`stacked`) or a venue constant;
-  // anything that is not `stacked` is one deal per pair (spec/accounts.md).
+  // anything that is not `stacked` is one deal per pair.
   return account.tradeMode === "stacked" ? "stacked" : "position";
 }
 

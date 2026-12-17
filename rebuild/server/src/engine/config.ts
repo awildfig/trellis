@@ -1,8 +1,7 @@
 /**
  * Where the decision core is, and how to start it.
  *
- * The core is a separate process spoken to over stdio (spec/protocol.md,
- * spec/workerloop.md). Two facts shape this module:
+ * The core is a separate process spoken to over stdio. Two facts shape this module:
  *
  *   1. The Windows release build is native. A Linux build on Windows runs
  *      through WSL, and the status reports the transport used.
@@ -46,7 +45,7 @@ const DEFAULT_MAX_RESTARTS = 5;
 
 /** Locate the native release build or the existing extensionless developer build. */
 export function defaultEngineBinary(): string {
-  const base = resolve(dirname(fileURLToPath(import.meta.url)), "../../../engine/wh-core");
+  const base = resolve(dirname(fileURLToPath(import.meta.url)), "../../../engine/currents-engine");
   const windowsBinary = `${base}.exe`;
   return process.platform === "win32" && existsSync(windowsBinary) ? windowsBinary : base;
 }
@@ -95,16 +94,16 @@ function splitArgs(raw: string): string[] {
  *
  * | Variable                    | Meaning                                    |
  * |-----------------------------|--------------------------------------------|
- * | `WH_CORE_BIN`               | path to the core (default `engine/wh-core`) |
- * | `WH_CORE_ARGS`              | whitespace-separated flags for the core     |
- * | `WH_CORE_DEADLINE_MS`       | per-request budget                          |
- * | `WH_CORE_HANDSHAKE_MS`      | handshake budget                            |
- * | `WH_CORE_RESTART_BACKOFF_MS`| first restart delay                         |
- * | `WH_CORE_MAX_RESTARTS`      | restarts before giving up                   |
+ * | `CURRENTS_ENGINE_BIN`               | path to the core (default `engine/currents-engine`) |
+ * | `CURRENTS_ENGINE_ARGS`              | whitespace-separated flags for the core     |
+ * | `CURRENTS_ENGINE_DEADLINE_MS`       | per-request budget                          |
+ * | `CURRENTS_ENGINE_HANDSHAKE_MS`      | handshake budget                            |
+ * | `CURRENTS_ENGINE_RESTART_BACKOFF_MS`| first restart delay                         |
+ * | `CURRENTS_ENGINE_MAX_RESTARTS`      | restarts before giving up                   |
  */
 export function loadEngineConfig(overrides: Partial<EngineConfig> = {}): EngineConfig {
-  const binary = overrides.binary ?? ((process.env.WH_CORE_BIN ?? "").trim() || defaultEngineBinary());
-  const args = overrides.args ? [...overrides.args] : splitArgs(process.env.WH_CORE_ARGS ?? "");
+  const binary = overrides.binary ?? ((process.env.CURRENTS_ENGINE_BIN ?? "").trim() || defaultEngineBinary());
+  const args = overrides.args ? [...overrides.args] : splitArgs(process.env.CURRENTS_ENGINE_ARGS ?? "");
 
   const transport: EngineTransport =
     overrides.transport ??
@@ -120,11 +119,11 @@ export function loadEngineConfig(overrides: Partial<EngineConfig> = {}): EngineC
     command,
     transport,
     cwd: overrides.cwd ?? dirname(binary),
-    deadlineMs: overrides.deadlineMs ?? envNumber("WH_CORE_DEADLINE_MS", DEFAULT_DEADLINE_MS),
+    deadlineMs: overrides.deadlineMs ?? envNumber("CURRENTS_ENGINE_DEADLINE_MS", DEFAULT_DEADLINE_MS),
     handshakeTimeoutMs:
-      overrides.handshakeTimeoutMs ?? envNumber("WH_CORE_HANDSHAKE_MS", DEFAULT_HANDSHAKE_TIMEOUT_MS),
+      overrides.handshakeTimeoutMs ?? envNumber("CURRENTS_ENGINE_HANDSHAKE_MS", DEFAULT_HANDSHAKE_TIMEOUT_MS),
     restartBackoffMs:
-      overrides.restartBackoffMs ?? envNumber("WH_CORE_RESTART_BACKOFF_MS", DEFAULT_RESTART_BACKOFF_MS),
-    maxRestarts: overrides.maxRestarts ?? envNumber("WH_CORE_MAX_RESTARTS", DEFAULT_MAX_RESTARTS),
+      overrides.restartBackoffMs ?? envNumber("CURRENTS_ENGINE_RESTART_BACKOFF_MS", DEFAULT_RESTART_BACKOFF_MS),
+    maxRestarts: overrides.maxRestarts ?? envNumber("CURRENTS_ENGINE_MAX_RESTARTS", DEFAULT_MAX_RESTARTS),
   };
 }

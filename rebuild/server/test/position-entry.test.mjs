@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -42,7 +42,7 @@ const journalEntries = [
 
 for (const [label, bytes] of journalEntries) {
   test(`a shared journal refuses ${label} without changing its bytes`, (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "wh-entry-journal-"));
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-entry-journal-")));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const data = join(dir, "settings.json");
     const journal = join(dir, "pending-submits.json");
@@ -55,7 +55,7 @@ for (const [label, bytes] of journalEntries) {
 }
 
 test("a legacy peer and unrelated journal fields survive reserve and release with a stale owner", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "wh-entry-journal-"));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-entry-journal-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const data = join(dir, "settings.json");
   const journal = join(dir, "pending-submits.json");

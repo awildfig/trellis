@@ -2,8 +2,8 @@
 //
 // The package is named `protocol` on purpose: encoding/json quotes the Go type
 // name in its errors ("... into Go value of type protocol.MessageEnvelope"), and
-// the refusal sentences the original emits carry that exact text, so a rebuild
-// that wants byte-identical refusals has to use the same package name.
+// the refusal sentences carry that exact text, so stable refusals need a
+// stable package name.
 package protocol
 
 import (
@@ -13,8 +13,7 @@ import (
 	"strconv"
 )
 
-// MessageEnvelope is the routing prefix every request carries
-// (ghidra-out/protocol.txt:317-322).
+// MessageEnvelope is the routing prefix every request carries.
 type MessageEnvelope struct {
 	Op               string   `json:"op"`
 	RequestID        string   `json:"requestId"`
@@ -23,8 +22,7 @@ type MessageEnvelope struct {
 	ExpiresAtMs      *float64 `json:"expiresAtMs"`
 }
 
-// Envelope is the wider prefix the result structs echo
-// (protocol.Envelope, ghidra-out/protocol.txt:101-110).
+// Envelope is the wider prefix the result structs echo.
 type Envelope struct {
 	ProtocolVersion  int     `json:"protocolVersion"`
 	AlgorithmVersion int     `json:"algorithmVersion"`
@@ -79,7 +77,7 @@ func (w *WireNumber) UnmarshalJSON(raw []byte) error {
 }
 
 // WireCandle is the request's candle. There is no open price: the core reads
-// high/low/close/volume only (spec/bands.md §2.1).
+// high/low/close/volume only.
 type WireCandle struct {
 	OpenTime float64    `json:"openTime"`
 	High     WireNumber `json:"high"`
@@ -96,7 +94,7 @@ type BandsWindowSync struct {
 	Digest string `json:"digest"`
 }
 
-// OlbBandsRequest is the `bands` body (ghidra-out/protocol.txt:324-334).
+// OlbBandsRequest is the `bands` body.
 type OlbBandsRequest struct {
 	MessageEnvelope
 	ContextKey     string           `json:"contextKey"`
@@ -120,8 +118,7 @@ type Floors struct {
 	Short float64 `json:"short"`
 }
 
-// OlbBandsResult is the reply, in the original's marshalling order
-// (ghidra-out/protocol.txt:336-346).
+// OlbBandsResult is the reply, in wire key order.
 type OlbBandsResult struct {
 	ProtocolVersion              int     `json:"protocolVersion"`
 	AlgorithmVersion             int     `json:"algorithmVersion"`

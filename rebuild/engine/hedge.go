@@ -3,12 +3,6 @@ package main
 // The two-phase hedge tick: phase 1 decides what should happen and reports the
 // legs still waiting for a chunk count; phase 2 ranks the stops and checks the
 // paired take-profit once the venue has answered.
-//
-// SPEC: spec/hedge-tick.md, spec/hedge-tranches.md, spec/hedge-stops.md,
-// spec/hedge-paired-tp.md, spec/hedge-model.md, spec/protocol-hedge.md.
-//
-// Everything here is written against the shipped binary (ghidra-out/hedge-split)
-// and confirmed frame by frame against it (harness/engine_diff_hedge.py).
 
 import (
 	"bytes"
@@ -27,7 +21,7 @@ import (
 
 const (
 	// hedgePrefix is the version-2 closed-history digest domain separator.
-	hedgeClosedPrefix = "wh-hedge-closed/1\n"
+	hedgeClosedPrefix = "cd-hedge-closed/1\n"
 
 	// hedgeMemoryGapPct is how far a stop has to sit beyond the mark before a
 	// trail will move it (0.5%): a memory stop needs room to breathe.
@@ -205,8 +199,8 @@ func (t *hedgeTranche) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON keeps the explicit-null case byte-identical to the original: there
-// the field is appended after every other field instead of at its normal place.
+// MarshalJSON handles the explicit-null case: there the field is appended after
+// every other field instead of at its normal place.
 func (t hedgeTranche) MarshalJSON() ([]byte, error) {
 	if !t.trailSuppressedNull {
 		type plain hedgeTranche
@@ -274,38 +268,37 @@ func (t hedgeTranche) MarshalJSON() ([]byte, error) {
 }
 
 // hedgeStateWire is the embedded state body. It is named `wire` on purpose: the
-// original's decode errors name it as a field of the request
-// ("state.wire.tranches"), and a rebuild that wants identical refusals has to
-// keep that path.
+// decode errors name it as a field of the request ("state.wire.tranches"), and
+// stable refusals need that path to stay stable.
 type wire struct {
-	Main                            hedgeMain      `json:"main"`
-	Price                           hedgeNum       `json:"price"`
-	Tranches                        []hedgeTranche `json:"tranches"`
-	Closed                          []hedgeTranche `json:"closed"`
-	SafeZoneThreshold               hedgeNum       `json:"safeZoneThreshold"`
-	PairedClosed                    bool           `json:"pairedClosed"`
-	Paused                          bool           `json:"paused"`
-	NextID                          int64          `json:"nextId"`
-	AccruedFunding                  hedgeNum       `json:"accruedFunding"`
-	AccruedFees                     hedgeNum       `json:"accruedFees"`
-	AccruedSlippage                 hedgeNum       `json:"accruedSlippage"`
-	AccruedRealizedPnL              hedgeNum       `json:"accruedRealizedPnL"`
-	CycleStartTime                  float64        `json:"cycleStartTime"`
-	CycleStartCumRealisedPnl        *hedgeNum      `json:"cycleStartCumRealisedPnl,omitempty"`
-	MigrationVersion                int64          `json:"migrationVersion"`
-	LiquidationDistance             *hedgeNum      `json:"liquidationDistance"`
-	CycleMaxHedgeRatioPct           *hedgeNum      `json:"cycleMaxHedgeRatioPct,omitempty"`
-	CycleMaxDrawdownUsd             *hedgeNum      `json:"cycleMaxDrawdownUsd,omitempty"`
-	CycleMainBasePeak               *hedgeNum      `json:"cycleMainBasePeak,omitempty"`
-	CycleAdverseExtreme             *hedgeNum      `json:"cycleAdverseExtreme,omitempty"`
-	CycleClosesCount                *hedgeNum      `json:"cycleClosesCount,omitempty"`
-	CycleHedgeTranchesOpened        *hedgeNum      `json:"cycleHedgeTranchesOpened,omitempty"`
-	CycleHedgeStopsPlaced           *hedgeNum      `json:"cycleHedgeStopsPlaced,omitempty"`
-	CycleHedgeStopsFired            *hedgeNum      `json:"cycleHedgeStopsFired,omitempty"`
-	CycleHedgeTrailAdvances         *hedgeNum      `json:"cycleHedgeTrailAdvances,omitempty"`
-	CycleMaxSimultaneousTranches    *hedgeNum      `json:"cycleMaxSimultaneousTranches,omitempty"`
-	CycleDeepestLevelReached        *hedgeNum      `json:"cycleDeepestLevelReached,omitempty"`
-	CycleMaxAdverseExcursionPct     *hedgeNum      `json:"cycleMaxAdverseExcursionPct,omitempty"`
+	Main                         hedgeMain      `json:"main"`
+	Price                        hedgeNum       `json:"price"`
+	Tranches                     []hedgeTranche `json:"tranches"`
+	Closed                       []hedgeTranche `json:"closed"`
+	SafeZoneThreshold            hedgeNum       `json:"safeZoneThreshold"`
+	PairedClosed                 bool           `json:"pairedClosed"`
+	Paused                       bool           `json:"paused"`
+	NextID                       int64          `json:"nextId"`
+	AccruedFunding               hedgeNum       `json:"accruedFunding"`
+	AccruedFees                  hedgeNum       `json:"accruedFees"`
+	AccruedSlippage              hedgeNum       `json:"accruedSlippage"`
+	AccruedRealizedPnL           hedgeNum       `json:"accruedRealizedPnL"`
+	CycleStartTime               float64        `json:"cycleStartTime"`
+	CycleStartCumRealisedPnl     *hedgeNum      `json:"cycleStartCumRealisedPnl,omitempty"`
+	MigrationVersion             int64          `json:"migrationVersion"`
+	LiquidationDistance          *hedgeNum      `json:"liquidationDistance"`
+	CycleMaxHedgeRatioPct        *hedgeNum      `json:"cycleMaxHedgeRatioPct,omitempty"`
+	CycleMaxDrawdownUsd          *hedgeNum      `json:"cycleMaxDrawdownUsd,omitempty"`
+	CycleMainBasePeak            *hedgeNum      `json:"cycleMainBasePeak,omitempty"`
+	CycleAdverseExtreme          *hedgeNum      `json:"cycleAdverseExtreme,omitempty"`
+	CycleClosesCount             *hedgeNum      `json:"cycleClosesCount,omitempty"`
+	CycleHedgeTranchesOpened     *hedgeNum      `json:"cycleHedgeTranchesOpened,omitempty"`
+	CycleHedgeStopsPlaced        *hedgeNum      `json:"cycleHedgeStopsPlaced,omitempty"`
+	CycleHedgeStopsFired         *hedgeNum      `json:"cycleHedgeStopsFired,omitempty"`
+	CycleHedgeTrailAdvances      *hedgeNum      `json:"cycleHedgeTrailAdvances,omitempty"`
+	CycleMaxSimultaneousTranches *hedgeNum      `json:"cycleMaxSimultaneousTranches,omitempty"`
+	CycleDeepestLevelReached     *hedgeNum      `json:"cycleDeepestLevelReached,omitempty"`
+	CycleMaxAdverseExcursionPct  *hedgeNum      `json:"cycleMaxAdverseExcursionPct,omitempty"`
 }
 
 type hedgeState struct {
@@ -313,8 +306,8 @@ type hedgeState struct {
 	FundingInRealized json.RawMessage `json:"fundingInRealized"`
 
 	// fundingInRealizedNull records that the frame sent fundingInRealized as an
-	// explicit null. The original then omits it from its usual slot and echoes
-	// it, last, as a null; a rebuild that simply drops it differs by one key.
+	// explicit null. It is then omitted from its usual slot and echoed, last, as
+	// a null; dropping it would lose one key from the reply.
 	fundingInRealizedNull bool
 }
 
@@ -441,14 +434,14 @@ type hedgeMainTPEmit struct {
 }
 
 type hedgeExtras struct {
-	LastCapBlockedState string             `json:"lastCapBlockedState"`
-	LastBackgroundSyncAt float64          `json:"lastBackgroundSyncAt"`
-	LastPairedTPEmit    *hedgePairedTPEmit `json:"lastPairedTPEmit"`
-	PairedTPSettleUntil float64           `json:"pairedTPSettleUntil"`
-	LastMainTPEmit      *hedgeMainTPEmit  `json:"lastMainTPEmit"`
-	LastInvalidPTPLogAt float64           `json:"lastInvalidPTPLogAt"`
-	PtpUnreachable      bool              `json:"ptpUnreachable"`
-	LastTrancheOpenAt   float64           `json:"lastTrancheOpenAt"`
+	LastCapBlockedState  string             `json:"lastCapBlockedState"`
+	LastBackgroundSyncAt float64            `json:"lastBackgroundSyncAt"`
+	LastPairedTPEmit     *hedgePairedTPEmit `json:"lastPairedTPEmit"`
+	PairedTPSettleUntil  float64            `json:"pairedTPSettleUntil"`
+	LastMainTPEmit       *hedgeMainTPEmit   `json:"lastMainTPEmit"`
+	LastInvalidPTPLogAt  float64            `json:"lastInvalidPTPLogAt"`
+	PtpUnreachable       bool               `json:"ptpUnreachable"`
+	LastTrancheOpenAt    float64            `json:"lastTrancheOpenAt"`
 }
 
 type hedgeActivationLevel struct {
@@ -487,18 +480,18 @@ type hedgeConfig struct {
 }
 
 type hedgeFacts struct {
-	MainExchangeBase          hedgeNum `json:"mainExchangeBase"`
-	MainExchangeEntry         hedgeNum `json:"mainExchangeEntry"`
-	HedgeExchangeBase         hedgeNum `json:"hedgeExchangeBase"`
-	HedgeExchangeEntry        hedgeNum `json:"hedgeExchangeEntry"`
-	BybitCumRealisedPnL       hedgeNum `json:"bybitCumRealisedPnL"`
-	ForeignHedgeBase          hedgeNum `json:"foreignHedgeBase"`
-	MainLiqPrice              hedgeNum `json:"mainLiqPrice"`
-	MinTrancheBase            hedgeNum `json:"minTrancheBase"`
-	MinNotionalValue          hedgeNum `json:"minNotionalValue"`
-	OpenCircuitBreakerUntil   hedgeNum `json:"openCircuitBreakerUntil"`
-	FlipSettleUntil           hedgeNum `json:"flipSettleUntil"`
-	HasRealizedPnLSyncRequester bool   `json:"hasRealizedPnLSyncRequester"`
+	MainExchangeBase            hedgeNum `json:"mainExchangeBase"`
+	MainExchangeEntry           hedgeNum `json:"mainExchangeEntry"`
+	HedgeExchangeBase           hedgeNum `json:"hedgeExchangeBase"`
+	HedgeExchangeEntry          hedgeNum `json:"hedgeExchangeEntry"`
+	BybitCumRealisedPnL         hedgeNum `json:"bybitCumRealisedPnL"`
+	ForeignHedgeBase            hedgeNum `json:"foreignHedgeBase"`
+	MainLiqPrice                hedgeNum `json:"mainLiqPrice"`
+	MinTrancheBase              hedgeNum `json:"minTrancheBase"`
+	MinNotionalValue            hedgeNum `json:"minNotionalValue"`
+	OpenCircuitBreakerUntil     hedgeNum `json:"openCircuitBreakerUntil"`
+	FlipSettleUntil             hedgeNum `json:"flipSettleUntil"`
+	HasRealizedPnLSyncRequester bool     `json:"hasRealizedPnLSyncRequester"`
 }
 
 type hedgeChunkCount struct {
@@ -522,28 +515,8 @@ type hedgeClosedSyncReply struct {
 // requests and replies
 
 // HedgeTickRequest is the phase-1 body. The type name is load-bearing: the
-// original's decode errors say "Go struct field HedgeTickRequest.…".
+// decode errors say "Go struct field HedgeTickRequest.…".
 type HedgeTickRequest struct {
-	Op               string             `json:"op"`
-	ProtocolVersion  int                `json:"protocolVersion"`
-	AlgorithmVersion int                `json:"algorithmVersion"`
-	RequestID        string             `json:"requestId"`
-	ExpiresAtMs      *float64           `json:"expiresAtMs"`
-	State            hedgeState         `json:"state"`
-	Config           hedgeConfig        `json:"config"`
-	Facts            hedgeFacts         `json:"facts"`
-	Extras           hedgeExtras        `json:"extras"`
-	Price            hedgeNum           `json:"price"`
-	Now              float64            `json:"now"`
-	ChunkCounts      []hedgeChunkCount  `json:"chunkCounts"`
-	ClosedSync       *hedgeClosedSync   `json:"closedSync"`
-	// HasStopChunkCountProvider says the venue can answer with per-leg chunk
-	// counts, which is what turns slot charging on.
-	HasStopChunkCountProvider bool `json:"hasStopChunkCountProvider"`
-}
-
-// HedgeTickFinishRequest is the phase-2 body.
-type HedgeTickFinishRequest struct {
 	Op               string            `json:"op"`
 	ProtocolVersion  int               `json:"protocolVersion"`
 	AlgorithmVersion int               `json:"algorithmVersion"`
@@ -557,11 +530,31 @@ type HedgeTickFinishRequest struct {
 	Now              float64           `json:"now"`
 	ChunkCounts      []hedgeChunkCount `json:"chunkCounts"`
 	ClosedSync       *hedgeClosedSync  `json:"closedSync"`
-	HasStopChunkCountProvider bool     `json:"hasStopChunkCountProvider"`
+	// HasStopChunkCountProvider says the venue can answer with per-leg chunk
+	// counts, which is what turns slot charging on.
+	HasStopChunkCountProvider bool `json:"hasStopChunkCountProvider"`
 }
 
-// hedgeEvent is one event frame. The wire shape is per kind (the original has a
-// union of shapes), so a field is present exactly when its kind carries it and
+// HedgeTickFinishRequest is the phase-2 body.
+type HedgeTickFinishRequest struct {
+	Op                        string            `json:"op"`
+	ProtocolVersion           int               `json:"protocolVersion"`
+	AlgorithmVersion          int               `json:"algorithmVersion"`
+	RequestID                 string            `json:"requestId"`
+	ExpiresAtMs               *float64          `json:"expiresAtMs"`
+	State                     hedgeState        `json:"state"`
+	Config                    hedgeConfig       `json:"config"`
+	Facts                     hedgeFacts        `json:"facts"`
+	Extras                    hedgeExtras       `json:"extras"`
+	Price                     hedgeNum          `json:"price"`
+	Now                       float64           `json:"now"`
+	ChunkCounts               []hedgeChunkCount `json:"chunkCounts"`
+	ClosedSync                *hedgeClosedSync  `json:"closedSync"`
+	HasStopChunkCountProvider bool              `json:"hasStopChunkCountProvider"`
+}
+
+// hedgeEvent is one event frame. The wire shape is per kind (a union of
+// shapes), so a field is present exactly when its kind carries it and
 // in that kind's order.
 type hedgeEvent struct {
 	fields []hedgeField
@@ -640,17 +633,17 @@ type hedgeArmedTranche struct {
 }
 
 type hedgeTickResult struct {
-	ProtocolVersion     int              `json:"protocolVersion"`
-	AlgorithmVersion    int              `json:"algorithmVersion"`
-	RequestID           string           `json:"requestId"`
-	Op                  string           `json:"op"`
-	MidState            *hedgeState      `json:"midState"`
-	MidExtras           *hedgeExtras     `json:"midExtras"`
-	Events              []hedgeEvent     `json:"events"`
-	Alerts              []hedgeAlert     `json:"alerts"`
-	WantsRealizedResync bool             `json:"wantsRealizedResync"`
-	Armed               []hedgeArmedTranche `json:"armed"`
-	EarlyReturn         bool             `json:"earlyReturn"`
+	ProtocolVersion     int                   `json:"protocolVersion"`
+	AlgorithmVersion    int                   `json:"algorithmVersion"`
+	RequestID           string                `json:"requestId"`
+	Op                  string                `json:"op"`
+	MidState            *hedgeState           `json:"midState"`
+	MidExtras           *hedgeExtras          `json:"midExtras"`
+	Events              []hedgeEvent          `json:"events"`
+	Alerts              []hedgeAlert          `json:"alerts"`
+	WantsRealizedResync bool                  `json:"wantsRealizedResync"`
+	Armed               []hedgeArmedTranche   `json:"armed"`
+	EarlyReturn         bool                  `json:"earlyReturn"`
 	ClosedSync          *hedgeClosedSyncReply `json:"closedSync,omitempty"`
 }
 
@@ -698,8 +691,8 @@ func hedgeMin(a, b float64) float64 {
 	return math.Min(a, b)
 }
 
-// hedgeUsable is the longhand "is this a usable positive number" test the
-// original repeats everywhere: NaN, ±Inf and non-positives are all unusable.
+// hedgeUsable is the longhand "is this a usable positive number" test used
+// everywhere: NaN, ±Inf and non-positives are all unusable.
 func hedgeUsable(v float64) bool {
 	return !(v > math.MaxFloat64 || v < -math.MaxFloat64) && v > 0
 }
@@ -708,8 +701,7 @@ func hedgeFinite(v float64) bool {
 	return !(v > math.MaxFloat64 || v < -math.MaxFloat64) && !math.IsNaN(v)
 }
 
-// toFixed renders v with n decimals, the way the original's ToFixed does for
-// values that sit in log payloads (they travel as strings, not numbers).
+// toFixed renders v with n decimals, for values that sit in log payloads (they travel as strings, not numbers).
 func toFixed(v float64, n int) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return strconv.FormatFloat(v, 'f', n, 64)
@@ -720,17 +712,17 @@ func toFixed(v float64, n int) string {
 // ---------------------------------------------------------------------------
 // the tick itself
 
-// hedgeCtx carries the per-tick inputs and outputs so the phase functions read
-// like the original's argument lists.
+// hedgeCtx carries the per-tick inputs and outputs so the phase functions stay
+// short.
 type hedgeCtx struct {
-	st      *hedgeState
-	cfg     *hedgeConfig
-	facts   *hedgeFacts
-	extras  *hedgeExtras
-	price   float64
-	now     float64
-	events  []hedgeEvent
-	alerts  []hedgeAlert
+	st             *hedgeState
+	cfg            *hedgeConfig
+	facts          *hedgeFacts
+	extras         *hedgeExtras
+	price          float64
+	now            float64
+	events         []hedgeEvent
+	alerts         []hedgeAlert
 	closedThisTick bool
 	wantsResync    bool
 }
@@ -1485,8 +1477,7 @@ func (c *hedgeCtx) logForeignHedge(capBase, wanted float64) {
 
 // hedgePrimaryReason is the single reason the hedge_increased alert carries.
 // The tranche row keeps the full list in openReasons; the alert names only the
-// first match, in the ladder's own order. Measured against the reference: a
-// frame that satisfies both level_advance and coverage_increase reports just
+// first match, in the ladder's own order: a frame that satisfies both level_advance and coverage_increase reports just
 // level_advance, never "level_advance, coverage_increase".
 func hedgePrimaryReason(reasons []string) string {
 	if len(reasons) == 0 {
@@ -1643,15 +1634,15 @@ func (c *hedgeCtx) pairedTPDenominatorBasis() float64 {
 }
 
 type hedgePTPDiag struct {
-	Result     float64
-	Bm         float64
-	Em         float64
-	H          float64
-	HEntry     float64
-	RTotal     float64
-	Side       string
-	DenomMode  string
-	T          float64
+	Result    float64
+	Bm        float64
+	Em        float64
+	H         float64
+	HEntry    float64
+	RTotal    float64
+	Side      string
+	DenomMode string
+	T         float64
 }
 
 // computePairedTP solves the pair's combined target in closed form.
@@ -2099,8 +2090,8 @@ func hedgeElideClosed(state *hedgeState, composed []hedgeTranche,
 // ---------------------------------------------------------------------------
 // request decode helpers
 
-// hedgeTypeString renders a Go type the way the original's anonymous shapes are
-// named in encoding/json errors.
+// hedgeTypeString renders a Go type the way anonymous shapes are named in
+// encoding/json errors.
 func hedgeTypeString(t reflect.Type) string {
 	switch t.String() {
 	case "main.hedgeState":
@@ -2206,7 +2197,7 @@ func hedgeFirstDecodeError(body []byte, schema reflect.Type, fallback error) (er
 	return fallback, ""
 }
 
-// hedgeDecodeError rewrites an encoding/json error into the original's wording.
+// hedgeDecodeError rewrites an encoding/json error into the refusal wording.
 func hedgeDecodeError[T any](body []byte, err error) string {
 	request := reflect.TypeFor[T]()
 	err, path := hedgeFirstDecodeError(body, request, err)

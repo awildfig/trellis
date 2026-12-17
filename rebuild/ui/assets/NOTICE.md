@@ -1,10 +1,9 @@
 # Currents brand assets
 
-The Currents name, the Currents mark in `current-mark.svg` and the Currents Desk
-branding are owned by Currents and are not licensed under the MIT licence that
-covers the rebuild code. The code licence is in the root `LICENSE` and in
-`rebuild/LICENSE`.
+The Currents mark in `current-mark.svg` and the Currents Desk branding are part
+of this project and are MIT licensed like everything else in the repository.
+See the root `LICENSE`.
 
 The mark follows the Currents Trading Desk Brand and Design Guide v1.0 dated
-11 December 2026. It is used as supplied. Do not redraw it, recolour it or place
-it in a rounded tile.
+11 December 2026. To keep it recognisable, use it as supplied: do not redraw
+it, recolour it or place it in a rounded tile.

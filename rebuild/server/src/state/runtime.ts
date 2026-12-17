@@ -13,7 +13,7 @@ import type { UniverseFacts } from "../feed/universe.ts";
 /** The instant this process started. Universe refreshes count from here. */
 export const BOOT_AT = Date.now();
 
-/** `whu_` + 24 hex characters, the shape the shipped product mints. */
+/** `whu_` + 24 hex characters, minted per process. */
 export const WEBHOOK_SECRET = `whu_${randomBytes(12).toString("hex")}`;
 
 /** Each context keeps its own published universe, or the state's literal before its first success. */

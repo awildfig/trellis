@@ -16,7 +16,7 @@ console error. The shell is therefore self-contained:
 - the fetch client, render states, config editor and router live in the core
   `<script type="module" id="core">`;
 - each screen is its own `<script type="module" data-screen="…">` block that
-  registers itself with `WH.screen({ id, title, group, render })`.
+  registers itself with `DESK.screen({ id, title, group, render })`.
 
 `../login.html` is the one file that is separate, because it is a different
 document (a page to sign in to, not a screen inside the console). It carries
@@ -24,4 +24,4 @@ its own inline CSS and script for the same reason.
 
 If a future build of the control plane serves the directory statically, the
 screen modules can be lifted out into real files without changing their bodies:
-they only read `globalThis.WH` and call `WH.screen()`.
+they only read `globalThis.DESK` and call `DESK.screen()`.
