@@ -422,6 +422,23 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 .tint.up::before{background:var(--gain-1)}
 .tint.down::before{background:var(--loss-1)}
 @keyframes tint{0%,30%{opacity:1}100%{opacity:0}}
+/* After a read of the same screen (Reload, Read again, an action), a row that was not
+   there before (a table row or a trade in a feed) eases down 6px with a sky tint, and rows that moved glide from where
+   they were (changeCues). A first open never animates. */
+:is(tbody tr,.feed li).fresh{position:relative;isolation:isolate;animation:row-in var(--m-long) var(--ease-enter) backwards}
+:is(tbody tr,.feed li).fresh::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;pointer-events:none;background:var(--sky-pale);animation:tint var(--m-event) ease var(--m-long) backwards}
+tbody tr.fresh>td{background:transparent}
+@media (max-width:600px){tbody tr.fresh::before{content:""}}
+@keyframes row-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* Working: a button that is waiting on the desk shows a sky line running along its foot,
+   only once the wait passes 160ms, so a quick answer shows no line at all. */
+.btn[aria-busy="true"]{position:relative;overflow:hidden}
+.btn[aria-busy="true"]::after{content:"";position:absolute;left:0;bottom:0;width:30%;height:2px;background:var(--sky-deep);opacity:0;animation:busy-show 1ms linear var(--m-short) forwards,run-line 1s linear var(--m-short) infinite}
+.load .spin{position:relative;overflow:hidden;width:48px;height:2px;border:0;background:var(--paper-inset)}
+.load .spin::after{content:"";position:absolute;inset:0;width:30%;background:var(--sky-deep);animation:run-line 1s linear infinite}
+@keyframes run-line{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+@keyframes busy-show{to{opacity:1}}
 
 /* Pause everything while the tab is hidden. */
 .tab-hidden *,.tab-hidden *::before{animation-play-state:paused!important}
@@ -434,6 +451,8 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
+  .btn[aria-busy="true"]::after{opacity:1;width:100%}
+  .load .spin::after{width:100%}
 }
 </style>
 </head>
@@ -870,7 +889,8 @@ function button(label, handler, options = {}) {
   if (handler) btn.addEventListener("click", async () => {
     if (btn.disabled) return;
     btn.disabled = true;
-    try { await handler(); } catch (error) { report(error, label); } finally { btn.disabled = false; }
+    btn.setAttribute("aria-busy", "true");
+    try { await handler(); } catch (error) { report(error, label); } finally { btn.disabled = false; btn.removeAttribute("aria-busy"); }
   });
   return btn;
 }
@@ -1427,6 +1447,69 @@ function buildNav() {
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/* Change cues. When the same screen is read again, a figure whose value changed gets
+   the tint behind it (navy up, rust down, sky otherwise) while its digits change in one
+   frame; numbers never tween. Table and feed rows that are new ease in with a tint, and rows that
+   moved glide from where they were. Only the first 12 rows of a table move. */
+const numberIn = (text) => {
+  const m = String(text).replace(/[\u2212]/g, "-").replace(/,/g, "").match(/[-+]?\d+(\.\d+)?/);
+  return m ? Number(m[0]) : null;
+};
+function figureCells(root) {
+  const out = new Map();
+  const add = (key, node) => { if (key && node && !out.has(key)) out.set(key, node); };
+  root.querySelectorAll(".bfact, .tile").forEach((el) => add("f:" + (el.querySelector(".k") || {}).textContent, el.querySelector(".v")));
+  root.querySelectorAll(".kv > dt").forEach((dt) => add("kv:" + dt.textContent, dt.nextElementSibling));
+  return out;
+}
+function rowKey(tr) {
+  const cells = [...(tr.cells || tr.children)].slice(0, 2).map((td) => td.textContent.trim());
+  return cells.join("|");
+}
+function tableRows(root) {
+  return [...root.querySelectorAll(".tw tbody, ul.feed")].map((list) => [...list.children]);
+}
+function snapshotView(view) {
+  const figures = new Map();
+  figureCells(view).forEach((node, key) => figures.set(key, node.textContent));
+  const tables = tableRows(view).map((rows) => {
+    const at = new Map();
+    rows.forEach((tr) => { const k = rowKey(tr); if (!at.has(k)) at.set(k, tr.getBoundingClientRect().top); });
+    return at;
+  });
+  return { figures, tables };
+}
+function changeCues(view, before) {
+  if (!before || still()) return;
+  figureCells(view).forEach((node, key) => {
+    const was = before.figures.get(key);
+    if (was === undefined || was === node.textContent) return;
+    const a = numberIn(was);
+    const b = numberIn(node.textContent);
+    node.classList.remove("tint", "up", "down");
+    void node.offsetWidth;
+    node.classList.add("tint");
+    if (a !== null && b !== null && a !== b) node.classList.add(b > a ? "up" : "down");
+    node.addEventListener("animationend", () => node.classList.remove("tint", "up", "down"), { once: true });
+  });
+  tableRows(view).forEach((rows, index) => {
+    const at = before.tables[index];
+    if (!at) return;
+    rows.slice(0, 12).forEach((tr) => {
+      const was = at.get(rowKey(tr));
+      if (was === undefined) {
+        tr.classList.add("fresh");
+        tr.addEventListener("animationend", (e) => { if (e.pseudoElement) tr.classList.remove("fresh"); });
+        return;
+      }
+      const dy = was - tr.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1 && Math.abs(dy) < innerHeight) {
+        tr.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+      }
+    });
+  });
+}
+
 /** Slides the paper plate to the current tab; layout changes move it without a transition. */
 function placeTabPlate(instant) {
   const nav = document.getElementById("nav");
@@ -1594,10 +1677,21 @@ async function route() {
   const view = document.getElementById("view");
   setActiveNav(item.navId || item.id);
   document.title = `${item.title} | Currents Desk`;
-  view.replaceChildren(loading(`Opening ${item.title.toLowerCase()}…`));
+  // Read again of the screen already showing: remember what it said, so changes can be cued.
+  const again = view.dataset.shown === location.hash && !view.querySelector(":scope > .load");
+  const before = again ? snapshotView(view) : null;
+  const scrollY = window.scrollY;
+  view.dataset.shown = location.hash;
+  view.replaceChildren(loading(`Opening ${item.title.toLowerCase().replace(/\bp&l\b/g, "P&L")}…`));
   try {
     await item.render(view, gateway, parts);
     markFocalCard();
+    if (before) {
+      // The same screen read again keeps its place, and cues what changed instead of settling in.
+      window.scrollTo(0, scrollY);
+      changeCues(view, before);
+      return;
+    }
     // The new screen settles in from 40% opacity. It never moves.
     view.classList.remove("settle");
     void view.offsetWidth;
@@ -1630,7 +1724,12 @@ async function start() {
   if (!location.hash) history.replaceState(null, "", "#/dashboard");
   document.addEventListener("click", (event) => {
     const reload = event.target.closest("#reloadBtn");
-    if (reload) { event.preventDefault(); refresh().catch((error) => report(error, "reload")); }
+    if (reload) {
+      event.preventDefault();
+      if (reload.getAttribute("aria-busy") === "true") return;
+      reload.setAttribute("aria-busy", "true");
+      refresh().catch((error) => report(error, "reload")).finally(() => reload.removeAttribute("aria-busy"));
+    }
   });
   window.addEventListener("hashchange", () => { route().catch((error) => report(error, "route")); });
   try {
