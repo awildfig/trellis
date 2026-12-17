@@ -1,48 +1,129 @@
 # Currents Desk screenshots
 
-These captures show the Currents Desk interface with the brand guide applied. They were taken from the local-only review build with disposable data, so the blocked and exit-only banners reflect that test state.
+Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
 
-- Desktop captures use a 1440 x 1000 viewport. Longer pages are full-page captures.
-- Phone captures use a 390 x 844 viewport. Longer pages are full-page captures.
+[capture.cjs](screenshots/capture.cjs) produces every image here. Desktop is 1440 x 1000, full page. Phone is 390 x 844, first screen.
 
-## Dashboard
+## In use
 
-Desktop:
+### Dashboard
 
-[![Currents Desk dashboard on desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
+[![Dashboard, desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
 
-Phone:
+[![Dashboard, phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
 
-[![Currents Desk dashboard on a phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
+### My bots
 
-## Strategy builder
+[![My bots, desktop](screenshots/bots-desktop.png)](screenshots/bots-desktop.png)
 
-[![Currents Desk strategy builder on desktop](screenshots/strategies-desktop.png)](screenshots/strategies-desktop.png)
+[![My bots, phone](screenshots/bots-phone.png)](screenshots/bots-phone.png)
 
-## Accounts
+### One bot
 
-Desktop:
+[![One bot, desktop](screenshots/bots-bot1-desktop.png)](screenshots/bots-bot1-desktop.png)
 
-[![Currents Desk accounts screen on desktop](screenshots/accounts-desktop.png)](screenshots/accounts-desktop.png)
+[![One bot, phone](screenshots/bots-bot1-phone.png)](screenshots/bots-bot1-phone.png)
 
-Phone, showing stacked table rows:
+### Create a bot
 
-[![Currents Desk accounts screen on a phone](screenshots/accounts-phone.png)](screenshots/accounts-phone.png)
+[![Create a bot, desktop](screenshots/create-desktop.png)](screenshots/create-desktop.png)
 
-## Terminal
+[![Create a bot, phone](screenshots/create-phone.png)](screenshots/create-phone.png)
 
-[![Currents Desk terminal on desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
+### Accounts
 
-## Indicator catalogue
+[![Accounts, desktop](screenshots/accounts-desktop.png)](screenshots/accounts-desktop.png)
 
-[![Currents Desk indicator catalogue on desktop](screenshots/indicators-desktop.png)](screenshots/indicators-desktop.png)
+[![Accounts, phone](screenshots/accounts-phone.png)](screenshots/accounts-phone.png)
 
-## Sign in
+### Deals
 
-Desktop:
+[![Deals, desktop](screenshots/deals-desktop.png)](screenshots/deals-desktop.png)
 
-[![Currents Desk sign-in page on desktop](screenshots/sign-in-desktop.png)](screenshots/sign-in-desktop.png)
+[![Deals, phone](screenshots/deals-phone.png)](screenshots/deals-phone.png)
 
-Phone:
+### Positions and P&L
 
-[![Currents Desk sign-in page on a phone](screenshots/sign-in-phone.png)](screenshots/sign-in-phone.png)
+[![Positions and P&L, desktop](screenshots/positions-desktop.png)](screenshots/positions-desktop.png)
+
+[![Positions and P&L, phone](screenshots/positions-phone.png)](screenshots/positions-phone.png)
+
+### Terminal
+
+[![Terminal, desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
+
+[![Terminal, phone](screenshots/terminal-phone.png)](screenshots/terminal-phone.png)
+
+### Screener
+
+[![Screener, desktop](screenshots/liquidity-desktop.png)](screenshots/liquidity-desktop.png)
+
+[![Screener, phone](screenshots/liquidity-phone.png)](screenshots/liquidity-phone.png)
+
+### Optimized bands
+
+[![Optimized bands, desktop](screenshots/bands-desktop.png)](screenshots/bands-desktop.png)
+
+[![Optimized bands, phone](screenshots/bands-phone.png)](screenshots/bands-phone.png)
+
+### Hedge bot
+
+[![Hedge bot, desktop](screenshots/hedge-desktop.png)](screenshots/hedge-desktop.png)
+
+[![Hedge bot, phone](screenshots/hedge-phone.png)](screenshots/hedge-phone.png)
+
+### Grids
+
+[![Grids, desktop](screenshots/grids-desktop.png)](screenshots/grids-desktop.png)
+
+[![Grids, phone](screenshots/grids-phone.png)](screenshots/grids-phone.png)
+
+### Strategy builder
+
+[![Strategy builder, desktop](screenshots/strategies-desktop.png)](screenshots/strategies-desktop.png)
+
+[![Strategy builder, phone](screenshots/strategies-phone.png)](screenshots/strategies-phone.png)
+
+### Indicators
+
+[![Indicators, desktop](screenshots/indicators-desktop.png)](screenshots/indicators-desktop.png)
+
+[![Indicators, phone](screenshots/indicators-phone.png)](screenshots/indicators-phone.png)
+
+### Settings
+
+[![Settings, desktop](screenshots/settings-desktop.png)](screenshots/settings-desktop.png)
+
+[![Settings, phone](screenshots/settings-phone.png)](screenshots/settings-phone.png)
+
+### Diagnostics
+
+[![Diagnostics, desktop](screenshots/diagnostics-desktop.png)](screenshots/diagnostics-desktop.png)
+
+[![Diagnostics, phone](screenshots/diagnostics-phone.png)](screenshots/diagnostics-phone.png)
+
+### Help
+
+[![Help, desktop](screenshots/support-desktop.png)](screenshots/support-desktop.png)
+
+[![Help, phone](screenshots/support-phone.png)](screenshots/support-phone.png)
+
+## Fresh install
+
+### Dashboard before the first account
+
+[![Dashboard before the first account, desktop](screenshots/fresh-dashboard-desktop.png)](screenshots/fresh-dashboard-desktop.png)
+
+[![Dashboard before the first account, phone](screenshots/fresh-dashboard-phone.png)](screenshots/fresh-dashboard-phone.png)
+
+### Accounts before the first account
+
+[![Accounts before the first account, desktop](screenshots/fresh-accounts-desktop.png)](screenshots/fresh-accounts-desktop.png)
+
+[![Accounts before the first account, phone](screenshots/fresh-accounts-phone.png)](screenshots/fresh-accounts-phone.png)
+
+### Getting started
+
+[![Getting started, desktop](screenshots/fresh-login-desktop.png)](screenshots/fresh-login-desktop.png)
+
+[![Getting started, phone](screenshots/fresh-login-phone.png)](screenshots/fresh-login-phone.png)

@@ -79,10 +79,10 @@ the list. An unknown hash falls back to the dashboard rather than a blank page.
 
 | Screen | Hash | API calls | State on this build |
 |---|---|---|---|
-| Dashboard | `#/dashboard` | `GET /api/health`, `/api/auth/session`, `/api/accounts`, `/api/license`, `/api/state?ctx=` | live data from the 128-key state document |
+| Dashboard | `#/dashboard` | `GET /api/health`, `/api/auth/session`, `/api/accounts`, `/api/state?ctx=` | live data from the state the server reads |
 | My Bots | `#/bots` | `GET /api/state?ctx=`; `POST /api/bots/update`, `/preflight`, `/retire`, `/delete`, `/order` | registrations render; every lifecycle write refuses; `bots/order` really stores |
 | Bot settings | `#/bots/:id` | `GET /api/state?ctx=`; `PATCH /api/config?ctx=`; `POST /api/bots/update`, `/preflight`, `/tv-secret/rotate`, `/retire`, `/delete`; `GET /api/strategy?ctx=`, `/api/dca/atr-preview?ctx=` | config editor really saves through `PATCH /api/config`; lifecycle writes refuse |
-| Create a bot | `#/create` | `POST /api/bots/create`; `GET /api/ai/status` | refuses before validation on an install with no account |
+| Create a bot | `#/create` | `POST /api/bots/create` | refuses before validation on an install with no account |
 | Accounts | `#/accounts` | `GET /api/accounts`, `/api/accounts/connect-info`, `/api/venues`; `POST /api/accounts/adopt`, `/remove`, `/create`, `/update`; `PATCH /api/accounts/active` | registry and connect info live; create/adopt/edit refuse |
 | Deals | `#/deals` | `GET /api/state?ctx=`; `POST /api/deals/close?symbol=`, `/dca-now`, `/dca-retry`, `/add-funds`, `/override` | empty document; every action refuses at the identifier or the owner |
 | Positions & P&L | `#/positions` | `GET /api/pnl/summary?ctx=`, `/api/pnl/trades?ctx=`, `/api/pnl/trades?ctx=&mkt=futures`, `/api/state?ctx=` | live, with explicit nulls for unread history, funding and fees |
@@ -91,15 +91,12 @@ the list. An unknown hash falls back to the dashboard rather than a blank page.
 | Optimized bands | `#/bands` | `GET /api/olb/scope?ctx=`, `/values?ctx=`, `/chart?ctx=&pair=` | empty scope; the two chart refusals are distinct |
 | Hedge Bot | `#/hedge` | `GET /api/hedge-attach/status?ctx=`, `/tp-owners?ctx=`; `POST /api/hedge-attach/attach`, `/detach`, `/close-tranches`, `/retry-stops`, `/resolve-close-accounting`; `POST /api/hedge/simulate` | status is a 503 with its sentence; the stored ladder renders |
 | Grids | `#/grids` | `GET /api/grids`, `/pairs?ctx=`, `/fills?ctx=`, `/editability?ctx=&gridId=`, `/suggest?ctx=&symbol=`; `POST /api/grids/backtest`, `/update`, `/stop`, `/restart`, `/delete` | the list route is not served and the screen says so; pair note is live |
-| Strategy Builder | `#/strategies` | `GET /api/strategy?ctx=`, `/api/strategies/gallery`, `/api/strategy/indicators`, `/api/strategy/eval?ctx=`; `POST /api/strategy/save`, `/visualize`, `/backtest`, `/api/strategies/publish`, `/vote`, `/delete` | evaluation is live; save validates and refuses; gallery is hub-sourced and empty |
+| Strategy Builder | `#/strategies` | `GET /api/strategy?ctx=`, `/api/strategy/indicators`, `/api/strategy/eval?ctx=`; `POST /api/strategy/save`, `/visualize`, `/backtest` | evaluation is live; save validates and refuses |
 | Indicators | `#/indicators` | `GET /api/strategy/indicators` | 100 indicators, 6 categories, 8 timeframes, all live |
-| Settings | `#/settings` | `GET /api/license`, `/api/auth/session`, `/api/support/release-channel`, `/api/notify/routing?ctx=`, `/api/settings/export-bundle`; `POST /api/license`, `/api/license/portal`, `/api/auth/password`, `/api/notify/test`, `/api/support/release-channel`, `/api/support/self-update`, `/api/support/release-channel/refresh`, `/api/settings/import-bundle`, `/api/contexts/run-markets`, `/api/refresh-universe`, `/api/universe/preview`, `/api/venue/position-mode`; `PATCH /api/config?ctx=`, `/api/notify/routing` | licence, session and channel read live; defaults really save; the rest refuse by name |
+| Settings | `#/settings` | `GET /api/auth/session`, `/api/support/release-channel`, `/api/notify/routing?ctx=`, `/api/settings/export-bundle`; `POST /api/auth/password`, `/api/notify/test`, `/api/support/release-channel`, `/api/support/self-update`, `/api/support/release-channel/refresh`, `/api/settings/import-bundle`, `/api/contexts/run-markets`, `/api/refresh-universe`, `/api/universe/preview`, `/api/venue/position-mode`; `PATCH /api/config?ctx=`, `/api/notify/routing` | session and channel read live; defaults really save; the rest refuse by name |
 | Diagnostics | `#/diagnostics` | `GET /api/health`, `/api/diag/ws?ctx=`, `/api/diag/export?ctx=`, `/api/diag/rate-limits?ctx=`, `/api/logs?ctx=`, `/api/state?ctx=` | socket ring buffer and core counters live; log and exports refuse |
-| Marketplace | `#/marketplace` | `GET /api/marketplace/status`, `/api/marketplace/local/status`, `/api/marketplace/catalogue` | every path is the licence-gate envelope |
-| Support | `#/support` | `GET /api/support/faq`, `/support/chat`, `/support/revert`, `/support/release-channel`; `POST /api/support/chat`, `/revert`, `/revert/unpin`, `/release-channel/refresh`, `/self-update`, `/api/feedback` | FAQ shelf empty, revert document live, chat and updater refuse |
-| Earn | `#/earn` | `GET /api/earn`, `/api/customer/earn` | 503 licence gate; the customer mirror is not served |
-| AI & credits | `#/ai` | `GET /api/ai/status`, `/api/credits`, `/api/state?ctx=` | both families are behind the deny branch; stored configuration still renders |
-| Sign-in & first run | `#/login` | `GET /api/auth/session`, `/api/health`; `POST /api/auth/login`, `/password`, `/logout`; `/api/accounts`, `/api/license`, `/api/state?ctx=` | loopback install: no login exists, and the page says that instead of showing a fake form |
+| Help | `#/support` | `GET /api/support/faq`, `/support/revert`, `/support/release-channel`; `POST /api/support/revert`, `/revert/unpin`, `/api/feedback` | FAQ, problem notes and going back a version; questions go to the project's issue tracker |
+| Getting started | `#/login` | `GET /api/auth/session`, `/api/health`; `POST /api/auth/login`, `/password`, `/logout`; `/api/accounts`, `/api/state?ctx=` | loopback install: no login exists, and the page says that instead of showing a fake form |
 
 Screen-level status is also recorded in `spec/ui-inventory.md`.
 
@@ -157,8 +154,8 @@ separately from the HTTP statuses.
 - `POST /api/support/release-channel` answers 500 when the process's data
   directory does not exist (it writes a preference file). The UI shows the
   server's own failure sentence; the fix belongs in the server.
-- The Earn customer mirror (`/api/customer/earn`) and the diagnostics export and
-  rate-limit routes are called by the shipped UI and are not served here.
+- The diagnostics export and rate-limit routes are called by the UI and are
+  not served here.
 
 ## Testing
 

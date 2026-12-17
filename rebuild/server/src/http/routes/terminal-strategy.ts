@@ -16,7 +16,7 @@
  *    is the pair that lives here, and it obeys the same rule.
  *  - The gallery write routes are only ever reached with no local store: the
  *    shipped client build has none, so all three fall through to the hub and
- *    answer the licence gate rather than validating their bodies first.
+ *    answer "no hub is set up" rather than validating their bodies first.
  *
  * Written from spec/misc-routes.md, spec/strategy-routes.md and the recorded
  * answers in `corpus/http-full-baseline.json`.
@@ -327,14 +327,14 @@ function strategyBacktest(rc: RequestContext, settings: Settings): Response {
 
 /* -------------------------------------------------- the community gallery */
 
-const HUB_NO_LICENCE =
-  "a licence key is needed to reach the community hub — add yours in Settings";
+const HUB_NO_KEY =
+  "Publishing needs a community hub, and none is set up on this desk.";
 const HUB_UNREACHABLE = "the community hub could not be reached";
 
 /**
  * `hS()`/`w8e()` (spec/strategy-routes.md §gallery). With no local store every
- * write route forwards to the hub, and an install with neither a hub key nor a
- * licence never even tries: it answers 400 with the licence sentence.
+ * write route forwards to the hub, and an install with no hub key never even
+ * tries: it answers 400 and says no hub is set up.
  *
  * A keyed install would take the forwarding branch. There is no hub client in
  * this slice, so it reports the hub as unreachable (502) with the sentence the
@@ -342,9 +342,9 @@ const HUB_UNREACHABLE = "the community hub could not be reached";
  * not exist in the product.
  */
 function hubWrite(settings: Settings): Response {
-  const key = [settings.hubKey, settings.hub?.key, settings.license?.key, settings.licence?.key]
+  const key = [settings.hubKey, settings.hub?.key]
     .find((candidate) => typeof candidate === "string" && candidate.trim());
-  if (!key) return json(400, { ok: false, error: HUB_NO_LICENCE });
+  if (!key) return json(400, { ok: false, error: HUB_NO_KEY });
   return json(502, { ok: false, error: HUB_UNREACHABLE });
 }
 

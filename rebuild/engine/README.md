@@ -47,9 +47,9 @@ On Windows the signal checks send Ctrl+Break to the worker's process group.
 * the six other ops the original serves are refused with `code: "unsupported_op"`
   and a sentence naming the op — the `unknown_op` sentence is reserved for ops the
   original does not know either, so it is not misused here;
-* no lease or attestation gate. The rebuild has no licence server (see
-  `spec/licence.md`); the analysis copy of the original has those gates
-  neutralised, so no differential fixture can tell the difference.
+* no lease or attestation gate, and no licence ops at all. Currents Desk is
+  free and open source; `lease.install` and `attest.install` answer
+  `unknown_op`.
 
 ## Verifying against the original
 

@@ -88,14 +88,6 @@ type options struct {
 	deadlineMs    int
 	shutdownGrace int
 	workDelayMs   int
-	// requireLicence reproduces the shipped gate: every decision op is refused
-	// until a lease and an attestation are installed. It is off by default
-	// because this fork ships no keyring, so with the gate on no install can
-	// ever succeed and the worker would refuse every decision forever. The
-	// reference's own frames are reproduced exactly, which is why the option
-	// exists at all: parity can be demonstrated, and a licensed build can turn
-	// it on. See spec/protocol.md.
-	requireLicence bool
 }
 
 type job struct {
@@ -113,10 +105,7 @@ func main() {
 	flag.IntVar(&opts.shutdownGrace, "shutdown-grace-ms", 2000, "on SIGTERM/SIGINT, how long to let in-flight and already-queued work finish before exiting anyway")
 	flag.IntVar(&opts.workDelayMs, "work-delay-ms", 0, "TEST-ONLY: an artificial delay applied to every job after it is dequeued, before computation begins")
 	flag.IntVar(&opts.workers, "workers", 4, "number of concurrent compute goroutines")
-	requireLicence := flag.Bool("require-licence", os.Getenv("WH_REQUIRE_LICENCE") == "1",
-		"refuse every decision op until lease.install and attest.install succeed, exactly as the shipped worker does; off by default because this build ships no keyring")
 	flag.Parse()
-	opts.requireLicence = *requireLicence
 
 	if *showVersion {
 		fmt.Printf("wh-core %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
@@ -395,11 +384,11 @@ func (w *worker) handle(j job) {
 	// The op set is checked before the version gates (see spec §2).
 	switch env.Op {
 	case "bands", "trigger", "liqEntry", "hedgeTick", "hedgeTickFinish",
-		"lifecycle.tick.decision", "lease.install", "attest.install":
+		"lifecycle.tick.decision":
 	default:
 		w.out.errorFrame(reqID, "unknown_op", fmt.Sprintf(
 			"unknown op %q — this worker answers \"bands\", \"trigger\", \"liqEntry\", \"hedgeTick\", "+
-				"\"hedgeTickFinish\", \"lifecycle.tick.decision\", \"lease.install\" and \"attest.install\" only",
+				"\"hedgeTickFinish\" and \"lifecycle.tick.decision\" only",
 			env.Op))
 		return
 	}
@@ -420,14 +409,8 @@ func (w *worker) handle(j job) {
 		return
 	}
 
-	// The licence gate sits after both version gates and before the op itself
-	// (measured: harness/probe_gate_order.py). Off unless asked for; see options.
-	if w.opts.requireLicence {
-		if refusal := licence.decisionRefusal(env.Op, reqID); refusal != nil {
-			w.out.write(*refusal)
-			return
-		}
-	}
+	// Currents Desk is free and open source: there is no licence, lease or
+	// attestation gate, so every decision op runs once the version gates pass.
 
 	switch env.Op {
 	case "bands":
@@ -442,10 +425,6 @@ func (w *worker) handle(j job) {
 		w.handleHedgeTickFinish(j)
 	case "lifecycle.tick.decision":
 		w.handleLifecycleTick(j)
-	case "lease.install":
-		w.handleLeaseInstall(j)
-	case "attest.install":
-		w.handleAttestInstall(j)
 	}
 }
 

@@ -1,24 +1,31 @@
 # Currents Desk
 
-Currents Desk is an independent, clean-room rebuild of a perpetual-futures trading control plane and decision engine, written for personal use. The code is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
+Currents Desk is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer, needs no licence key, account or subscription, and every feature is available to everyone. The code is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026. The Currents name, the Currents mark and Currents Desk branding are not covered by MIT; see [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md).
 
 ## Screenshots
 
-The interface uses the Currents Desk brand guide: an ink header with the Currents Desk lock-up, unboxed trading facts, paper-folder tabs, an explicit focal card on every screen, and a fixed phone tab bar. These captures come from the local-only review build with disposable data, so the blocked and exit-only banners reflect that test state.
+Currents Desk while it is trading. These use made-up sample data, so none of the figures are real results. Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
-| Desktop | Phone |
+| | |
 | --- | --- |
-| [![Currents Desk dashboard on desktop](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | [![Currents Desk dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) |
+| **Dashboard** [![Dashboard](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | **My bots** [![My bots](docs/screenshots/bots-desktop.png)](docs/screenshots/bots-desktop.png) |
+| **Terminal** [![Terminal](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | **Create a bot** [![Create a bot](docs/screenshots/create-desktop.png)](docs/screenshots/create-desktop.png) |
+| **Deals** [![Deals](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | **Positions and P&L** [![Positions and P&L](docs/screenshots/positions-desktop.png)](docs/screenshots/positions-desktop.png) |
+| **One bot** [![One bot](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
 
-More views of strategy building, accounts, terminal, the indicator catalogue and sign-in are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+On a phone:
+
+| Dashboard | My bots | Terminal | Create a bot |
+| --- | --- | --- | --- |
+| [![Dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) | [![My bots on a phone](docs/screenshots/bots-phone.png)](docs/screenshots/bots-phone.png) | [![Terminal on a phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) | [![Create a bot on a phone](docs/screenshots/create-phone.png)](docs/screenshots/create-phone.png) |
 
 ## What this is
 
-This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, licence tokens, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
+This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
 
-The rebuild needs no vendor licence, lease, account or vendor service to build or run. It is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
+There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. It is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 ## Layout
 

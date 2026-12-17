@@ -1,5 +1,5 @@
 /**
- * Table test for the accounts / auth / licence / settings family.
+ * Table test for the accounts / auth / settings family.
  *
  * Each in-scope case is the recorded corpus case replayed against a fresh
  * settings document, with the answer compared to `corpus/http-full-baseline.json`
@@ -34,9 +34,6 @@ const IN_SCOPE = [
   // Implemented in general.ts, not duplicated here: checked through that
   // handler so the case is still measured.
   "auth-session-GET",
-  "license-portal-POST",
-  "license-root-GET",
-  "license-root-POST",
   "settings-import-bundle-POST",
 ];
 

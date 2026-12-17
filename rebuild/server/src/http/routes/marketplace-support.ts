@@ -58,25 +58,6 @@ function readJson(path: string): Record<string, any> | null {
   }
 }
 
-interface LicenceRead {
-  /** The stored licence token, trimmed; empty when there is none. */
-  readonly token: string;
-  /**
-   * The read failure, worded by the OS. The shipped route surfaces this string
-   * itself as the revert `reason`, so it is kept as an error message rather than
-   * reworded here.
-   */
-  readonly error: string | null;
-}
-
-function readLicence(config: Config): LicenceRead {
-  try {
-    return { token: readFileSync(dataPath(config, "license.key"), "utf8").trim(), error: null };
-  } catch (error) {
-    return { token: "", error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 interface ReleaseIdentity {
   readonly channel: string;
   readonly version: string;
@@ -175,16 +156,10 @@ function localMarketplaceRefusal(_rc: RequestContext, _deps: FamilyDeps): Respon
 }
 
 /** `GET|POST /api/support/chat` (spec/support.md, "adjacent, not owned here"). */
-export function supportChat(_rc: RequestContext, deps: FamilyDeps): Response {
-  // The chat is a relay to the operator's hub and needs both a licence and an
-  // origin. With no licence key saved the route answers this sentence verbatim;
-  // that is the recorded fresh-install answer. The relay itself is not part of
-  // this build, so a licensed call is refused rather than half-proxied: a
-  // streamed answer that stops mid-sentence is worse than a named refusal.
-  if (!readLicence(deps.config).token) {
-    return json(503, { error: "A valid app license and support Hub are required.", ok: false });
-  }
-  return json(501, { error: "support chat relay not implemented", ok: false });
+export function supportChat(_rc: RequestContext, _deps: FamilyDeps): Response {
+  // The chat was a relay to a paid support hub. Currents Desk is free and open
+  // source with no licence or hub, so the route says so by name.
+  return json(503, { error: "Support chat needs a support hub, and Currents Desk does not have one. Ask on the project's issue tracker instead.", ok: false });
 }
 
 function channelPreferencePath(config: Config): string {
@@ -262,32 +237,23 @@ export function releaseChannelSave(rc: RequestContext, deps: FamilyDeps): Respon
 }
 
 /** `POST /api/support/release-channel/refresh`: a read-only hub check. */
-export function releaseChannelRefresh(_rc: RequestContext, deps: FamilyDeps): Response {
-  // Two refusals come before any network call: no licence key, then a hub origin
-  // that is not HTTPS. The recorded fresh install is the first one, and it is
-  // the only one this build can reach without a hub client.
-  if (!readLicence(deps.config).token) {
-    return json(502, { error: "A Hub license is required to check customer releases.", ok: false });
-  }
-  // A licensed install would fetch the channel-aware manifest and verify its
-  // Ed25519 signature against a shipped keyring. This build ships no release
-  // client, so it refuses by name instead of reporting a check it did not run.
-  return json(501, { error: "release check not implemented", ok: false });
+export function releaseChannelRefresh(_rc: RequestContext, _deps: FamilyDeps): Response {
+  // There is no licence and no release hub: new versions are published as
+  // releases of the open-source project. This build ships no release client, so
+  // it refuses by name instead of reporting a check it did not run.
+  return json(501, { error: "This desk does not check for updates itself. New versions are published on the project's releases page.", ok: false });
 }
 
 /** `GET /api/support/revert`: the revert status document (`mpt`). */
 export function revertStatus(_rc: RequestContext, deps: FamilyDeps): Response {
   const identity = releaseIdentity(deps.config);
-  const licence = readLicence(deps.config);
   // `enabled` is true because the shipped `Xw()` treats every install as a
   // customer install (spec/support.md), so the "source installation" branch is
   // dead and a rebuild keeps the answer rather than the dead branch.
   //
   // The approved target comes from running `scripts/customer-revert.mjs`, which
-  // this build does not ship. With no licence key the licence read fails first
-  // and that failure is the `reason`; that is the recorded answer. With a key
-  // there is still no tooling to ask, and saying so is better than inventing an
-  // approved build id.
+  // this build does not ship. Saying so is better than inventing an approved
+  // build id.
   return json(200, {
     busy: operationBusy(deps.config),
     current: identity.version,
@@ -295,9 +261,7 @@ export function revertStatus(_rc: RequestContext, deps: FamilyDeps): Response {
     installedChannel: identity.channel,
     ok: true,
     pin: releasePin(deps.config),
-    reason:
-      licence.error ??
-      "this build has no customer revert tooling, so it cannot name an approved target",
+    reason: "This desk has no revert tooling, so it cannot name a version to go back to.",
     state: revertState(deps.config),
     target: null,
   });
@@ -305,10 +269,6 @@ export function revertStatus(_rc: RequestContext, deps: FamilyDeps): Response {
 
 /** `POST /api/support/revert`: start a revert to the approved target. */
 export function revertStart(_rc: RequestContext, deps: FamilyDeps): Response {
-  const licence = readLicence(deps.config);
-  if (licence.error) {
-    return json(409, { error: licence.error, ok: false });
-  }
   if (operationBusy(deps.config)) {
     return json(409, { error: "Another update/revert is running or needs recovery.", ok: false });
   }

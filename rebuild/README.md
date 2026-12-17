@@ -20,7 +20,7 @@ Two programs and one page.
 |---|---|---|
 | `rebuild/server` | TypeScript on Node 22.13 or newer, using Node's built-in type stripping and SQLite | the control plane: HTTP surface, gate chain, state document, catalogues |
 | `rebuild/engine` | Go, standard library only | the decision core: stdio frame protocol and the `bands` op |
-| `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, marketplace, support, earn and sign-in |
+| `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, help and getting started |
 | `rebuild/install.sh`, `rebuild/install.ps1` | bash, PowerShell | single-file installers, idempotent, with rollback |
 
 The server answers most of the product's read surface, with the recorded answers
@@ -34,9 +34,13 @@ honest picture of what is wired.
 
 This matters more than the list above, so it is not buried:
 
-- **No licence gate and no attestation.** The trial lock, the signed lease and
-  the Ed25519 attestation are gone. There is nothing to activate and nothing to
-  phone home to.
+- **No licence of any kind.** Currents Desk is free and open source. There is
+  no trial lock, signed lease, attestation, licence route or exit-only mode, in
+  the engine, the server or the interface. There is nothing to activate and
+  nothing to phone home to.
+- **No paid-hub screens.** Earn, Marketplace, AI credits, the community
+  strategy gallery and support chat depended on a vendor hub and are removed.
+  Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
 - **No venue adapters yet.** The registry describes seven venues and their

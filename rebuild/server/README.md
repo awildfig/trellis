@@ -38,7 +38,7 @@ forward.
 | Health short-circuit on `GET` and `HEAD` | done |
 | Loopback-only session answer | done |
 | Accounts list, connect info, venue registry | done |
-| Support FAQ, strategy gallery, indicator catalogue, Earn refusal | done |
+| Support FAQ, indicator catalogue | done |
 | Liquidation family, P&L summary, diagnostics socket | done |
 | Grids, hedge attach, optimized-band family, pair info | done |
 | Bot create and deal close refusals | done |
@@ -50,7 +50,7 @@ forward.
 | `POST /api/terminal/order/plan` and `/api/terminal/order` (`spec/misc-routes.md`) | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are proven end to end against the fake venue; see `spec/execution.md` 11 |
 | The decision tick (`src/runtime/tick.ts`, `spec/entry-gate.md`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `WH_TICK_MS`; the signal source is a seam, because this slice has no feed |
 | The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
-| Static UI, login page, sessions, CSRF, exit-only mode | not yet: public mode refuses to boot with a sentence saying so |
+| Static UI, login page, sessions, CSRF | not yet: public mode refuses to boot with a sentence saying so |
 
 Three deliberate quirks that look like mistakes and are not:
 
@@ -143,5 +143,5 @@ Still open in the rebuild, named:
   D4-D17, D31), the stacked per pair cap (D22), and the `both` composite size
   sentence (Gate A8);
 - the full UI screens;
-- sessions, CSRF and exit-only mode, which is why public mode refuses to boot.
+- sessions and CSRF, which is why public mode refuses to boot.
 
