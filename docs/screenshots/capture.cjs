@@ -3,6 +3,10 @@
 // Start the desk server on port 8790 first, then run from the repo root:
 //   node docs/screenshots/capture.cjs docs/screenshots
 //
+// Accounts, Terminal and Positions come from capture-trading.cjs instead: it
+// connects a practice Bybit and places real orders on it, so those screens show
+// the desk actually trading.
+//
 // "In use" captures answer a few read requests with made-up sample data (an
 // account, open deals, closed trades, candles, liquidations) so the screens
 // show what they look like while trading. Nothing is sent to an exchange.
@@ -109,7 +113,7 @@ async function capture(browser, { sample, screens, prefix }) {
 
 (async () => {
   const browser = await chromium.launch();
-  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'accounts', 'deals', 'positions', 'terminal', 'liquidity', 'bands', 'hedge', 'grids', 'strategies', 'indicators', 'settings', 'diagnostics', 'support'] });
+  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'deals', 'liquidity', 'bands', 'hedge', 'grids', 'strategies', 'indicators', 'settings', 'diagnostics', 'support'] });
   await capture(browser, { sample: false, prefix: 'fresh-', screens: ['dashboard', 'accounts', 'login'] });
   await browser.close();
 })();

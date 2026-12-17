@@ -146,11 +146,19 @@ function readAccountDocument(path: string): Partial<AccountStoreFile> | null {
  */
 export class AccountStore {
   readonly path: string;
-  private readonly secret: string;
+  private readonly fixedSecret: string;
+  private readonly secretFile: ((create: boolean) => string) | null;
 
-  constructor(options: { path?: string; secret?: string } = {}) {
+  constructor(options: { path?: string; secret?: string; secretFile?: (create: boolean) => string } = {}) {
     this.path = options.path ?? DEFAULT_ACCOUNTS_FILE;
-    this.secret = options.secret ?? "";
+    this.fixedSecret = options.secret ?? "";
+    this.secretFile = options.secretFile ?? null;
+  }
+
+  /** The secret: the configured one, else the install's own file (made on first seal only). */
+  private secretFor(create: boolean): string {
+    if (this.fixedSecret) return this.fixedSecret;
+    return this.secretFile ? this.secretFile(create) : "";
   }
 
   /** The parsed file, or an empty store when there is not one yet. */
@@ -177,6 +185,11 @@ export class AccountStore {
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     // Encrypted API keys: readable by the owner only.
     writeFileSync(this.path, JSON.stringify(file, null, 2), { encoding: "utf8", mode: 0o600 });
+  }
+
+  /** Seal one value for this store's file (its salt), with this install's secret. */
+  seal(salt: string, plaintext: string): SealedValue {
+    return sealCredential(this.secretFor(true), salt, plaintext);
   }
 
   list(): StoredAccount[] {
@@ -232,14 +245,15 @@ export class AccountStore {
   credentialsFor(accountId: string, file: AccountStoreFile = this.read()): AccountCredentials {
     const account = this.find(accountId, file);
     if (!account) throw new AccountKeyError(unknownAccountMessage(accountId));
-    if (!this.secret) throw new AccountKeyError(NO_SECRET);
+    const secret = this.secretFor(false);
+    if (!secret) throw new AccountKeyError(NO_SECRET);
     const { salt } = file;
     const open = (field: "apiKeyEnc" | "apiSecretEnc" | "apiPassphraseEnc"): string => {
       const sealed = account[field];
       if (sealed === undefined || sealed === null) return "";
       if (!isSealed(sealed)) throw new AccountKeyError(UNREADABLE_KEY);
       try {
-        return openCredential(this.secret, salt, sealed);
+        return openCredential(secret, salt, sealed);
       } catch {
         throw new AccountKeyError(UNREADABLE_KEY);
       }
@@ -265,8 +279,41 @@ export function loadAccountStore(options: {
   // Beside the data file when nothing names a path, which is where the installer
   // puts both (`rebuild/install.ps1`).
   const beside = options.dataFile ? join(dirname(options.dataFile), basename(DEFAULT_ACCOUNTS_FILE)) : DEFAULT_ACCOUNTS_FILE;
+  const path = configured || beside;
   return new AccountStore({
-    path: configured || beside,
+    path,
     secret: (env.CURRENTS_SECRET ?? "").trim(),
+    secretFile: (create) => installSecret(dirname(path), create),
   });
+}
+
+export const SECRET_FILE = "install.secret";
+
+/**
+ * The install's own key-store secret, so nobody has to set `CURRENTS_SECRET`.
+ *
+ * Made once, when the first key is stored, as 32 random bytes in `install.secret` beside the key
+ * store, readable by the owner only. `CURRENTS_SECRET` still wins when set. If
+ * the file cannot be read or written the answer is "", and the store refuses
+ * with its own sentence instead of guessing.
+ */
+export function installSecret(directory: string, create = true): string {
+  const file = join(directory, SECRET_FILE);
+  try {
+    if (existsSync(file)) return readFileSync(file, "utf8").trim();
+    if (!create) return "";
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const secret = randomBytes(32).toString("hex");
+    writeFileSync(file, `${secret}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    return secret;
+  } catch (error) {
+    // Two servers racing on first boot: the other one wrote it first.
+    try {
+      if ((error as NodeJS.ErrnoException)?.code === "EEXIST") return readFileSync(file, "utf8").trim();
+    } catch {
+      // fall through
+    }
+    console.warn(`[accounts] could not make ${file}: ${(error as Error)?.message ?? String(error)}`);
+    return "";
+  }
 }

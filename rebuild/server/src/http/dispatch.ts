@@ -23,11 +23,13 @@ import * as config from "./routes/config.ts";
 import * as opsExtra from "./routes/ops-extra.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
+import * as auth from "./auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
 import * as botBuilder from "./routes/bot-builder.ts";
 import * as averaging from "./routes/averaging.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
+import * as trade from "./routes/trade.ts";
 
 export interface Deps extends FamilyDeps {
   readonly onSettingsPublished?: ContextSettingsPublished;
@@ -67,6 +69,9 @@ function bind(handler: Handler): Handler {
 
 export const routes: Route[] = [
   { method: "GET", path: "/api/health", handle: bind(general.health) },
+  // Manual trading on Bybit. First, so connecting an account, the order book
+  // and the ticket answer from the live exchange rather than the older refusals.
+  ...trade.routes,
   { method: "GET", path: "/api/features", handle: bind(general.features) },
   { method: "GET", path: "/api/auth/session", handle: bind(general.session) },
   { method: "GET", path: "/api/accounts", handle: bind(general.accounts) },
@@ -99,6 +104,9 @@ export const routes: Route[] = [
   { method: "PATCH", path: "/api/config", handle: (ctx, deps) =>
     config.configPatch(ctx, deps.settings, deps.config, deps.onSettingsPublished) },
   { method: "GET", path: "/", handle: (ctx, deps) => general.uiDocument(ctx, deps) },
+  { method: "GET", path: "/login", handle: (ctx, deps) => general.loginPage(ctx, deps) },
+  { method: "POST", path: "/api/auth/login", handle: (ctx, deps) => auth.login(ctx, deps.config, ctx.remote ?? "") },
+  { method: "POST", path: "/api/auth/logout", handle: (ctx, deps) => auth.logout(ctx, deps.config) },
 
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.
@@ -142,13 +150,18 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
   // Two families carry a variable segment, so they cannot
   // be an exact row: the candle read names a symbol, the webhook names a bot.
   if (ctx.method === "GET" && ctx.url.pathname.startsWith("/api/kline/")) {
-    return wildcards.kline(ctx);
+    return deps.trading ? trade.kline(ctx, deps) : wildcards.kline(ctx);
   }
   if (ctx.method === "GET" && ctx.url.pathname.startsWith("/api/diagnose/episode")) {
     return market.diagnoseEpisode(ctx, deps);
   }
   if (ctx.method === "POST" && ctx.url.pathname.startsWith("/api/tv/")) {
     return wildcards.tvWebhook(ctx, deps);
+  }
+  // Fonts and the mark are served from this machine so the page makes no
+  // outside requests and the Content-Security-Policy can stay 'self'.
+  if ((ctx.method === "GET" || ctx.method === "HEAD") && ctx.url.pathname.startsWith("/assets/")) {
+    return general.uiAsset(ctx, deps);
   }
   return tailNotFound();
 }

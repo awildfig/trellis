@@ -6,9 +6,7 @@
 <meta name="color-scheme" content="light">
 <title>Currents Desk</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDdXJyZW50cyBtYXJrIj4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzEzMjAyQSIvPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKC00IDY0IDY0KSI+CiAgICA8cGF0aAogICAgICBkPSJNMjUgNDdINDBMNTEgMzlINjVMNzggNDlIMTAzIgogICAgICBzdHJva2U9IiNGRkY5RUMiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjEgNjRIMzhMNTAgNTZINjRMNzggNjZIMTA3IgogICAgICBzdHJva2U9IiM3MkJERTgiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjUgODFINDNMNTMgNzNINjhMODIgODNIMTAzIgogICAgICBzdHJva2U9IiNEQ0E3MzkiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..650&family=Fraunces:opsz,wght@9..144,520..700&display=swap" rel="stylesheet">
+<link href="/assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root{
   color-scheme:light;
@@ -508,6 +506,39 @@ tbody tr.fresh>td{background:transparent}
   .btn[aria-busy="true"]::after{opacity:1;width:100%}
   .load .spin::after{width:100%}
 }
+
+/* Manual trading: Terminal grid, ticket, book, preview */
+.termgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:16px;align-items:start}
+@media (max-width:1100px){.termgrid{grid-template-columns:minmax(0,1fr)}}
+.ticket .cardbody{display:grid;gap:12px}
+.ticketrow{display:flex;gap:8px;flex-wrap:wrap}
+.ticketrow .seg{flex:1}.ticketrow .seg button{flex:1}
+.seg.sides button[data-v="long"][aria-pressed="true"]{background:color-mix(in srgb, var(--gain) 14%, var(--white));color:var(--gain)}
+.seg.sides button[data-v="short"][aria-pressed="true"]{background:color-mix(in srgb, var(--loss) 12%, var(--white));color:var(--loss)}
+.labelrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.labelrow .seg button{min-height:28px;font-size:13px}
+.formgrid.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.help{font-size:13px;color:var(--muted);line-height:1.4;margin:0}
+.acctline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.acctline .muted{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
+.previewcard{border-top:1px solid var(--ink);padding-top:12px;display:grid;gap:8px}
+.previewhead{margin:0;font-size:15px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.warnline{margin:0;padding:6px 10px;border-left:3px solid var(--gold);background:var(--gold-pale);color:var(--brown);font-size:13px;line-height:1.45}
+.dangerline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--danger);background:var(--danger-pale);color:var(--danger);font-size:14px}
+.book{font-variant-numeric:tabular-nums;font-size:13px}
+.bookrow{display:grid;grid-template-columns:1fr 1fr;padding:2px 6px;position:relative}
+.bookrow span:last-child{text-align:right}
+.bookrow.ask{background:linear-gradient(to left, color-mix(in srgb, var(--loss) 12%, transparent) var(--depth), transparent var(--depth));color:var(--loss)}
+.bookrow.bid{background:linear-gradient(to left, color-mix(in srgb, var(--gain) 12%, transparent) var(--depth), transparent var(--depth));color:var(--gain)}
+.bookrow.head{color:var(--muted);border-bottom:1px solid var(--line-row)}
+.bookmid{padding:4px 6px;border-top:1px solid var(--line-row);border-bottom:1px solid var(--line-row);color:var(--muted)}
+.inlineedit{display:flex;gap:4px;align-items:center}
+.inlineedit input{width:96px;min-height:30px;padding:2px 6px;border:1px solid var(--line-input);background:var(--white);font:inherit;font-size:13px}
+ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.45}
+.okblock{display:grid;gap:8px}
+ol.firststeps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ol.firststeps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
+ol.firststeps li.done span{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -630,6 +661,11 @@ async function api(path, options = {}) {
   let body = "";
   if (type.includes("json")) {
     try { data = await response.json(); } catch { data = null; }
+    // A server desk whose session ended: go to the sign-in page rather than
+    // filling every panel with the same refusal.
+    if (response.status === 401 && data && data.signIn && location.pathname !== "/login") {
+      location.assign(data.signIn);
+    }
   } else {
     try { body = await response.text(); } catch { body = ""; }
   }
@@ -1427,7 +1463,7 @@ function setPath(target, path, value) {
 
 /* ------------------------------------------------------------- gateway - */
 const gateway = {
-  health: null, session: null, accounts: null, state: null,
+  health: null, session: null, accounts: null, state: null, trade: null,
   ctx: null, loadedAt: null, lastError: null,
 };
 
@@ -1623,11 +1659,19 @@ async function loadChrome() {
   gateway.session = session;
   gateway.accounts = accounts;
   if (accounts.ok && accounts.data) {
-    gateway.ctx = accounts.data.primaryContext || (accounts.data.accounts && accounts.data.accounts[0] && accounts.data.accounts[0].ctx) || null;
+    // The account picked on the Accounts screen, while it is still connected.
+    const list = Array.isArray(accounts.data.accounts) ? accounts.data.accounts : [];
+    const picked = localStorage.getItem("desk.ctx");
+    const known = list.some((row) => `${row.id}:futures` === picked || row.contextId === picked);
+    gateway.ctx = (known ? picked : null) || accounts.data.primaryContext || (list[0] && list[0].ctx) || null;
   }
-  gateway.state = gateway.ctx
-    ? await api(`/api/state?ctx=${encodeURIComponent(gateway.ctx)}`)
+  const tradeRow = accounts.ok && accounts.data && Array.isArray(accounts.data.accounts)
+    ? accounts.data.accounts.find((row) => `${row.id}:futures` === gateway.ctx && row.exchange === "bybit")
     : null;
+  [gateway.state, gateway.trade] = await Promise.all([
+    gateway.ctx ? api(`/api/state?ctx=${encodeURIComponent(gateway.ctx)}`) : null,
+    tradeRow ? api(`/api/trade/account?ctx=${encodeURIComponent(gateway.ctx)}`) : null,
+  ]);
   gateway.loadedAt = Date.now();
 }
 
@@ -1660,6 +1704,19 @@ function renderChrome() {
     }
   } else {
     addFact("Accounts did not load", "warn", gateway.accounts ? plain(gateway.accounts.message) : "");
+  }
+  const trade = gateway.trade;
+  if (trade) {
+    if (trade.ok) {
+      const a = trade.data.account;
+      if (a.kind === "real") addFact("Real money", "warn");
+      addFact("Connected to Bybit", "live", `Read at ${fmt.clock(a.readAt)}`);
+      addFact(`Equity ${fmt.usdt(a.wallet.equity)}`, "mute");
+      if (a.positions.some((p) => !p.stopLoss)) addFact("A position has no stop", "warn");
+    } else {
+      addFact("Could not read Bybit", "warn", plain(trade.message));
+    }
+    return;
   }
   const state = gateway.state;
   if (state && state.ok && state.data) {
@@ -1968,7 +2025,21 @@ screen({
             h("a.btn.quiet.sm", { href: "#/login", text: "Full checklist" })))
       : null;
 
-    root.replaceChildren(...[hero, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstRun].filter(Boolean));
+    // First trade, step by step, until the person has placed one.
+    let firstTrade = null;
+    const tradeOk = g.trade && g.trade.ok;
+    const journal = tradeOk ? await globalThis.DESK.api(`/api/trade/journal?ctx=${encodeURIComponent(g.ctx)}`) : null;
+    const traded = Boolean(journal && journal.ok && journal.data.entries.some((e) => e.kind === "open" && (e.outcome === "filled" || e.outcome === "placed")));
+    if (!traded) {
+      const step = (done, text, href, cta) => h("li", { cls: done ? "done" : "" },
+        done ? badge("Done", "good") : badge("To do", "mute"), h("span", { text }), !done && href ? h("a.btn.sm", { href, text: cta }) : null);
+      firstTrade = card({ title: "Your first trade", focal: !blocked, sub: "Three steps, on practice money first." },
+        h("ol.firststeps", null,
+          step(tradeOk, "Connect a Bybit Demo account. No Bybit account yet? The Accounts screen links to sign-up.", "#/accounts", "Connect"),
+          step(false, "Open a small long or short from the Terminal, with a stop.", tradeOk ? "#/terminal" : null, "Open the Terminal"),
+          step(false, "Watch it in Positions, move the stop, and close it.", null, null)));
+    }
+    root.replaceChildren(...[hero, firstTrade, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstRun].filter(Boolean));
   },
 });
 </script>
@@ -2534,144 +2605,160 @@ screen({
 </script>
 
 <script type="module" data-screen="accounts">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, button, log, fmt, screen, plain } = globalThis.DESK;
+
+/** Demo or Real, said the same way everywhere. */
+function kindBadge(kind) {
+  return kind === "real" ? badge("Real money", "warn") : badge("Demo", "mute");
+}
+globalThis.DESK.kindBadge = kindBadge;
+
+/**
+ * A close that went through only in part, or could not be confirmed, is shown
+ * as a warning, not as done.
+ */
+globalThis.DESK.closeOutcome = (result) => {
+  const c = result.ok && result.data ? result.data.close : null;
+  if (!c || c.complete !== false) return result;
+  const message = c.confirmed
+    ? `Only ${c.filledQty} of ${c.qty} was closed. Bybit cancelled the rest, so part of the position is still open.`
+    : "The close was sent, but Bybit has not confirmed the fill yet. Check the position before trying again.";
+  return { ...result, ok: false, status: 409, kind: "refused", message };
+};
 
 screen({
   id: "accounts", title: "Accounts", group: "Account",
-  async render(root, g) {
-    const [accounts, connect, venues] = await Promise.all([
-      api("/api/accounts"),
-      api("/api/accounts/connect-info"),
-      api("/api/venues"),
-    ]);
-    const outcome = log();
+  async render(root) {
+    const [setup, connected] = await Promise.all([api("/api/trade/setup"), api("/api/accounts")]);
+    const rows = connected.ok && connected.data && Array.isArray(connected.data.accounts) ? connected.data.accounts : [];
+    const bybit = setup.ok && setup.data ? setup.data.bybit : {};
+    const exchanges = setup.ok && setup.data ? setup.data.exchanges : [];
 
-    const hero = h("div.hero", null,
-      h("div", null,
-        h("h1", { text: "Accounts" }),
-        h("p", { text: "Connect the exchange accounts the desk trades through. Your keys stay on this computer, and the desk never holds your funds or withdraws." })),
-      h("div.spacer"),
-      h("a.btn.quiet.sm", { href: "#/login", text: "Getting started" }),
+    // Each connected Bybit account, with its balance read live.
+    const balances = await Promise.all(rows.map((row) => api(`/api/trade/account?ctx=${encodeURIComponent(`${row.id}:futures`)}`)));
+    const listLog = log();
+    const listCard = card({ title: "Connected accounts", sub: "Keys stay on this computer, locked with a key only this install has. The desk never withdraws." },
+      table({
+        cols: [
+          { k: "label", label: "Name" },
+          { k: "kind", label: "Money", get: (row) => kindBadge(row.env === "demo" ? "demo" : "real") },
+          { k: "exchange", label: "Exchange", get: (row) => fmt.title ? fmt.title(row.exchange) : row.exchange },
+          { k: "equity", label: "Equity", num: true, get: (row, i) => {
+            const read = balances[rows.indexOf(row)];
+            if (read && read.ok) return fmt.usdt(read.data.account.wallet.equity);
+            if (read && read.data && read.data.code === "key-problem") return badge("Key turned away", "bad");
+            return h("span.down", { text: "Could not read" });
+          } },
+          { k: "positions", label: "Open positions", num: true, get: (row) => {
+            const read = balances[rows.indexOf(row)];
+            return read && read.ok ? String(read.data.account.positions.length) : null;
+          } },
+          { k: "use", label: "Trading on", get: (row) => `${row.id}:futures` === globalThis.DESK.gateway.ctx
+            ? badge("This one", "good")
+            : button("Trade with this", async () => {
+              localStorage.setItem("desk.ctx", `${row.id}:futures`);
+              await globalThis.DESK.refresh();
+            }, { kind: "ghost", sm: true }) },
+          { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
+            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions stay open on Bybit.`)) return;
+            const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
+            listLog.show(result, "Disconnect", `${row.label} is disconnected and its key is deleted from this computer.`);
+            if (result.ok) await globalThis.DESK.refresh();
+          }, { kind: "danger", sm: true }) },
+        ],
+        rows,
+        empty: { title: "No account yet.", sub: "Connect a Bybit Demo account below. It uses practice money, so it is the safe way to start." },
+      }),
+      balances.filter((read) => !read.ok).slice(0, 1).map((read) => refusal(read, "Reading the account")),
+      listLog.node,
     );
 
-    const storeCard = card({ title: "Connected accounts", sub: "Every account connected to this desk." },
-      accounts.ok && accounts.data
-        ? h("div", null,
-            h("div.tiles.spaced", { data: { count: 4 } },
-              h("div.tile", null, h("div.k", { text: "Connected" }), h("div.v", { text: fmt.int(accounts.data.accountCapacity?.used) })),
-              h("div.tile", null, h("div.k", { text: "Room for" }), h("div.v", { text: accounts.data.accountCapacity?.remaining === null || accounts.data.accountCapacity?.remaining === undefined ? "No limit" : fmt.int(accounts.data.accountCapacity?.remaining) })),
-              h("div.tile", null, h("div.k", { text: "Looking at" }), h("div.v", { text: globalThis.DESK.market() })),
-            ),
-            table({
-              cols: [
-                { k: "label", label: "Name" },
-                { k: "venue", label: "Exchange", get: (row) => (row.venue ? fmt.title(row.venue) : null) },
-                { k: "remove", label: "Actions", get: (row) => button("Disconnect account", async () => {
-                    outcome.show(await api("/api/accounts/remove", { method: "POST", body: { id: row.id } }), "Disconnect", "the account is disconnected and its keys are deleted from this computer.");
-                  }, { kind: "danger", sm: true }) },
-              ],
-              rows: accounts.data.accounts || [],
-              empty: { title: "No exchange account yet.", sub: "Add one below. Until you do, bots cannot be created and nothing can trade." },
-            }))
-        : refusal(accounts, "Accounts"),
-      outcome.node,
-    );
+    /* ------------------------------------------------------------ connect */
+    let kind = "demo";
+    const kindSeg = h("div.seg", { role: "group", "aria-label": "Demo or real money" },
+      h("button", { type: "button", text: "Demo, practice money", "aria-pressed": "true", data: { kind: "demo" } }),
+      h("button", { type: "button", text: "Real money", "aria-pressed": "false", data: { kind: "real" } }));
+    const steps = h("ol.steps");
+    const paintSteps = () => {
+      steps.replaceChildren(
+        ...(kind === "demo" ? [
+          h("li", null, "Sign in to Bybit and switch to ", h("strong", { text: "Demo Trading" }), " (top right, beside your profile)."),
+          h("li", null, "Still in Demo Trading, open ", h("a", { href: bybit.demoKeyUrl, target: "_blank", rel: "noopener noreferrer", text: "API management" }), " and create a system-generated key."),
+          h("li", { text: "Give it read and write for Contracts: Orders and Positions. Nothing else." }),
+        ] : [
+          h("li", null, "On Bybit, open ", h("a", { href: bybit.realKeyUrl, target: "_blank", rel: "noopener noreferrer", text: "API management" }), " and create a system-generated key. A sub-account with only what you mean to risk is safest."),
+          h("li", { text: "Give it read and write for Contracts: Orders and Positions. Leave withdrawals and transfers off: the desk refuses a key that can withdraw." }),
+          h("li", { text: "If the desk runs on a server, tie the key to the server's internet address on Bybit." }),
+        ]),
+        h("li", { text: "Copy the key and the secret into the boxes below. Bybit shows the secret only once." }),
+      );
+    };
+    kindSeg.addEventListener("click", (event) => {
+      const target = event.target.closest("button[data-kind]");
+      if (!target) return;
+      kind = target.dataset.kind;
+      for (const b of kindSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", b === target ? "true" : "false");
+      paintSteps();
+      nameInput.placeholder = kind === "demo" ? "Bybit Demo" : "Bybit";
+    });
+    paintSteps();
 
-    /* ---------------------------------------------------- add account form */
-    const venueRows = venues.ok && venues.data && Array.isArray(venues.data.venues) ? venues.data.venues : [];
-    const venueSelect = h("select", { id: "venueSelect" });
-    for (const venue of venueRows) {
-      venueSelect.append(h("option", { value: venue.id, text: `${venue.label}${venue.live ? "" : " (not available yet)"}` }));
-    }
-    const credentialBox = h("div.formgrid.wide");
+    const nameInput = h("input", { id: "acctName", type: "text", placeholder: "Bybit Demo", maxlength: "40", autocomplete: "off" });
+    const keyInput = h("input", { id: "acctKey", type: "text", placeholder: "The API key", autocomplete: "off", spellcheck: "false" });
+    const secretInput = h("input", { id: "acctSecret", type: "password", placeholder: "The API secret", autocomplete: "off", spellcheck: "false" });
     const addLog = log();
-
-    const fieldsFor = (venue) => {
-      if (!venue) return [];
-      if (Array.isArray(venue.credentialFields) && venue.credentialFields.length) return venue.credentialFields;
-      const fields = [
-        { slot: "apiKey", label: "API key", placeholder: "The key your exchange gave you", required: true },
-        { slot: "apiSecret", label: "API secret", placeholder: "Shown once when you made the key", required: true },
-      ];
-      if (venue.needsPassphrase) fields.push({ slot: "passphrase", label: "Passphrase", placeholder: "The passphrase you set for the key", required: true });
-      return fields;
-    };
-
-    const paintCredentials = () => {
-      credentialBox.replaceChildren();
-      const venue = venueRows.find((item) => item.id === venueSelect.value);
-      for (const field of fieldsFor(venue)) {
-        credentialBox.append(h("div.field", null,
-          h("label", { for: `cred-${field.slot}`, text: field.label + (field.required ? "" : " (optional)") }),
-          h("input", { id: `cred-${field.slot}`, type: field.slot === "apiSecret" || field.slot === "passphrase" ? "password" : "text", placeholder: field.placeholder || "", autocomplete: "off" }),
-          field.where ? h("span.help", { text: field.where }) : null,
-        ));
-      }
-      if (venue && venue.note) credentialBox.append(h("p.hint.span-all", { text: globalThis.DESK.plain(venue.note) }));
-    };
-    venueSelect.addEventListener("change", paintCredentials);
-    if (venueRows.length) { venueSelect.value = venueRows[0].id; paintCredentials(); }
-
-    const addCard = card({
-      title: "Add an account",
-      focal: true,
-      sub: "Make an API key on your exchange with trading allowed and withdrawals switched off, then paste it here. It is stored encrypted on this computer.",
-    },
-      h("div.formgrid.wide", null,
-        h("div.field", null, h("label", { for: "venueSelect", text: "Exchange" }), venueSelect),
+    const signup = bybit.signupUrl
+      ? h("p.hint", null, "No Bybit account yet? ", h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open one on Bybit" }), ", then come back here. Demo Trading is included.")
+      : null;
+    const connectCard = card({ title: "Connect Bybit", focal: true, sub: "The desk checks the key with Bybit before it keeps it." },
+      signup,
+      h("div.field", null, h("label", { text: "Which money" }), kindSeg),
+      steps,
+      h("div.formgrid", null,
+        h("div.field", null, h("label", { for: "acctKey", text: "API key" }), keyInput),
+        h("div.field", null, h("label", { for: "acctSecret", text: "API secret" }), secretInput),
+        h("div.field", null, h("label", { for: "acctName", text: "Name on the desk (optional)" }), nameInput),
       ),
-      credentialBox,
       h("div.actions", null,
-        button("Add this account", async () => {
-          const venue = venueRows.find((item) => item.id === venueSelect.value);
-          const body = { venue: venue ? venue.id : "", market: "futures", label: venue ? venue.label : "" };
-          for (const field of fieldsFor(venue)) {
-            const input = document.getElementById(`cred-${field.slot}`);
-            if (input && input.value.trim()) body[field.slot] = input.value.trim();
-          }
-          const result = await api("/api/accounts", { method: "POST", body });
-          addLog.show(result, "Account", "connected.");
-        }, { kind: "primary" }),
+        button("Check and connect", async () => {
+          addLog.node.replaceChildren(h("p.hint", { text: "Asking Bybit about this key…" }));
+          const result = await api("/api/accounts", { method: "POST", body: {
+            exchange: "bybit", kind, label: nameInput.value.trim(), apiKey: keyInput.value.trim(), apiSecret: secretInput.value.trim(),
+          } });
+          if (!result.ok) { addLog.node.replaceChildren(refusal(result, "Connecting")); return; }
+          secretInput.value = "";
+          keyInput.value = "";
+          // A newly connected account is the one the Terminal trades on.
+          localStorage.setItem("desk.ctx", result.data.account.ctx);
+          const check = result.data.check || {};
+          addLog.node.replaceChildren(h("div.okblock", null,
+            h("p.okline", null, badge("Connected", "good"), h("span", { text: `${result.data.account.label}, equity ${fmt.usdt(check.equity)}.` })),
+            ...(check.notes || []).map((note) => h("p.hint", { text: plain(note) })),
+            h("div.actions.flush", null, h("a.btn.sm", { href: "#/terminal", text: "Go to the Terminal" }))));
+          await globalThis.DESK.refresh();
+        }),
       ),
       addLog.node,
     );
 
-    const yesNo = (value) => (value === null || value === undefined ? null : (value ? "Yes" : "No"));
-    const venueCard = card({ title: "Exchanges", sub: "Every exchange the desk knows, and what each one supports." },
+    const exchangeCard = card({ title: "Exchanges", sub: "Each exchange is switched on once it passes the same checks Bybit did." },
       table({
         cols: [
           { k: "label", label: "Exchange" },
-          { k: "live", label: "Available", get: (row) => (row.live ? badge("Yes", "good") : badge("Not yet", "mute")) },
-          { k: "hasDemo", label: "Demo account", get: (row) => yesNo(row.hasDemo) },
-          { k: "hasLiqFeed", label: "Liquidation feed", get: (row) => yesNo(row.hasLiqFeed) },
-          { k: "needsPassphrase", label: "Needs a passphrase", get: (row) => yesNo(row.needsPassphrase) },
-          { k: "note", label: "Note", wrap: true, get: (row) => (row.note ? globalThis.DESK.plain(row.note) : null) },
+          { k: "ready", label: "Trading", get: (row) => (row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
+          { k: "hasDemo", label: "Demo money", get: (row) => (row.ready ? (row.hasDemo ? "Yes" : "No") : "") },
         ],
-        rows: venueRows,
-        empty: { title: "No exchanges listed.", sub: "Press Reload. If the list stays empty, something is wrong with this install." },
+        rows: exchanges,
       }),
     );
 
-    const connectCard = card({ title: "Open the desk on your phone", sub: "Point your phone's browser at one of these addresses while it is on the same network." },
-      connect.ok && connect.data
-        ? h("div", null,
-            kvPairs(connect.data))
-        : refusal(connect, "Phone address"));
-
-    function kvPairs(data) {
-      const address = data.serverAddress || {};
-      const list = h("dl.kv");
-      list.append(h("dt", { text: "Addresses" }));
-      const dd = h("dd");
-      if (Array.isArray(address.addresses) && address.addresses.length) {
-        for (const item of address.addresses) dd.append(h("div.mono", { text: typeof item === "string" ? item : JSON.stringify(item) }));
-      } else dd.append(h("span", { text: "None found. This computer has no address another device can reach." }));
-      list.append(dd);
-      if (address.note) list.append(h("dt", { text: "Note" }), h("dd", { text: globalThis.DESK.plain(address.note) }));
-      return list;
-    }
-
-    root.replaceChildren(hero, storeCard, h("div.cols.split-wide", null, addCard, venueCard), connectCard);
+    root.replaceChildren(
+      h("div.hero", null, h("div", null,
+        h("h1", { text: "Accounts" }),
+        h("p", { text: "Connect the exchange account the desk trades through. Start with Bybit Demo: same screens, practice money." }))),
+      listCard,
+      h("div.cols.split-wide", null, exchangeCard, connectCard),
+    );
   },
 });
 </script>
@@ -3118,128 +3205,145 @@ screen({
 </script>
 
 <script type="module" data-screen="positions">
-const { h, api, card, table, badge, refusal, nil, fmt, kv, screen, needContext, plain } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, button, log, fmt, screen, needContext, plain } = globalThis.DESK;
 
 screen({
   id: "positions", title: "Positions and P&L", group: "Trading",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
-    const { resultCell, sideWord } = globalThis.DESK;
-    const [summary, trades] = await Promise.all([
-      api(`/api/pnl/summary?ctx=${encodeURIComponent(ctx)}`),
-      api(`/api/pnl/trades?ctx=${encodeURIComponent(ctx)}`),
+    const { resultCell } = globalThis.DESK;
+    const [read, closed] = await Promise.all([
+      api(`/api/trade/account?ctx=${encodeURIComponent(ctx)}&fresh=1`),
+      api(`/api/trade/closed?ctx=${encodeURIComponent(ctx)}`),
     ]);
-    const state = g.state;
-    const d = state && state.ok ? state.data : null;
-    const positions = d && Array.isArray(d.positions) ? d.positions : [];
-    const pnl = (d && d.pnl) || {};
-    const s = summary.ok && summary.data ? summary.data : null;
-    const t = trades.ok && trades.data ? trades.data : null;
-    const price = (value) => (value === null || value === undefined ? null : fmt.price(value));
+    const hero = h("div.hero", null, h("div", null,
+      h("h1", { text: "Positions and P&L" }),
+      h("p", { text: "Everything open on the account, including positions opened on Bybit itself, read live from Bybit." })));
+    if (!read.ok) {
+      root.replaceChildren(hero, card({ title: "Open positions", focal: true }, refusal(read, "Reading the account")));
+      return;
+    }
+    const a = read.data.account;
+    const w = a.wallet;
+    const trades = closed.ok ? closed.data.trades : [];
+    const closedNet = trades.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
+    const wins = trades.filter((t) => Number(t.pnl) > 0).length;
+    // The screen is drawn again after each action, so the last answer is carried
+    // into the new drawing instead of vanishing with the old one.
+    const carried = globalThis.DESK.positionsCarry || [];
+    globalThis.DESK.positionsCarry = [];
+    const actionLog = log();
+    for (const entry of carried) actionLog.show(...entry);
+    const shown = [];
+    const realShow = actionLog.show.bind(actionLog);
+    actionLog.show = (...args) => { shown.push(args); realShow(...args); };
+    const closeOutcome = globalThis.DESK.closeOutcome;
+    const again = () => { globalThis.DESK.positionsCarry = shown.slice(-1); globalThis.DESK.route(); };
 
-    const net = s ? pnl.netProfit : null;
-    const hero = h("div.hero", null,
-      h("div", null,
-        h("h1", { text: "Positions and P&L" }),
-        h("p", { text: `Your open positions and closed trades on ${globalThis.DESK.market()}, after fees.` })),
-    );
-
-    const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
     const tilesRow = globalThis.DESK.strip([
-      { k: "Net result, after fees", v: globalThis.DESK.moneyNum(net, true), unit: net === null || net === undefined ? "" : "USDT", tone: fmt.tone(net) },
-      { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${positions.length} ${positions.length === 1 ? "position" : "positions"}` },
-      { k: "Equity", v: globalThis.DESK.moneyNum(d && d.equity), unit: d && d.equity !== null ? "USDT" : "" },
-      { k: "Closed trades", v: s ? fmt.int(pnl.closedTrades) : "Not read" },
-      { k: "Win rate", v: s && pnl.winRate ? `${Math.round(pnl.winRate)}%` : "Not read" },
-      { k: "In trades now", v: s ? globalThis.DESK.moneyNum(pnl.deployed) : "Not read", unit: s ? "USDT" : "", d: s && pnl.profitFactor ? `Profit factor ${fmt.num(pnl.profitFactor)}` : "" },
+      { k: "Equity", v: globalThis.DESK.moneyNum(w.equity), unit: "USDT", d: `${a.label}, ${a.kind === "demo" ? "Demo" : "real money"}` },
+      { k: "Open result", v: globalThis.DESK.moneyNum(w.unrealisedPnl, true), unit: "USDT", tone: fmt.tone(w.unrealisedPnl), d: `${a.positions.length} ${a.positions.length === 1 ? "position" : "positions"}` },
+      { k: "Free margin", v: globalThis.DESK.moneyNum(w.available), unit: "USDT" },
+      { k: "Margin in use", v: globalThis.DESK.moneyNum(w.initialMargin), unit: "USDT", d: w.equity ? `${((w.initialMargin || 0) / w.equity * 100).toFixed(1)}% of equity` : "" },
+      closed.ok
+        ? { k: "Closed, last 7 days", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: trades.length ? `${trades.length} trades, ${Math.round(wins / trades.length * 100)}% won` : "No trades yet" }
+        : { k: "Closed, last 7 days", v: "Not read", d: "Bybit's trade history did not load" },
     ]);
 
-    const positionCard = card({ title: "Open positions", focal: true, sub: "What you hold right now, at the latest mark price." },
+    const editor = (row) => {
+      const stop = h("input", { type: "number", step: "any", value: row.stopLoss ?? "", placeholder: "None", "aria-label": `Stop for ${row.symbol}` });
+      const target = h("input", { type: "number", step: "any", value: row.takeProfit ?? "", placeholder: "None", "aria-label": `Target for ${row.symbol}` });
+      const wrap = h("div.inlineedit", null, stop, target, button("Save", async () => {
+        const result = await api("/api/trade/protect", { method: "POST", body: {
+          ctx, symbol: row.symbol, side: row.side, stop: stop.value === "" ? 0 : Number(stop.value), target: target.value === "" ? 0 : Number(target.value),
+        } });
+        actionLog.show(result, `Stop and target on ${row.symbol}`, "saved on Bybit.");
+        if (result.ok) again();
+      }, { kind: "ghost", sm: true }));
+      return wrap;
+    };
+
+    const positionCard = card({ title: "Open positions", focal: true,
+      aside: a.positions.length || a.orders.length ? button("Close everything", async () => {
+        if (!confirm("Cancel every open order and close every position on this account at market price?")) return;
+        const result = await api("/api/trade/close-all", { method: "POST", body: { ctx, confirm: true } });
+        const problems = result.ok ? result.data.closeAll.problems : [];
+        actionLog.show(problems.length ? { ...result, ok: false, status: 409, kind: "refused", message: `Not everything was closed. ${problems.join(" ")}` } : result,
+          "Close everything", "every order is cancelled and every position closed.");
+        again();
+      }, { kind: "danger", sm: true }) : null },
       table({
         cols: [
-          { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-          { k: "side", label: "Side", get: sideWord },
-          { k: "size", label: "Size", num: true, get: (row) => price(row.size ?? row.qty) },
-          { k: "entry", label: "Entry", num: true, get: (row) => price(row.entry ?? row.avgEntry) },
-          { k: "mark", label: "Mark", num: true, get: (row) => price(row.mark ?? row.markPrice) },
-          { k: "pnl", label: "Open result", num: true, get: (row) => resultCell(row.pnl) },
+          { k: "symbol", label: "Pair", get: (r) => h("a", { href: `#/terminal/${r.symbol}`, text: r.symbol }) },
+          { k: "side", label: "Side", get: (r) => (r.side === "long" ? "Long" : "Short") },
+          { k: "size", label: "Size", num: true, get: (r) => fmt.price(r.size) },
+          { k: "value", label: "Value", num: true, get: (r) => fmt.usdt(r.positionValue) },
+          { k: "lev", label: "Leverage", num: true, get: (r) => (r.leverage ? `${r.leverage}x` : null) },
+          { k: "entry", label: "Entry", num: true, get: (r) => fmt.price(r.avgPrice) },
+          { k: "mark", label: "Mark", num: true, get: (r) => fmt.price(r.markPrice) },
+          { k: "liq", label: "Liquidation", num: true, get: (r) => (r.liqPrice ? fmt.price(r.liqPrice) : "None") },
+          { k: "pnl", label: "Open result", num: true, get: (r) => resultCell(r.unrealisedPnl) },
+          { k: "protect", label: "Stop, target", get: (r) => h("div", null, !r.stopLoss ? badge("No stop", "bad") : null, editor(r)) },
+          { k: "owner", label: "Opened by", get: (r) => r.owner },
+          { k: "close", label: "", get: (r) => h("div.rowacts", null,
+            button("Close half", async () => {
+              const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side, fraction: 0.5 } });
+              actionLog.show(closeOutcome(result), `Half of ${r.symbol}`, "closed."); again();
+            }, { kind: "quiet", sm: true }),
+            button("Close", async () => {
+              const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } });
+              actionLog.show(closeOutcome(result), r.symbol, "closed at market."); again();
+            }, { kind: "ghost", sm: true })) },
         ],
-        rows: positions,
-        empty: { title: "Flat.", sub: "No open positions on this market." },
+        rows: a.positions,
+        empty: { title: "Flat.", sub: "No open positions. Open one from the Terminal." },
       }),
+      actionLog.node,
     );
 
-    const reportCard = card({ title: "Results by pair and day", sub: "Closed trades only, after fees." },
-      !s ? refusal(summary, "Results") : h("div", null,
-        h("div.sectionhead", null, h("h3", { text: "By pair" })),
-        table({
-          cols: [
-            { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-            { k: "trades", label: "Trades", num: true, get: (row) => row.trades ?? row.count ?? null },
-            { k: "net", label: "Net", num: true, get: (row) => (row.net === undefined ? null : resultCell(row.net)) },
-            { k: "winRate", label: "Win rate", num: true, get: (row) => (row.winRate === undefined ? null : fmt.pct(row.winRate)) },
-          ],
-          rows: s.perPair || [],
-          empty: { title: "No closed trades yet." },
-        }),
-        h("div.sectionhead", null, h("h3", { text: "By day (UTC)" })),
-        table({
-          cols: [
-            { k: "day", label: "Day", get: (row) => row.day || row.date || null },
-            { k: "net", label: "Net", num: true, get: (row) => (row.net === undefined ? null : resultCell(row.net)) },
-            { k: "trades", label: "Trades", num: true, get: (row) => row.trades ?? null },
-          ],
-          rows: s.daily || [],
-          empty: { title: "No trading days yet." },
-        }),
-        Object.keys(s.dcaHisto || {}).length ? h("div", null,
-          h("div.sectionhead", null, h("h3", { text: "How many averaging orders deals needed" })),
-          table({
-            cols: [
-              { k: "bucket", label: "Averaging orders", get: (row) => row.bucket },
-              { k: "count", label: "Deals", num: true, get: (row) => row.count },
-            ],
-            rows: Object.entries(s.dcaHisto || {}).map(([bucket, count]) => ({ bucket, count })),
-          })) : null,
-        h("p.hint", { text: `${fmt.int(s.episodes)} trades counted, average hold ${fmt.dur(s.avgHoldMs)}${s.unpricedTrades ? `, ${fmt.int(s.unpricedTrades)} not priced yet` : ""}.` }),
-      ),
-    );
+    const orderCard = card({ title: "Waiting orders", sub: "Limit orders on Bybit that have not filled yet." },
+      table({
+        cols: [
+          { k: "symbol", label: "Pair" },
+          { k: "side", label: "Side", get: (o) => (o.side === "buy" ? "Buy" : "Sell") },
+          { k: "type", label: "Type", get: (o) => `${o.orderType}${o.reduceOnly ? ", close only" : ""}` },
+          { k: "price", label: "Price", num: true, get: (o) => fmt.price(o.price ?? o.triggerPrice) },
+          { k: "qty", label: "Size", num: true, get: (o) => `${fmt.price(o.filled)} of ${fmt.price(o.qty)}` },
+          { k: "at", label: "Placed (UTC)", get: (o) => fmt.short(o.createdTime) },
+          { k: "cancel", label: "", get: (o) => button("Cancel", async () => {
+            const result = await api("/api/trade/cancel", { method: "POST", body: { ctx, symbol: o.symbol, orderId: o.orderId } });
+            const c = result.ok && result.data ? result.data.cancel : null;
+            actionLog.show(c && c.cancelled === false ? { ...result, ok: false, status: 409, kind: "refused", message: c.message || "The order has not ended yet." } : result, "Cancel", "the order is cancelled."); again();
+          }, { kind: "quiet", sm: true }) },
+        ],
+        rows: a.orders,
+        empty: { title: "No waiting orders." },
+      }));
 
-    const tradesCard = card({ title: "Closed trades", sub: "As the exchange recorded them. \"Not read\" means the desk has not fetched that figure yet, which is different from zero." },
-      !t ? refusal(trades, "Closed trades") : h("div", null,
-        table({
-          cols: [
-            { k: "symbol", label: "Pair", get: (row) => row.symbol || row.pair || null },
-            { k: "side", label: "Side", get: sideWord },
-            { k: "qty", label: "Size", num: true, get: (row) => price(row.qty ?? row.size) },
-            { k: "entry", label: "Entry", num: true, get: (row) => price(row.entry) },
-            { k: "exit", label: "Exit", num: true, get: (row) => price(row.exit) },
-            { k: "pnl", label: "Result", num: true, get: (row) => (row.pnl === undefined ? null : resultCell(row.pnl)) },
-            { k: "closedAt", label: "Closed (UTC)", get: (row) => (row.closedAt ? fmt.short(row.closedAt) : null) },
-          ],
-          rows: t.trades || [],
-          empty: { title: "No closed trades from the exchange yet.", sub: t.history && t.history.note ? plain(t.history.note) : "They show here once the desk has read your exchange history." },
-        }),
-        h("div.sectionhead", null, h("h3", { text: "Funding and fees" })),
-        kv([
-          ["Funding paid or received", t.fundingExcluded === null ? nil("The desk has not read funding yet.") : fmt.signed(t.fundingExcluded)],
-          ["Fees", t.feesExcluded === null ? nil("The desk has not read fees yet.") : fmt.usdt(t.feesExcluded)],
-          ["History read back to", t.history && t.history.backfilledToTs ? fmt.when(t.history.backfilledToTs) : null],
-          ["History complete", t.history ? (t.history.complete ? "Yes" : "Not yet") : null],
-          ["Coins held back", t.history && t.history.withheldSymbols && t.history.withheldSymbols.length ? t.history.withheldSymbols.join(", ") : "None"],
-          ["Checked against the exchange", t.verify && t.verify.line ? plain(t.verify.line) : null],
-        ]),
-      ),
-    );
+    const closedCard = card({ title: "Closed trades", sub: "As Bybit booked them, last seven days, after fees." },
+      closed.ok ? table({
+        cols: [
+          { k: "closedAt", label: "Closed (UTC)", get: (t) => fmt.short(t.closedAt) },
+          { k: "symbol", label: "Pair" },
+          { k: "side", label: "Side", get: (t) => (t.side === "long" ? "Long" : "Short") },
+          { k: "qty", label: "Size", num: true, get: (t) => fmt.price(t.qty) },
+          { k: "entry", label: "Entry", num: true, get: (t) => fmt.price(t.entry) },
+          { k: "exit", label: "Exit", num: true, get: (t) => fmt.price(t.exit) },
+          { k: "pnl", label: "Result", num: true, get: (t) => resultCell(t.pnl) },
+        ],
+        rows: trades,
+        empty: { title: "No closed trades in the last seven days." },
+      }) : refusal(closed, "Closed trades"));
 
-    root.replaceChildren(hero, tilesRow, positionCard, h("div.cols", null, reportCard, tradesCard));
+    root.replaceChildren(hero, tilesRow, positionCard, h("div.cols", null, orderCard, closedCard),
+      h("p.hint", { text: `Read from Bybit at ${fmt.clock(a.readAt)}. Margin mode: ${a.marginMode === "ISOLATED_MARGIN" ? "isolated" : a.marginMode === "PORTFOLIO_MARGIN" ? "portfolio" : "cross"}.` }));
   },
 });
 </script>
 
 <script type="module" data-screen="terminal">
-const { h, api, card, table, badge, refusal, nil, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, button, log, fmt, kv, screen, plain } = globalThis.DESK;
 
 const SVG = "http://www.w3.org/2000/svg";
 function svg(tag, attrs) {
@@ -3248,8 +3352,8 @@ function svg(tag, attrs) {
   return node;
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const FONT = "Bricolage Grotesque, system-ui, sans-serif";
 
-/** Candles from any of the shapes a kline read can take: arrays or objects. */
 function readCandles(data) {
   const list = Array.isArray(data) ? data : (data && (data.candles || data.klines || data.list || data.rows)) || [];
   return list.map((c) => Array.isArray(c)
@@ -3258,20 +3362,25 @@ function readCandles(data) {
     .filter((c) => [c.o, c.h, c.l, c.c].every(Number.isFinite));
 }
 
-/** The brand candle chart: sky bodies rising, gold falling, sky-deep and brown edges and wicks, horizontal grid only. */
-function candleChart(candles) {
-  const W = 1200, H = 360, padR = 80, padT = 12, padB = 28;
-  const lo = Math.min(...candles.map((c) => c.l)), hi = Math.max(...candles.map((c) => c.h));
+/**
+ * The brand candle chart: sky bodies rising, gold falling, horizontal grid only.
+ * Lines mark the open position's entry (ink), stop (loss red) and target (gain).
+ */
+function candleChart(candles, marks) {
+  const W = 1200, H = 380, padR = 88, padT = 12, padB = 24;
+  const levels = (marks || []).filter((m) => Number.isFinite(m.v));
+  const lo = Math.min(...candles.map((c) => c.l), ...levels.map((m) => m.v));
+  const hi = Math.max(...candles.map((c) => c.h), ...levels.map((m) => m.v));
   const span = hi - lo || 1;
   const y = (v) => padT + (hi - v) / span * (H - padT - padB);
   const step = (W - padR) / candles.length;
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": `Price chart, ${candles.length} candles, last ${fmt.num(candles[candles.length - 1].c)}` });
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": `Price chart, ${candles.length} candles, last ${fmt.price(candles[candles.length - 1].c)}` });
   root.style.display = "block";
   for (let i = 0; i <= 4; i++) {
     const v = lo + span * i / 4;
     root.append(svg("line", { x1: 0, x2: W - padR, y1: y(v), y2: y(v), stroke: "rgba(19,32,42,0.06)" }));
-    const label = svg("text", { x: W - padR + 8, y: y(v) + 4, fill: cssVar("--muted"), "font-size": 13, "font-family": "Bricolage Grotesque, system-ui, sans-serif" });
-    label.textContent = fmt.num(v);
+    const label = svg("text", { x: W - padR + 8, y: y(v) + 4, fill: cssVar("--muted"), "font-size": 13, "font-family": FONT });
+    label.textContent = fmt.price(v);
     root.append(label);
   }
   root.append(svg("line", { x1: W - padR, x2: W - padR, y1: padT, y2: H - padB, stroke: cssVar("--line-quiet") }));
@@ -3283,160 +3392,359 @@ function candleChart(candles) {
     const top = y(Math.max(c.o, c.c)), bottom = y(Math.min(c.o, c.c));
     root.append(svg("rect", { x: x - step * 0.32, y: top, width: step * 0.64, height: Math.max(1, bottom - top), fill: cssVar(up ? "--sky" : "--gold"), stroke: edge, "stroke-width": 1 }));
   });
+  for (const m of levels) {
+    const colour = cssVar(m.tone === "down" ? "--loss" : m.tone === "up" ? "--gain" : "--ink");
+    root.append(svg("line", { x1: 0, x2: W - padR, y1: y(m.v), y2: y(m.v), stroke: colour, "stroke-width": 1.5, "stroke-dasharray": m.tone ? "6 4" : "" }));
+    const tag = svg("text", { x: 6, y: y(m.v) < padT + 16 ? y(m.v) + 15 : y(m.v) - 5, fill: colour, "font-size": 13, "font-weight": 600, "font-family": FONT });
+    tag.textContent = `${m.label} ${fmt.price(m.v)}`;
+    root.append(tag);
+  }
   const last = candles[candles.length - 1];
   const up = last.c >= last.o;
   root.append(svg("rect", { x: W - padR + 1, y: y(last.c) - 11, width: padR - 2, height: 22, fill: cssVar(up ? "--sky" : "--gold") }));
-  const tag = svg("text", { x: W - padR + 8, y: y(last.c) + 5, fill: cssVar("--ink"), "font-size": 13, "font-weight": 600, "font-family": "Bricolage Grotesque, system-ui, sans-serif" });
-  tag.textContent = fmt.num(last.c);
+  const tag = svg("text", { x: W - padR + 8, y: y(last.c) + 5, fill: cssVar("--ink"), "font-size": 13, "font-weight": 600, "font-family": FONT });
+  tag.textContent = fmt.price(last.c);
   root.append(tag);
   return root;
 }
 
+function seg(label, options, value, onPick) {
+  const node = h("div.seg", { role: "group", "aria-label": label }, options.map(([v, text]) =>
+    h("button", { type: "button", text, "aria-pressed": v === value ? "true" : "false", data: { v } })));
+  node.addEventListener("click", (event) => {
+    const target = event.target.closest("button[data-v]");
+    if (!target) return;
+    for (const b of node.querySelectorAll("button")) b.setAttribute("aria-pressed", b === target ? "true" : "false");
+    onPick(target.dataset.v);
+  });
+  return node;
+}
+
+const signedPct = (value) => (Number.isFinite(value) ? `${value > 0 ? "+" : ""}${value.toFixed(2)}%` : "Not read");
+
 screen({
   id: "terminal", title: "Terminal", group: "Trading",
   async render(root, g) {
-    if (!needContext(root)) return;
     const ctx = g.ctx;
-    const owners = await api(`/api/terminal/order/owners?ctx=${encodeURIComponent(ctx)}`);
-    const pairInput = h("input", { id: "terminalPair", type: "text", value: "BTCUSDT", spellcheck: "false" });
-    const pairLog = log();
-    const bookLog = log();
-    const planLog = log();
-    const pair = () => pairInput.value.trim().toUpperCase();
+    const tradeable = Boolean(g.trade && g.trade.ok);
+    const acct = tradeable ? g.trade.data.account : null;
+    const start = (location.hash.split("/")[2] || localStorage.getItem("desk.pair") || "BTCUSDT").toUpperCase();
+    let symbol = start;
+    let tf = localStorage.getItem("desk.tf") || "15m";
+    let rules = null;
+    let ticker = null;
 
-    const TIMEFRAMES = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["1d", "1D"]];
-    let tf = "5m";
-    const chartBox = h("div.chart-box");
+    /* ------------------------------------------------------------ chart */
+    const pairInput = h("input", { id: "terminalPair", type: "text", value: symbol, spellcheck: "false", list: "pairList", autocomplete: "off" });
+    const pairList = h("datalist", { id: "pairList" });
+    const pairBar = h("form.pairbar", null, h("label", { for: "terminalPair", text: "Pair" }), pairInput, pairList, h("button.btn.sm", { type: "submit", text: "Show" }));
+    pairBar.addEventListener("submit", (event) => { event.preventDefault(); symbol = pairInput.value.trim().toUpperCase(); loadPair(); });
+    const tfSeg = seg("Candle length", [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["1d", "1D"]], tf, (v) => { tf = v; localStorage.setItem("desk.tf", v); loadChart(); });
     const priceStrip = h("div.botfacts.pricestrip");
-    const ohlc = h("p.ohlc");
-    const seg = h("div.seg", { role: "group", "aria-label": "Candle length" }, TIMEFRAMES.map(([value, label]) =>
-      h("button", { type: "button", text: label, "aria-pressed": value === tf ? "true" : "false", data: { tf: value } })));
-    seg.addEventListener("click", (event) => {
-      const target = event.target.closest("button[data-tf]");
-      if (!target) return;
-      tf = target.dataset.tf;
-      for (const b of seg.querySelectorAll("button")) b.setAttribute("aria-pressed", b === target ? "true" : "false");
-      loadPair();
-    });
-    const pairBar = h("form.pairbar", null,
-      h("label", { for: "terminalPair", text: "Pair" }), pairInput,
-      h("button.btn.sm", { type: "submit", text: "Show" }));
-    pairBar.addEventListener("submit", (event) => { event.preventDefault(); loadPair(); });
-    const chartCard = card({ title: "BTCUSDT", focal: true, aside: h("div.chartctl", null, pairBar, seg) },
-      priceStrip, ohlc, chartBox,
-      h("p.hint", { text: "Rising candles are sky, falling candles are gold. Times are UTC." }));
-    const tfLabel = () => (TIMEFRAMES.find(([value]) => value === tf) || [tf, tf])[1];
+    const chartBox = h("div.chart-box");
+    const chartCard = card({ title: symbol, focal: true, aside: h("div.chartctl", null, pairBar, tfSeg) }, priceStrip, chartBox);
 
-    const loadPair = async (symbol) => {
-      const target = symbol || pair();
-      chartCard.querySelector("h2").replaceChildren(target, h("small.h2sub", { text: ` Perpetual, ${tfLabel()}` }));
-      const [info, candles] = await Promise.all([
-        api(`/api/pair-info?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(target)}`),
-        api(`/api/kline/${encodeURIComponent(target)}?ctx=${encodeURIComponent(ctx)}&tf=${encodeURIComponent(tf)}`),
+    /* ------------------------------------------------------------ book */
+    const bookBox = h("div.book");
+    const bookCard = card({ title: "Order book", sub: "Best eight prices each side, from Bybit, every few seconds." }, bookBox);
+
+    /* ----------------------------------------------------------- ticket */
+    let side = "long", type = "market", sizeMode = "usdt";
+    const sizeInput = h("input", { id: "tkSize", type: "number", min: "0", step: "any", value: "100", inputmode: "decimal" });
+    const priceInput = h("input", { id: "tkPrice", type: "number", min: "0", step: "any", inputmode: "decimal" });
+    const levInput = h("input", { id: "tkLev", type: "number", min: "1", max: "100", step: "1", value: localStorage.getItem("desk.lev") || "3", inputmode: "numeric" });
+    const stopInput = h("input", { id: "tkStop", type: "number", min: "0", step: "any", value: "5", inputmode: "decimal" });
+    const targetInput = h("input", { id: "tkTarget", type: "number", min: "0", step: "any", value: "", inputmode: "decimal", placeholder: "None" });
+    const priceField = h("div.field", { style: "display:none" }, h("label", { for: "tkPrice", text: "Limit price" }), priceInput);
+    const sizeLabel = h("label", { for: "tkSize", text: "Size, USDT position value" });
+    const sizeHelp = h("span.help");
+    const stopHelp = h("span.help");
+    const targetHelp = h("span.help");
+    const previewBox = h("div.preview", { "aria-live": "polite" });
+
+    const refPrice = () => {
+      if (type === "limit" && Number(priceInput.value) > 0) return Number(priceInput.value);
+      if (!ticker) return null;
+      return side === "long" ? (ticker.ask ?? ticker.last) : (ticker.bid ?? ticker.last);
+    };
+    const levelFor = (pct, isStop) => {
+      const ref = refPrice();
+      if (!(ref > 0) || !(pct > 0)) return null;
+      const down = (side === "long") === isStop;
+      return ref * (down ? 1 - pct / 100 : 1 + pct / 100);
+    };
+    const helpers = (opts) => {
+      const ref = refPrice();
+      const size = Number(sizeInput.value);
+      const lev = Number(levInput.value) || 1;
+      if (ref > 0 && size > 0) {
+        const raw = sizeMode === "usdt" ? size / ref : size;
+        const stepText = rules ? String(rules.qtyStep) : "";
+        const decimals = stepText.includes(".") ? stepText.split(".")[1].length : 0;
+        const qty = rules ? Math.floor(raw / Number(stepText) + 1e-9) * Number(stepText) : raw;
+        const qtyText = rules ? qty.toFixed(decimals) : fmt.price(qty);
+        const value = qty * ref;
+        sizeHelp.textContent = `${qtyText} ${symbol.replace(/USDT$/, "")}, worth ${fmt.usdt(value)}, margin about ${fmt.usdt(value / lev)}`;
+      } else sizeHelp.textContent = "";
+      const stop = levelFor(Number(stopInput.value), true);
+      const target = levelFor(Number(targetInput.value), false);
+      stopHelp.textContent = stop ? `Stop at about ${fmt.price(stop)}` : "No stop";
+      targetHelp.textContent = target ? `Target at about ${fmt.price(target)}` : "No target";
+      // A change to the ticket voids the preview; a background price refresh does not.
+      if (!(opts && opts.keepPreview === true)) previewBox.replaceChildren();
+    };
+    for (const input of [sizeInput, priceInput, levInput, stopInput, targetInput]) input.addEventListener("input", helpers);
+    levInput.addEventListener("change", () => localStorage.setItem("desk.lev", levInput.value));
+
+    const sideSeg = seg("Long or short", [["long", "Long"], ["short", "Short"]], side, (v) => { side = v; helpers(); });
+    sideSeg.classList.add("sides");
+    const typeSeg = seg("Order type", [["market", "Market"], ["limit", "Limit"]], type, (v) => {
+      type = v;
+      priceField.style.display = v === "limit" ? "" : "none";
+      if (v === "limit" && !priceInput.value && ticker) priceInput.value = String(ticker.last);
+      helpers();
+    });
+    const sizeSeg = seg("Size in", [["usdt", "USDT"], ["qty", "Coins"]], sizeMode, (v) => {
+      sizeMode = v;
+      sizeLabel.textContent = v === "usdt" ? "Size, USDT position value" : `Size, ${symbol.replace(/USDT$/, "")}`;
+      helpers();
+    });
+
+    const doPreview = async () => {
+      const body = {
+        ctx, symbol, side, type, sizeMode, size: Number(sizeInput.value), leverage: Number(levInput.value),
+        ...(type === "limit" ? { price: Number(priceInput.value) } : {}),
+      };
+      // Market orders send percents, so the server measures them from the price it reads now.
+      if (type === "market") {
+        if (Number(stopInput.value) > 0) body.stopPct = Number(stopInput.value);
+        if (Number(targetInput.value) > 0) body.targetPct = Number(targetInput.value);
+      } else {
+        const stop = levelFor(Number(stopInput.value), true);
+        const target = levelFor(Number(targetInput.value), false);
+        if (stop) body.stop = stop;
+        if (target) body.target = target;
+      }
+      const result = await api("/api/trade/preview", { method: "POST", body });
+      if (!result.ok) {
+        previewBox.replaceChildren(result.status === 400 ? h("p.warnline", { text: plain(result.message) }) : refusal(result, "Preview"));
+        return;
+      }
+      paintPreview(result.data.preview);
+    };
+
+    const paintPreview = (p) => {
+      const base = p.symbol.replace(/USDT$/, "");
+      const placeLog = log();
+      const word = p.side === "long" ? "Buy" : "Sell";
+      previewBox.replaceChildren(h("div.previewcard", null,
+        h("p.previewhead", null, h("strong", { text: `${word} ${p.qty} ${base}` }), ` ${p.type === "market" ? "at market" : `at ${fmt.price(Number(p.price))}`}, ${p.leverage}x `, globalThis.DESK.kindBadge(p.account.kind)),
+        kv([
+          ["Position value", fmt.usdt(p.notional)],
+          ["Margin used", fmt.usdt(p.margin)],
+          ["Fee, about", fmt.usdt(p.fee)],
+          ["Stop", p.stop ? `${fmt.price(Number(p.stop))}, ${p.stopPct.toFixed(2)}% away` : "None"],
+          ["If the stop hits", p.lossAtStop !== null ? fmt.signed(-p.lossAtStop) : "No limit"],
+          ["Target", p.target ? `${fmt.price(Number(p.target))}, ${p.targetPct.toFixed(2)}% away` : "None"],
+          ["If the target hits", p.gainAtTarget !== null ? fmt.signed(p.gainAtTarget) : null],
+          ["Free margin now", fmt.usdt(p.available)],
+        ].filter((row) => row[1] !== null)),
+        p.rounded ? h("p.hint", { text: `Rounded down to ${p.qty} ${base}, Bybit's step for ${p.symbol} is ${p.qtyStep}.` }) : null,
+        ...(p.warnings || []).map((w) => h("p.warnline", { text: plain(w) })),
+        h("div.actions.flush", null,
+          button(`Place ${p.side}, ${p.qty} ${base}`, async () => {
+            const result = await api("/api/trade/order", { method: "POST", body: { token: p.token } });
+            if (!result.ok) { placeLog.node.replaceChildren(refusal(result, "Order")); return; }
+            const o = result.data.order;
+            const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : "Filled", "good"),
+              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : "Sent to Bybit. The fill is not confirmed yet, so check Positions before trading this pair again." }))];
+            if (o.protection && !o.protection.ok) {
+              lines.push(h("div.dangerline", null, h("strong", { text: "No stop on Bybit. " }), plain(o.protection.message),
+                button("Close it now", async () => {
+                  const closed = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: p.symbol, side: p.side } }));
+                  // Keep the warning and this button while anything is still open.
+                  if (closed.ok) placeLog.show(closed, "Close", "the position is closed.");
+                  else placeLog.node.append(globalThis.DESK.refusal(closed, "Close"));
+                  refreshAccount();
+                }, { kind: "danger", sm: true })));
+            } else if (o.protection) {
+              lines.push(h("p.hint", { text: `Stop ${o.protection.stop ? fmt.price(o.protection.stop) : "none"} and target ${o.protection.target ? fmt.price(o.protection.target) : "none"} are on Bybit.` }));
+            }
+            placeLog.node.replaceChildren(...lines);
+            refreshAccount();
+          }, { kind: p.side === "long" ? "" : "" }),
+          button("Change", () => previewBox.replaceChildren(), { kind: "quiet", sm: true }),
+        ),
+        h("p.hint", { text: `This preview is good for ${Math.round(p.expiresInSec / 60)} minutes. Nothing is sent until you press Place.` }),
+        placeLog.node,
+      ));
+    };
+
+    const acctLine = acct
+      ? h("div.acctline", null, h("strong", { text: acct.label }), globalThis.DESK.kindBadge(acct.kind), h("span.muted", { text: `Free ${fmt.usdt(acct.wallet.available)}` }))
+      : null;
+    const ticketCard = card({ title: "Order ticket", cls: "ticket" },
+      acct ? h("div", null,
+        acctLine,
+        h("div.ticketrow", null, sideSeg, typeSeg),
+        priceField,
+        h("div.field", null, h("div.labelrow", null, sizeLabel, sizeSeg), sizeInput, sizeHelp),
+        h("div.formgrid.three", null,
+          h("div.field", null, h("label", { for: "tkLev", text: "Leverage" }), levInput),
+          h("div.field", null, h("label", { for: "tkStop", text: "Stop, % away" }), stopInput),
+          h("div.field", null, h("label", { for: "tkTarget", text: "Target, % away" }), targetInput),
+        ),
+        h("p.help", null, stopHelp, ". ", targetHelp, "."),
+        h("div.actions.flush", null, button("Preview order", doPreview)),
+        previewBox,
+      ) : h("div", null,
+        g.trade && !g.trade.ok && g.ctx ? refusal(g.trade, "Reading the account") : null,
+        h("p", { text: "Prices on this screen come straight from Bybit. Connect an account to trade." }),
+        h("div.actions.flush", null, h("a.btn.sm", { href: "#/accounts", text: "Connect Bybit Demo" }))),
+    );
+
+    /* ------------------------------------------------------- positions */
+    const posBox = h("div");
+    // Outside the refreshed table, so a close's answer stays after the refresh.
+    const posLog = log();
+    const posCard = card({ title: "Your positions on this account", aside: h("a.btn.quiet.sm", { href: "#/positions", text: "All positions" }) }, posLog.node, posBox);
+    const journalBox = h("div");
+    const journalCard = card({ title: "Recent orders from this desk" }, journalBox);
+
+    const refreshAccount = async () => {
+      if (!acct) return;
+      const [read, journal] = await Promise.all([
+        api(`/api/trade/account?ctx=${encodeURIComponent(ctx)}&fresh=1`),
+        api(`/api/trade/journal?ctx=${encodeURIComponent(ctx)}`),
       ]);
-      const bars = candles.ok ? readCandles(candles.data) : [];
-      priceStrip.replaceChildren();
-      ohlc.textContent = "";
-      if (bars.length) {
-        const shown = bars.slice(-120);
-        const first = shown[0], last = shown[shown.length - 1];
-        const change = ((last.c - first.o) / first.o) * 100;
-        const hi = Math.max(...shown.map((c) => c.h)), lo = Math.min(...shown.map((c) => c.l));
-        const fact = (k, v, tone, lead) => h("div.bfact" + (lead ? ".lead" : ""), null, h("div.k", { text: k }), h("div.v", { cls: tone || "", text: v }));
-        priceStrip.append(
-          fact("Last price", fmt.price(last.c), "", true),
-          fact(`Change, ${shown.length} candles`, `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`, fmt.tone(change)),
-          fact("High", fmt.price(hi)),
-          fact("Low", fmt.price(lo)),
-          fact("Range", `${(((hi - lo) / lo) * 100).toFixed(2)}%`),
-        );
-        ohlc.textContent = `${Number.isFinite(last.t) ? `${fmt.short(last.t)} UTC  ` : ""}O ${fmt.price(last.o)}  H ${fmt.price(last.h)}  L ${fmt.price(last.l)}  C ${fmt.price(last.c)}`;
+      g.trade = read.ok ? read : g.trade;
+      const positions = read.ok ? read.data.account.positions : [];
+      posBox.replaceChildren(read.ok ? table({
+        cols: [
+          { k: "symbol", label: "Pair", get: (r) => h("a", { href: `#/terminal/${r.symbol}`, text: r.symbol }) },
+          { k: "side", label: "Side", get: (r) => (r.side === "long" ? "Long" : "Short") },
+          { k: "size", label: "Size", num: true, get: (r) => fmt.price(r.size) },
+          { k: "avg", label: "Entry", num: true, get: (r) => fmt.price(r.avgPrice) },
+          { k: "stop", label: "Stop", num: true, get: (r) => (r.stopLoss ? fmt.price(r.stopLoss) : h("span.down", { text: "None" })) },
+          { k: "pnl", label: "Open result", num: true, get: (r) => globalThis.DESK.resultCell(r.unrealisedPnl) },
+          { k: "close", label: "", get: (r) => button("Close", async () => {
+            const result = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } }));
+            posLog.show(result, r.symbol, "closed at market.");
+            refreshAccount();
+          }, { kind: "ghost", sm: true }) },
+        ],
+        rows: positions,
+        empty: { title: "Flat.", sub: "No open positions on this account." },
+      }) : refusal(read, "Positions"));
+      const entries = journal.ok ? journal.data.entries.filter((e) => e.kind === "open" || e.kind === "close").slice(0, 8) : [];
+      journalBox.replaceChildren(table({
+        cols: [
+          { k: "at", label: "Time (UTC)", get: (e) => fmt.short(e.at) },
+          { k: "what", label: "Order", get: (e) => `${e.kind === "close" ? "Close" : e.side === "long" ? "Long" : "Short"} ${e.qty || ""} ${e.symbol.replace(/USDT$/, "")}` },
+          { k: "price", label: "Price", num: true, get: (e) => (e.avgPrice ? fmt.price(e.avgPrice) : e.price ? fmt.price(Number(e.price)) : "Market") },
+          { k: "outcome", label: "Outcome", get: (e) => ({ filled: badge("Filled", "good"), placed: badge("On Bybit", "mute"), refused: badge("Refused", "bad"), unknown: badge("Not confirmed", "warn"), sending: badge("Sending", "mute"), done: badge("Done", "good"), cancelled: badge("Cancelled", "mute") }[e.outcome] || e.outcome) },
+        ],
+        rows: entries,
+        empty: { title: "No orders yet.", sub: "Orders you place here are listed with what Bybit did with them." },
+      }));
+      const mine = positions.find((r) => r.symbol === symbol);
+      chartMarks = mine ? [
+        { label: "Entry", v: mine.avgPrice },
+        mine.stopLoss ? { label: "Stop", v: mine.stopLoss, tone: "down" } : null,
+        mine.takeProfit ? { label: "Target", v: mine.takeProfit, tone: "up" } : null,
+      ].filter(Boolean) : [];
+      if (lastCandles.length) chartBox.replaceChildren(candleChart(lastCandles, chartMarks));
+    };
+
+    /* ------------------------------------------------------------ loads */
+    let chartMarks = [];
+    let lastCandles = [];
+    const ctxq = ctx && acct ? `&ctx=${encodeURIComponent(ctx)}` : "";
+    const loadChart = async () => {
+      const candles = await api(`/api/kline/${encodeURIComponent(symbol)}?tf=${encodeURIComponent(tf)}&limit=160${ctxq}`);
+      lastCandles = candles.ok ? readCandles(candles.data) : [];
+      if (lastCandles.length) {
         chartBox.classList.add("drawn");
-        chartBox.replaceChildren(candleChart(shown));
+        chartBox.replaceChildren(candleChart(lastCandles, chartMarks));
       } else {
         chartBox.classList.remove("drawn");
         chartBox.replaceChildren(h("div.chart-note", null,
-          h("div.chart-note-title", { text: candles.ok ? "No candles yet for this pair." : "Prices for this pair did not load." }),
-          candles.ok ? h("p.hint", { text: "The chart draws as soon as the exchange sends prices." }) : refusal(candles, "Prices", "The desk never draws a chart from made-up prices, so the frame stays empty.")));
-      }
-      pairLog.node.replaceChildren();
-      if (info.ok && info.data) {
-        const d = info.data;
-        pairLog.node.append(card({ title: `${target} on the exchange` }, kv([
-          ["Smallest order", d.minQty ?? d.minOrderQty ?? null],
-          ["Price step", d.tickSize ?? null],
-          ["Most leverage", d.maxLeverage ? `${d.maxLeverage}x` : null],
-        ])));
-      } else if (!info.ok) {
-        pairLog.node.append(card({ title: `${target} on the exchange` }, refusal(info, "Pair details")));
+          h("div.chart-note-title", { text: "Prices for this pair did not load." }),
+          refusal(candles, "Prices", "The desk never draws a chart from made-up prices, so the frame stays empty.")));
       }
     };
-
-    const readBook = async () => {
-      const book = await api(`/api/terminal/book?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(pair())}`);
-      bookLog.show(book, "Order book", "loaded.");
+    const loadBook = async () => {
+      const book = await api(`/api/terminal/book?symbol=${encodeURIComponent(symbol)}&depth=12${ctxq}`);
+      if (!book.ok) { bookBox.replaceChildren(h("p.hint", { text: plain(book.message) })); return; }
+      const b = book.data.book;
+      const max = Math.max(...b.bids.map((l) => l[1]), ...b.asks.map((l) => l[1]), 1);
+      const row = (level, tone) => h("div.bookrow." + tone, { style: `--depth:${(level[1] / max * 100).toFixed(1)}%` },
+        h("span", { text: fmt.price(level[0]) }), h("span", { text: fmt.price(level[1]) }));
+      const spread = b.asks[0] && b.bids[0] ? b.asks[0][0] - b.bids[0][0] : null;
+      bookBox.replaceChildren(
+        h("div.bookrow.head", null, h("span", { text: "Price" }), h("span", { text: `Size, ${symbol.replace(/USDT$/, "")}` })),
+        ...b.asks.slice(0, 8).reverse().map((l) => row(l, "ask")),
+        h("div.bookmid", { text: spread !== null ? `Spread ${fmt.price(spread)}` : "" }),
+        ...b.bids.slice(0, 8).map((l) => row(l, "bid")),
+      );
+    };
+    const loadPair = async () => {
+      localStorage.setItem("desk.pair", symbol);
+      pairInput.value = symbol;
+      chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: " Bybit USDT perpetual" }));
+      const info = await api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`);
+      priceStrip.replaceChildren();
+      if (info.ok) {
+        ticker = info.data.ticker;
+        rules = info.data.rules;
+        const t = ticker || {};
+        const fact = (k, v, tone, lead) => h("div.bfact" + (lead ? ".lead" : ""), null, h("div.k", { text: k }), h("div.v", { cls: tone || "", text: v }));
+        priceStrip.append(
+          fact("Last price", fmt.price(t.last), "", true),
+          fact("24h change", signedPct(t.change24hPct), fmt.tone(t.change24hPct)),
+          fact("24h high", fmt.price(t.high24h)),
+          fact("24h low", fmt.price(t.low24h)),
+          fact("Funding, next", t.fundingRate !== null && t.fundingRate !== undefined ? signedPct(t.fundingRate * 100) : "Not read"),
+          fact("Smallest order", `${rules.minQty} ${symbol.replace(/USDT$/, "")}`),
+          fact("Most leverage", `${rules.maxLeverage}x`),
+        );
+        levInput.max = String(rules.maxLeverage);
+        // Start above Bybit's smallest order for this pair, so the first preview works.
+        const smallest = Number(rules.minQty) * Number(t.last || 0);
+        const floor = Math.max(Number(rules.minNotional) || 5, smallest) * 1.1;
+        if (sizeMode === "usdt" && Number(sizeInput.value) < floor) sizeInput.value = String(Math.ceil(floor / 10) * 10);
+      }
+      helpers();
+      await Promise.all([loadChart(), loadBook(), refreshAccount()]);
     };
 
-    const pairCard = card({ title: "Order book", sub: "The book for the pair on the chart, read when you ask." },
-      h("div.actions", null,
-        button("Show the order book", () => readBook(), { kind: "ghost", sm: true }),
-        h("a.btn.quiet.sm", { href: "#/liquidity", text: "Open the screener" }),
-      ),
-      bookLog.node,
-    );
-
-    const ownersCard = card({ title: "Which bot looks after a manual trade", sub: "A trade you place here is handed to one of your bots, which then manages its targets and stop." },
-      owners.ok && owners.data
-        ? h("div", null,
-            kv([
-              ["Looked after", owners.data.managed ? "Yes" : "No"],
-              ["Goes to", owners.data.ownerName || owners.data.owner || "No bot yet"],
-              ["Note", owners.data.ownerNote ? plain(owners.data.ownerNote) : null],
-            ]),
-            h("div.sectionhead", null, h("h3", { text: "Bots that can take it" })),
-            table({
-              cols: [
-                { k: "name", label: "Bot", get: (row) => row.name || row.id },
-                { k: "eligible", label: "Can take it", get: (row) => (row.eligible ? badge("Yes", "good") : badge("No", "mute")) },
-                { k: "reason", label: "Why not", wrap: true, get: (row) => (row.reason ? plain(row.reason) : (row.eligible ? "" : null)) },
-              ],
-              rows: owners.data.owners || [],
-              empty: { title: "No bots yet.", sub: "Create a bot first, so a manual trade has someone to look after it." },
-            }))
-        : refusal(owners, "Bots"),
-    );
-
-    const planCard = card({ title: "Preview before you trade", sub: "These show what would happen. Nothing is sent to the exchange." },
-      h("div.actions", null,
-        button("Preview an order", async () => {
-          planLog.show(await api("/api/terminal/order/plan", { method: "POST", body: { ctx, symbol: pair() } }), "Order preview", "ready.");
-        }, { kind: "ghost", sm: true }),
-        button("Preview closing the deal", async () => {
-          planLog.show(await api("/api/terminal/plan", { method: "POST", body: { ctx, symbol: pair() } }), "Closing preview", "ready.");
-        }, { kind: "quiet", sm: true }),
-        button("Find the deal", async () => {
-          planLog.show(await api(`/api/terminal/deal?ctx=${encodeURIComponent(ctx)}&dealId=${encodeURIComponent(pair())}`), "Deal", "found.");
-        }, { kind: "quiet", sm: true }),
-        button("Find the exchange position", async () => {
-          planLog.show(await api("/api/terminal/exchange-position"), "Exchange position", "found.");
-        }, { kind: "quiet", sm: true }),
-      ),
-      planLog.node,
-    );
+    api(`/api/trade/pairs${ctxq ? `?${ctxq.slice(1)}` : ""}`).then((pairs) => {
+      if (pairs.ok) pairList.replaceChildren(...pairs.data.pairs.slice(0, 300).map((p) => h("option", { value: p.symbol })));
+    });
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Terminal" }),
-          h("p", { text: `Chart, order book and manual trades on ${globalThis.DESK.market()}. Nothing is sent to the exchange until you confirm it.` })),
-        h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }),
+          h("p", { text: acct ? `Trade by hand on ${acct.label}. Nothing is sent until you preview the order and press Place.` : "Live Bybit prices. Connect an account to trade." })),
       ),
-      chartCard,
-      h("div.cols", null, ownersCard, h("div.stack", null, pairCard, pairLog.node), planCard),
+      h("div.termgrid", null,
+        h("div.stack", null, chartCard, acct ? posCard : null, acct ? journalCard : null),
+        h("div.stack", null, ticketCard, bookCard),
+      ),
     );
+    await loadPair();
 
-    await loadPair(pair());
+    // Keep the book and prices fresh while this screen is open.
+    const timer = setInterval(() => {
+      if (!document.body.contains(bookBox)) { clearInterval(timer); return; }
+      if (document.hidden) return;
+      loadBook();
+      // The ticket's helper text uses this price too.
+      api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`).then((info) => {
+        if (info.ok && info.data.ticker) { ticker = info.data.ticker; helpers({ keepPreview: true }); }
+      });
+    }, 4000);
   },
 });
 </script>
@@ -4307,7 +4615,10 @@ screen({
       api("/api/health"),
     ]);
     const sessionLog = log();
+    const pwLog = log();
     const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "The password set for this desk" });
+    const currentPw = h("input", { id: "pwCurrent", type: "password", autocomplete: "current-password" });
+    const nextPw = h("input", { id: "pwNext", type: "password", autocomplete: "new-password", minlength: 12 });
 
     const s = session.ok && session.data ? session.data : null;
     const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
@@ -4377,9 +4688,19 @@ screen({
                     }, { kind: "ghost", sm: true }),
                     button("Sign out", async () => {
                       sessionLog.show(await api("/api/auth/logout", { method: "POST", body: {} }), "Sign out", "you are signed out.");
+                      location.assign("/login");
                     }, { kind: "quiet", sm: true }),
                   ),
-                  sessionLog.node),
+                  sessionLog.node,
+                  h("div.sectionhead", null, h("h3", { text: "Change the password" })),
+                  h("div.field", null, h("label", { for: "pwCurrent", text: "Current password" }), currentPw),
+                  h("div.field", null, h("label", { for: "pwNext", text: "New password, at least 12 characters" }), nextPw),
+                  h("div.actions", null,
+                    button("Change password", async () => {
+                      pwLog.show(await api("/api/auth/password", { method: "POST", body: { current: currentPw.value, next: nextPw.value } }), "Password change", "the password is changed and every other device is signed out.");
+                      currentPw.value = ""; nextPw.value = "";
+                    }, { kind: "ghost", sm: true })),
+                  pwLog.node),
           )),
       ),
     );

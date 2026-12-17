@@ -35,29 +35,37 @@ This matters more than the list above, so it is not buried:
   nothing to phone home to. The one thing it adds to outside traffic is a
   Bybit broker ID: every request to Bybit carries the header
   `X-Referer: Jf000991`, which credits that trading volume to the project's
-  Bybit broker account. It sends no keys, account data or usage data.
+  Bybit broker account. Bitget and BloFin have broker slots in
+  `server/src/exchange-brokers.ts`; they are empty today, so nothing is sent,
+  and any ID filled in there will be listed here. It sends no keys, account
+  data or usage data.
 - **No hosted services.** There is no earn screen, marketplace, AI credits,
   community strategy gallery or support chat, because each would need a hosted
   service. Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
-- **Order adapters exist, but the bot cannot manage a trade yet.** The server
-  has signed order adapters for Binance, Bitget, Bitunix, WEEX, BloFin and
-  Aster, and the terminal order route sends real orders to them. Bybit is listed
-  but has no order adapter. When the bot loop is switched on (`CURRENTS_TICK_MS`) it
+- **Manual trading works on Bybit only.** Connect a Bybit Demo or Bybit
+  account on the Accounts screen; the key is checked with Bybit first, and a
+  key that can withdraw is refused. The Terminal previews every order before
+  it is sent, sets leverage, and attaches a stop and target to the position.
+  Positions can be closed, halved or have their stop changed. Orders and
+  account connections are state machines with named states and allowed moves
+  (`server/src/trading/lifecycle.ts`), and every order is written to
+  `data/manual-orders.json` before it is sent, so a lost answer is looked up
+  rather than sent twice. The other exchanges have signed order adapters but
+  are not offered for connecting yet.
+- **The bot cannot manage a trade yet.** When the bot loop is switched on (`CURRENTS_TICK_MS`) it
   can open positions, but it does not yet place a stop-loss or take-profit, set
   leverage or margin mode, or close what it opened. Do not run the bot loop
   with real keys.
 - **Partial persistence.** Settings, deal books, pending submits, protective
   orders and the encrypted key store are written to `data/` and survive a
   restart. Bots and several saves are not implemented and say so.
-- **No sessions and no public mode.** A loopback install is local and
-  unauthenticated, and refuses to start on any address other than
-  127.0.0.1, ::1 or localhost. Browser requests are accepted only from the
-  desk's own page: the Host, Origin and Sec-Fetch-Site headers are the only
-  protection, so do not expose the port through a tunnel or proxy. Public mode
-  refuses to start, because answering 401s without a session store would look
-  finished and be wrong.
+- **Two ways to run it.** Installed for one computer, it listens only on
+  127.0.0.1 with no sign-in, and refuses any other address. Installed as a
+  server (`--server`, or Docker), it needs a password for every page and call;
+  see "Run it on a server" in the root README and `server/src/http/auth.ts`.
+  Either way, browser requests are accepted only from the desk's own page.
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
 - **Little live data behind the screens.** The market feeds are off unless
@@ -70,48 +78,60 @@ open.
 
 ## Requirements
 
-- Node 22.13 or newer with built-in SQLite. The server runs directly from source without `node_modules`.
-- Go 1.22 or newer, only if you want to build the engine.
-- Linux or macOS for `install.sh`; Windows for `install.ps1`.
+- To install: nothing. The installer uses Node 22.13 or newer if you have it and
+  otherwise downloads Node 22 into the install folder. Each release archive
+  carries a prebuilt engine for its system, so Go is not needed.
+- To develop: Node 22.13 or newer with built-in SQLite, and Go 1.24 or newer to
+  build the engine.
 
 ## Install
 
+See "Install" in the [root README](../README.md) for the one-line install on
+macOS, Linux and Windows. From a release archive or a checkout:
+
 ```sh
-cd rebuild
-./install.sh                    # ~/.local/share/currents-desk, user systemd unit, health check
-./install.sh --prefix /opt/currents-desk   # somewhere else
+./install.sh                    # ~/.local/share/currents-desk, starts at login, health check
+./install.sh --prefix DIR       # somewhere else
 ./install.sh --port 8790        # choose the port
-./install.sh --no-service       # files only, no unit
-./install.sh --uninstall        # stop, remove the unit, keep the data directory
+./install.sh --no-service       # files only; start it with: currents-desk start
+./install.sh --at-boot          # Linux: also start at boot, keep running after logout
+./install.sh --uninstall        # stop and remove the program, keep the data folder
 ```
 
-On Windows:
-
 ```powershell
-cd rebuild
-./install.ps1                   # %LOCALAPPDATA%\currents-desk, scheduled task at logon
+./install.ps1                   # %LOCALAPPDATA%\currents-desk, hidden task at logon
 ./install.ps1 -Port 8790
 ./install.ps1 -NoTask
 ./install.ps1 -Uninstall
 ```
 
-The installer checks for Node before it writes anything, stages the files and
-renames them into place, keeps the previous tree until the new one answers
-`/api/health`, and puts it back if it does not. Running it twice is a repair.
-`--uninstall` keeps `data/` and says so. The default user unit is
-`currents-desk.service` and the default Windows logon task is `currents-desk`.
-The brand and display name can be overridden locally with `CURRENTS_BRAND` and
-`CURRENTS_DISPLAY_NAME`, though existing installs and guides use the default
-`currents-desk` slug.
+How it starts at login: a launchd agent (`com.currents.desk`) on macOS, a
+systemd user service (`currents-desk.service`) on Linux, a scheduled task
+(`currents-desk`) on Windows. Where none is available (a container, WSL without
+systemd) it runs in the background and `currents-desk start` starts it again.
 
-Build the engine first if you want it installed beside the server:
+The installer stages the new files beside the old ones, swaps them, keeps the
+previous copy until the new one answers `/api/health`, and puts it back if it
+does not. Running it twice is a repair. It writes `desk.env` (port, paths) in
+the install folder and, once, `data/install.secret`, the random secret that
+seals your exchange keys on disk; keep it with the data, because keys saved
+under one secret cannot be opened with another. An earlier `data/state.json`
+is renamed to `data/desk.json`.
 
-```sh
-cd rebuild/engine
-CGO_ENABLED=0 go build -o currents-engine .
-```
+The double-click installers in `rebuild/packaging/` wrap the same files and the
+same `install.sh`/`install.ps1`: the Mac app and the Linux menu entry run
+`packaging/launcher.sh`, which sets the desk up for whoever opens it (and again
+when a newer package is installed) and then opens it; the Windows setup
+(Inno Setup, per user) runs `install.ps1` and adds Start menu shortcuts and an
+entry in Settings > Apps. To sign them later, set `MAC_SIGN_IDENTITY` for
+`packaging/mac/build-app.sh` and pass `/DSignTool=…` to the Inno Setup compiler.
 
-Without it the server still runs; anything that would need a decision refuses.
+Releases are built by `rebuild/release.sh` (every system and processor from one
+Linux machine, since the engine is pure Go) and published by
+`.github/workflows/release.yml` when a `v*` tag is pushed, as a draft that a
+maintainer publishes by hand. Every release is installed and uninstalled on
+Linux, macOS and Windows by `.github/workflows/install-test.yml` first, and the
+same test runs on every pull request.
 
 ## Run it from a checkout
 
@@ -131,10 +151,10 @@ combination stops the process with a sentence rather than half working.
 | `PORT` | `8790` | listen port |
 | `HOST` | `127.0.0.1` | listen address |
 | `CURRENTS_DATA` | `./data/desk.json` | state file location |
-| `CURRENTS_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
+| `CURRENTS_PUBLIC_ORIGIN` | unset | the address people open (`https://desk.example.com`); turns on server mode with sign-in |
 | `CURRENTS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
-| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | must be set together |
+| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `currents-desk password` instead |
+| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
 | `CURRENTS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
 | `CURRENTS_VERSION` | `0.1.0` | the version the health route reports |
 

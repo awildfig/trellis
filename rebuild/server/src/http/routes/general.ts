@@ -8,8 +8,11 @@
  */
 
 import type { Config } from "../../env.ts";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { extname, resolve, sep } from "node:path";
 import { json, type RequestContext, type Response, text } from "../pipeline.ts";
+import { sessionAnswer } from "../auth.ts";
 import { accounts as accountsOf, primaryContext, type Settings } from "../../state/store.ts";
 import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
@@ -39,6 +42,7 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
     features: {
       bands: bandsEnabled(),
       botTrading: botTradingReady,
+      manualTrading: true,
       hedge: false,
       grids: false,
       strategyBuilder: false,
@@ -47,13 +51,21 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
   });
 }
 
-export function session(_ctx: RequestContext, deps: RouteDeps): Response {
-  // A loopback-only install has no login at all, and says so
-  // rather than pretending somebody is signed in.
-  if (deps.config.mode === "loopback") {
-    return json(200, { authed: true, enabled: false, localOnly: true, ok: true });
+export function session(ctx: RequestContext, deps: RouteDeps): Response {
+  // A loopback-only install has no login at all, and says so rather than
+  // pretending somebody is signed in; a server install answers from its sessions.
+  return sessionAnswer(ctx, deps.config);
+}
+
+export function loginPage(_ctx: RequestContext, _deps: RouteDeps): Response {
+  for (const url of [new URL("../../../../ui/login.html", import.meta.url), new URL("../../../ui/login.html", import.meta.url)]) {
+    try {
+      return { status: 200, body: readFileSync(url, "utf8"), contentType: "text/html; charset=utf-8" };
+    } catch {
+      continue;
+    }
   }
-  return text(501, "session store not implemented");
+  return { status: 404, body: "not found", contentType: "" };
 }
 
 export function accounts(_ctx: RequestContext, deps: RouteDeps): Response {
@@ -138,5 +150,52 @@ export function uiDocument(_ctx: RequestContext, _deps: RouteDeps): Response {
     }
   }
   return { status: 404, body: "not found", contentType: "" };
+}
+
+const ASSET_TYPES: Record<string, string> = {
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+/**
+ * Files under `ui/assets/`: the self-hosted fonts and the mark. Only known file
+ * types are served, and the resolved path must stay inside the assets folder, so
+ * `..` or an encoded separator cannot reach anything else on the machine.
+ */
+export function uiAsset(ctx: RequestContext, _deps: RouteDeps): Response {
+  const notFound: Response = { status: 404, body: "not found", contentType: "" };
+  let relative: string;
+  try {
+    relative = decodeURIComponent(ctx.url.pathname.slice("/assets/".length));
+  } catch {
+    return notFound;
+  }
+  const type = ASSET_TYPES[extname(relative).toLowerCase()];
+  if (!type || relative.includes("\0")) return notFound;
+  const roots = [
+    new URL("../../../../ui/assets/", import.meta.url),
+    new URL("../../../ui/assets/", import.meta.url),
+  ];
+  for (const url of roots) {
+    const root = fileURLToPath(url);
+    const target = resolve(root, relative);
+    if (!target.startsWith(root.endsWith(sep) ? root : root + sep)) return notFound;
+    try {
+      if (!statSync(target).isFile()) continue;
+      return {
+        status: 200,
+        body: readFileSync(target),
+        contentType: type,
+        // Fonts never change within a version; let the browser keep them.
+        headers: { "cache-control": "public, max-age=86400" },
+      };
+    } catch {
+      continue;
+    }
+  }
+  return notFound;
 }
 

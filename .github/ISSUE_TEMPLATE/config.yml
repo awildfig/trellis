@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/awildfig/trellis/security/advisories/new
+    about: Anything that could expose keys or funds. Please do not open a public issue.

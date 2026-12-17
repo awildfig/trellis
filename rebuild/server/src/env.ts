@@ -76,6 +76,11 @@ export function loadConfig(): Config {
   }
 
   const mode: Mode = publicOrigin || hasCredential ? "public" : "loopback";
+  if (mode === "public" && !publicOrigin) {
+    throw new Error(
+      "server mode needs CURRENTS_PUBLIC_ORIGIN, the address people open in their browser (for example https://desk.example.com)",
+    );
+  }
   const host = env("HOST") || DEFAULT_HOST;
   if (mode === "loopback" && !["127.0.0.1", "::1", "localhost"].includes(host.replace(/^\[|\]$/g, "").toLowerCase())) {
     throw new Error(

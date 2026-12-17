@@ -54,6 +54,10 @@ import {
   type ProtectionIntent,
   type ProtectionRead,
   type Side,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -159,7 +163,18 @@ export class BinanceVenue implements VenueAdapter {
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
   };
+  readonly protectionStyle = "order" as const;
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
+  readonly demo: boolean;
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -169,12 +184,19 @@ export class BinanceVenue implements VenueAdapter {
   private readonly rules = new Map<string, ExchangeRule>();
   private readonly instrumentRows: Instrument[] = [];
   private infoAt = 0;
+  private readonly spotBaseUrl: string;
+  private readonly fetchFn: FetchLike | undefined;
+  private readonly timeoutMs: number | undefined;
   private loading: Promise<void> | null = null;
 
   constructor(apiKey: string, apiSecret: string, options: BinanceOptions = {}) {
     if (!apiKey || !apiSecret) throw new VenueRefusal("binance: apiKey and apiSecret are required");
     this.apiKey = apiKey;
     this.apiSecret = apiSecret;
+    this.demo = options.demo === true;
+    this.spotBaseUrl = options.baseUrl ?? "https://api.binance.com";
+    this.fetchFn = options.fetch;
+    this.timeoutMs = options.timeoutMs;
     this.recvWindowMs = clampRecvWindow(options.recvWindowMs);
     this.clock = new VenueClock(options.now ?? Date.now);
     this.transport = new Transport({
@@ -826,6 +848,129 @@ export class BinanceVenue implements VenueAdapter {
     } catch (error) {
       if (error instanceof VenueHttpError && error.code === "-2013") return null;
       throw error;
+    }
+  }
+
+  /* ------------------------------------------------------ account setup */
+
+  /** Non-GET errors arrive as VenueSubmitError; this reads the exchange code from either shape. */
+  private static codeOf(error: unknown): string {
+    const cause = error instanceof VenueSubmitError ? error.cause : error;
+    return cause instanceof VenueHttpError ? String(cause.code ?? "") : "";
+  }
+
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    if (!Number.isInteger(leverage) || leverage < 1 || leverage > 125) {
+      throw new VenueRefusal(`binance: leverage must be a whole number from 1 to 125, not ${leverage}`);
+    }
+    const row = rowOf(await this.call("POST", "/fapi/v1/leverage", { symbol, leverage }));
+    if (asNumber(row.leverage) !== leverage || (row.symbol !== undefined && row.symbol !== symbol)) {
+      throw new VenueOrderUnreadable(`binance: leverage answer did not confirm ${leverage}x on ${symbol}`);
+    }
+  }
+
+  private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
+    try {
+      await this.call("POST", "/fapi/v1/marginType", { symbol, marginType: mode === "isolated" ? "ISOLATED" : "CROSSED" });
+    } catch (error) {
+      // -4046: "No need to change margin type." The account already has it.
+      if (BinanceVenue.codeOf(error) !== "-4046") throw error;
+    }
+  }
+
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    try {
+      await this.call("POST", "/fapi/v1/positionSide/dual", { dualSidePosition: mode === "hedge" ? "true" : "false" });
+    } catch (error) {
+      // -4059: "No need to change position side."
+      if (BinanceVenue.codeOf(error) !== "-4059") throw error;
+    }
+    const now = await this.accountPositionMode();
+    if (now !== mode) throw new VenueOrderUnreadable(`binance: position mode reads ${now} after asking for ${mode}`);
+  }
+
+  /**
+   * Key permissions live on the spot host (`/sapi/v1/account/apiRestrictions`).
+   * Binance's futures demo has no such read, and a demo key cannot move real
+   * money, so demo answers "cannot withdraw" with a note saying why.
+   */
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    await this.balances();
+    if (this.demo) {
+      return { canRead: true, canTrade: true, canWithdraw: false, notes: ["Practice key: it cannot move real money"] };
+    }
+    const transport = new Transport({ venue: "binance", baseUrl: this.spotBaseUrl, fetch: this.fetchFn, timeoutMs: this.timeoutMs });
+    const query = binanceSignedQuery({
+      params: {}, secret: this.apiSecret, timestamp: this.clock.signingNow(), recvWindowMs: this.recvWindowMs,
+    });
+    const answer = await transport.json({
+      method: "GET", path: "/sapi/v1/account/apiRestrictions", query, headers: { "X-MBX-APIKEY": this.apiKey },
+    });
+    const row = rowOf(answer.body);
+    if (!isSuccessStatus(answer.status) || typeof row.enableWithdrawals !== "boolean") {
+      return { canRead: true, canTrade: null, canWithdraw: null, notes: ["Binance did not say what this key may do"] };
+    }
+    const notes: string[] = [];
+    if (row.ipRestrict === true) notes.push("Limited to listed IP addresses");
+    return {
+      canRead: row.enableReading !== false,
+      canTrade: row.enableFutures === true,
+      canWithdraw: row.enableWithdrawals === true,
+      notes,
+    };
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    const params = symbol ? { symbol } : {};
+    const [plain, algo] = await Promise.all([
+      this.call("GET", "/fapi/v1/openOrders", params),
+      this.call("GET", "/fapi/v1/openAlgoOrders", params),
+    ]);
+    if (!Array.isArray(plain) || !Array.isArray(algo)) throw new Error("binance: open orders response is unreadable");
+    const leg = (value: unknown): PositionSide | null =>
+      value === "LONG" ? "long" : value === "SHORT" ? "short" : null;
+    const orders: OpenOrder[] = [];
+    for (const raw of plain) {
+      const row = rowOf(raw);
+      orders.push({
+        symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: asText(row.clientOrderId),
+        side: row.side === "SELL" ? "sell" : "buy", positionSide: leg(row.positionSide), type: asText(row.type),
+        qty: firstNumber(row, ["origQty"], 0), price: asNumber(row.price) || null,
+        triggerPrice: asNumber(row.stopPrice) || null, reduceOnly: row.reduceOnly === true || row.closePosition === true,
+        conditional: false,
+      });
+    }
+    for (const raw of algo) {
+      const row = rowOf(raw);
+      orders.push({
+        symbol: asText(row.symbol), orderId: asText(row.algoId), clientId: asText(row.clientAlgoId),
+        side: row.side === "SELL" ? "sell" : "buy", positionSide: leg(row.positionSide), type: asText(row.orderType),
+        qty: firstNumber(row, ["quantity"], 0), price: asNumber(row.price) || null,
+        triggerPrice: asNumber(row.triggerPrice) || null,
+        reduceOnly: row.reduceOnly === true || row.closePosition === true, conditional: true,
+      });
+    }
+    return orders;
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    await this.call("DELETE", "/fapi/v1/allOpenOrders", { symbol });
+    await this.call("DELETE", "/fapi/v1/algoOpenOrders", { symbol });
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`binance: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    if (!binanceId(identity.algoId)) throw new VenueRefusal("binance: protection identity is unreadable");
+    try {
+      await this.call("DELETE", ALGO_ORDER, { algoId: identity.algoId });
+    } catch (error) {
+      // -2011 "Unknown order": already gone. The read below decides.
+      if (BinanceVenue.codeOf(error) !== "-2011") throw error;
+    }
+    const after = await this.readProtection(intent, identity);
+    if (after && (after.state.status === "resting" || after.state.status === "partial")) {
+      throw new Error(`binance: stop ${intent.clientId} is still live after cancel`);
     }
   }
 
