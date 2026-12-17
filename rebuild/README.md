@@ -37,7 +37,10 @@ This matters more than the list above, so it is not buried:
 - **No licence of any kind.** Currents Desk is free and open source. There is
   no trial lock, signed lease, attestation, licence route or exit-only mode, in
   the engine, the server or the interface. There is nothing to activate and
-  nothing to phone home to.
+  nothing to phone home to. The one thing it adds to outside traffic is a
+  Bybit broker ID: every request to Bybit carries the header
+  `X-Referer: Jf000991`, which credits that trading volume to the project's
+  Bybit broker account. It sends no keys, account data or usage data.
 - **No paid-hub screens.** Earn, Marketplace, AI credits, the community
   strategy gallery and support chat depended on a vendor hub and are removed.
   Help points to the project's issue tracker instead.
