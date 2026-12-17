@@ -148,6 +148,60 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .pickdetail .sectionhead{margin:4px 0 0}
 .checks li{display:flex;gap:10px;align-items:baseline}
 .formgrid.one{grid-template-columns:minmax(0,360px)}
+.builder{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:16px;align-items:start}
+.bbform{display:grid;gap:0;background:var(--white);border:1px solid var(--line-card);min-width:0}
+.bbgroup{padding:14px 20px 16px;border-top:1px solid var(--line-quiet);min-width:0}
+.bbgroup:first-child{border-top:0;background:var(--paper-inset)}
+.bbhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 10px}
+.bbhead h3{margin:0;font-size:16px;font-weight:600;color:var(--ink)}
+.bbform .formgrid{gap:12px 20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.field.bb[hidden]{display:none}
+.bbform .seg{display:flex;width:100%}
+.bbform .seg button{flex:1 1 auto;padding:0 8px;white-space:nowrap}
+@media (max-width:1240px){.bbform .formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.bbform .formgrid{grid-template-columns:minmax(0,1fr)}}
+.bbmore{margin-top:10px}
+.bbmore summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--sky-deep);padding:2px 0}
+.bbmore[open] summary{margin-bottom:10px}
+.field.bb .err{font-size:13px;line-height:1.4;color:var(--loss);font-weight:500}
+.field.bb .err:empty{display:none}
+.field.bb.bad input,.field.bb.bad select{border-color:var(--loss);background:var(--loss-pale)}
+.field .lbl{font-size:14px;font-weight:500;color:var(--ink)}
+.inunit{display:flex;min-width:0}
+.inunit input{flex:1;min-width:0}
+.inunit .u{display:flex;align-items:center;padding:0 10px;border:1px solid var(--line-input);border-left:0;background:var(--paper-inset);font-size:13px;color:var(--muted);white-space:nowrap}
+.seg.presets button{min-width:88px}
+.bbside{position:sticky;top:76px;display:grid;gap:12px;align-content:start;min-width:0}
+.bbside .botfacts{gap:10px 24px}
+.bbside .bfact.lead .v{font-size:36px}
+.bbside .bfact .v{font-size:20px}
+.bbsay{margin:0 0 10px;padding-left:18px;display:grid;gap:4px;font-size:14px;line-height:1.45;color:var(--ink-soft)}
+.bbactions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.checks li .k{font-size:13px}
+.startergrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:stretch}
+.card.starter{display:flex;flex-direction:column}
+.card.starter .cardbody{display:flex;flex-direction:column;gap:10px;flex:1}
+.card.starter .starterresult{flex:1}
+.card.starter .botfacts{gap:8px 20px;margin-bottom:8px}
+.card.starter .bfact.lead .v{font-size:32px}
+.card.starter .bfact .v{font-size:18px}
+.sectionhead h2{margin:0;font-size:22px}
+.journey{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line-card);background:var(--white);margin:0;padding:0;list-style:none;counter-reset:step}
+.journey li{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:12px 14px;border-right:1px solid var(--line-card);counter-increment:step;min-width:0}
+.journey li:last-child{border-right:0}
+.journey li::before{content:counter(step);grid-row:span 2;display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line-input);font-family:var(--font-num);font-size:13px;font-weight:600;color:var(--muted)}
+.journey li.done::before{content:"\2713";background:var(--ink);border-color:var(--ink);color:var(--white)}
+.journey li.now{background:var(--sky-pale)}
+.journey li.now::before{border-color:var(--sky-deep);color:var(--sky-deep)}
+.journey li.now::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--sky-deep)}
+.journey strong{font-size:14px;font-weight:600;color:var(--ink);line-height:1.3}
+.journey .k{font-size:13px;color:var(--muted);line-height:1.4}
+.journey a{color:inherit}
+.nextstep{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line-card);border-left:3px solid var(--sky-deep);background:var(--white)}
+.nextstep .k{color:var(--muted);font-size:13px}
+@media (max-width:900px){.journey{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.journey li:nth-child(2){border-right:0}.journey li:nth-child(-n+2){border-bottom:1px solid var(--line-card)}}
+.checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;line-height:1.45}
+@media (max-width:1000px){.builder{grid-template-columns:minmax(0,1fr)}.bbside{position:static}}
 @media (max-width:900px){.pickgrid{grid-template-columns:minmax(0,1fr)}.pick{border-right:0;border-bottom:1px solid var(--line-card)}}
 .searchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .searchbar label{font-size:13px;font-weight:500;color:var(--muted)}
@@ -637,6 +691,7 @@ const TONE_WORD = { bad: "Not working", warn: "Not available" };
  * comma and an all-caps chip goes to sentence case. The words themselves are not changed.
  */
 const BOT_KINDS = {
+  averaging: "Averaging bot",
   "liq-scalper": "Liquidation scalper",
   "tv-signal": "TradingView signals",
   "hedge-attach": "Hedge",
@@ -1958,9 +2013,16 @@ screen({
       return;
     }
     const d = state.data;
-    const bots = globalThis.DESK.registrations(d.bots, d.ctx);
-    const outcome = log();
     const W = globalThis.DESK;
+    // Only bots that can be set up here are listed; the rest arrive as each kind is finished.
+    const bots = W.registrations(d.bots, d.ctx).filter((bot) => bot.type === "liq-scalper" && bot.created);
+    const averaging = await api(`/api/bots/averaging?ctx=${encodeURIComponent(d.ctx)}&results=0`);
+    if (averaging.ok && averaging.data) {
+      for (const bot of averaging.data.bots) {
+        bots.push({ id: bot.id, name: bot.name, type: "averaging", created: true, enabled: bot.enabled, running: false /* no averaging runtime yet */, state: bot.state, side: { label: bot.settings.side } });
+      }
+    }
+    const outcome = log();
 
     const send = async (what, path, body, okText) => {
       const result = await api(path, { method: "POST", body });
@@ -2014,7 +2076,7 @@ screen({
           { k: "side", label: "Direction", get: (bot) => W.sideLabel(bot.side) },
           { k: "act", label: "", get: (bot) => h("span.rowacts", null,
               bot.created
-                ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
+                ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", bot.type === "averaging" ? "/api/bots/averaging/update" : "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
                 : h("a.btn.ghost.sm", { href: `#/bots/${bot.id}`, text: "Set up" }),
               h("a.btn.quiet.sm", { href: `#/bots/${bot.id}`, text: "Open" })) },
         ],
@@ -2073,113 +2135,403 @@ screen({
 </script>
 
 <script type="module" data-screen="create">
-const { h, api, card, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.DESK;
+const { h, api, card, badge, refusal, empty, button, log, fmt, screen, needContext, strip } = globalThis.DESK;
 
-const TYPES = [
-  { type: "liq-scalper", name: "Liq Scalper", label: "Liquidation scalper", note: "Trades against a burst of liquidations once it slows, then manages the trade with averaging, targets and a stop." },
-  { type: "tv-signal", name: "TV Signal", label: "TradingView signal bot", note: "A TradingView alert opens the trade. The desk then manages averaging, targets and the stop." },
-  { type: "hedge-attach", name: "Hedge Bot", label: "Hedge bot", note: "Hedges a position on the exchange, including ones you opened by hand." },
-  { type: "grid", name: "Grid", label: "Grid bot", note: "Places buy and sell orders at set steps inside a price range." },
-  { type: "strategy-builder", name: "Strategy Builder", label: "Strategy builder bot", note: "Opens trades when the indicator rules you build are all true." },
-  { type: "manual", name: "Manual Bot", label: "Manual trade manager", note: "Looks after positions you opened on the exchange yourself: averaging, targets and stops." },
-  { type: "opt-liq", name: "Optimized Liquidation", label: "Liquidation band bot", note: "Enters around the price bands where liquidations cluster. The desk sets it up for you rather than from a fixed template." },
-];
+/**
+ * The bot builder, shared by "Create a bot" and a bot's own page.
+ *
+ * The form is drawn from GET /api/bots/builder (labels, help, limits, groups),
+ * and every change is checked by POST /api/bots/preflight, which also answers
+ * the "What this means" figures. The page never computes risk itself, so the
+ * figures here are the ones the server enforces.
+ */
+function getPath(source, path) {
+  return path.split(".").reduce((node, key) => (node && typeof node === "object" ? node[key] : undefined), source);
+}
+function setPath(target, path, value) {
+  const keys = path.split(".");
+  let node = target;
+  for (const key of keys.slice(0, -1)) node = (node[key] = node[key] && typeof node[key] === "object" && !Array.isArray(node[key]) ? node[key] : {});
+  node[keys[keys.length - 1]] = value;
+}
+const money = (value) => (Number.isFinite(Number(value)) ? fmt.usdt(value).replace(" USDT", "") : "Not read");
 
-const HOW = {
-  "liq-scalper": ["After a wave of liquidations slows", "Averaging orders, take profit and stop loss", "A liquidation feed for the market"],
-  "tv-signal": ["When your TradingView alert fires", "Averaging orders, take profit and stop loss", "A TradingView alert pointed at this desk"],
-  "hedge-attach": ["Against a position you already hold", "The hedge size and its stops", "A Bybit futures account"],
-  "grid": ["At set steps inside a price range", "Buy and sell orders across the range", "A price range you choose"],
-  "strategy-builder": ["When all your indicator rules are true", "Averaging orders, take profit and stop loss", "Rules made in the Strategy builder"],
-  "manual": ["Never: you open trades yourself", "Averaging orders, take profit and stop loss", "Positions you open on the exchange"],
-  "opt-liq": ["Around price bands where liquidations cluster", "Averaging orders, take profit and stop loss", "Liquidation history for each pair"],
+/** A backfilled result as figures: what the bot would have done on real prices. */
+function backfillFigures(r) {
+  const pct = (v) => `${v > 0 ? "+" : ""}${fmt.num(v)}%`;
+  const day = (t) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(t));
+  return h("div", null,
+    strip([
+      { k: `Last ${Math.round(r.days)} days`, v: pct(r.returnPct), tone: r.returnPct >= 0 ? "up" : "down", lead: true },
+      { k: "A month, on average", v: pct(r.monthlyPct), tone: r.monthlyPct >= 0 ? "up" : "down" },
+      { k: "Trades closed", v: fmt.int(r.trades), d: r.liquidations ? `${r.liquidations} force-closed` : r.stops ? `${r.stops} stopped out` : "all at target" },
+      { k: "Deepest dip", v: `-${fmt.num(r.maxDrawdownPct)}%`, tone: "down", d: `most orders used: ${r.mostOrdersUsed}` },
+    ]),
+    h("p.hint", { text: `${day(r.from)} to ${day(r.to)}, ${r.candleMinutes}-minute candles, fees included, funding not counted.${r.openAtEnd ? ` A trade was still open at the end, ${pct(r.openAtEnd.resultPct)} on its balance.` : ""} Traded about ${fmt.int(r.volumePer1000)} for every 1,000 of balance. Past prices do not promise future results.` }));
+}
+globalThis.DESK.backfillFigures = backfillFigures;
+
+const KINDS = {
+  "liq-scalper": { check: "/api/bots/preflight", create: "/api/bots/create", update: "/api/bots/update", name: "Liquidation scalper" },
+  averaging: { check: "/api/bots/averaging/check", create: "/api/bots/averaging/create", update: "/api/bots/averaging/update", name: "Averaging bot" },
 };
+
+function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "liq-scalper", start }) {
+  const K = KINDS[kind];
+  const presets = doc.presets || [];
+  let settings = structuredClone(mode === "edit" && bot ? bot.settings : start || (presets[0] && presets[0].settings) || doc.defaults);
+  let preset = mode === "edit" || !presets.length ? null : presets[0].id;
+  let dirty = false;
+  let lastCheck = null;
+  const outcome = log();
+  const inputs = new Map();
+  const errors = new Map();
+  const rows = new Map();
+
+  const nameInput = h("input", { id: "botName", type: "text", maxlength: "48", value: (bot && bot.name) || (kind === "averaging" ? `${settings.symbol || "New"} averager` : K.name), spellcheck: "false" });
+  nameInput.addEventListener("input", () => { dirty = true; markDirty(); });
+
+  const fieldNode = (field) => {
+    const id = "bb-" + field.path.replace(/\./g, "-");
+    const err = h("span.err", { id: id + "-err", role: "alert" });
+    errors.set(field.path, err);
+    let input;
+    const value = getPath(settings, field.path);
+    if (field.kind === "select" && field.options.length <= 3) {
+      input = h("div.seg", { role: "group", "aria-label": field.label, id });
+      for (const option of field.options) {
+        const b = h("button", { type: "button", text: option.label, "aria-pressed": String(option.value === value), data: { value: option.value } });
+        b.addEventListener("click", () => {
+          for (const other of input.children) other.setAttribute("aria-pressed", String(other === b));
+          change(field, option.value);
+        });
+        input.append(b);
+      }
+      input.read = () => { const on = [...input.children].find((b) => b.getAttribute("aria-pressed") === "true"); return on ? on.dataset.value : value; };
+      input.write = (v) => { for (const b of input.children) b.setAttribute("aria-pressed", String(b.dataset.value === v)); };
+    } else if (field.kind === "select") {
+      input = h("select", { id }, field.options.map((option) => h("option", { value: option.value, text: option.label })));
+      input.value = String(value ?? "");
+      input.addEventListener("change", () => change(field, input.value));
+      input.read = () => input.value;
+      input.write = (v) => { input.value = String(v ?? ""); };
+    } else {
+      const isList = field.kind === "pairs" || field.kind === "levels" || field.kind === "pair";
+      input = h("input", {
+        id, type: isList ? "text" : "number", inputmode: isList ? null : "decimal",
+        min: field.min, max: field.max, step: field.step ?? "any", spellcheck: "false",
+        placeholder: field.kind === "pairs" ? "BTCUSDT, ETHUSDT" : field.kind === "pair" ? "SOLUSDT" : null,
+        "aria-describedby": id + "-help " + id + "-err",
+      });
+      const show = (v) => (Array.isArray(v) ? v.join(", ") : v ?? "");
+      input.value = show(value);
+      input.addEventListener("input", () => change(field, input.value));
+      input.read = () => input.value;
+      input.write = (v) => { input.value = show(v); };
+    }
+    inputs.set(field.path, input);
+    const unit = field.unit && field.kind !== "select" ? h("span.inunit", null, input, h("span.u", { text: field.unit })) : input;
+    const row = h("div.field.bb", { data: { path: field.path } },
+      h("label", { for: id, text: field.label }),
+      unit,
+      h("span.help", { id: id + "-help", text: field.help }),
+      err);
+    rows.set(field.path, row);
+    return row;
+  };
+
+  const groups = doc.groups.map((group) => {
+    const fields = doc.fields.filter((field) => field.group === group.id);
+    const main = fields.filter((field) => !field.advanced);
+    const more = fields.filter((field) => field.advanced);
+    return h("section.bbgroup", { data: { group: group.id } },
+      h("div.bbhead", null, h("h3", { text: group.title }), h("p.hint", { text: group.intro })),
+      h("div.formgrid", null, main.map(fieldNode)),
+      more.length ? h("details.bbmore", null, h("summary", { text: "More settings" }), h("div.formgrid", null, more.map(fieldNode))) : null);
+  });
+
+  const visible = (field) => !field.when || field.when.is.map(String).includes(String(getPath(settings, field.when.path)));
+  const applyVisibility = () => {
+    for (const field of doc.fields) {
+      const row = rows.get(field.path);
+      if (row) row.hidden = !visible(field);
+    }
+  };
+
+  const presetBar = mode === "edit" || !presets.length ? null : h("div.seg.presets", { role: "group", "aria-label": "Starting point" },
+    presets.map((item) => {
+      const b = h("button", { type: "button", "aria-pressed": String(item.id === preset), title: item.note },
+        h("strong", { text: item.name }));
+      b.addEventListener("click", () => {
+        preset = item.id;
+        settings = structuredClone(item.settings);
+        for (const other of presetBar.children) other.setAttribute("aria-pressed", String(other === b));
+        presetNote.textContent = item.note;
+        for (const field of doc.fields) inputs.get(field.path)?.write(getPath(settings, field.path));
+        applyVisibility();
+        schedule();
+      });
+      return b;
+    }));
+  const presetNote = h("p.hint", { text: presetBar ? presets[0].note : "" });
+
+  function change(field, raw) {
+    setPath(settings, field.path, raw);
+    dirty = true;
+    markDirty();
+    applyVisibility();
+    schedule();
+  }
+
+  // The side panel.
+  const figures = h("div");
+  const sentences = h("ul.bbsay");
+  const checkList = h("ul.list.checks");
+  const status = h("span.k", { "aria-live": "polite" });
+  const primary = button(mode === "edit" ? "Save changes" : "Create bot", () => save(), { kind: "primary" });
+  const discard = mode === "edit" ? button("Discard changes", () => globalThis.DESK.route(), { kind: "quiet", sm: true }) : null;
+  const markDirty = () => { if (mode === "edit") status.textContent = dirty ? "Unsaved changes" : ""; };
+
+  let timer = null;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(check, 220);
+  }
+
+  async function check() {
+    const result = await api(K.check, { method: "POST", body: { ctx, preset, settings } });
+    if (!result.ok || !result.data) {
+      checkList.replaceChildren(refusal(result, "Check"));
+      return;
+    }
+    lastCheck = result.data;
+    const s = result.data.summary;
+    figures.replaceChildren(kind === "averaging"
+      ? strip([
+          { k: "Orders your balance pays for", v: `${s.ordersAffordable} of ${settings.orders}`, lead: true },
+          { k: "Reaches", v: `${s.deepestPct}%`, d: "below the first entry" },
+          { k: "Balance used", v: `${s.marginAllPct}%`, d: "if every order fills" },
+          { k: "Stop", v: s.hasStop ? `${settings.stopPct}%` : "Off", tone: s.hasStop ? "" : "down" },
+        ])
+      : strip([
+          { k: "Most you can lose, all trades", v: money(s.worstLossAllUsd), unit: "USDT", tone: "down", lead: true },
+          { k: "Per trade", v: money(s.worstLossPerTradeUsd), unit: "USDT", d: `if a full trade of ${money(s.fullTradeUsd)} USDT stops out` },
+          { k: "Balance in use", v: money(s.marginAllUsd), unit: "USDT", d: `${s.maxTrades} ${s.maxTrades === 1 ? "trade" : "trades"} at ${s.leverage}x` },
+          { k: "Forced close", v: `${s.forcedCloseDistancePct}%`, d: `stop at ${s.stopPct}%` },
+        ]));
+    sentences.replaceChildren(...s.sentences.map((line) => h("li", { text: line })));
+    const problems = new Map();
+    for (const problem of result.data.problems) if (!problems.has(problem.path)) problems.set(problem.path, problem.message);
+    for (const [path, node] of errors) {
+      const message = problems.get(path) || "";
+      node.textContent = message;
+      const input = inputs.get(path);
+      if (input) input.setAttribute("aria-invalid", String(Boolean(message)));
+      rows.get(path)?.classList.toggle("bad", Boolean(message));
+    }
+    // Settings first, then what is needed to switch on.
+    checkList.replaceChildren(...result.data.checks.map((item) => h("li", null,
+      badge(item.ok ? "Ready" : item.id === "settings" || item.id === "stop" ? "Fix" : "Needed", item.ok ? "good" : item.id === "settings" || item.id === "stop" ? "bad" : "warn"),
+      h("span", null, h("strong", { text: item.title }), h("span.k", { text: " " + item.detail }),
+        item.fix ? h("a", { href: item.fix.href, text: " " + item.fix.label }) : null))));
+    primary.disabled = result.data.problems.length > 0;
+  }
+
+  async function save() {
+    if (lastCheck && lastCheck.problems.length) {
+      outcome.notice("Fix the settings marked in the form first.");
+      return;
+    }
+    const name = nameInput.value.trim();
+    const result = mode === "edit"
+      ? await api(K.update, { method: "POST", body: { id: bot.id, ctx, name, settings } })
+      : await api(K.create, { method: "POST", body: { ctx, type: kind, name, preset, settings } });
+    outcome.show(result, mode === "edit" ? "Settings" : "New bot", mode === "edit" ? "saved." : "created. It stays switched off until you switch it on.");
+    if (result.ok) { dirty = false; markDirty(); onSaved && onSaved(result.data); }
+  }
+
+  applyVisibility();
+  check();
+
+  const form = h("div.bbform", null,
+    h("section.bbgroup", null,
+      h("div.formgrid", null,
+        h("div.field", null, h("label", { for: "botName", text: "Name" }), nameInput, h("span.help", { text: "Shown in My bots and on every trade it makes." })),
+        presetBar ? h("div.field", null, h("span.lbl", { text: "Start from" }), presetBar, presetNote) : null)),
+    groups);
+
+  const tested = h("div", { "aria-live": "polite" });
+  const testCard = kind === "averaging" ? card({ title: "Test on real prices", sub: `Replays these settings over the last ${(doc.history && doc.history.days) || 90} days of real ${(doc.history && doc.history.source) || "exchange"} prices.` },
+    tested,
+    h("div.actions", null, button("Run the test", async () => {
+      tested.replaceChildren(h("p.hint", { text: "Reading price history and replaying every candle..." }));
+      const res = await api("/api/bots/averaging/test", { method: "POST", body: { settings } });
+      tested.replaceChildren(res.ok && res.data && res.data.backfill && res.data.backfill.result
+        ? backfillFigures(res.data.backfill.result)
+        : refusal(res, "Test on real prices"));
+    }, { kind: "ghost", sm: true }))) : null;
+
+  const side = h("aside.bbside", null,
+    card({ title: "What this means", focal: true },
+      figures, sentences,
+      kind === "averaging" ? null : h("p.hint", { text: "Worst case assumes every averaging order filled and the stop filled at its price. A very fast market can fill a stop at a worse price." })),
+    testCard,
+    card({ title: mode === "edit" ? "Before it can switch on" : "Before it can trade" }, checkList),
+    h("div.bbactions", null, primary, discard, status),
+    outcome.node);
+
+  return h("div.builder", null, form, side);
+}
+globalThis.DESK.botBuilder = botBuilder;
+
+/**
+ * The four steps from an idea to a running bot, with where this bot is.
+ * `at` is the step in progress (1 to 4); steps before it are done.
+ */
+function botJourney(at) {
+  const steps = [
+    { title: "Pick an idea", sub: "A ready-made bot, or build your own." },
+    { title: "Set it up", sub: "Every setting says what it does. Bots are created switched off." },
+    { title: "Test it", sub: "Replay it on real prices and read what it can lose." },
+    { title: "Switch it on", sub: "Once every check passes, it trades on its own." },
+  ];
+  return h("ol.journey", { "aria-label": "From idea to running bot" }, steps.map((step, i) =>
+    h(`li${i + 1 < at ? ".done" : i + 1 === at ? ".now" : ""}`, i + 1 === at ? { "aria-current": "step" } : null,
+      h("strong", { text: step.title }),
+      h("span.k", { text: step.sub }))));
+}
+
+/** What a failing check needs, in words, with the place to do it. */
+const CHECK_FIX = {
+  account: { text: "Connect an exchange account", go: "Open Accounts", href: "#/accounts" },
+  settings: { text: "Fix the settings marked below", go: "Go to the settings", scroll: ".bbform" },
+  stop: { text: "Set a stop", go: "Go to the settings", scroll: ".bbform" },
+  market: { text: "Choose a pair that trades on this market", go: "Go to the settings", scroll: ".bbform" },
+};
+
+/** The single next thing to do before this bot can run, or null when ready. */
+function botNextStep(checks, enabled) {
+  if (enabled) return h("div.nextstep", null, badge("Running", "good"), h("span", { text: "Nothing to do. Pause it any time; an open trade is still looked after." }));
+  const missing = checks.filter((c) => !c.ok);
+  if (!missing.length) return h("div.nextstep", null, badge("Ready", "good"), h("span", { text: "Every check passes. Switch it on when you're ready." }));
+  const first = missing.find((c) => CHECK_FIX[c.id]) || missing[0];
+  const fix = CHECK_FIX[first.id];
+  const action = !fix ? null
+    : fix.href ? h("a.btn.sm", { href: fix.href, text: fix.go })
+    : button(fix.go, () => document.querySelector(fix.scroll)?.scrollIntoView({ behavior: "smooth", block: "start" }), { kind: "ghost", sm: true });
+  const waiting = missing.filter((c) => !CHECK_FIX[c.id]);
+  return h("div.nextstep", null,
+    badge("Next step", "warn"),
+    h("span", null, h("strong", { text: (fix ? fix.text : first.title) + ". " }), h("span.k", { text: first.detail })),
+    action,
+    waiting.length && fix ? h("span.k", { text: `Also needed before it can trade: ${waiting.map((c) => c.title.toLowerCase()).join("; ")}.` }) : null);
+}
+globalThis.DESK.botJourney = botJourney;
+globalThis.DESK.botNextStep = botNextStep;
 
 screen({
   id: "create", title: "Create a bot", group: "Trading",
   async render(root, g) {
     if (!needContext(root)) return;
+    const W = globalThis.DESK;
+    const [scalper, averaging] = await Promise.all([
+      api(`/api/bots/builder?ctx=${encodeURIComponent(g.ctx)}`),
+      api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`),
+    ]);
+    const hero = h("div.hero.compact", null,
+      h("div", null, h("h1", { text: "Create a bot" }),
+        h("p", { text: `Four steps from an idea to a running bot on ${W.market()}. Pick a ready-made bot below, or build your own further down.` })),
+      h("div.spacer"), h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" }));
+    if (!averaging.ok || !averaging.data) {
+      root.replaceChildren(hero, card({ title: "The builder did not load", focal: true }, refusal(averaging, "Bot builder")));
+      return;
+    }
+    const avg = averaging.data;
     const outcome = log();
-    const state = g.state && g.state.ok ? g.state.data : null;
-    const bots = state && Array.isArray(state.bots) ? globalThis.DESK.registrations(state.bots, state.ctx) : [];
-    const byType = new Map();
-    for (const bot of bots) if (bot && bot.type && !byType.has(bot.type)) byType.set(bot.type, bot);
-    const accounts = g.accounts && g.accounts.ok && g.accounts.data && Array.isArray(g.accounts.data.accounts) ? g.accounts.data.accounts : [];
-    const firstFree = TYPES.find((entry) => !(byType.get(entry.type) || {}).created) || TYPES[0];
-    let chosen = firstFree.type;
 
-    const attempt = async (type, name) => {
-      const entry = TYPES.find((t) => t.type === type);
-      const result = await api("/api/bots/create", { method: "POST", body: { ctx: g.ctx, type, name: name || entry?.name || type } });
-      outcome.show(result, entry?.label || "New bot", "set up. It is switched off until you switch it on.");
-      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 500);
+    // Starter bots, each with its result on real prices.
+    const starterCard = (starter) => {
+      const body = h("div.starterresult");
+      const paint = (b) => {
+        if (b && b.ok && b.result) body.replaceChildren(backfillFigures(b.result));
+        else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Measuring on real prices..." }));
+        else body.replaceChildren(h("p.hint", { text: (b && b.error) || "No result yet." }));
+      };
+      paint(starter.backfill);
+      const use = button("Use this bot", async () => {
+        const res = await api("/api/bots/averaging/create", { method: "POST", body: { ctx: g.ctx, starter: starter.id } });
+        outcome.show(res, starter.name, "created, switched off. Opening it now.");
+        if (res.ok) setTimeout(() => { location.hash = `#/bots/${res.data.id}`; W.refresh(); }, 500);
+      }, { kind: "primary", sm: true });
+      const tune = button("Change it first", () => drawBuilder("averaging", starter.settings), { kind: "quiet", sm: true });
+      return { id: starter.id, paint, node: h("section.card.starter", null,
+        h("div.cardlink", null, h("h2", { text: starter.name }), badge(starter.summary.hasStop ? "Has a stop" : "No stop", starter.summary.hasStop ? "mute" : "warn")),
+        h("p.sub", { text: starter.note }),
+        body,
+        h("div.actions", null, use, tune)) };
     };
+    const starters = avg.starters.map(starterCard);
+    const gallery = h("section", null,
+      h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }),
+        h("span.k", { text: `Already tested: each result replays the bot over the last ${avg.history.days} days of real ${avg.history.source} prices. "Use this bot" creates it switched off.` })),
+      h("div.startergrid", null, starters.map((s) => s.node)),
+      outcome.node);
 
-    const list = h("ul.pick", { role: "listbox", "aria-label": "Kinds of bot" });
-    const detail = h("div.pickdetail");
-
-    const drawList = () => list.replaceChildren(...TYPES.map((entry) => {
-      const existing = byType.get(entry.type);
-      const item = h("li", { role: "option", tabindex: "0", "aria-selected": entry.type === chosen ? "true" : "false", data: { type: entry.type } },
-        h("span.pickname", { text: entry.label }),
-        existing && existing.created ? badge(existing.running ? "Running" : "Set up", existing.running ? "good" : "mute") : null,
-        h("span.picknote", { text: entry.note }));
-      return item;
-    }));
-    const choose = (type) => { chosen = type; drawList(); drawDetail(); };
-    list.addEventListener("click", (event) => { const li = event.target.closest("li[data-type]"); if (li) choose(li.dataset.type); });
-    list.addEventListener("keydown", (event) => {
-      const li = event.target.closest("li[data-type]");
-      if (!li) return;
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(li.dataset.type); }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const next = event.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling;
-        if (next) { choose(next.dataset.type); list.querySelector(`li[data-type="${next.dataset.type}"]`).focus(); }
+    // Results arrive in the background; poll until they are in.
+    let polls = 0;
+    const poll = async () => {
+      if (!document.body.contains(gallery) || polls++ > 40) return;
+      if (!avg.starters.some((st) => st.backfill && st.backfill.pending)) return;
+      await new Promise((r) => setTimeout(r, 3000));
+      const again = await api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`);
+      if (again.ok && again.data) {
+        avg.starters = again.data.starters;
+        for (const st of again.data.starters) starters.find((x) => x.id === st.id)?.paint(st.backfill);
       }
-    });
-
-    const drawDetail = () => {
-      const entry = TYPES.find((t) => t.type === chosen);
-      const existing = byType.get(entry.type);
-      const how = HOW[entry.type] || ["", "", ""];
-      const nameInput = h("input", { id: "newBotName", type: "text", value: existing && existing.created ? `${entry.name} 2` : entry.name, spellcheck: "false" });
-      const check = (done, text, hint) => h("li", null, badge(done ? "Ready" : "Needed", done ? "good" : "warn"), h("span", null, text, hint ? h("span.k", { text: ` ${hint}` }) : null));
-      detail.replaceChildren(
-        h("div.cardlink", null, h("h2", { text: entry.label }), existing && existing.created ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: `Open your ${entry.name}` }) : null),
-        h("p.lede", { text: entry.note }),
-        globalThis.DESK.kv([
-          ["Opens a trade", how[0]],
-          ["Then manages", how[1]],
-          ["Needs", how[2]],
-          ["Market", globalThis.DESK.market()],
-        ]),
-        h("div.sectionhead", null, h("h3", { text: "Before it is created" })),
-        h("ul.list.checks", null,
-          check(accounts.length > 0, accounts.length ? `Exchange account: ${accounts[0].label || "connected"}.` : "An exchange account.", accounts.length ? "" : "Connect one under Accounts."),
-          check(!(existing && existing.created), existing && existing.created ? `You already have a ${entry.label.toLowerCase()} on this market.` : "A free place for this kind of bot on this market."),
-          check(true, "A check of the coin's limits on the exchange.", "Done when you create it."),
-        ),
-        h("div.formgrid.one", null, h("div.field", null, h("label", { for: "newBotName", text: "Name" }), nameInput)),
-        h("div.actions", null,
-          button(`Create ${entry.label.toLowerCase()}`, () => attempt(entry.type, nameInput.value.trim()), { kind: "primary", sm: true }),
-          h("span.k", { text: "It starts switched off. Nothing trades until you switch it on." })),
-        outcome.node,
-      );
+      poll();
     };
-    drawList();
-    drawDetail();
 
-    root.replaceChildren(
-      h("div.hero.compact", null,
-        h("div", null,
-          h("h1", { text: "Create a bot" }),
-          h("p", { text: `Pick a kind of bot for ${globalThis.DESK.market()}. You can change every setting after it is created.` })),
-        h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" }),
-      ),
-      h("section.card.focal.pickcard", { data: { focal: "explicit" } }, h("div.pickgrid", null, list, detail)),
-    );
+    // Build your own.
+    const holder = h("div");
+    const kindBar = h("div.seg", { role: "group", "aria-label": "Kind of bot" });
+    const kinds = [
+      { id: "averaging", label: "Averaging bot", note: "Always trading: opens straight away, adds as the price moves against it, takes profit, starts again." },
+      { id: "liq-scalper", label: "Liquidation scalper", note: "Waits for a burst of forced closes, trades the bounce, takes a small profit. Every trade has a stop." },
+    ];
+    const kindNote = h("p.hint");
+    function drawBuilder(kind, start) {
+      for (const b of kindBar.children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+      kindNote.textContent = kinds.find((k) => k.id === kind).note;
+      if (kind === "liq-scalper") {
+        const doc = scalper.ok && scalper.data ? scalper.data : null;
+        if (!doc) { holder.replaceChildren(refusal(scalper, "Bot builder")); return; }
+        if (doc.bot && doc.bot.created) {
+          holder.replaceChildren(card({ title: doc.bot.name },
+            empty("This market already has its liquidation scalper.", "Each market has one. Open it to change its settings."),
+            h("div.actions", null, h("a.btn.sm", { href: `#/bots/${doc.bot.id}`, text: `Open ${doc.bot.name}` }))));
+          return;
+        }
+        holder.replaceChildren(botBuilder({ ctx: g.ctx, doc, mode: "create", kind,
+          onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
+      } else {
+        holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind, start,
+          onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
+      }
+      if (start) holder.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    for (const k of kinds) {
+      const b = h("button", { type: "button", text: k.label, data: { kind: k.id } });
+      b.addEventListener("click", () => drawBuilder(k.id));
+      kindBar.append(b);
+    }
+    drawBuilder("averaging");
+
+    root.replaceChildren(hero, botJourney(1), gallery,
+      h("section", null,
+        h("div.sectionhead", null, h("h2", { text: "Build your own" }), kindBar, kindNote),
+        holder));
+    // Poll only once the gallery is on the page; the guard above stops it when the page changes.
+    poll();
   },
 });
 </script>
@@ -2330,11 +2682,144 @@ screen({
 <script type="module" data-screen="bot-detail">
 const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, fmt, screen, configForm } = globalThis.DESK;
 
+/**
+ * A liquidation scalper's own page: its controls, the same builder as "Create a
+ * bot" in edit mode, and its trades. Switching on runs the server's checks and
+ * shows exactly which one is in the way.
+ */
+/** An averaging bot's page: controls, its result on real prices, the builder in edit mode, trades. */
+async function renderAveraging(root, g, id) {
+  const W = globalThis.DESK;
+  const ctx = g.ctx;
+  const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
+  const result = await api(`/api/bots/averaging?ctx=${encodeURIComponent(ctx)}&results=0`);
+  const me = result.ok && result.data ? result.data.bots.find((b) => b.id === id) : null;
+  if (!me) {
+    root.replaceChildren(
+      h("div.hero", null, h("div", null, h("h1", { text: "Bot not found" }), h("p", { text: `There is no averaging bot "${id}" on ${W.market()}.` })), h("div.spacer"), back),
+      result.ok ? card({ title: "Bot not found", focal: true }, empty("This bot is not on this market.", "Each market keeps its own bots."))
+        : card({ title: "This bot did not load", focal: true }, refusal(result, "Averaging bots")));
+    return;
+  }
+  const actionLog = log();
+  const toggle = async () => {
+    const res = await api("/api/bots/averaging/update", { method: "POST", body: { id, ctx, enabled: !me.enabled } });
+    if (!res.ok && res.data && Array.isArray(res.data.checks)) {
+      actionLog.node.replaceChildren(h("p.okline", null, badge("Not yet", "warn"), h("span", { text: "Not switched on. These need to be ready first:" })),
+        h("ul.list.checks", null, res.data.checks.filter((c) => !c.ok).map((c) => h("li", null, badge("Needed", "warn"), h("span", null, h("strong", { text: c.title }), h("span.k", { text: " " + c.detail }))))));
+      return;
+    }
+    actionLog.show(res, me.enabled ? "Pause" : "Switch on", me.enabled ? "no new trades. Its open trade is still looked after." : "the bot is on.");
+    if (res.ok) setTimeout(() => W.route(), 400);
+  };
+  let armed = false;
+  const del = button("Delete bot", async () => {
+    if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete bot"; }, 4000); return; }
+    const res = await api("/api/bots/averaging/delete", { method: "POST", body: { id, ctx } });
+    actionLog.show(res, "Delete", "the bot is deleted.");
+    if (res.ok) setTimeout(() => { location.hash = "#/bots"; W.refresh(); }, 500);
+  }, { kind: "danger", sm: true });
+  const stateBadge = me.state === "running" ? badge("Running", "good") : me.state === "attention" ? badge("Waiting for you", "bad") : badge(me.stateWords.replace(/^./, (c) => c.toUpperCase()), "mute");
+  const asBot = { id, name: me.name, type: "averaging", enabled: me.enabled, running: me.state === "running" };
+  const controls = card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("averaging"), "mute"), stateBadge) },
+    W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
+    h("div.actions", null,
+      button(me.enabled ? "Pause" : "Switch on", toggle, { kind: me.enabled ? "ghost" : "primary", sm: true }),
+      me.actions.includes("delete") ? del : null,
+      !me.enabled && !me.checks.every((c) => c.ok) ? h("span.k", { text: "Switching on needs every check under the form to pass." }) : null),
+    actionLog.node);
+  root.replaceChildren(
+    h("div.hero.compact", null,
+      h("div", null, h("h1", { text: me.name }), h("p", { text: `Averaging bot on ${me.settings.symbol}, ${W.market()}.` })),
+      h("div.spacer"), back),
+    W.botJourney(me.enabled ? 5 : me.checks.every((c) => c.ok) ? 4 : 3),
+    W.botNextStep(me.checks, me.enabled),
+    controls,
+    W.botBuilder({ ctx, doc: result.data, mode: "edit", kind: "averaging", bot: me, onSaved: () => setTimeout(() => W.route(), 400) }),
+  );
+}
+
+async function renderScalper(root, g, d, bot, back) {
+  const W = globalThis.DESK;
+  const ctx = g.ctx;
+  const result = await api(`/api/bots/builder?ctx=${encodeURIComponent(ctx)}`);
+  if (!result.ok || !result.data || !result.data.bot) {
+    root.replaceChildren(card({ title: "This bot did not load", focal: true }, refusal(result, "Bot builder")));
+    return;
+  }
+  const doc = result.data;
+  const me = doc.bot;
+  if (!me.created) {
+    root.replaceChildren(
+      h("div.hero", null, h("div", null, h("h1", { text: "No liquidation scalper here yet" }), h("p", { text: `Create one for ${W.market()} to start.` })), h("div.spacer"), back),
+      card({ title: "Not set up", focal: true }, empty("This market has no liquidation scalper.", "Create one, pick a starting point, and check what it means before it trades."),
+        h("div.actions", null, h("a.btn.sm", { href: "#/create", text: "Create a bot" }))));
+    return;
+  }
+  const actionLog = log();
+  const toggle = async () => {
+    const res = await api("/api/bots/update", { method: "POST", body: { id: me.id, ctx, enabled: !me.enabled } });
+    if (!res.ok && res.data && Array.isArray(res.data.checks)) {
+      actionLog.node.replaceChildren(h("p.okline", null, badge("Not yet", "warn"), h("span", { text: "Not switched on. These need to be ready first:" })),
+        h("ul.list.checks", null, res.data.checks.filter((c) => !c.ok).map((c) => h("li", null, badge("Needed", "warn"), h("span", null, h("strong", { text: c.title }), h("span.k", { text: " " + c.detail }))))));
+      return;
+    }
+    actionLog.show(res, me.enabled ? "Switch off" : "Switch on", me.enabled ? "the bot is off. Open trades are still looked after." : "the bot is on.");
+    if (res.ok) setTimeout(() => W.refresh(), 400);
+  };
+  let armed = false;
+  const del = button("Delete bot", async () => {
+    if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete bot"; }, 4000); return; }
+    const res = await api("/api/bots/delete", { method: "POST", body: { id: me.id, ctx } });
+    actionLog.show(res, "Delete", "the bot is deleted.");
+    if (res.ok) setTimeout(() => { location.hash = "#/bots"; W.refresh(); }, 500);
+  }, { kind: "danger", sm: true });
+
+  const ready = me.checks.every((c) => c.ok);
+  const controls = card({
+    title: me.name,
+    aside: h("div.actions", null,
+      me.enabled ? badge("Switched on", "good") : badge("Switched off", "mute"),
+      bot.running ? badge("Running", "good") : null),
+  },
+    W.botFacts(d, bot),
+    h("div.actions", null,
+      button(me.enabled ? "Switch off" : "Switch on", toggle, { kind: me.enabled ? "ghost" : "primary", sm: true }),
+      del,
+      !me.enabled && !ready ? h("span.k", { text: "Switching on needs every check under the form to pass." }) : null),
+    actionLog.node);
+
+  const mine = W.botTrades(d, bot);
+  const trades = card({ title: "Trades", sub: "What this bot holds now and what it closed, after fees." },
+    table({
+      cols: [
+        { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+        { k: "side", label: "Side", get: W.sideWord },
+        { k: "entry", label: "Entry", num: true, get: (row) => (row.entry ?? row.avgEntry) == null ? null : fmt.price(row.entry ?? row.avgEntry) },
+        { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
+      ],
+      rows: mine.open,
+      empty: { title: "No open trades.", sub: "A trade shows here as soon as this bot's entry fills." },
+    }),
+    h("div.tradesfeed", null, W.botFeed(d, bot, 6)));
+
+  root.replaceChildren(
+    h("div.hero.compact", null,
+      h("div", null, h("h1", { text: me.name }), h("p", { text: `Liquidation scalper on ${W.market()}.` })),
+      h("div.spacer"), back),
+    W.botJourney(me.enabled ? 5 : ready ? 4 : 3),
+    W.botNextStep(me.checks, me.enabled),
+    h("div.cols", null, controls, trades),
+    W.botBuilder({ ctx, doc, mode: "edit", bot: me, onSaved: () => setTimeout(() => W.refresh(), 400) }),
+  );
+}
+
 screen({
   id: "bot", navId: "bots", hidden: true, title: "Bot settings", group: "Trading",
   match(parts) { return parts[0] === "bots" && parts.length > 1; },
   async render(root, g, parts) {
     const id = parts[1];
+    if (id.startsWith("avg-")) return renderAveraging(root, g, id);
     const state = g.state;
     const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
     if (!state || !state.ok || !state.data) {
@@ -2357,6 +2842,7 @@ screen({
     }
 
     const ctx = g.ctx;
+    if (bot.type === "liq-scalper") return renderScalper(root, g, d, bot, back);
     const settings = d.settings || {};
     const contextSettings = (settings.contexts && settings.contexts[ctx]) || {};
     const ns = bot.configNamespace || "root";

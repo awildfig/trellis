@@ -18,6 +18,7 @@ import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
 import { indicatorCatalogue } from "../../domain/indicators.ts";
 import { bandsEnabled } from "../../runtime/bands.ts";
+import { botTradingReady } from "./bot-builder.ts";
 
 export interface RouteDeps {
   readonly config: Config;
@@ -40,6 +41,7 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
     ok: true,
     features: {
       bands: bandsEnabled(),
+      botTrading: botTradingReady,
       hedge: false,
       grids: false,
       strategyBuilder: false,
@@ -196,16 +198,3 @@ export function uiAsset(ctx: RequestContext, _deps: RouteDeps): Response {
   return notFound;
 }
 
-export function botsCreate(_ctx: RequestContext, deps: RouteDeps): Response {
-  // Creating a bot is refused before any validation when there is
-  // no account to trade, because a bot without an account is a bot that cannot
-  // act. The sentence names the remedy.
-  if (accountsOf(deps.settings).length === 0) {
-    return json(400, {
-      error:
-        "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts.",
-      ok: false,
-    });
-  }
-  return json(501, { error: "bot creation not implemented", ok: false });
-}

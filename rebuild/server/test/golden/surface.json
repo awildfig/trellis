@@ -13,6 +13,7 @@
   "body": {
    "features": {
     "bands": false,
+    "botTrading": false,
     "grids": false,
     "hedge": false,
     "strategyBuilder": false,
@@ -2946,53 +2947,6 @@
      "type": "liq-scalper"
     },
     {
-     "configNamespace": "root",
-     "created": true,
-     "ctx": "env:futures",
-     "ctxs": [
-      "env:futures"
-     ],
-     "enabled": false,
-     "haltReason": null,
-     "haltedIn": [],
-     "id": "bot1",
-     "name": "Liq Scalper",
-     "note": "Trades the bounce after a wave of liquidations.",
-     "running": false,
-     "side": {
-      "label": "both",
-      "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
-     },
-     "stats": {
-      "closedTrades": 0,
-      "mode": null,
-      "openPositions": 0,
-      "pnlHistory": {
-       "accountingPendingTrades": 0,
-       "available": false,
-       "feeUnknownTrades": 0,
-       "pendingTrades": 0,
-       "period": "all-available",
-       "readHeadline": null,
-       "readIncomplete": false,
-       "source": "exchange-history",
-       "unpricedTrades": 0,
-       "unverifiedTrades": 0,
-       "withheld": false,
-       "withheldSymbols": []
-      },
-      "realizedPnl": null,
-      "running": false,
-      "watchedCount": 0,
-      "winRate": null
-     },
-     "status": "active",
-     "symbolScope": {
-      "kind": "watched"
-     },
-     "type": "liq-scalper"
-    },
-    {
      "configNamespace": "tvSignal",
      "created": false,
      "ctx": "env:futures",
@@ -3132,7 +3086,7 @@
      "accountLabel": "env keys",
      "accountLocked": null,
      "bitunixMultiTrade": [],
-     "bots": 1,
+     "bots": 0,
      "botsRunning": 0,
      "deals": 0,
      "equity": null,
@@ -3588,7 +3542,7 @@
     "bots": [
      {
       "configNamespace": "root",
-      "created": true,
+      "created": false,
       "ctx": "env:futures",
       "enabled": false,
       "id": "bot1",
@@ -3806,24 +3760,29 @@
       },
       "botSlots": {
        "bot1": {
-        "created": true,
-        "enabled": false,
-        "name": "Liq Scalper"
+        "created": false,
+        "enabled": false
        }
       },
       "entry": {
        "entrySizeUsd": 20,
        "leverage": 3,
+       "liqSizeMode": "usd",
        "liqSources": [
         "bybit-usdt"
        ],
-       "longBandPct": 2,
+       "longBandPct": 1.5,
+       "manualPairs": [],
+       "marginMode": "isolated",
        "maxOpenPairs": 2,
        "maxPerSide": 2,
-       "minLiqUsd": 300,
-       "shortBandPct": 2,
+       "minEntryIntervalSec": 0,
+       "minLiqUsd": 5000,
+       "pairMode": "auto",
+       "shortBandPct": 1.5,
        "side": "both",
        "sizeType": "dollar",
+       "tradeMode": "position",
        "vwmaIncludeForming": false,
        "vwmaPeriod": 5,
        "vwmaTimeframe": "1m"
@@ -3843,28 +3802,23 @@
        "minLeverage": 12,
        "minMarketOrderSizeUsd": 5000,
        "minPositionSizeUsd": 15000,
-       "minRolling24hVolumeUsdt": 0,
+       "minRolling24hVolumeUsdt": 20000000,
        "refreshMin": 60
       },
       "strategy": {
-       "baseOrderQuote": 10,
-       "dcaDeviation": 12,
-       "dcaMaxResting": 3,
+       "dcaMaxResting": 2,
        "dcaMode": "static",
-       "dcaMultiplier": 1.5,
-       "dcaNumOrders": 4,
+       "dcaMultiplier": 1,
+       "dcaNumOrders": 2,
        "dcaSizeType": "pctEntry",
-       "dcaStepScale": 1.9,
        "firstDcaUsd": 100,
        "levels": [
-        12,
-        26,
-        45,
-        70
+        1.5,
+        3
        ],
        "slPct": 5,
-       "takerFeePct": 0,
-       "tpPct": 0.5,
+       "takerFeePct": 0.055,
+       "tpPct": 0.7,
        "tpType": "fixed"
       }
      }
@@ -4320,15 +4274,7 @@
    "excludeManual": false,
    "groupStop": null,
    "live": false,
-   "minimumDcaBots": [
-    {
-     "created": true,
-     "ctx": "env:futures",
-     "id": "bot1",
-     "name": "Liq Scalper",
-     "type": "liq-scalper"
-    }
-   ],
+   "minimumDcaBots": [],
    "note": "Hedge Bot is not available in this trading context.",
    "ok": true,
    "orphaned": [],
@@ -4625,7 +4571,7 @@
    "bots": [
     {
      "configNamespace": "root",
-     "created": true,
+     "created": false,
      "ctx": "env:futures",
      "enabled": false,
      "id": "bot1",
@@ -4843,24 +4789,29 @@
      },
      "botSlots": {
       "bot1": {
-       "created": true,
-       "enabled": false,
-       "name": "Liq Scalper"
+       "created": false,
+       "enabled": false
       }
      },
      "entry": {
       "entrySizeUsd": 20,
       "leverage": 3,
+      "liqSizeMode": "usd",
       "liqSources": [
        "bybit-usdt"
       ],
-      "longBandPct": 2,
+      "longBandPct": 1.5,
+      "manualPairs": [],
+      "marginMode": "isolated",
       "maxOpenPairs": 2,
       "maxPerSide": 2,
-      "minLiqUsd": 300,
-      "shortBandPct": 2,
+      "minEntryIntervalSec": 0,
+      "minLiqUsd": 5000,
+      "pairMode": "auto",
+      "shortBandPct": 1.5,
       "side": "both",
       "sizeType": "dollar",
+      "tradeMode": "position",
       "vwmaIncludeForming": false,
       "vwmaPeriod": 5,
       "vwmaTimeframe": "1m"
@@ -4880,28 +4831,23 @@
       "minLeverage": 12,
       "minMarketOrderSizeUsd": 5000,
       "minPositionSizeUsd": 15000,
-      "minRolling24hVolumeUsdt": 0,
+      "minRolling24hVolumeUsdt": 20000000,
       "refreshMin": 60
      },
      "strategy": {
-      "baseOrderQuote": 10,
-      "dcaDeviation": 12,
-      "dcaMaxResting": 3,
+      "dcaMaxResting": 2,
       "dcaMode": "static",
-      "dcaMultiplier": 1.5,
-      "dcaNumOrders": 4,
+      "dcaMultiplier": 1,
+      "dcaNumOrders": 2,
       "dcaSizeType": "pctEntry",
-      "dcaStepScale": 1.9,
       "firstDcaUsd": 100,
       "levels": [
-       12,
-       26,
-       45,
-       70
+       1.5,
+       3
       ],
       "slPct": 5,
-      "takerFeePct": 0,
-      "tpPct": 0.5,
+      "takerFeePct": 0.055,
+      "tpPct": 0.7,
       "tpType": "fixed"
      }
     }
@@ -5106,6 +5052,1142 @@
    "ok": false
   }
  },
+ "GET /api/bots/builder": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bot": {
+    "actions": [
+     "create"
+    ],
+    "checks": [
+     {
+      "detail": "This market has no exchange key stored, so the bot has nothing to trade with.",
+      "fix": {
+       "href": "#/accounts",
+       "label": "Connect an account"
+      },
+      "id": "account",
+      "ok": false,
+      "title": "Exchange account connected"
+     },
+     {
+      "detail": "Every setting is inside its limits, and the stop is nearer than the exchange's forced close.",
+      "id": "settings",
+      "ok": true,
+      "title": "Settings make sense"
+     },
+     {
+      "detail": "Trades close at 5% loss from the average entry.",
+      "id": "stop",
+      "ok": true,
+      "title": "Every trade has a stop"
+     },
+     {
+      "detail": "Not finished yet. You can build and save this bot now; switching on opens once the desk places every trade's stop on the exchange.",
+      "id": "protection",
+      "ok": false,
+      "title": "Stops are placed on the exchange"
+     },
+     {
+      "detail": "The bot loop is not running on this desk, so a switched-on bot would not see any liquidations.",
+      "id": "loop",
+      "ok": false,
+      "title": "The desk is watching the market"
+     }
+    ],
+    "created": false,
+    "enabled": false,
+    "id": "bot1",
+    "name": "Liquidation scalper",
+    "problems": [],
+    "settings": {
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "liqSizeMode": "usd",
+      "liqSources": [
+       "bybit-usdt"
+      ],
+      "longBandPct": 1.5,
+      "manualPairs": [],
+      "marginMode": "isolated",
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minEntryIntervalSec": 0,
+      "minLiqUsd": 5000,
+      "pairMode": "auto",
+      "shortBandPct": 1.5,
+      "side": "both",
+      "sizeType": "dollar",
+      "tradeMode": "position",
+      "vwmaIncludeForming": false,
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": [],
+      "minRolling24hVolumeUsdt": 20000000
+     },
+     "strategy": {
+      "dcaMaxResting": 2,
+      "dcaMode": "static",
+      "dcaMultiplier": 1,
+      "dcaNumOrders": 2,
+      "dcaSizeType": "pctEntry",
+      "firstDcaUsd": 100,
+      "levels": [
+       1.5,
+       3
+      ],
+      "slPct": 5,
+      "takerFeePct": 0.055,
+      "tpPct": 0.7,
+      "tpType": "fixed"
+     }
+    },
+    "state": "none",
+    "stateWords": "not set up",
+    "summary": {
+     "firstTargetProfitUsd": 0.12,
+     "forcedCloseDistancePct": 32.8,
+     "fullTradeUsd": 60,
+     "leverage": 3,
+     "marginAllUsd": 40,
+     "marginPerTradeUsd": 20,
+     "maxTrades": 2,
+     "sentences": [
+      "Watches the busiest pairs the desk picks and buys or sells short after at least 5,000 USDT of traders are forced out.",
+      "Opens 20.00 USDT at 3x and can add 2 more orders, up to 60.00 USDT.",
+      "Takes profit at 0.7% and stops out at 5% from the average entry.",
+      "With 2 trades open and all stopped out, the most you would lose is about 6.13 USDT."
+     ],
+     "stopPct": 5,
+     "worstLossAllUsd": 6.13,
+     "worstLossPerTradeUsd": 3.07
+    },
+    "type": "liq-scalper"
+   },
+   "ctx": "env:futures",
+   "defaults": {
+    "entry": {
+     "entrySizeUsd": 20,
+     "leverage": 3,
+     "liqSizeMode": "usd",
+     "liqSources": [
+      "bybit-usdt"
+     ],
+     "longBandPct": 1.5,
+     "manualPairs": [],
+     "marginMode": "isolated",
+     "maxOpenPairs": 2,
+     "maxPerSide": 2,
+     "minEntryIntervalSec": 0,
+     "minLiqUsd": 5000,
+     "pairMode": "auto",
+     "shortBandPct": 1.5,
+     "side": "both",
+     "sizeType": "dollar",
+     "tradeMode": "position",
+     "vwmaIncludeForming": false,
+     "vwmaPeriod": 5,
+     "vwmaTimeframe": "1m"
+    },
+    "filters": {
+     "blacklist": [],
+     "minRolling24hVolumeUsdt": 20000000
+    },
+    "strategy": {
+     "dcaMaxResting": 2,
+     "dcaMode": "static",
+     "dcaMultiplier": 1,
+     "dcaNumOrders": 2,
+     "dcaSizeType": "pctEntry",
+     "firstDcaUsd": 100,
+     "levels": [
+      1.5,
+      3
+     ],
+     "slPct": 5,
+     "takerFeePct": 0.055,
+     "tpPct": 0.7,
+     "tpType": "fixed"
+    }
+   },
+   "fields": [
+    {
+     "group": "where",
+     "help": "Pick the pairs yourself, or let the desk choose the busiest pairs that pass the filters.",
+     "kind": "select",
+     "label": "Pairs",
+     "options": [
+      {
+       "label": "Pairs I pick",
+       "value": "manual"
+      },
+      {
+       "label": "Let the desk pick",
+       "value": "auto"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "Type pair codes such as BTCUSDT, separated by commas.",
+     "kind": "pairs",
+     "label": "My pairs",
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "manual"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "where",
+     "help": "Which way the bot may trade.",
+     "kind": "select",
+     "label": "Direction",
+     "options": [
+      {
+       "label": "Long and short",
+       "value": "both"
+      },
+      {
+       "label": "Long only",
+       "value": "long"
+      },
+      {
+       "label": "Short only",
+       "value": "short"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "The bot will not open another trade while this many are open.",
+     "integer": true,
+     "kind": "number",
+     "label": "Most trades open at once",
+     "max": 50,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "advanced": true,
+     "group": "where",
+     "help": "Pairs the bot always skips, separated by commas.",
+     "kind": "pairs",
+     "label": "Never trade",
+     "path": "<volatile>"
+    },
+    {
+     "advanced": true,
+     "group": "where",
+     "help": "Skip quiet pairs that traded less than this in the last day. 0 turns the filter off.",
+     "kind": "number",
+     "label": "Smallest 24-hour volume",
+     "max": 1000000000000,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 1000000,
+     "unit": "USDT"
+    },
+    {
+     "advanced": true,
+     "group": "where",
+     "help": "The most longs, or the most shorts, open at the same time.",
+     "integer": true,
+     "kind": "number",
+     "label": "Most trades open per direction",
+     "max": 50,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "group": "size",
+     "help": "The value of the first order of each trade. Averaging orders add to it.",
+     "kind": "number",
+     "label": "Trade size",
+     "max": 1000000,
+     "min": 5,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "USDT"
+    },
+    {
+     "group": "size",
+     "help": "Higher leverage uses less of your balance per trade but moves the exchange's forced close nearer.",
+     "integer": true,
+     "kind": "number",
+     "label": "Leverage",
+     "max": 25,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "x"
+    },
+    {
+     "advanced": true,
+     "group": "size",
+     "help": "Isolated keeps each trade's loss to the margin put into it. Cross shares your whole balance.",
+     "kind": "select",
+     "label": "Margin",
+     "options": [
+      {
+       "label": "Isolated",
+       "value": "isolated"
+      },
+      {
+       "label": "Cross",
+       "value": "cross"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "enter",
+     "help": "The bot only reacts when traders are forced out of at least this much in one go. Lower means more trades.",
+     "kind": "number",
+     "label": "Smallest liquidation to react to",
+     "max": 100000000,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 100,
+     "unit": "USDT"
+    },
+    {
+     "group": "enter",
+     "help": "How far below its recent average the price must be before the bot buys.",
+     "kind": "number",
+     "label": "Stretch before buying",
+     "max": 50,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%"
+    },
+    {
+     "group": "enter",
+     "help": "How far above its recent average the price must be before the bot sells short.",
+     "kind": "number",
+     "label": "Stretch before selling",
+     "max": 50,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%"
+    },
+    {
+     "advanced": true,
+     "group": "enter",
+     "help": "The candle size the recent average is measured on.",
+     "kind": "select",
+     "label": "Average measured on",
+     "options": [
+      {
+       "label": "1 minute",
+       "value": "1m"
+      },
+      {
+       "label": "3 minutes",
+       "value": "3m"
+      },
+      {
+       "label": "5 minutes",
+       "value": "5m"
+      },
+      {
+       "label": "15 minutes",
+       "value": "15m"
+      },
+      {
+       "label": "1 hour",
+       "value": "1h"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "advanced": true,
+     "group": "enter",
+     "help": "How many candles make up the recent average.",
+     "integer": true,
+     "kind": "number",
+     "label": "Candles in the average",
+     "max": 500,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "advanced": true,
+     "group": "enter",
+     "help": "Seconds to wait after opening a trade before opening another. 0 means no wait.",
+     "integer": true,
+     "kind": "number",
+     "label": "Wait between new trades",
+     "max": 604800,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "s"
+    },
+    {
+     "group": "average",
+     "help": "How many extra orders a trade may add. 0 turns averaging off.",
+     "integer": true,
+     "kind": "number",
+     "label": "Averaging orders",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "group": "average",
+     "help": "How far from the first entry each averaging order waits, in percent, separated by commas. Each must be nearer than the stop.",
+     "kind": "levels",
+     "label": "Placed at",
+     "path": "<volatile>",
+     "unit": "%",
+     "when": {
+      "is": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "average",
+     "help": "Size of the first averaging order, as a percent of the trade size. 100 means the same size.",
+     "kind": "number",
+     "label": "First averaging order",
+     "max": 1000,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "average",
+     "help": "Each averaging order is this many times the one before it. 1 keeps them the same size.",
+     "kind": "number",
+     "label": "Each next order",
+     "max": 5,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "x",
+     "when": {
+      "is": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "exit",
+     "help": "Profit target, measured from the average entry price.",
+     "kind": "number",
+     "label": "Take profit at",
+     "max": 100,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "exit",
+     "help": "Loss at which the trade is closed, measured from the average entry price. Required.",
+     "kind": "number",
+     "label": "Stop at",
+     "max": 50,
+     "min": 0.2,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%"
+    }
+   ],
+   "groups": [
+    {
+     "id": "where",
+     "intro": "Which pairs the bot watches and which way it may trade.",
+     "title": "Where it trades"
+    },
+    {
+     "id": "size",
+     "intro": "The size of each trade and the leverage it uses.",
+     "title": "How much"
+    },
+    {
+     "id": "enter",
+     "intro": "What has to happen before the bot opens a trade.",
+     "title": "When it enters"
+    },
+    {
+     "id": "average",
+     "intro": "Extra orders that add to a trade if the price moves against it, so it needs a smaller bounce to reach the target.",
+     "title": "Averaging down"
+    },
+    {
+     "id": "exit",
+     "intro": "Where each trade takes its profit, and the stop that closes it if the price keeps going the wrong way. Every trade has a stop.",
+     "title": "Profit and stop"
+    }
+   ],
+   "minOrderUsdt": 5,
+   "ok": true,
+   "presets": [
+    {
+     "id": "careful",
+     "name": "Careful",
+     "note": "Two trades at a time, only after large liquidations. Few trades, small exposure.",
+     "settings": {
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "liqSizeMode": "usd",
+       "liqSources": [
+        "bybit-usdt"
+       ],
+       "longBandPct": 1.5,
+       "manualPairs": [],
+       "marginMode": "isolated",
+       "maxOpenPairs": 2,
+       "maxPerSide": 2,
+       "minEntryIntervalSec": 0,
+       "minLiqUsd": 5000,
+       "pairMode": "auto",
+       "shortBandPct": 1.5,
+       "side": "both",
+       "sizeType": "dollar",
+       "tradeMode": "position",
+       "vwmaIncludeForming": false,
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "filters": {
+       "blacklist": [],
+       "minRolling24hVolumeUsdt": 20000000
+      },
+      "strategy": {
+       "dcaMaxResting": 2,
+       "dcaMode": "static",
+       "dcaMultiplier": 1,
+       "dcaNumOrders": 2,
+       "dcaSizeType": "pctEntry",
+       "firstDcaUsd": 100,
+       "levels": [
+        1.5,
+        3
+       ],
+       "slPct": 5,
+       "takerFeePct": 0.055,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     }
+    },
+    {
+     "id": "steady",
+     "name": "Steady",
+     "note": "Four trades at a time and smaller triggers. A trade every so often on a normal day.",
+     "settings": {
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "liqSizeMode": "usd",
+       "liqSources": [
+        "bybit-usdt"
+       ],
+       "longBandPct": 1.2,
+       "manualPairs": [],
+       "marginMode": "isolated",
+       "maxOpenPairs": 4,
+       "maxPerSide": 3,
+       "minEntryIntervalSec": 0,
+       "minLiqUsd": 2000,
+       "pairMode": "auto",
+       "shortBandPct": 1.2,
+       "side": "both",
+       "sizeType": "dollar",
+       "tradeMode": "position",
+       "vwmaIncludeForming": false,
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "filters": {
+       "blacklist": [],
+       "minRolling24hVolumeUsdt": 20000000
+      },
+      "strategy": {
+       "dcaMaxResting": 2,
+       "dcaMode": "static",
+       "dcaMultiplier": 1,
+       "dcaNumOrders": 2,
+       "dcaSizeType": "pctEntry",
+       "firstDcaUsd": 100,
+       "levels": [
+        1.5,
+        3
+       ],
+       "slPct": 5,
+       "takerFeePct": 0.055,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     }
+    },
+    {
+     "id": "active",
+     "name": "Active",
+     "note": "Six trades at a time and the smallest triggers. Trades most often, with the same stop and size per trade.",
+     "settings": {
+      "entry": {
+       "entrySizeUsd": 20,
+       "leverage": 3,
+       "liqSizeMode": "usd",
+       "liqSources": [
+        "bybit-usdt"
+       ],
+       "longBandPct": 0.8,
+       "manualPairs": [],
+       "marginMode": "isolated",
+       "maxOpenPairs": 6,
+       "maxPerSide": 4,
+       "minEntryIntervalSec": 0,
+       "minLiqUsd": 1000,
+       "pairMode": "auto",
+       "shortBandPct": 0.8,
+       "side": "both",
+       "sizeType": "dollar",
+       "tradeMode": "position",
+       "vwmaIncludeForming": false,
+       "vwmaPeriod": 5,
+       "vwmaTimeframe": "1m"
+      },
+      "filters": {
+       "blacklist": [],
+       "minRolling24hVolumeUsdt": 10000000
+      },
+      "strategy": {
+       "dcaMaxResting": 2,
+       "dcaMode": "static",
+       "dcaMultiplier": 1,
+       "dcaNumOrders": 2,
+       "dcaSizeType": "pctEntry",
+       "firstDcaUsd": 100,
+       "levels": [
+        1.5,
+        3
+       ],
+       "slPct": 5,
+       "takerFeePct": 0.055,
+       "tpPct": 0.7,
+       "tpType": "fixed"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "GET /api/bots/averaging": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bots": [],
+   "ctx": "env:futures",
+   "defaults": {
+    "activeOrders": 10,
+    "amountScale": 1.1,
+    "category": "linear",
+    "cooldownSec": 0,
+    "firstOrderPct": 5,
+    "leverage": 1,
+    "marginMode": "isolated",
+    "maxTrades": 0,
+    "orders": 18,
+    "priceStepPct": 1.13,
+    "priceStepScale": 1.18,
+    "side": "long",
+    "stopLimitPct": 2,
+    "stopPct": 0,
+    "stopType": "limit",
+    "symbol": "SOLUSDT",
+    "tpPct": 1,
+    "trailingEntryPct": 0,
+    "trailingTpPct": 0
+   },
+   "fields": [
+    {
+     "group": "where",
+     "help": "The pair this bot trades, such as SOLUSDT. BTCUSD is the coin-margined contract.",
+     "kind": "pair",
+     "label": "Pair",
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "Long buys and averages down; short sells and averages up.",
+     "kind": "select",
+     "label": "Direction",
+     "options": [
+      {
+       "label": "Long",
+       "value": "long"
+      },
+      {
+       "label": "Short",
+       "value": "short"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "Isolated keeps a trade's loss to the margin put into it.",
+     "kind": "select",
+     "label": "Margin",
+     "options": [
+      {
+       "label": "Isolated",
+       "value": "isolated"
+      },
+      {
+       "label": "Cross",
+       "value": "cross"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "size",
+     "help": "Low leverage keeps the exchange's forced close far away.",
+     "kind": "number",
+     "label": "Leverage",
+     "max": 10,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "x"
+    },
+    {
+     "group": "size",
+     "help": "The first order's margin, as a percent of your balance.",
+     "kind": "number",
+     "label": "First order",
+     "max": 100,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%"
+    },
+    {
+     "group": "size",
+     "help": "Each order is this many times the one before. 1 keeps them the same.",
+     "kind": "number",
+     "label": "Each next order",
+     "max": 3,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 0.005,
+     "unit": "x"
+    },
+    {
+     "group": "average",
+     "help": "Every order a trade can use, the first one included.",
+     "integer": true,
+     "kind": "number",
+     "label": "Orders per trade",
+     "max": 100,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "group": "average",
+     "help": "How many averaging orders rest on the exchange at a time.",
+     "integer": true,
+     "kind": "number",
+     "label": "Orders waiting at once",
+     "max": 20,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1
+    },
+    {
+     "group": "average",
+     "help": "Distance from the first entry to the second order.",
+     "kind": "number",
+     "label": "First gap",
+     "max": 50,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.01,
+     "unit": "%"
+    },
+    {
+     "group": "average",
+     "help": "Each gap is this many times the one before. 1 keeps them even.",
+     "kind": "number",
+     "label": "Each next gap",
+     "max": 3,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 0.01,
+     "unit": "x"
+    },
+    {
+     "advanced": true,
+     "group": "average",
+     "help": "Wait for the price to bounce this far from its low before averaging. 0 turns it off.",
+     "kind": "number",
+     "label": "Trailing entry",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "exit",
+     "help": "Profit target from the average entry.",
+     "kind": "number",
+     "label": "Take profit at",
+     "max": 50,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "exit",
+     "help": "After the target, follow the price and close when it falls back this far. 0 turns it off.",
+     "kind": "number",
+     "label": "Trailing take profit",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "exit",
+     "help": "Loss from the average entry that closes the trade. 0 turns it off.",
+     "kind": "number",
+     "label": "Stop at",
+     "max": 90,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%"
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "Market closes at once; limit tries for a better price.",
+     "kind": "select",
+     "label": "Stop order",
+     "options": [
+      {
+       "label": "Market",
+       "value": "market"
+      },
+      {
+       "label": "Limit",
+       "value": "limit"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "How far past the stop a limit stop may fill.",
+     "kind": "number",
+     "label": "Limit stop allowance",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "limit"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "Seconds to wait before the next trade. 0 turns it off.",
+     "integer": true,
+     "kind": "number",
+     "label": "Pause after a trade",
+     "max": 604800,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "s"
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "The bot switches itself off after this many trades. 0 turns it off.",
+     "integer": true,
+     "kind": "number",
+     "label": "Stop after this many trades",
+     "max": 100000,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 1
+    }
+   ],
+   "groups": [
+    {
+     "id": "where",
+     "intro": "One pair, one direction.",
+     "title": "What it trades"
+    },
+    {
+     "id": "size",
+     "intro": "The first order and the leverage. Later orders grow from the first.",
+     "title": "How much"
+    },
+    {
+     "id": "average",
+     "intro": "Orders that add to the trade as the price moves against it, so a smaller bounce reaches the target.",
+     "title": "Averaging"
+    },
+    {
+     "id": "exit",
+     "intro": "Where each trade takes profit. A stop of 0 means no stop: the trade waits for the price to come back.",
+     "title": "Profit and stop"
+    }
+   ],
+   "history": {
+    "candleMinutes": 15,
+    "days": 90,
+    "source": "Bybit"
+   },
+   "ok": true,
+   "starters": [
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "hype-long",
+     "name": "HYPE steady averager",
+     "note": "Long HYPE at 2x. Small first order, up to 30 orders spaced wider as the price falls, profit at 0.75% from the average.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1,
+      "category": "linear",
+      "cooldownSec": 0,
+      "firstOrderPct": 10,
+      "leverage": 2,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 30,
+      "priceStepPct": 1.35,
+      "priceStepScale": 1.15,
+      "side": "long",
+      "stopLimitPct": 0,
+      "stopPct": 0,
+      "stopType": "market",
+      "symbol": "HYPEUSDT",
+      "tpPct": 0.75,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 0
+     },
+     "summary": {
+      "deepestPct": 22.66,
+      "hasStop": false,
+      "marginAllPct": 100,
+      "ordersAffordable": 10,
+      "sentences": [
+       "Buys HYPEUSDT straight away, then adds up to 29 more orders, the first 1.35% lower.",
+       "Your balance pays for the first 10 of 30 orders, reaching 22.7% below the first entry and using 100% of it.",
+       "Orders beyond 18 would sit below a price of zero and are never placed.",
+       "Takes profit at 0.75% from the average, and starts again.",
+       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+      ]
+     }
+    },
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "btc-long",
+     "name": "BTC trailing averager",
+     "note": "Long BTC on the coin-margined contract at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1.3,
+      "category": "inverse",
+      "cooldownSec": 0,
+      "firstOrderPct": 10,
+      "leverage": 2,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 7,
+      "priceStepPct": 2.5,
+      "priceStepScale": 1.5,
+      "side": "long",
+      "stopLimitPct": 0,
+      "stopPct": 0,
+      "stopType": "market",
+      "symbol": "BTCUSD",
+      "tpPct": 1,
+      "trailingEntryPct": 0.4,
+      "trailingTpPct": 0.4
+     },
+     "summary": {
+      "deepestPct": 20.31,
+      "hasStop": false,
+      "marginAllPct": 90.4,
+      "ordersAffordable": 5,
+      "sentences": [
+       "Buys BTCUSD straight away, then adds up to 6 more orders, the first 2.5% lower.",
+       "Your balance pays for the first 5 of 7 orders, reaching 20.3% below the first entry and using 90% of it.",
+       "Takes profit at 1% from the average, then trails by 0.4%, and starts again.",
+       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+      ]
+     }
+    },
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "sol-long",
+     "name": "SOL no-leverage ladder",
+     "note": "Long SOL at 1x, no borrowing. 18 orders with 10 waiting at once, profit at 1% from the average.",
+     "settings": {
+      "activeOrders": 10,
+      "amountScale": 1.1,
+      "category": "linear",
+      "cooldownSec": 0,
+      "firstOrderPct": 5,
+      "leverage": 1,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 18,
+      "priceStepPct": 1.13,
+      "priceStepScale": 1.18,
+      "side": "long",
+      "stopLimitPct": 2,
+      "stopPct": 0,
+      "stopType": "limit",
+      "symbol": "SOLUSDT",
+      "tpPct": 1,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 0
+     },
+     "summary": {
+      "deepestPct": 26.58,
+      "hasStop": false,
+      "marginAllPct": 92.7,
+      "ordersAffordable": 11,
+      "sentences": [
+       "Buys SOLUSDT straight away, then adds up to 17 more orders, the first 1.13% lower.",
+       "Your balance pays for the first 11 of 18 orders, reaching 26.6% below the first entry and using 93% of it.",
+       "Takes profit at 1% from the average, and starts again.",
+       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+      ]
+     }
+    },
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "xrp-long",
+     "name": "XRP fine-grid averager",
+     "note": "Long XRP at 2.5x. Up to 50 evenly spaced orders 2% apart, profit at 1% with a trailing 0.5%.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1.035,
+      "category": "linear",
+      "cooldownSec": 0,
+      "firstOrderPct": 5,
+      "leverage": 2.5,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 50,
+      "priceStepPct": 2,
+      "priceStepScale": 1.01,
+      "side": "long",
+      "stopLimitPct": 0,
+      "stopPct": 0,
+      "stopType": "market",
+      "symbol": "XRPUSDT",
+      "tpPct": 1,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 0.5
+     },
+     "summary": {
+      "deepestPct": 29.89,
+      "hasStop": false,
+      "marginAllPct": 96.5,
+      "ordersAffordable": 15,
+      "sentences": [
+       "Buys XRPUSDT straight away, then adds up to 49 more orders, the first 2% lower.",
+       "Your balance pays for the first 15 of 50 orders, reaching 29.9% below the first entry and using 96% of it.",
+       "Orders beyond 41 would sit below a price of zero and are never placed.",
+       "Takes profit at 1% from the average, then trails by 0.5%, and starts again.",
+       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+      ]
+     }
+    }
+   ]
+  }
+ },
  "GET /api/bots/command-webhook": {
   "status": 404,
   "type": "application/json",
@@ -5261,12 +6343,12 @@
    "ownerNote": "The Manual Bot is not available on this market, so Liq Scalper (bot1) will look after this position.",
    "owners": [
     {
-     "eligible": true,
+     "eligible": false,
      "holdsSymbol": false,
      "id": "bot1",
      "isManual": false,
      "name": "Liq Scalper",
-     "reason": null,
+     "reason": "deleted on this market — its engine is stopped",
      "type": "liq-scalper"
     },
     {
@@ -5297,14 +6379,6 @@
      "type": "manual"
     }
    ]
-  }
- },
- "POST /api/bots/create": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts.",
-   "ok": false
   }
  },
  "PATCH /api/config": {
@@ -5524,7 +6598,7 @@
    "bots": [
     {
      "configNamespace": "root",
-     "created": true,
+     "created": false,
      "ctx": "env:futures",
      "enabled": false,
      "id": "bot1",
@@ -5742,24 +6816,29 @@
      },
      "botSlots": {
       "bot1": {
-       "created": true,
-       "enabled": false,
-       "name": "Liq Scalper"
+       "created": false,
+       "enabled": false
       }
      },
      "entry": {
       "entrySizeUsd": 20,
       "leverage": 3,
+      "liqSizeMode": "usd",
       "liqSources": [
        "bybit-usdt"
       ],
-      "longBandPct": 2,
+      "longBandPct": 1.5,
+      "manualPairs": [],
+      "marginMode": "isolated",
       "maxOpenPairs": 2,
       "maxPerSide": 2,
-      "minLiqUsd": 300,
-      "shortBandPct": 2,
+      "minEntryIntervalSec": 0,
+      "minLiqUsd": 5000,
+      "pairMode": "auto",
+      "shortBandPct": 1.5,
       "side": "both",
       "sizeType": "dollar",
+      "tradeMode": "position",
       "vwmaIncludeForming": false,
       "vwmaPeriod": 5,
       "vwmaTimeframe": "1m"
@@ -5779,28 +6858,23 @@
       "minLeverage": 12,
       "minMarketOrderSizeUsd": 5000,
       "minPositionSizeUsd": 15000,
-      "minRolling24hVolumeUsdt": 0,
+      "minRolling24hVolumeUsdt": 20000000,
       "refreshMin": 60
      },
      "strategy": {
-      "baseOrderQuote": 10,
-      "dcaDeviation": 12,
-      "dcaMaxResting": 3,
+      "dcaMaxResting": 2,
       "dcaMode": "static",
-      "dcaMultiplier": 1.5,
-      "dcaNumOrders": 4,
+      "dcaMultiplier": 1,
+      "dcaNumOrders": 2,
       "dcaSizeType": "pctEntry",
-      "dcaStepScale": 1.9,
       "firstDcaUsd": 100,
       "levels": [
-       12,
-       26,
-       45,
-       70
+       1.5,
+       3
       ],
       "slPct": 5,
-      "takerFeePct": 0,
-      "tpPct": 0.5,
+      "takerFeePct": 0.055,
+      "tpPct": 0.7,
       "tpType": "fixed"
      }
     }
@@ -6274,6 +7348,78 @@
    "ok": false
   }
  },
+ "POST /api/bots/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/preflight": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/test": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Send the settings to test.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/check": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "No exchange account is connected, so nothing can be traded yet. Connect your exchange API key under Accounts.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
  "POST /api/bots/command-webhook": {
   "status": 404,
   "type": "application/json",
@@ -6282,27 +7428,11 @@
    "ok": false
   }
  },
- "POST /api/bots/delete": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "unknown bot id: ",
-   "ok": false
-  }
- },
  "POST /api/bots/order": {
   "status": 400,
   "type": "application/json",
   "body": {
    "error": "Bot order must be a list of bot ids",
-   "ok": false
-  }
- },
- "POST /api/bots/preflight": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "Pre-flight needs the exact selected account and market",
    "ok": false
   }
  },
@@ -6319,14 +7449,6 @@
   "type": "application/json",
   "body": {
    "error": "type ROTATE to acknowledge that every existing TradingView alert for this bot will stop until its message is updated",
-   "ok": false
-  }
- },
- "POST /api/bots/update": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "unknown bot id: ",
    "ok": false
   }
  },

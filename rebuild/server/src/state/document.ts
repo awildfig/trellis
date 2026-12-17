@@ -21,7 +21,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { type ContextSettings, type Settings, settingsForApi } from "./store.ts";
+import { botSlot, type ContextSettings, type Settings, settingsForApi } from "./store.ts";
 import { BOOT_AT, WEBHOOK_SECRET } from "./runtime.ts";
 import { accountForContext, accountIdOf, accountLabelFor, tradingBlockedFor } from "./account-view.ts";
 import { type DealProblem, type OwnedRow, openDeals, readDealBooks } from "./deals.ts";
@@ -197,6 +197,10 @@ let botLoopActive = false;
 export function setBotLoopActive(active: boolean): void {
   botLoopActive = active;
 }
+/** Whether the bot loop runs in this process. */
+export function isBotLoopActive(): boolean {
+  return botLoopActive;
+}
 
 function roster(
   settings: Settings,
@@ -260,7 +264,14 @@ function roster(
     }
   };
 
-  for (const registration of registrations(settings)) {
+  for (const listed of registrations(settings)) {
+    // A fixed slot's state is per context (`contexts[ctx].botSlots`), so the
+    // same bot can be set up on one account and not on another.
+    const slot = isSlot(listed.id) ? botSlot(settings, ctx.id, listed.id) : undefined;
+    const registration: Registration = slot
+      ? { ...listed, ctx: ctx.id, created: slot.created === true, enabled: slot.created === true && slot.enabled === true,
+          name: typeof slot.name === "string" && slot.name ? slot.name : listed.name }
+      : listed;
     const createdHere = registration.created && registration.ctx === ctx.id;
     if (isSlot(registration.id)) {
       if (!slotsUsed.has(registration.id)) {
