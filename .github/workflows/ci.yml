@@ -52,3 +52,30 @@ jobs:
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
       - name: Open every screen
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node rebuild/ui/test/smoke.cjs
+
+  package:
+    name: Build the release archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: rebuild/engine/go.mod
+      - name: Build every target
+        run: bash rebuild/release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  install:
+    needs: package
+    uses: ./.github/workflows/install-test.yml
+    with:
+      artifact: ci-dist

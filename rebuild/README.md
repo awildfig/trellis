@@ -75,48 +75,52 @@ from inside the code.
 
 ## Requirements
 
-- Node 22.13 or newer with built-in SQLite. The server runs directly from source without `node_modules`.
-- Go 1.22 or newer, only if you want to build the engine.
-- Linux or macOS for `install.sh`; Windows for `install.ps1`.
+- To install: nothing. The installer uses Node 22.13 or newer if you have it and
+  otherwise downloads Node 22 into the install folder. Each release archive
+  carries a prebuilt engine for its system, so Go is not needed.
+- To develop: Node 22.13 or newer with built-in SQLite, and Go 1.24 or newer to
+  build the engine.
 
 ## Install
 
+See "Install" in the [root README](../README.md) for the one-line install on
+macOS, Linux and Windows. From a release archive or a checkout:
+
 ```sh
-cd rebuild
-./install.sh                    # ~/.local/share/currents-desk, user systemd unit, health check
-./install.sh --prefix /opt/currents-desk   # somewhere else
+./install.sh                    # ~/.local/share/currents-desk, starts at login, health check
+./install.sh --prefix DIR       # somewhere else
 ./install.sh --port 8790        # choose the port
-./install.sh --no-service       # files only, no unit
-./install.sh --uninstall        # stop, remove the unit, keep the data directory
+./install.sh --no-service       # files only; start it with: currents-desk start
+./install.sh --at-boot          # Linux: also start at boot, keep running after logout
+./install.sh --uninstall        # stop and remove the program, keep the data folder
 ```
 
-On Windows:
-
 ```powershell
-cd rebuild
-./install.ps1                   # %LOCALAPPDATA%\currents-desk, scheduled task at logon
+./install.ps1                   # %LOCALAPPDATA%\currents-desk, hidden task at logon
 ./install.ps1 -Port 8790
 ./install.ps1 -NoTask
 ./install.ps1 -Uninstall
 ```
 
-The installer checks for Node before it writes anything, stages the files and
-renames them into place, keeps the previous tree until the new one answers
-`/api/health`, and puts it back if it does not. Running it twice is a repair.
-`--uninstall` keeps `data/` and says so. The default user unit is
-`currents-desk.service` and the default Windows logon task is `currents-desk`.
-The brand and display name can be overridden locally with `CURRENTS_BRAND` and
-`CURRENTS_DISPLAY_NAME`, though existing installs and guides use the default
-`currents-desk` slug.
+How it starts at login: a launchd agent (`com.currents.desk`) on macOS, a
+systemd user service (`currents-desk.service`) on Linux, a scheduled task
+(`currents-desk`) on Windows. Where none is available (a container, WSL without
+systemd) it runs in the background and `currents-desk start` starts it again.
 
-Build the engine first if you want it installed beside the server:
+The installer stages the new files beside the old ones, swaps them, keeps the
+previous copy until the new one answers `/api/health`, and puts it back if it
+does not. Running it twice is a repair. It writes `desk.env` (port, paths) in
+the install folder and, once, `data/install.secret`, the random secret that
+seals your exchange keys on disk; keep it with the data, because keys saved
+under one secret cannot be opened with another. An earlier `data/state.json`
+is renamed to `data/desk.json`.
 
-```sh
-cd rebuild/engine
-CGO_ENABLED=0 go build -o currents-engine .
-```
-
-Without it the server still runs; anything that would need a decision refuses.
+Releases are built by `rebuild/release.sh` (every system and processor from one
+Linux machine, since the engine is pure Go) and published by
+`.github/workflows/release.yml` when a `v*` tag is pushed, as a draft that a
+maintainer publishes by hand. Every release is installed and uninstalled on
+Linux, macOS and Windows by `.github/workflows/install-test.yml` first, and the
+same test runs on every pull request.
 
 ## Run it from a checkout
 

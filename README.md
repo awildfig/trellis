@@ -39,20 +39,56 @@ There is no licence check anywhere: no key, lease, account or outside service is
 - `rebuild/server`: TypeScript control plane on Node 22.13 or newer.
 - `rebuild/engine`: Go decision core, standard library only.
 - `rebuild/ui`: one self-contained HTML interface.
-- `rebuild/install.sh` and `rebuild/install.ps1`: installers for Linux and Windows.
+- `rebuild/install.sh` and `rebuild/install.ps1`: installers for macOS, Linux and Windows; `rebuild/currents-desk` (and `.ps1`/`.cmd`) is the command they put on your PATH; `rebuild/release.sh` builds the release archives.
 
 ## Limits
 
 Signed off for the verified scope of this rebuild at the revision above. This is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Much of the original control surface is implemented or refuses in the recorded interface wording; several trading, account, protection and venue paths remain incomplete. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 
-## Quick start
+## Install
+
+One command. It needs no administrator rights and nothing installed first: if your computer has no Node 22, the installer downloads it into the install folder only. It checks every download against the published SHA-256 list, starts the desk, and opens it in your browser at `http://127.0.0.1:8790`. From then on it starts by itself when you log in.
+
+**macOS and Linux**, in Terminal:
 
 ```sh
-cd rebuild
-node --experimental-strip-types server/src/server.ts
+curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash
 ```
 
-Then open `http://127.0.0.1:8790`. For installation and configuration, see [rebuild/README.md](rebuild/README.md).
+**Windows**, in PowerShell or the Command Prompt:
 
-The Go engine tests run from `rebuild/engine` with `go test ./...`.
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.ps1 | iex"
+```
+
+Or download the archive for your computer from [Releases](https://github.com/awildfig/trellis/releases/latest), unpack it, and run `./install.sh` (macOS, Linux) or double-click `install.cmd` (Windows).
+
+Afterwards, the `currents-desk` command looks after it:
+
+| Command | What it does |
+| --- | --- |
+| `currents-desk status` | says whether it is running, where, and which version |
+| `currents-desk open` | opens the desk in your browser |
+| `currents-desk stop` / `start` / `restart` | stops or starts it |
+| `currents-desk logs` | shows what it has been doing |
+| `currents-desk update` | downloads the latest release, checks it, swaps it in, and goes back to the old one if the new one does not start |
+| `currents-desk backup` | saves your data folder to one file (keep it private: it holds your encrypted keys) |
+| `currents-desk uninstall` | removes the program and keeps your data folder |
+
+Your settings and encrypted exchange keys live in `~/.local/share/currents-desk/data` (macOS, Linux) or `%LOCALAPPDATA%\currents-desk\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`.
+
+What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
+
+## Running from source
+
+For development, with Node 22.13 or newer and Go 1.24 or newer:
+
+```sh
+git clone https://github.com/awildfig/trellis.git && cd trellis/rebuild
+./install.sh            # builds the engine with Go and installs this checkout
+# or run it in the foreground without installing:
+(cd engine && go build -o currents-engine .) && node --experimental-strip-types server/src/server.ts
+```
+
+Then open `http://127.0.0.1:8790`. Tests: `node rebuild/server/test/run.mjs` and `go test ./...` in `rebuild/engine`. See [CONTRIBUTING.md](CONTRIBUTING.md).

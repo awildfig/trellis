@@ -81,10 +81,10 @@ shows why it was needed.
 
 ## Running it against `rebuild/engine/currents-engine`
 
-Build the core first (Go lives inside WSL on this machine):
+Build the core first:
 
 ```sh
-wsl -e bash -lc "cd /mnt/c/.../projects/wick-hunter-0.92.8/rebuild/engine && go build -o currents-engine ."
+cd rebuild/engine && go build -o currents-engine .
 ```
 
 Then, from `rebuild/server`:
