@@ -9,10 +9,10 @@
  */
 
 /** Venues this build has an adapter for. `aster` needs an injected signer. */
-export type VenueId = "binance" | "bitget" | "bitunix" | "weex" | "blofin" | "aster";
+export type VenueId = "bybit" | "binance" | "bitget" | "bitunix" | "weex" | "blofin" | "aster";
 
 /** Names that are declared somewhere but have no adapter body. Never invented. */
-export type UnsupportedVenueId = "bybit" | "okx" | "gate" | "hyperliquid" | "kucoin" | "mexc";
+export type UnsupportedVenueId = "okx" | "gate" | "hyperliquid" | "kucoin" | "mexc";
 
 export type Side = "buy" | "sell";
 export type PositionSide = "long" | "short";

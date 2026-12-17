@@ -7,6 +7,116 @@
    "version": "<volatile>"
   }
  },
+ "GET /api/trade/setup": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bybit": {
+    "demoKeyUrl": "https://www.bybit.com/app/user/api-management",
+    "demoTradingUrl": "https://www.bybit.com/en/help-center/article/Demo-Trading",
+    "realKeyUrl": "https://www.bybit.com/app/user/api-management",
+    "signupUrl": "https://partner.bybit.com/b/JOINCURRENTS"
+   },
+   "exchanges": [
+    {
+     "hasDemo": true,
+     "id": "bybit",
+     "label": "Bybit",
+     "ready": true
+    },
+    {
+     "hasDemo": false,
+     "id": "bitunix",
+     "label": "Bitunix",
+     "ready": false
+    },
+    {
+     "hasDemo": false,
+     "id": "bitget",
+     "label": "Bitget",
+     "ready": false
+    },
+    {
+     "hasDemo": false,
+     "id": "binance",
+     "label": "Binance",
+     "ready": false
+    },
+    {
+     "hasDemo": false,
+     "id": "aster",
+     "label": "Aster",
+     "ready": false
+    },
+    {
+     "hasDemo": false,
+     "id": "weex",
+     "label": "WEEX",
+     "ready": false
+    },
+    {
+     "hasDemo": false,
+     "id": "blofin",
+     "label": "BloFin",
+     "ready": false
+    }
+   ],
+   "ok": true
+  }
+ },
+ "GET /api/trade/account": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "code": "no-account",
+   "error": "Connect a Bybit account on the Accounts screen first.",
+   "ok": false
+  }
+ },
+ "GET /api/trade/closed": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "code": "no-account",
+   "error": "Connect a Bybit account on the Accounts screen first.",
+   "ok": false
+  }
+ },
+ "GET /api/trade/journal": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "entries": [],
+   "ok": true
+  }
+ },
+ "GET /api/trade/pairs": {
+  "status": 503,
+  "type": "application/json",
+  "body": {
+   "code": "prices-unread",
+   "error": "Bybit did not answer. Prices will come back when the connection does.",
+   "ok": false
+  }
+ },
+ "GET /api/trade/market": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "bad-pair",
+   "error": "Name a USDT perpetual pair, like BTCUSDT.",
+   "ok": false
+  }
+ },
+ "GET /api/terminal/book": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "bad-pair",
+   "error": "Name a USDT perpetual pair, like BTCUSDT.",
+   "ok": false
+  }
+ },
  "GET /api/features": {
   "status": 200,
   "type": "application/json",
@@ -16,6 +126,7 @@
     "botTrading": false,
     "grids": false,
     "hedge": false,
+    "manualTrading": true,
     "strategyBuilder": false,
     "updater": false
    },
@@ -6305,14 +6416,6 @@
    "ok": false
   }
  },
- "GET /api/terminal/book": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "Order book read refused: name a symbol.",
-   "ok": false
-  }
- },
  "GET /api/terminal/deal": {
   "status": 400,
   "type": "application/json",
@@ -6385,6 +6488,78 @@
      "type": "manual"
     }
    ]
+  }
+ },
+ "POST /api/accounts": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "code": "exchange-not-ready",
+   "error": "Only Bybit can be connected in this version. Other exchanges follow once each one passes the same checks.",
+   "ok": false
+  }
+ },
+ "POST /api/accounts/remove": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "no-account",
+   "error": "Name the account to disconnect.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/preview": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "no-ctx",
+   "error": "Pick an account first.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/order": {
+  "status": 409,
+  "type": "application/json",
+  "body": {
+   "code": "preview-gone",
+   "error": "This preview has already been used or is too old. Preview the order again.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/protect": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "no-ctx",
+   "error": "Pick an account first.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/close": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "no-ctx",
+   "error": "Pick an account first.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/cancel": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "no-ctx",
+   "error": "Pick an account first.",
+   "ok": false
+  }
+ },
+ "POST /api/trade/close-all": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "code": "not-confirmed",
+   "error": "Confirm that you want to close everything.",
+   "ok": false
   }
  },
  "PATCH /api/config": {
@@ -7302,26 +7477,6 @@
    "ok": false
   }
  },
- "POST /api/accounts/remove": {
-  "status": 409,
-  "type": "application/json",
-  "body": {
-   "accountCapacity": {
-    "atLimit": false,
-    "limit": null,
-    "remaining": null,
-    "used": 0
-   },
-   "accountId": "<volatile>",
-   "accounts": [],
-   "activeId": "<volatile>",
-   "canOverride": false,
-   "error": "unknown account id  — there is nothing in the key store to remove.",
-   "held": [],
-   "ok": false,
-   "warning": null
-  }
- },
  "POST /api/accounts/trade-mode": {
   "status": 404,
   "type": "application/json",
@@ -7521,14 +7676,6 @@
   "body": {
    "ctx": null,
    "error": "Notification test requires an exact ctx.",
-   "ok": false
-  }
- },
- "POST /api/accounts": {
-  "status": 501,
-  "type": "application/json",
-  "body": {
-   "error": "account creation not implemented",
    "ok": false
   }
  },

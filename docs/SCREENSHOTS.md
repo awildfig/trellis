@@ -54,6 +54,14 @@ Every screen, on desktop and phone. **In use** answers a few reads with made-up 
 
 [![Terminal, phone](screenshots/terminal-phone.png)](screenshots/terminal-phone.png)
 
+### Your first trade
+
+The Dashboard walks a new user from connecting Bybit Demo to a first order.
+
+[![Your first trade, desktop](screenshots/first-trade-desktop.png)](screenshots/first-trade-desktop.png)
+
+[![Your first trade, phone](screenshots/first-trade-phone.png)](screenshots/first-trade-phone.png)
+
 ### Screener
 
 [![Screener, desktop](screenshots/liquidity-desktop.png)](screenshots/liquidity-desktop.png)

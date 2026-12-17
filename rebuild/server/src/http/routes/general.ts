@@ -42,6 +42,7 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
     features: {
       bands: bandsEnabled(),
       botTrading: botTradingReady,
+      manualTrading: true,
       hedge: false,
       grids: false,
       strategyBuilder: false,
