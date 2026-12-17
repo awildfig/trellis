@@ -143,6 +143,8 @@ export interface JournalEntry {
   avgPrice?: number;
   message?: string;
   unprotected?: boolean;
+  /** Filled with a stop or target that has not been checked on the position yet. */
+  protectionPending?: boolean;
 }
 
 export interface TradingDeskOptions {
@@ -548,23 +550,41 @@ export class TradingDesk {
   private async protectFill(venue: BybitVenue, accountId: string, entry: JournalEntry, protectedNow: Set<string>): Promise<{ ok: boolean; message?: string } | null> {
     if (entry.kind !== "open" || !entry.side || !(entry.stop || entry.target)) return null;
     const key = `${entry.symbol}|${entry.side}`;
-    const newer = this.readJournal().some((other) => other.accountId === accountId && other.id !== entry.id
+    // Stop and target each follow the newest request for that level alone: a
+    // newer target does not replace an older stop, and the reverse.
+    const later = this.readJournal().filter((other) => other.accountId === accountId && other.id !== entry.id
       && `${other.symbol}|${other.side}` === key && other.at > entry.at
-      && (other.kind === "protect" || (other.kind === "open" && (other.stop || other.target) && other.outcome !== "refused" && other.outcome !== "cancelled")));
-    if (newer || protectedNow.has(key)) return null;
-    protectedNow.add(key);
-    const mode = await venue.symbolPositionMode(entry.symbol);
-    const protection = await this.ensureProtection(venue, {
-      symbol: entry.symbol,
-      positionIdx: BybitVenue.positionIdx(mode, entry.side),
-      ...(entry.stop ? { stop: entry.stop } : {}),
-      ...(entry.target ? { target: entry.target } : {}),
-    });
+      && (other.kind === "protect" || other.kind === "open") && other.outcome !== "refused" && other.outcome !== "cancelled");
+    const stop = entry.stop && !later.some((other) => other.stop) && !protectedNow.has(`${key}|stop`) ? entry.stop : undefined;
+    const target = entry.target && !later.some((other) => other.target) && !protectedNow.has(`${key}|target`) ? entry.target : undefined;
+    if (!stop && !target) {
+      if (entry.protectionPending) { entry.protectionPending = false; this.journal(entry); }
+      return null;
+    }
+    let protection: { ok: boolean; message?: string };
+    try {
+      const mode = await venue.symbolPositionMode(entry.symbol);
+      protection = await this.ensureProtection(venue, {
+        symbol: entry.symbol,
+        positionIdx: BybitVenue.positionIdx(mode, entry.side),
+        ...(stop ? { stop } : {}),
+        ...(target ? { target } : {}),
+      });
+    } catch (error) {
+      // Keep it waiting so the next read checks again, and say so meanwhile.
+      entry.protectionPending = true;
+      entry.message = `Filled. The stop and target could not be checked yet (${bybitSentence(error)}); the desk checks again on the next read.`;
+      this.journal(entry);
+      throw error;
+    }
+    if (stop) protectedNow.add(`${key}|stop`);
+    if (target) protectedNow.add(`${key}|target`);
+    entry.protectionPending = false;
     if (!protection.ok) {
       entry.unprotected = true;
       entry.message = protection.message;
-      this.journal(entry);
     }
+    this.journal(entry);
     return protection;
   }
 
@@ -579,7 +599,7 @@ export class TradingDesk {
     const since = this.now() - 7 * 24 * 60 * 60 * 1000;
     const waiting = this.readJournal()
       .filter((entry) => entry.accountId === accountId && (entry.kind === "open" || entry.kind === "close"))
-      .filter((entry) => (entry.outcome === "placed" || entry.outcome === "unknown") && entry.at >= since)
+      .filter((entry) => (entry.outcome === "placed" || entry.outcome === "unknown" || (entry.outcome === "filled" && entry.protectionPending)) && entry.at >= since)
       .filter((entry) => !entry.orderId || !resting.has(entry.orderId))
       // Least recently looked at first (newest first among equals), so orders
       // Bybit cannot find never keep older ones from being brought up to date.
@@ -590,6 +610,12 @@ export class TradingDesk {
     for (const entry of waiting) {
       this.lookedAt.set(entry.id, ++this.lookTurn);
       try {
+        if (entry.outcome === "filled") {
+          // Already filled: only its stop and target still need checking.
+          // A stop set now changes the position, so it is read again.
+          if (await this.protectFill(venue, accountId, entry, protectedNow)) filledAny = true;
+          continue;
+        }
         let state;
         if (entry.orderId) {
           state = await venue.getOrder(entry.symbol, entry.orderId);
@@ -604,6 +630,7 @@ export class TradingDesk {
         if (state.status === "filled" || (state.status === "gone" && state.filledBase > 0)) {
           entry.filledQty = state.filledBase;
           entry.avgPrice = state.avgPrice;
+          if (entry.kind === "open" && (entry.stop || entry.target)) entry.protectionPending = true;
           this.advance(entry, "filled");
           filledAny = true;
           await this.protectFill(venue, accountId, entry, protectedNow);
@@ -1129,16 +1156,15 @@ export class TradingDesk {
       if (open) {
         original.filledQty = ended.filledBase;
         original.avgPrice = ended.avgPrice;
+        if (original.kind === "open" && (original.stop || original.target)) original.protectionPending = true;
         this.advance(original, "filled");
         // It traded before the cancel landed, so its stop and target now apply.
+        // If the check fails it stays waiting, and the next read checks again.
         let protection: { ok: boolean; message?: string } | null = null;
         try {
           protection = await this.protectFill(venue, row.id, original, new Set());
         } catch (error) {
-          protection = { ok: false, message: `Could not check the stop and target: ${bybitSentence(error)}` };
-          original.unprotected = true;
-          original.message = protection.message;
-          this.journal(original);
+          protection = { ok: false, message: `Its stop and target could not be checked yet (${bybitSentence(error)}); the desk checks again on the next read.` };
         }
         if (protection && !protection.ok) {
           entry.message += ` ${protection.message}`;
