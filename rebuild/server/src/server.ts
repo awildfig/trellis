@@ -13,6 +13,7 @@ import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./
 import { dispatch, type Deps } from "./http/dispatch.ts";
 import { loadSettings } from "./state/store.ts";
 import { freezeRestoredDeals } from "./state/deals.ts";
+import { setBotLoopActive } from "./state/document.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
@@ -170,6 +171,7 @@ const tickSource = tickSignalFile
 let scheduler: TickScheduler | null = null;
 if (tickMsRaw) {
   if (Number.isFinite(tickMs) && tickMs >= 1) {
+    setBotLoopActive(true);
     scheduler = startTickScheduler({
       tickMs: Math.floor(tickMs),
       settings: deps.settings,

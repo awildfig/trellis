@@ -195,6 +195,16 @@ function isSlot(id: string): boolean {
  * trades is not the state read. A rebuild that computed it here would disagree
  * with the product on the one card the user just watched close.
  */
+/**
+ * Whether this process runs the bot loop. Set once at boot by `server.ts` when
+ * the tick scheduler starts. A bot is only reported running when the loop that
+ * would run it is on: an enabled bot with no loop is enabled, not running.
+ */
+let botLoopActive = false;
+export function setBotLoopActive(active: boolean): void {
+  botLoopActive = active;
+}
+
 function roster(
   settings: Settings,
   ctx: ContextSettings,
@@ -216,7 +226,7 @@ function roster(
       if (registration.name) card.name = registration.name;
       if (registration.symbolScope) card.symbolScope = structuredClone(registration.symbolScope);
     }
-    const running = created && registration.enabled && registration.type !== "grid";
+    const running = botLoopActive && created && registration.enabled && registration.type !== "grid";
     card.running = running;
     if (created) {
       card.ctx = ctx.id;

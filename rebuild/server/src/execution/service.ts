@@ -1089,8 +1089,19 @@ export class ExecutionService {
       const resolved = await this.resolveByClientId(adapter, plan.symbol, held.clientId);
       if (resolved.found) {
         releaseSubmit(this.dataFile, held);
-        const reconciliation = await this.reconcile(accountId, plan.symbol, resolved.found.orderId, plan.positionSide);
-        return { orderId: resolved.found.orderId, clientId: held.clientId, reconciliation };
+        if (held.clientId === plan.clientId) {
+          // A resend of the same ticket: the order found is this one.
+          const reconciliation = await this.reconcile(accountId, plan.symbol, resolved.found.orderId, plan.positionSide);
+          return { orderId: resolved.found.orderId, clientId: held.clientId, reconciliation };
+        }
+        // A different ticket: the earlier order went through, but do not hand
+        // it back as if it were this one, which was never sent.
+        await this.reconcile(accountId, plan.symbol, resolved.found.orderId, plan.positionSide).catch(() => undefined);
+        throw new ExecutionRefusal(
+          409,
+          `${plan.symbol}: your earlier order ${resolved.found.orderId} (client ${held.clientId}) went through on the exchange. ` +
+            "This order was not sent. Check your position, then send it again if you still want it.",
+        );
       }
       throw this.heldRefusal(adapter.venue, plan.symbol, held.clientId, resolved);
     }

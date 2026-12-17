@@ -84,6 +84,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
+  // The page is one file with inline script and style; it talks only to this
+  // server. Fonts are the one outside fetch until they are bundled.
+  "content-security-policy":
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; " +
+    "base-uri 'none'; form-action 'self'",
+  "x-frame-options": "DENY",
 };
 
 export function applySecurityHeaders(response: Response): Response {
