@@ -5,11 +5,11 @@
  * write framed requests, match replies by `requestId`, enforce a deadline, and
  * restart on a crash with exponential backoff. Everything it knows is in
  * `status()`, and a call it cannot honour is refused with the reason it really
- * has — never answered with a made-up decision (spec/licence.md: refusing to
- * open is a business decision, refusing to close is how you lose money; the same
- * rule applies to a control plane that cannot reach its core).
+ * has — never answered with a made-up decision. Refusing to open is a business
+ * decision, refusing to close is how you lose money, and the same rule applies
+ * to a control plane that cannot reach its core.
  *
- * The wire is the one in spec/protocol.md §1: a 4-byte big-endian length prefix
+ * The wire is a 4-byte big-endian length prefix
  * (16 MiB cap) and a JSON body. Replies may arrive in any order — the core runs
  * N workers and writes in completion order — so `requestId` is the only way to
  * match them, which is why it is a non-empty string on every request.
@@ -18,7 +18,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EngineConfig, EngineTransport } from "./config.ts";
 
-/** Largest frame either side accepts: 16 MiB (spec/protocol.md §1). */
+/** Largest frame either side accepts: 16 MiB. */
 const MAX_FRAME_BYTES = 0x1000000;
 
 /** Envelope keys the client writes itself; a body may not smuggle them in. */
@@ -236,8 +236,8 @@ export class EngineClient {
 
     // The envelope key order is part of the contract: the core's queue-deadline
     // peek only accepts op/expiresAtMs/protocolVersion/algorithmVersion before
-    // `requestId`, and it stops at the first key it does not know
-    // (spec/workerloop.md §5). Anything else and the request loses its id.
+    // `requestId`, and it stops at the first key it does not know.
+    // Anything else and the request loses its id.
     const payload: Record<string, unknown> = {
       op,
       expiresAtMs,

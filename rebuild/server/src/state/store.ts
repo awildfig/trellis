@@ -1,23 +1,18 @@
 /**
  * The settings document.
  *
- * One JSON document, one writer, and every route reads through it
- * (spec/server.md 1, spec/config.md). The document is the shipped product's
- * first-run seed, generated from a capture of the running reference by
- * `tools/gen_state_seed.py`, with two kinds of change:
- *
- *   - the webhook secret is a token, because every install mints its own;
- *   - nothing else. It is data, not logic: the original ships the same seed.
+ * One JSON document, one writer, and every route reads through it. The
+ * first-run seed is data, not logic; its webhook secret is a token, because
+ * every install mints its own.
  *
  * Persistence: the live document is `<data dir>/desk.json`, the same file
- * name the product uses, created from the seed on first boot and rewritten by
+ * created from the seed on first boot and rewritten by
  * the one writer (`PATCH /api/config`). The seed itself is only a template; it
  * is never edited at run time, which is what stops a checkout from turning into
  * an install.
  *
- * Accounts live inside this document in the rebuild (the product keeps them in
- * a separate `data/accounts.json`). They are stripped from every API view of the
- * settings, because the product never serves them through one.
+ * Accounts live inside this document. They are stripped from every API view of
+ * the settings, because credentials are never served through one.
  */
 
 import { readFileSync, renameSync } from "node:fs";
@@ -36,7 +31,7 @@ interface SettingsLoad {
 export interface ContextSettings {
   readonly id: string;
   readonly market: "futures" | "spot";
-  /** Liquidation print sources the context listens to (spec/liq-feeds.md). */
+  /** Liquidation print sources the context listens to. */
   readonly liqSources: readonly string[];
 }
 
@@ -125,16 +120,16 @@ export function saveSettings(dataFile: string, settings: Settings): void {
 }
 
 /**
- * The settings as an API view: the live document without the parts the product
- * never serves from it.
+ * The settings as an API view: the live document without the parts that are
+ * never served from it.
  *
  * `accounts` is the credential plane and is not part of any settings response.
  * `runMarkets` (account id to the markets that account may trade) IS served once
  * it exists: a fresh install has no such key, and the first `POST
  * /api/contexts/run-markets` creates it as `{}` on the stored document, after
  * which `GET /api/config`, `PATCH /api/config` and `GET /api/state` all report
- * it. Measured on a fresh reference copy on 10 December 2026: absent before the
- * call, `{}` after it, and the settings patch that follows carries it too.
+ * it: absent before the call, `{}` after it, and the settings patch that
+ * follows carries it too.
  */
 export function settingsForApi(settings: Settings): Settings {
   const copy = structuredClone(settings) as Settings;
@@ -169,10 +164,9 @@ function marketOfContextId(id: string): "futures" | "spot" {
 /**
  * Resolve a context id from a query parameter.
  *
- * "Exact ctx" is not decoration: the original refuses a read that names no
- * context, and it refuses a context that does not exist, with a route-specific
- * sentence. Both are handled by the caller so each route can word its own
- * refusal, which is what the original does.
+ * "Exact ctx" is not decoration: a read that names no context is refused, and
+ * so is a context that does not exist, with a route-specific sentence. Both are
+ * handled by the caller so each route can word its own refusal.
  */
 export function resolveContext(settings: Settings, raw: string | null): ContextSettings | null {
   if (!raw) return null;
@@ -229,7 +223,7 @@ export function marketLabel(ctx: string): string {
 }
 
 /**
- * The single-context shortcut the shipped config route uses: with one context
+ * The single-context shortcut the config route uses: with one context
  * there is nothing to be ambiguous about, so a write with no `ctx` lands there.
  */
 export function soleContext(settings: Settings): ContextSettings | null {

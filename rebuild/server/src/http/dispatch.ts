@@ -1,14 +1,13 @@
 /**
  * Route dispatch.
  *
- * One ordered table, because order is part of the contract in the shipped
- * control plane (spec/server.md 3): an earlier branch that matches wins, and a
- * route that is shadowed must stay shadowed. A rebuild that "fixes" the order
- * changes the product.
+ * One ordered table, because order is part of the contract: an earlier branch
+ * that matches wins, and a route that is shadowed must stay shadowed. "Fixing"
+ * the order changes what clients see.
  *
  * Only implemented routes appear here. An unimplemented one answers exactly
- * what an unknown one does, so the differential harness shows what is missing
- * instead of what is guessed.
+ * what an unknown one does, so a client sees what is missing instead of what
+ * is guessed.
  */
 
 import type { RequestContext, Response } from "./pipeline.ts";
@@ -126,19 +125,17 @@ export const routes: Route[] = [
 
   // The deny branch and the unbuilt families. They are listed rather than left
   // to fall through so that a later rewrite of the tail cannot silently start
-  // answering them: spec/server.md records 45 routes that the shipped build
-  // cannot reach, and this is the smallest of those decisions.
+  // answering them.
   { method: "GET", path: "/api/ai/status", handle: () => text(404, "not found") },
   { method: "GET", path: "/api/credits", handle: () => text(404, "not found") },];
 
 /**
  * The tail.
  *
- * The shipped dispatcher's final branch writes "not found" with no content-type
+ * The dispatcher's final branch writes "not found" with no content-type
  * header at all, while the deny branch that shadows /api/ai and /api/credits
  * writes the same sentence as text/plain. Two branches, same four words,
- * different headers: a rebuild has to keep both, because the harness and any
- * client that sniffs will notice.
+ * different headers: keep both, because any client that sniffs will notice.
  */
 function tailNotFound(): Response {
   return { status: 404, body: "not found", contentType: "" };
@@ -153,7 +150,7 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
       return await route.handle(ctx, deps);
     }
   }
-  // Two families carry a variable segment in the shipped bundle, so they cannot
+  // Two families carry a variable segment, so they cannot
   // be an exact row: the candle read names a symbol, the webhook names a bot.
   if (ctx.method === "GET" && ctx.url.pathname.startsWith("/api/kline/")) {
     return wildcards.kline(ctx);

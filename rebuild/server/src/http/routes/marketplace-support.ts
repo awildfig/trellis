@@ -4,14 +4,12 @@
  *
  * Two facts shape almost everything here.
  *
- * The marketplace has two families behind one path prefix (spec/marketplace.md,
- * "Two families, one route table"): the canonical `/api/marketplace/*` spellings
+ * The marketplace has two families behind one path prefix: the canonical `/api/marketplace/*` spellings
  * are a reverse proxy to the Hub, and only `/api/marketplace/local/*` reaches the
  * local dispatcher — after the caller has already required the licence feature
- * `marketplace` and the string `MARKETPLACE_ENABLED=1`. A clean-room install has
- * neither, so every local path answers the caller's sentence, which is the same
- * verbatim `404 {"ok":false,"error":"not found"}` the recorded reference gives
- * for all of them. That is why the whole local family is one handler: the gate,
+ * `marketplace` and the string `MARKETPLACE_ENABLED=1`. A Currents Desk install
+ * has neither, so every local path answers the caller's sentence, the same
+ * `404 {"ok":false,"error":"not found"}` for all of them. That is why the whole local family is one handler: the gate,
  * not the route, is what a fresh install can observe.
  *
  * Support's operator half (queue, answer, publish, dismiss, feedback brief and
@@ -30,10 +28,8 @@ import type { FamilyDeps, FamilyRoute } from "./family.ts";
 /**
  * The channel this build was cut from.
  *
- * The shipped GET reads the installed release identity from
- * `data/release-state.json` (`spec/release.md`, "Installed identity is
- * recorded"), and the recorded answer names `beta`. A checkout has no such
- * file, so `beta` is the fallback rather than something inferred from the
+ * The GET reads the installed release identity from
+ * `data/release-state.json`. A checkout has no such file, so `beta` is the fallback rather than something inferred from the
  * version string: a version number does not carry a channel.
  */
 const BUILT_CHANNEL = "beta";
@@ -71,8 +67,8 @@ function releaseIdentity(config: Config): ReleaseIdentity {
 }
 
 /**
- * The single-flight release lock (`spec/release.md`, "A single-flight release
- * lock guards the whole update"). The shipped updater releases it in `finally`
+ * The single-flight release lock that guards the whole update. An updater
+ * releases it in `finally`
  * unless the error asked to keep recovery open; a lock file that is present is
  * therefore "busy or needs recovery", which is the sentence both revert routes
  * use. A fresh install never has one, because this build cannot start an update.
@@ -86,8 +82,8 @@ function operationBusy(config: Config): boolean {
 }
 
 /**
- * `data/release-pin.json` only counts as a pin when it carries both halves
- * (`spec/support.md`, GET /api/support/revert): the version that was reverted
+ * `data/release-pin.json` only counts as a pin when it carries both halves:
+ * the version that was reverted
  * away from and the version that is rejected.
  */
 function releasePin(config: Config): Record<string, any> | null {
@@ -97,8 +93,8 @@ function releasePin(config: Config): Record<string, any> | null {
 }
 
 /**
- * The revert-state document, reduced to the six keys the route exposes
- * (`spec/support.md`). A malformed or absent file is null rather than a guess.
+ * The revert-state document, reduced to the six keys the route exposes.
+ * A malformed or absent file is null rather than a guess.
  */
 function revertState(config: Config): Record<string, any> | null {
   const document = readJson(dataPath(config, "revert-state.json"));
@@ -123,8 +119,8 @@ function bodyObject(rc: RequestContext): Record<string, any> {
 }
 
 /**
- * Every `/api/marketplace/local/*` path the recorded corpus probes, plus the
- * method each table row in `spec/marketplace.md` declares. All of them answer the
+ * Every `/api/marketplace/local/*` path, plus the methods it declares. All of
+ * them answer the
  * caller's licence gate, whatever the method: the gate runs before the local
  * dispatcher, so a wrong method on a local path does not get the dispatcher's
  * "accepts <METHOD> only" sentence either.
@@ -145,17 +141,15 @@ const LOCAL_MARKETPLACE: ReadonlyArray<readonly [string, readonly string[]]> = [
 ];
 
 function localMarketplaceRefusal(_rc: RequestContext, _deps: FamilyDeps): Response {
-  // Spec/marketplace.md, "Route table" and "Two families, one route table": the
-  // pipeline's `/api/marketplace/local/` branch first requires the licence
+  // The pipeline's `/api/marketplace/local/` branch first requires the licence
   // feature `marketplace` and then `MARKETPLACE_ENABLED=1`; either failure
   // returns this envelope from the caller, not the dispatcher's own
-  // "the strategy marketplace is not enabled on this install". The recorded
-  // reference is in exactly that state, which is why the answer carries no route
-  // detail at all.
+  // "the strategy marketplace is not enabled on this install". Every install is
+  // in that state, which is why the answer carries no route detail at all.
   return json(404, { error: "not found", ok: false });
 }
 
-/** `GET|POST /api/support/chat` (spec/support.md, "adjacent, not owned here"). */
+/** `GET|POST /api/support/chat`. */
 export function supportChat(_rc: RequestContext, _deps: FamilyDeps): Response {
   // The chat was a relay to a paid support hub. Currents Desk is free and open
   // source with no licence or hub, so the route says so by name.
@@ -169,10 +163,8 @@ function channelPreferencePath(config: Config): string {
 /**
  * `GET /api/support/release-channel`.
  *
- * `spec/release.md` says the channels are compiled out, but the guard is
- * `if (!!0) return 404 …`, which is a constant *false* branch: the handlers
- * after it are the live ones, and the recorded answer is a 200 document. The
- * observed shape, not the spec's summary, decides the rebuild.
+ * Release channels are live: the answer is a 200 document naming the installed
+ * channel and any saved preference.
  */
 export function releaseChannel(_rc: RequestContext, deps: FamilyDeps): Response {
   const identity = releaseIdentity(deps.config);
@@ -244,12 +236,11 @@ export function releaseChannelRefresh(_rc: RequestContext, _deps: FamilyDeps): R
   return json(501, { error: "This desk does not check for updates itself. New versions are published on the project's releases page.", ok: false });
 }
 
-/** `GET /api/support/revert`: the revert status document (`mpt`). */
+/** `GET /api/support/revert`: the revert status document. */
 export function revertStatus(_rc: RequestContext, deps: FamilyDeps): Response {
   const identity = releaseIdentity(deps.config);
-  // `enabled` is true because the shipped `Xw()` treats every install as a
-  // customer install (spec/support.md), so the "source installation" branch is
-  // dead and a rebuild keeps the answer rather than the dead branch.
+  // `enabled` is true because every install is treated as a customer install;
+  // there is no "source installation" branch.
   //
   // The approved target comes from running `scripts/customer-revert.mjs`, which
   // this build does not ship. Saying so is better than inventing an approved
@@ -273,7 +264,7 @@ export function revertStart(_rc: RequestContext, deps: FamilyDeps): Response {
     return json(409, { error: "Another update/revert is running or needs recovery.", ok: false });
   }
   // The safety property is that the client echoes the build id the server just
-  // offered (`spec/support.md`). This build offers none, so the echo check can
+  // offered. This build offers none, so the echo check can
   // never pass and a stale page cannot revert to something else: every request
   // lands on the same "approved target changed" refusal.
   return json(409, { error: "The approved target changed. Refresh and review it again.", ok: false });
@@ -307,7 +298,7 @@ export function selfUpdate(rc: RequestContext, deps: FamilyDeps): Response {
   }
   // No release feed is configured, so nothing can be newer than what is running.
   // The honest answer is the "nothing newer" refusal with the running version,
-  // which is also the recorded fresh-install answer — not a started updater that
+  // which is also the fresh-install answer — not a started updater that
   // has no manifest to verify.
   return json(409, {
     error: `no update available — this install is already on v${identity.version}`,

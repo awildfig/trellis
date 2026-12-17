@@ -9,9 +9,8 @@
 # machine (and therefore CI) could not build its own artefact and the installed
 # build check skipped there. This is the same staging in the tools Linux has.
 #
-# What goes in and what never goes in are the same rules as release.ps1: the
-# rebuild, not the study of the original. vendor/, ghar*, evidence/, corpus/ and
-# fixtures are not part of a release.
+# What goes in and what never goes in are the same rules as release.ps1: only
+# the files listed there. Test fixtures are not part of a release.
 
 set -euo pipefail
 

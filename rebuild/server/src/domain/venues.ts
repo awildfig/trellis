@@ -1,18 +1,13 @@
-// PROSE REWRITTEN: see rebuild/NOTICE.md. tools/gen_domain_ts.py refuses to
-// overwrite this file without --allow-prose-overwrite, because regenerating it
-// from the reference would restore the original vendor's sentences.
 /**
  * The venue registry.
  *
- * Seven venues, always all seven, in a fixed order (spec/venues.md). The flags
+ * Seven venues, always all seven, in a fixed order. The flags
  * are not cosmetics: the UI builds the add-account form from them, and the order
  * layer refuses work on a venue whose capability is false.
  *
- * The identifiers, the flags and their numeric values are interface, transcribed
- * from the shipped product so that a compatible rebuild answers with the same
- * capability picture (spec/venues.md explains each flag). The sentences are not:
- * the per-venue notes and the credential help below were written for this
- * rebuild and are nobody else's copy.
+ * The identifiers, the flags and their numeric values are interface: clients
+ * read them, so change them only together with the code that reads them. The
+ * per-venue notes and the credential help are explanation for the operator.
  *
  * Configuration, not logic.
  */

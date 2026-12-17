@@ -1,30 +1,23 @@
 /**
  * WEEX USDT-M futures.
  *
- * WEEX is the venue with the most opinionated refusals in the bundle and the
- * one place where the original is plainly wrong. Both are reproduced faithfully
- * in shape and deliberately in the second case:
+ * WEEX is the venue with the most opinionated refusals:
  *
- *  - **No number is reformatted here.** `quantity` and `price` go out through
- *    `YK` (187351), WEEX's twin of `As` — plain decimal, exponent notation
- *    expanded, no step applied at submit. Steps exist (`BEe`, 49001) and are used
- *    only to *pre-refuse* on min/max (188265-188268).
- *  - **`contracts` is a refusal** (188204): `WEEX linear orders use base
+ *  - **No number is reformatted here.** `quantity` and `price` go out as plain
+ *    decimals, exponent notation expanded, no step applied at submit. Steps
+ *    exist and are used only to *pre-refuse* on min/max.
+ *  - **`contracts` is a refusal**: `WEEX linear orders use base
  *    quantity; contracts are unsupported`.
- *  - **The side must agree with the leg** (188211-188212), and `clientId` is
- *    mandatory (188205). The canonical id is re-encoded by `cF` into a broker id
- *    (48837); that encoding depends on tables this slice does not decode, so the
- *    id is sent unchanged after a length check, and that gap is named here
- *    rather than guessed.
- *  - **`cancelOrder` (188571-188580) never verifies the answer.** Every other
- *    adapter does. Spec 5.6 says a rebuild should not copy that, so this
- *    implementation re-reads the order and refuses to report success while the
- *    venue still shows it resting.
+ *  - **The side must agree with the leg**, and `clientId` is mandatory. The id
+ *    is sent unchanged after a length check; WEEX broker-id encoding is not
+ *    implemented, and that gap is named here rather than guessed.
+ *  - **A cancel is verified.** The DELETE answer alone does not prove the order
+ *    is gone, so this adapter re-reads the order and refuses to report success
+ *    while the venue still shows it resting.
  *
- * Market rules come from the shared public-data cache in the original
- * (`this.marketData.instruments()`, 187985), not from a signed endpoint, so they
- * are injected here: pass `marketData` or WEEX will refuse new entries for want
- * of an eligibility check, exactly as `assertEntryAllowed` does (188264).
+ * Market rules come from a shared public-data cache, not from a signed
+ * endpoint, so they are injected here: pass `marketData` or WEEX will refuse new
+ * entries for want of an eligibility check.
  */
 
 import {
@@ -63,10 +56,10 @@ import {
   type WeexOrderOwnership,
 } from "./types.ts";
 
-/** `L8t` (48960): the only strings that count as a WEEX success. */
+/** The only strings that count as a WEEX success. */
 const SUCCESS_CODES = new Set(["", "0", "00000", "200", "200000", "SUCCESS"]);
 
-/** `MGe` (187417): the order-history page cap a client-id lookup will walk. */
+/** The order-history page cap a client-id lookup will walk. */
 const HISTORY_PAGE_CAP = 8;
 const ORDER_IDS = ["orderId", "id"];
 const CLIENT_IDS = ["clientOrderId", "newClientOrderId", "origClientOrderId"];
@@ -148,7 +141,7 @@ function exactWeexOrderId(row: unknown): string | null {
   return orderId && matchingOrderEcho(record, ORDER_IDS, orderId, true) ? orderId : null;
 }
 
-/** The public-data instrument row WEEX trades from (`BEe`, 49001-49010). */
+/** The public-data instrument row WEEX trades from. */
 export interface WeexInstrument {
   readonly symbol: string;
   readonly qtyStep?: number;
@@ -164,7 +157,7 @@ export interface WeexInstrument {
 export interface WeexMarketData {
   instruments(): Promise<readonly WeexInstrument[]>;
   entryInstrument?(symbol: string): Promise<WeexInstrument | undefined>;
-  /** Optional: a fresh, eligible price. The original refuses entries without one. */
+  /** Optional: a fresh, eligible price. Entries are refused without one. */
   freshEligiblePrice?(symbol: string): Promise<number | null>;
 }
 
@@ -252,7 +245,7 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /**
-   * `callOnce` (187868-187982): `timestamp + METHOD + path + ?sortedQuery +
+   * Signing: `timestamp + METHOD + path + ?sortedQuery +
    * body`, HMAC-SHA256, base64 — WEEX sorts the query before signing, which is
    * the one difference from Bitget's otherwise identical recipe.
    */
@@ -376,7 +369,7 @@ export class WeexVenue implements VenueAdapter {
     };
   }
 
-  /** `Hx` (49016-49021): upper-case, `^[A-Z0-9]{3,40}$`, else throw. */
+  /** Upper-case, `^[A-Z0-9]{3,40}$`, else throw. */
   private symbolOf(symbol: string): string {
     const upper = String(symbol ?? "").trim().toUpperCase();
     if (!/^[A-Z0-9]{3,40}$/.test(upper)) {
@@ -386,7 +379,7 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /**
-   * `assertEntryAllowed` (188259-188268): a new entry needs a fresh eligible
+   * A new entry needs a fresh eligible
    * price, an instrument row, and four legal bounds. Closes skip it.
    */
   private async assertEntryAllowed(request: OrderRequest, symbol: string, quantity: string): Promise<void> {
@@ -437,7 +430,7 @@ export class WeexVenue implements VenueAdapter {
 
   /* -------------------------------------------------------------- orders */
 
-  /** The canonical client id check `cF` starts with (48839). */
+  /** The canonical client id check. */
   private clientIdOf(clientId: string): string {
     if (!clientId) {
       throw new VenueRefusal("WEEX order refused: canonical clientId is mandatory");
@@ -526,9 +519,8 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /**
-   * `cancelOrder` (188571-188580) sends the DELETE and returns without reading
-   * the answer. This build then re-reads the order and refuses to claim success
-   * while it still reads as live — the defect spec 5.6 warns about.
+   * Send the DELETE, then re-read the order and refuse to claim success while
+   * it still reads as live: the DELETE answer alone does not prove the cancel.
    */
   async cancelOrder(symbol: string, orderId: string): Promise<void> {
     if (!orderId) throw new VenueRefusal("WEEX cancel requires an order ID");
@@ -542,7 +534,7 @@ export class WeexVenue implements VenueAdapter {
     }
   }
 
-  /** `CGe` (187360-187398): the status vocabulary, including `NEW` with a fill. */
+  /** The status vocabulary, including `NEW` with a fill. */
   private parseOrder(row: unknown): OrderState {
     const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const statusWord = firstOf(record, ["status", "orderStatus"]).toUpperCase();
@@ -647,7 +639,7 @@ export class WeexVenue implements VenueAdapter {
       }
       return this.parseOrder(data);
     } catch (error) {
-      // `DGe`/`AGe` (187607-187615): absence needs a readable body and a code
+      // Absence needs a readable body and a code
       // that means "no such order", never a 500 with the same code.
       if (error instanceof VenueHttpError) {
         const code = error.code ?? "";
@@ -680,9 +672,9 @@ export class WeexVenue implements VenueAdapter {
   /* ---------------------------------------------------- client-id lookup */
 
   /**
-   * The order carrying this client id (`getOrderByClientId`, 188619-188665).
+   * The order carrying this client id.
    *
-   * WEEX has no "read this client id" endpoint in this path; the reference asks
+   * WEEX has no "read this client id" endpoint in this path, so this asks
    * the two books it already keeps: the open orders first, then order history
    * from the id's own mint time (or the last 24 hours when the id is foreign),
    * page by page. Matching is on any of the three names WEEX uses for the same
@@ -773,7 +765,7 @@ export class WeexVenue implements VenueAdapter {
     throw new VenueOrderUnreadable("WEEX bot entry ownership list was truncated");
   }
 
-  /** `openOrderRows` (188727-188748): open orders, 100 a page, 20 pages of cap. */
+  /** Open orders, 100 a page, 20 pages of cap. */
   private async openOrderRows(symbol: string): Promise<unknown[]> {
     const rows: unknown[] = [];
     const seen = new Set<string>();
@@ -796,7 +788,7 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /**
-   * `orderHistoryRows` (188666-188696): pages of 500 inside a window, de-duplicated
+   * Order history: pages of 500 inside a window, de-duplicated
    * by order id, refusing to loop on a page that repeats itself.
    */
   private async orderHistoryRows(
@@ -833,7 +825,6 @@ export class WeexVenue implements VenueAdapter {
 
   /* ------------------------------------------------------------ account */
 
-  /** `readPositions` (188849-188900). */
   async positions(entryScope?: Pick<Position, "symbol" | "side"> & { sizes: Map<Position, string> }): Promise<Position[]> {
     const data = await this.call("GET", "/capi/v3/account/position/allPosition", {}, undefined, undefined,
       entryScope ? "position-sizes" : false);
@@ -882,7 +873,6 @@ export class WeexVenue implements VenueAdapter {
     return positions;
   }
 
-  /** `readWalletValues` (188049-188091). */
   async balances(): Promise<AccountUsage> {
     const data = await this.call("GET", "/capi/v3/account/balance");
     const rows = Array.isArray(data)
@@ -934,7 +924,7 @@ function optionalDecimal(record: Record<string, unknown>, names: readonly string
 }
 
 /**
- * `lg0` (187440): the mint time a canonical client id carries, in its third
+ * The mint time a canonical client id carries, in its third
  * segment, base36 (or all-digits). A foreign id, or one outside
  * 2020-01-01 .. now+1d, has no usable stamp and the caller falls back to a
  * 24-hour window instead of trusting it.

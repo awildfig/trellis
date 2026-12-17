@@ -5,10 +5,10 @@
  * account, so the test seeds the in-memory map directly and then walks the
  * route's ladder. What is proved here:
  *
- *   - the no-offer refusal is unchanged (this is the recorded corpus case);
+ *   - the no-offer refusal is unchanged;
  *   - an unknown action is refused before anything is touched;
- *   - dismissal answers the reference's exact body and clears the marker file;
- *   - acceptance without a live context answers the reference's exact 409.
+ *   - dismissal answers its exact body and clears the marker file;
+ *   - acceptance without a live context answers its exact 409.
  *
  * Run from `rebuild/server`:
  *   node --experimental-strip-types test/accounts-adopt.test.mjs
@@ -53,7 +53,7 @@ function offer() {
 }
 
 try {
-  // 1. No offer: the recorded corpus answer, byte for byte.
+  // 1. No offer: the expected answer, byte for byte.
   resetOffers();
   assert.deepEqual(post({ accountId: ACCOUNT }), {
     status: 404,
@@ -73,7 +73,7 @@ try {
   });
   assert.ok(peekOffer(ACCOUNT), "a refused action must leave the offer in place");
 
-  // 3. Dismissal: the reference's body, the offer gone, the marker cleared.
+  // 3. Dismissal: the expected body, the offer gone, the marker cleared.
   markOffered(config.dataFile, ACCOUNT);
   assert.ok(hasOutstanding(config.dataFile, ACCOUNT));
   assert.deepEqual(post({ accountId: ACCOUNT, action: "dismiss" }), {
@@ -89,7 +89,7 @@ try {
   assert.equal(peekOffer(ACCOUNT), undefined, "dismissal must consume the offer");
   assert.equal(hasOutstanding(config.dataFile, ACCOUNT), false, "dismissal must clear the marker");
 
-  // 4. Acceptance without a live context: the reference's 409, offer kept.
+  // 4. Acceptance without a live context: a 409, offer kept.
   resetOffers();
   recordOffer(offer());
   assert.deepEqual(post({ accountId: ACCOUNT }), {
@@ -103,7 +103,7 @@ try {
   });
   assert.ok(peekOffer(ACCOUNT), "an unanswered acceptance must leave the offer in place");
 
-  // 5. The marker files are the original's two, with the original's shape.
+  // 5. The two marker files, with their expected shape.
   markOffered(config.dataFile, "acc-2");
   const marker = JSON.parse(readFileSync(join(dir, "data", "accounts-offer.json"), "utf8"));
   assert.deepEqual(Object.keys(marker).sort(), ["accounts", "at"]);

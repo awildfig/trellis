@@ -1,9 +1,7 @@
 /**
  * The account key store: where an order's credentials come from.
  *
- * `spec/accounts.md` ("Keys at rest") records the shipped file, the cipher and
- * the three consequences an operator meets. This module is that file and that
- * cipher, and nothing else:
+ * This module is the key file and its cipher, and nothing else:
  *
  *   - `data/accounts.json`, overridable with `CURRENTS_ACCOUNTS`, roots at
  *     `{salt, activeId, accounts: [...]}`;
@@ -13,12 +11,12 @@
  *     the cipher is `aes-256-gcm` and a sealed value is `{iv, tag, data}` in hex.
  *
  * Why this lives beside `store.ts` rather than inside it: the settings document
- * is the product's own seed and carries no credentials, while the key store is
+ * is seeded from a template and carries no credentials, while the key store is
  * a separate file with a separate lifetime. A route may read both; neither may
  * write the other.
  *
- * The refusal sentences are the reference's, verbatim, because they are what the
- * Accounts screen prints:
+ * The refusal sentences are fixed, because they are what the Accounts screen
+ * prints:
  *
  *   - no secret: `CURRENTS_SECRET not set - cannot encrypt/decrypt account keys`
  *   - a key that will not open: `stored key unreadable (CURRENTS_SECRET changed?)`
@@ -26,8 +24,7 @@
  *     because a context asking for one account and receiving another would trade
  *     the wrong book.
  *
- * A missing or malformed file is an empty store with a fresh salt (`Ed`, line
- * 165946), not a crash: an install that has never connected an account has no
+ * A missing or malformed file is an empty store with a fresh salt, not a crash: an install that has never connected an account has no
  * key store yet.
  */
 
@@ -168,9 +165,9 @@ export class AccountStore {
         accounts,
       };
     } catch {
-      // A malformed store is an empty store with a fresh salt (`Ed`): the next
-      // write replaces it, which is the one place this plane can lose data and
-      // the reference accepts that rather than guessing at a broken file.
+      // A malformed store is an empty store with a fresh salt: the next write
+      // replaces it, which is the one place this plane can lose data, accepted
+      // rather than guessing at a broken file.
       return emptyFile();
     }
   }
@@ -257,7 +254,7 @@ export class AccountStore {
 
 /**
  * The store the server boots with: the environment names the file and the
- * secret, exactly as the shipped product reads them (spec/accounts.md 54-81).
+ * secret.
  */
 export function loadAccountStore(options: {
   dataFile?: string;

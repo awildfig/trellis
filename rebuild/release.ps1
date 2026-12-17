@@ -13,12 +13,11 @@
     server/                   the control plane source (Node runs it directly)
     ui/                       the pages
     engine.exe / engine       the compiled core, when it has been built
-    LICENSE, NOTICE.md        ours, and what is not
+    LICENSE, NOTICE.md        the licence and the notices
     README.txt                how to run it, in plain words
     SHA256SUMS                one line per file, so a download can be checked
 
-  What never goes in: vendor/, ghidra-out/, evidence/, corpus/, fixtures/.
-  The release is the rebuild, not the study of the original.
+  What never goes in: tests, fixtures or anything else outside the list above.
 
   Determinism: file order is sorted and timestamps inside the archive are the
   files' own. Two builds of the same tree differ only in the archive timestamp.

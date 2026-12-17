@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single-file installer for the rebuild.
+# Single-file installer for Currents Desk.
 #
 #   ./install.sh                     install to ~/.local/share/currents-desk and start it
 #   ./install.sh --prefix /opt/currents-desk    install somewhere else

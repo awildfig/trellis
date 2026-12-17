@@ -4,14 +4,6 @@ package main
 // engine's per-tick decision: the six phases node hands to the compiled core
 // (preTp, stopTouch, monitorTouch, dcaAdmission, timedRung, marketFallback).
 //
-// SPEC: spec/bot-engine.md §3 (the tick), spec/strategy.md (rungs, trail),
-// spec/deals.md (what node does with each effect). Everything here was measured
-// against the shipped binary; the "Measured" section of spec/bot-engine.md
-// records the answers. Decompiled sources: internal/lifecycle/tick.go (the four
-// phase functions), internal/strategy/dca_rungs.go (SplitRungs,
-// TimedRungPending, OffsidePct), internal/strategy/trailing_tp.go (StepTrail,
-// trailStopOf), internal/protocol/lifecycle_tick_ops.go (the op handler).
-//
 // The op is a pure function of the body: no state survives between frames, so
 // every reply below is decided inside one call.
 //
@@ -46,20 +38,18 @@ const (
 	// lifeOp is the op string this file answers, echoed in every reply.
 	lifeOp = "lifecycle.tick.decision"
 
-	// lifeStopEpsilon is the stop-touch slack (0x617f18: 1e-9): a stop at
+	// lifeStopEpsilon is the stop-touch slack: a stop at
 	// price p triggers within |p| * 1e-9 of it.
 	lifeStopEpsilon = 1e-9
 
-	// lifePercent is the percent divisor the trail and monitor arithmetic uses
-	// (0x617e28: 100.0).
+	// lifePercent is the percent divisor the trail and monitor arithmetic uses.
 	lifePercent = 100.0
 
-	// lifeMaxFloat is the finite bound the original tests against (0x617e08 /
-	// 0x617e10: ±math.MaxFloat64) on every value it is about to trust.
+	// lifeMaxFloat is the finite bound (±math.MaxFloat64) every value is tested
+	// against before it is trusted.
 	lifeMaxFloat = math.MaxFloat64
 
-	// lifePhaseHelp is the exact tail of the unknown-phase refusal
-	// (0x5e124c, 153 bytes).
+	// lifePhaseHelp is the exact tail of the unknown-phase refusal.
 	lifePhaseHelp = ` — this op answers "preTp", "stopTouch", "monitorTouch", "dcaAdmission", "timedRung" and "marketFallback" only`
 )
 
@@ -146,8 +136,7 @@ func (w *worker) lifeWritePhase(req LifecycleTickDecisionRequest, res lifePhaseR
 }
 
 // lifeWriteTimedRung writes the timedRung answer: the same envelope, but the
-// payload is the decision list and there is no phaseResult at all
-// (LifecycleTickDecisionResult.MarshalJSON swaps in the anonymous shape).
+// payload is the decision list and there is no phaseResult at all.
 func (w *worker) lifeWriteTimedRung(req LifecycleTickDecisionRequest, decisions []lifeDecision) {
 	if decisions == nil {
 		decisions = []lifeDecision{}
@@ -165,8 +154,8 @@ func (w *worker) lifeWriteTimedRung(req LifecycleTickDecisionRequest, decisions 
 // ---------------------------------------------------------------------------
 // reply shapes
 
-// lifePhaseReply is LifecycleTickDecisionResult for the four phases that carry
-// a phaseResult, in the original's marshalling order (ghidra-out/protocol.txt:228).
+// lifePhaseReply is the op's reply for the four phases that carry a
+// phaseResult, in wire key order.
 type lifePhaseReply struct {
 	ProtocolVersion  int              `json:"protocolVersion"`
 	AlgorithmVersion int              `json:"algorithmVersion"`
@@ -176,8 +165,7 @@ type lifePhaseReply struct {
 	PhaseResult      *lifePhaseResult `json:"phaseResult"`
 }
 
-// lifeTimedRungReply is the anonymous shape LifecycleTickDecisionResult
-// MarshalJSON substitutes when Phase == "timedRung" (structs-mid.txt:1771).
+// lifeTimedRungReply is the reply shape used when Phase == "timedRung".
 type lifeTimedRungReply struct {
 	ProtocolVersion  int            `json:"protocolVersion"`
 	AlgorithmVersion int            `json:"algorithmVersion"`
@@ -187,13 +175,13 @@ type lifeTimedRungReply struct {
 	Decisions        []lifeDecision `json:"timedRungDecisions"`
 }
 
-// lifePhaseResult is WireLifecycleTickPhaseResult (ghidra-out/protocol.txt:726).
+// lifePhaseResult is WireLifecycleTickPhaseResult.
 type lifePhaseResult struct {
 	Effects  []lifeEffect `json:"effects"`
 	Terminal bool         `json:"terminal"`
 }
 
-// lifeDecision is WireLifecycleTimedRungDecision (ghidra-out/protocol.txt:740).
+// lifeDecision is WireLifecycleTimedRungDecision.
 // `reason` only rides on an error, `quote` only on a fire.
 type lifeDecision struct {
 	Outcome string   `json:"outcome"`
@@ -202,10 +190,10 @@ type lifeDecision struct {
 	Quote   *lifeNum `json:"quote,omitempty"`
 }
 
-// lifeEffect is WireLifecycleEffect. It marshals two different shapes: a
+// lifeEffect is one effect on the wire. It marshals two different shapes: a
 // set_trail effect carries its trail (null when the trail was not armed), every
 // other effect carries a closeKind when it has one and never a trail
-// (MarshalJSON at 0x550120, wire shape struct {kind, trail, closeKind}).
+// (wire shape {kind, trail, closeKind}).
 type lifeEffect struct {
 	Kind      string
 	Trail     *lifeTrail
@@ -235,8 +223,7 @@ type lifeTrail struct {
 }
 
 // lifeNum is the reply-side wire number: a plain JSON number, ±0 collapsed to 0,
-// and the {"$num": ...} sentinel for the three non-finite values
-// (WireNumber.MarshalJSON at 0x5584a0).
+// and the {"$num": ...} sentinel for the three non-finite values.
 type lifeNum struct {
 	Val float64
 }
@@ -258,7 +245,7 @@ func (n lifeNum) MarshalJSON() ([]byte, error) {
 // ---------------------------------------------------------------------------
 // the six phases
 
-// lifePreTp is internal/lifecycle.LifecyclePreTpPhase (tick.go:163).
+// lifePreTp is the preTp phase.
 //
 //	hedge owns the exit -> pull the main's resting exit, and nothing else
 //	no hedge, open, trail active -> step the trail and hand back its state
@@ -292,7 +279,7 @@ func lifePreTp(f *WireLifecyclePreTpFacts) lifePhaseResult {
 	return lifePhaseResult{Effects: effects}
 }
 
-// lifeStopTouch is internal/lifecycle.LifecycleStopTouchPhase (tick.go:219).
+// lifeStopTouch is the stopTouch phase.
 // A recorded stop level triggers within |stop| * 1e-9 of itself; the close kind
 // says who owns the exit: an armed trail, a ladder stop, or the plain stop.
 func lifeStopTouch(f *WireLifecycleStopTouchFacts) lifePhaseResult {
@@ -321,7 +308,7 @@ func lifeStopTouch(f *WireLifecycleStopTouchFacts) lifePhaseResult {
 	return lifePhaseResult{Effects: effects}
 }
 
-// lifeMonitorTouch is internal/lifecycle.LifecycleMonitorTouchPhase (tick.go:274).
+// lifeMonitorTouch is the monitorTouch phase.
 // The fixed take-profit price is tpPriceFor(side, avgEntry, pct) with no epsilon:
 // the comparison is exact.
 func lifeMonitorTouch(f *WireLifecycleMonitorTouchFacts) lifePhaseResult {
@@ -390,8 +377,8 @@ const (
 	lifeHedgeKnown
 )
 
-// lifeTimedRung is the timedRung phase: internal/lifecycle.DecideTimedRungFire
-// (tick.go:390) over strategy.SplitRungs/TimedRungPending. It answers at most
+// lifeTimedRung is the timedRung phase: split the rungs, then ask
+// lifeTimedRungPending of each. It answers at most
 // one decision — the first due rung that is not already fired — and stops.
 func lifeTimedRung(f *WireLifecycleTimedRungFacts) ([]lifeDecision, string) {
 	state := 0
@@ -462,7 +449,7 @@ func lifeTimedRung(f *WireLifecycleTimedRungFacts) ([]lifeDecision, string) {
 
 // lifeLadderRuleQuote is dcaLevelQuoteFor over the wire: the stated size when
 // there is one, else firstDcaUsd * multiplier^filledSos (the exponent is the
-// number of DCA order sizes already filled, not the rung index — measured).
+// number of DCA order sizes already filled, not the rung index).
 func lifeLadderRuleQuote(f *WireLifecycleTimedRungFacts, size *protocol.WireNumber, stated bool) float64 {
 	if stated {
 		return size.Val
@@ -470,7 +457,7 @@ func lifeLadderRuleQuote(f *WireLifecycleTimedRungFacts, size *protocol.WireNumb
 	return lifeJSPow(f.LadderDcaMultiplier.Val, f.FilledSos.Val) * f.LadderFirstDcaUsd.Val
 }
 
-// lifeTimedRungPending is strategy.TimedRungPending (dca_rungs.go:306): the
+// lifeTimedRungPending reports the
 // reasons a due rung is not ready. Delay first, then how far price is offside of
 // the average entry, then whether the hedge is already carrying the position.
 func lifeTimedRungPending(rung *WireLifecycleDcaRung, f *WireLifecycleTimedRungFacts, hedgeState int) bool {
@@ -507,10 +494,10 @@ func lifeTimedRungPending(rung *WireLifecycleDcaRung, f *WireLifecycleTimedRungF
 	return false
 }
 
-// lifeOffsidePct is strategy.OffsidePct (dca_rungs.go:373): how far price sits
+// lifeOffsidePct is how far price sits
 // against the position, in percent of the average entry, never negative. Note
 // the side test: everything that is not exactly "short" is measured as a long
-// (the other direction decisions test for "long" instead — both are measured).
+// (the other direction decisions test for "long" instead — both are deliberate).
 func lifeOffsidePct(price, avgEntry float64, side string) float64 {
 	if !lifeFinite(price) {
 		price = 0
@@ -530,7 +517,7 @@ func lifeOffsidePct(price, avgEntry float64, side string) float64 {
 	return math.Max(pct, 0) * lifePercent
 }
 
-// lifeStepTrail is strategy.StepTrail (trailing_tp.go:39).
+// lifeStepTrail advances the trailing take-profit.
 //
 //	not armed yet -> arm only once price is activationPct in profit, anchored at
 //	                 the price that armed it
@@ -579,7 +566,7 @@ func lifeStepTrail(avgEntry, price, activationPct, trailPct, now float64, side s
 	}
 }
 
-// lifeTrailStopOf is strategy.trailStopOf (trailing_tp.go:81): the stop a trail
+// lifeTrailStopOf is the stop a trail
 // percentage implies at a given best price.
 func lifeTrailStopOf(best, trailPct float64, side string) float64 {
 	pct := math.Max(trailPct, 0)
@@ -596,8 +583,8 @@ func lifeTrailStopOf(best, trailPct float64, side string) float64 {
 // error text in a timed-rung decision is built with NumberToString and the
 // JSON-number sentinel.
 
-// lifeFinite reports whether v is a finite float64 (the original's
-// ±MaxFloat64 bound, written once).
+// lifeFinite reports whether v is a finite float64 (the ±MaxFloat64 bound,
+// written once).
 func lifeFinite(v float64) bool {
 	return !math.IsNaN(v) && v <= lifeMaxFloat && -lifeMaxFloat <= v
 }
@@ -610,7 +597,7 @@ func lifeOptFloat(v *protocol.WireNumber) float64 {
 	return v.Val
 }
 
-// lifeJSONNumber is internal/lifecycle.jsonNumberString (tick.go:446): a number
+// lifeJSONNumber renders a number
 // the reader can parse, or "null" when it is not finite.
 func lifeJSONNumber(v float64) string {
 	if lifeFinite(v) {
@@ -619,9 +606,8 @@ func lifeJSONNumber(v float64) string {
 	return "null"
 }
 
-// lifeNumberToString is strategy.NumberToString (jsnum.go:37): the ECMAScript
-// Number::toString algorithm, so 1e+308 and 0.001 and 33.75 come out the way
-// the original writes them.
+// lifeNumberToString is the ECMAScript Number::toString algorithm, so 1e+308
+// and 0.001 and 33.75 come out the way the Node side writes them.
 func lifeNumberToString(v float64) string {
 	switch {
 	case math.IsNaN(v):
@@ -666,13 +652,13 @@ func lifeNumberToString(v float64) string {
 	return digits[:1] + "." + digits[1:] + "e" + sign + tail
 }
 
-// lifeJSPow is strategy.JSPow (jspow.go:62): JavaScript's Number::exponentiate
+// lifeJSPow is JavaScript's Number::exponentiate
 // — the ECMAScript special cases wrapped around a straight port of the fdlibm
 // `pow` kernel. It is *not* math.Pow: Go's math.Pow (as of Go 1.22) is a
 // different algorithm (exp/log plus successive squarings) and lands one or two
-// ulp away, which the ladder rule quote exposes. The body below follows the
-// shipped instruction stream operation for operation, including where the
-// original deviates from e_pow.c (the log2 accumulation order, and
+// ulp away, which the ladder rule quote exposes. The operation order below is
+// deliberate, including where it deviates from e_pow.c (the log2 accumulation
+// order, and
 // (z*t1)/((t1-2)-(w+z*w)) instead of (z*t1)/(t1-2)-(w+z*w)).
 func lifeJSPow(x, y float64) float64 {
 	const (
@@ -964,11 +950,11 @@ func lifeJSPow(x, y float64) float64 {
 	return sign * z
 }
 
-// lifeNaN is the quiet NaN JavaScript produces (0x7ff8000000000001, which the
-// original nudges off math.NaN()'s payload).
+// lifeNaN is the quiet NaN the server's JavaScript side produces
+// (0x7ff8000000000001, one bit off math.NaN()'s payload).
 func lifeNaN() float64 { return math.Float64frombits(0x7ff8000000000001) }
 
-// lifeInf is +Inf, spelled out so the sign multiplications read like the original.
+// lifeInf is +Inf, spelled out so the sign multiplications read clearly.
 func lifeInf(sign int) float64 { return math.Inf(sign) }
 
 // lifeSetLow replaces the low 32 bits of v.

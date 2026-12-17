@@ -12,8 +12,7 @@
  * the five-minute refresh window, with room for the failures.
  *
  * Off unless `CURRENTS_BANDS=1`. With the flag unset nothing here is constructed, so
- * the corpus, every test and a fresh install keep the literal zeros they were
- * verified against.
+ * every test and a fresh install keep the literal zeros.
  */
 
 import { BandCache, DEFAULT_MAX_CANDLES, type BandRecord } from "../engine/bands/cache.ts";

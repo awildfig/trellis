@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Single-file installer for the rebuild, on Windows.
+  Single-file installer for Currents Desk, on Windows.
 
 .DESCRIPTION
   ./install.ps1                    install to %LOCALAPPDATA%\currents-desk and start it at logon

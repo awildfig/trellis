@@ -1,4 +1,4 @@
-/** The local feedback ledger read model (spec/support.md, Local ledger). */
+/** The local feedback ledger read model. */
 
 import { createReadStream } from "node:fs";
 import { dirname, join } from "node:path";

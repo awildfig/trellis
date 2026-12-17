@@ -2,14 +2,11 @@ package main
 
 // The `trigger` op: the band-and-size entry gate.
 //
-// SPEC: spec/entry-gate.md (decision ladder, unit rules) and the "Measured"
-// section appended there for everything the oracle settled by probe. Every
-// sentence, every comparison direction and both unit conventions in this file
-// were read off the shipped core, not inferred: the ladder, the two comments
-// that look like bugs (the price-edge band test and the percentile ordinal) and
-// the reply shape are all measured.
+// Every sentence, every comparison direction and both unit conventions in this
+// file are deliberate, including the two that look like bugs (the price-edge
+// band test and the percentile ordinal) and the reply shape.
 //
-// The request types below keep the vendor's Go type names on purpose.
+// The request types below keep their Go type names stable on purpose.
 // The struct name is part of the wire contract
 // ("... into Go struct field OlbTriggerBandFacts.band.ready of type bool").
 // requestDecodeError keeps that wording stable across Go versions.
@@ -25,8 +22,8 @@ import (
 	"currentsengine/protocol"
 )
 
-// OlbTriggerBandFacts is the `band` object of a trigger request
-// (spec/payloads.md §3). Widths are FRACTIONS here: 0.02 is 2%.
+// OlbTriggerBandFacts is the `band` object of a trigger request.
+// Widths are FRACTIONS here: 0.02 is 2%.
 type OlbTriggerBandFacts struct {
 	Ready   bool       `json:"ready"`
 	Long    WireNumber `json:"long"`
@@ -37,7 +34,7 @@ type OlbTriggerBandFacts struct {
 
 // LiqSizeThreshold is the percentile lookup's floor. Both fields are plain
 // numbers, not WireNumbers: a sentinel object is refused as
-// "... of type float64" (probe env-liqthreshold-usd).
+// "... of type float64".
 type LiqSizeThreshold struct {
 	USD   float64 `json:"usd"`
 	Count float64 `json:"count"`
@@ -51,8 +48,7 @@ type LiqSizeThreshold struct {
 // Note the type split: sizeUsd, minLiqUsd, vwap, mark and the band widths are
 // WireNumbers (they accept null and the $num sentinels), but liqSizePercentile
 // and the threshold's two fields are plain float64 — a sentinel object there is
-// "cannot unmarshal object into ... of type float64" (probes pctl-str,
-// type-threshold-sentinel).
+// "cannot unmarshal object into ... of type float64".
 type OlbTriggerRequest struct {
 	protocol.Envelope
 	Side              string               `json:"side"`
@@ -68,8 +64,8 @@ type OlbTriggerRequest struct {
 	Mark              WireNumber           `json:"mark"`
 }
 
-// OlbTriggerResult echoes the envelope, then the verdict. Field order is the
-// vendor's marshalling order and is compared byte for byte by the harness.
+// OlbTriggerResult echoes the envelope, then the verdict. Field order is part of
+// the wire contract.
 type OlbTriggerResult struct {
 	ProtocolVersion  int            `json:"protocolVersion"`
 	AlgorithmVersion int            `json:"algorithmVersion"`
@@ -86,8 +82,8 @@ type OlbTriggerResult struct {
 
 // TriggerVerdict is the answer. `side` exists only on an entry, `reason` only on
 // a refusal, and the two numbers exist only once the band is measurable — which
-// is why they are pointers: a measured zero still has to be printed (probe
-// trig-zero-dist answers "distPct":0).
+// is why they are pointers: a measured zero still has to be printed
+// ("distPct":0).
 type TriggerVerdict struct {
 	Kind      string    `json:"kind"`
 	Side      string    `json:"side,omitempty"`
@@ -116,8 +112,7 @@ func (n entryNum) MarshalJSON() ([]byte, error) {
 	return json.Marshal(n.Val)
 }
 
-// The refusal vocabulary. Order in the ladder is the measured one; see
-// spec/entry-gate.md "Measured".
+// The refusal vocabulary. Order in the ladder is fixed.
 const (
 	entryReasonNoBand     = "Bands not computed yet — no entry until they are"
 	entryReasonBandCold   = "Bands not computed yet (warming %s/%s candles) — no entry until they are"
@@ -170,7 +165,7 @@ func (w *worker) handleTrigger(j job) {
 	}
 
 	// 1. Size. Decided before the band is looked at: a small print with no band
-	//    still answers "Below min size" (probe bandnull+sizebad).
+	//    still answers "Below min size".
 	thresholdUSD, haveThreshold := 0.0, false
 	if req.LiqSizeThreshold != nil {
 		thresholdUSD, haveThreshold = req.LiqSizeThreshold.USD, true
@@ -217,8 +212,7 @@ func (w *worker) handleTrigger(j job) {
 	// 5. The band test. It is a *price* test against the side's own edge, not a
 	//    percentage comparison: a mark exactly on the edge enters, and a mark
 	//    whose distPct reads -2.000000000000004 still counts as inside because
-	//    the mark never crossed the price (probe trig-disc-3-003 vs the liqEntry
-	//    edge cases).
+	//    the mark never crossed the price (unlike the liqEntry edge cases).
 	vwap := req.Vwap.Val
 	band := req.Band.Long.Val
 	if req.Side == "short" {
@@ -255,8 +249,8 @@ func (w *worker) handleTrigger(j job) {
 }
 
 // entryTriggerFacts is the "missing, null, or invalid required entry fact"
-// gate. It runs before everything else, including the size check (probe
-// bandwidths-bad+sizebad answers the fact sentence, not "Below min size").
+// gate. It runs before everything else, including the size check (bad band
+// widths plus a bad size answer the fact sentence, not "Below min size").
 //
 // Required: a usable side, a usable size mode, a size, a dollar floor and a
 // mark. A band, if one is present and warm, must carry both widths. vwap,
@@ -285,7 +279,7 @@ func entrySeen(n WireNumber) bool { return n.Seen && !n.Null }
 
 // entrySizeGate is the size ladder both ops share. `percentile` is only used for
 // the sentence; the comparison is always against the threshold's dollar value,
-// and minLiqUsd is ignored in percentile mode (measured).
+// and minLiqUsd is ignored in percentile mode.
 func entrySizeGate(mode string, sizeUsd, minLiqUsd, percentile, thresholdUSD float64, haveThreshold bool) (bool, string) {
 	if mode == "percentile" {
 		if !haveThreshold {
@@ -331,8 +325,8 @@ func entryRoundTenth(v float64) float64 {
 }
 
 // entryNumberToString is ECMAScript Number::toString (ECMA-262 §7.1.12.1): the
-// shortest round-tripping digits, laid out with the exponent rules the shipped
-// core uses (1000000, not 1e+06; 1e+21 for the first value that goes exponential).
+// shortest round-tripping digits, laid out with the ECMAScript exponent rules
+// (1000000, not 1e+06; 1e+21 for the first value that goes exponential).
 func entryNumberToString(v float64) string {
 	switch {
 	case math.IsNaN(v):
@@ -387,7 +381,7 @@ func entryOrdinalSuffix(v float64) string {
 		return "th"
 	}
 	// 11, 12 and 13 take "th" even though they end in 1, 2 and 3 — the classic
-	// exception, and the shipped core has it too (probe ord=111 → "111th").
+	// exception (111 → "111th").
 	hundred := math.Mod(v, 100)
 	switch hundred {
 	case 11, 12, 13:
@@ -480,10 +474,8 @@ func entrySigned2(v float64) string {
 // This is deliberately not strconv.FormatFloat(…, 'f', 2, …), which breaks a
 // tie to even (0.125 prints as 0.12), and deliberately not
 // math.Round(v*100)/100, whose scaling error moves values off a tie the other
-// way (2.675). The core rounds 0.125 to 0.13, 2.675 to 2.67 and 2.625 to 2.63 —
-// every probe in harness/fixtures-entry's trigger-reason-ties and
-// trigger-bandpct-two-decimals families — and only exact arithmetic reproduces
-// all three at once.
+// way. The core rounds 0.125 to 0.13, 2.675 to 2.67 and 2.625 to 2.63, and
+// only exact arithmetic gets all three right at once.
 func entryFixed2(v float64) string {
 	if math.IsNaN(v) {
 		return "NaN"

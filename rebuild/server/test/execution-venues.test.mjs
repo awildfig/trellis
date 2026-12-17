@@ -6,10 +6,9 @@
  * binance, bitget, bitunix, weex, blofin and aster. Each gets a sealed account
  * store, a spawned server, `/api/terminal/order/plan`, then
  * `/api/terminal/order`, then the lost-acknowledgement path in both of its
- * outcomes. Nothing is mocked that the product itself would not have.
+ * outcomes. Nothing is mocked that the server itself would not have.
  *
- * The fake venue speaks each venue's wire shapes; `harness/fake-venue/server.mjs`
- * records what each adapter actually sent, which is how a lost acknowledgement is
+ * The fake venue speaks each venue's wire shapes and records what each adapter actually sent, which is how a lost acknowledgement is
  * resolved from the venue's own book rather than from a stored guess.
  */
 
@@ -33,7 +32,7 @@ const SECRET = "venues-test-secret";
 /**
  * Aster's three credential slots are not names for the same thing: the apiKey
  * slot is the API wallet ADDRESS, the apiSecret slot is its private key, and the
- * passphrase slot is the master wallet that owns it (spec/execution.md 4.5). The
+ * passphrase slot is the master wallet that owns it. The
  * pair below is the first vector in `aster-signer.test.mjs`, so a signature made
  * here is recoverable to the address the account names.
  */

@@ -1,11 +1,8 @@
 /**
- * The wildcard families: routes whose path the shipped bundle builds from a
- * variable, so the inventory could only record a prefix.
+ * The wildcard families: routes whose path is built from a variable, so the
+ * route table can only hold a prefix.
  *
- * The concrete segments here were read out of `generated/server.deob.js` and
- * then called against the running reference; the answers are in
- * `corpus/http-full-baseline.json` under the `wild-*` cases. Two of them are
- * genuinely dynamic (`/api/kline/<symbol>`, `/api/tv/<bot>`), which is why
+ * Two of them are genuinely dynamic (`/api/kline/<symbol>`, `/api/tv/<bot>`), which is why
  * `dispatch.ts` tests those two prefixes instead of listing paths.
  */
 
@@ -34,11 +31,11 @@ function symbolOf(body: string): string {
 }
 
 /**
- * `GET /api/terminal/order/owners` (spec/misc-routes.md, terminal section).
+ * `GET /api/terminal/order/owners`.
  *
  * The candidate list is the seeded bot slots. `eligible` is whether the slot is
- * created on this market; the two reason sentences are the product's, and which
- * one a slot gets is read from the recorded answer for this seed (a slot that
+ * created on this market; there are two reason sentences, and which one a slot
+ * gets depends on its history (a slot that
  * was never created says "not created", one that existed and was removed says
  * "deleted").
  */
@@ -79,13 +76,13 @@ export function kline(rc: RequestContext): Response {
   if (!ctx || !ctx.trim()) {
     return json(400, { ctx: null, error: "Chart candle read requires an exact ctx.", ok: false });
   }
-  // Past the ctx gate the reference was not probed on this build: it needs a
-  // venue feed, which a credential-free install has none of.
+  // Past the ctx gate the route needs a venue feed, which a credential-free
+  // install has none of.
   return json(501, { ctx, error: "candle read not implemented", ok: false });
 }
 
 /**
- * `POST /api/tv/<bot>`: the TradingView webhook (spec/bot-tv-signal.md 1).
+ * `POST /api/tv/<bot>`: the TradingView webhook.
  *
  * Authentication is the per-bot secret in the body, not a header. The secret
  * survives a bot delete for the fixed `tvSignal` namespace, which is why the

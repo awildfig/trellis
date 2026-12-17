@@ -29,18 +29,18 @@ export interface PrintOptions {
   readonly now: number;
   /** Keep only this quote: `USDT` for the home lane, `USDC` for its sibling. */
   readonly quote?: string;
-  /** The observation id minter (`randomUUID` in the reference). */
+  /** The observation id minter (`randomUUID` by default). */
   readonly newId?: () => string;
 }
 
 /**
- * `BS` (`:243000`-ish): the print's timestamp and where it came from.
+ * The print's timestamp and where it came from.
  *
  * The venue's own `T` is used only when it is a positive number no later than
  * the clock: a future timestamp cannot prove freshness, so it is recorded as an
  * observation instead. `venueTimestamp` keeps the venue's value either way, and
  * only an observation carries an `observationId`, which is what keeps two reads
- * of the same print from deduping into one (`pEe`, `:14247`).
+ * of the same print from deduping into one.
  */
 export function timestampOf(
   value: unknown,
@@ -60,19 +60,18 @@ export function timestampOf(
 }
 
 /**
- * `nme` (`:797000`): one venue row to one print, or null when the row is not a
- * liquidation this product can key.
+ * One venue row to one print, or null when the row is not a liquidation this
+ * desk can key.
  *
- * `side` is the order's side, not the position's: the reference maps `"Buy"` to
- * `long` (`RN`, `:14239`), and the bot's gates read it that way, so the mapping
- * is copied rather than corrected.
+ * `side` is the order's side, not the position's: `"Buy"` maps to `long`, and
+ * the bot's gates read it that way, so the mapping must not be "corrected".
  */
 export function bybitLiquidationPrint(row: unknown, options: PrintOptions): LiqPrintInput | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const data = row as Row;
   const nativeSymbol = String(data.s ?? "").trim();
   const split = splitVenueSymbol(nativeSymbol);
-  // `!x || !n` in `nme`: a venue symbol this product cannot split is not a print.
+  // A venue symbol that cannot be split is not a print.
   if (!nativeSymbol || !split) return null;
   if (options.quote && split.quote !== options.quote) return null;
 
@@ -90,7 +89,7 @@ export function bybitLiquidationPrint(row: unknown, options: PrintOptions): LiqP
     side: orderSide === "Buy" ? "long" : "short",
     price,
     // `sizeUsd` is already dollars on a linear contract; an inverse contract
-    // quotes size in USD, which is the one branch the reference special-cases.
+    // quotes size in USD, which is the one special case.
     sizeUsd: options.source === "bybit-inverse" ? size : size * price,
     ...timestampOf(data.T, options.now, options.newId ?? randomUUID),
   };
@@ -140,7 +139,7 @@ export class BybitLiqFeed extends PublicLiqStream {
 /* The catalogue and the source status rows                            */
 /* ------------------------------------------------------------------ */
 
-/** `g_` (`:14407`): the closed vocabulary of liquidation sources. */
+/** The closed vocabulary of liquidation sources. */
 export interface LiqSourceEntry {
   readonly id: string;
   readonly label: string;
@@ -174,7 +173,7 @@ export const LIQ_SOURCE_CATALOGUE: readonly LiqSourceEntry[] = [
   },
 ];
 
-/** One row of `GET /api/liq/sources`, in the reference's key order (`:802203`). */
+/** One row of `GET /api/liq/sources`, in wire key order. */
 export interface LiqSourceRow {
   readonly id: string;
   readonly label: string;
@@ -187,7 +186,7 @@ export interface LiqSourceRow {
   readonly note: string;
 }
 
-/** `wsHealth()` to the source row's four states (`:802207`). */
+/** `wsHealth()` to the source row's four states. */
 export function sourceState(health: FeedHealth): LiqSourceRow["state"] {
   if (health === "live") return "live";
   if (health === "stale") return "error";
@@ -222,7 +221,7 @@ export function liqSourceStatus(feed: PublicLiqStream | LiqHub | null, selected:
 
 /**
  * What the tape holds for a context's source set, newest first, as the screener
- * route answers it (`:263273`). Empty when the ring has no row for any of them.
+ * route answers it. Empty when the ring has no row for any of them.
  */
 export function tapeFor(feed: { readonly ring: LiqRing } | null, sources: readonly string[]): RingPrint[] {
   return feed ? feed.ring.latest(sources) : [];

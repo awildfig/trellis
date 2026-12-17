@@ -2,13 +2,8 @@
  * Bot lifecycle writes, the live-deal actions, the local feedback ledger and
  * notification routing.
  *
- * Written from spec/bots.md, spec/deals.md and spec/support.md. Where the spec
- * names a sentence it is quoted from there; where it only describes the step,
- * the wording is the one recorded from the shipped bundle and the sheet line is
- * cited next to it (`sheets/bots-rest.txt`, `sheets/deals.txt`,
- * `sheets/notify-routing.txt`).
  * On a credential-free install most of these refuse before they look at their
- * input, and the refusal sentence *is* the product: it is what the card shows
+ * input, and the refusal sentence is the interface: it is what the card shows
  * next to the button that failed, and rewording it changes the UI.
  *
  * Two rules run through the file:
@@ -19,8 +14,7 @@
  *     a delete resolves the bot id before it resolves a context, while an update
  *     resolves the context first.
  *   - A path that needs the bot runtime, the deal engine or the encrypted
- *     account store answers 501 instead of inventing a success. Every corpus
- *     case in this family refuses, so nothing here is a guess: the reachable
+ *     account store answers 501 instead of inventing a success: the reachable
  *     refusals are exact and the unreachable success says what is missing.
  */
 
@@ -35,13 +29,13 @@ import type { FamilyDeps, FamilyRoute } from "./family.ts";
 type Body = Record<string, any>;
 
 /**
- * The fixed slots, `X4t` in the bundle: a slot belongs to whichever context the
+ * The fixed slots: a slot belongs to whichever context the
  * request names, so it is never "on a different account". `bot5` (grid) and the
  * runtime-created bots (`bot2`, `opt-liq`) are not slots.
  */
 const SLOT_IDS = CONTEXT_BOT_SLOTS;
 
-/** `MUt` and `oTe`: the id shape and size of a bot order list. */
+/** The id shape and size of a bot order list. */
 const BOT_ID = /^[A-Za-z0-9_.:-]{1,96}$/;
 const ORDER_CAP = 400;
 const ORDER_CONTEXT_CAP = 64;
@@ -50,8 +44,8 @@ const FEEDBACK_TEXT_CAP = 4000;
 const COMMAND_BOT_ERROR = "only a Liq Scalper or Optimized Liq bot has webhook commands";
 
 /**
- * `lhe`: the bots that carry webhook commands. Written as a lookup so the
- * "not this kind of bot" refusal covers "no such bot" the way the original does.
+ * The bots that carry webhook commands. Written as a lookup so the
+ * "not this kind of bot" refusal also covers "no such bot".
  */
 function commandBot(settings: Settings, id: string): Body | null {
   const bot = botById(settings, id);
@@ -61,7 +55,7 @@ function commandBot(settings: Settings, id: string): Body | null {
 type Parsed = { kind: "object"; body: Body } | { kind: "other" } | { kind: "malformed" };
 
 /**
- * The body is already read (spec/config.md), so this only has to decide what it
+ * The body is already read, so this only has to decide what it
  * says. `malformed` is JSON that will not parse; `other` is valid JSON that is
  * not an object, which pre-flight refuses with its own sentence rather than a
  * generic one.
@@ -86,13 +80,12 @@ function invalidJson(): Response {
 }
 
 /**
- * `ps`: the per-action context gate.
+ * The per-action context gate.
  *
  * Three refusals, all 409 at the call sites: the named context is gone, no
  * context was named and more than one is running, or no context is running at
- * all. The fallback argument (`e`) of the original is the context captured when
- * the request began; this slice resolves nothing across await points, so there
- * is no captured value to fall back to.
+ * all. This slice resolves nothing across await points, so there is no context
+ * captured at the start of the request to fall back to.
  */
 type Gated = { ok: true; ctx: string } | { ok: false; error: string };
 
@@ -148,7 +141,7 @@ function contextOfBot(bot: Body): string {
 }
 
 /**
- * `M9t`: a bot that is not a slot names its own context, and changing it from
+ * A bot that is not a slot names its own context, and changing it from
  * another account is refused rather than silently retargeted.
  */
 function wrongContext(bot: Body, ctx: string): string | null {
@@ -205,7 +198,7 @@ function botCommandWebhook(rc: RequestContext, deps: { settings: Settings }): Re
   const gate = actionGate(deps.settings, body, "Bot webhook commands");
   if (!gate.ok) return json(409, { error: gate.error, ok: false });
 
-  // `uW()` hangs off the TV runtime; nothing mints a command webhook in this
+  // Command webhooks hang off the TV runtime; nothing mints a command webhook in this
   // slice, so the map is consulted but always empty.
   const store = (deps.settings.botCommandWebhooks ?? {}) as Record<string, any>;
   const existing = store[String(bot.id ?? id)] ?? null;
@@ -231,19 +224,19 @@ function botCommandWebhook(rc: RequestContext, deps: { settings: Settings }): Re
     return json(409, { error: "webhook commands are off for this bot", ok: false });
   }
 
-  // Minting one would hand out an `/api/tv/<token>` path, and this rebuild does
+  // Minting one would hand out an `/api/tv/<token>` path, and this server does
   // not serve that endpoint: a path that answers 404 is worse than a refusal.
   return json(501, { error: "webhook command minting not implemented", ok: false });
 }
 
 /**
- * `POST /api/bots/delete` (spec/bots.md, delete).
+ * `POST /api/bots/delete`.
  *
  * Id first, then the context, then ownership. The order is visible: an unknown
  * id is refused even when no context was named, and `ai-strategy` is reported as
  * unknown because it is not a bot any route may act on.
  *
- * The live-position check (`eAe`), the teardown table and the hedge hand-back
+ * The live-position check, the teardown table and the hedge hand-back
  * all need runtimes, so they are not reachable in this slice; a bot that gets
  * past the checks says so instead of claiming it was removed.
  */
@@ -273,9 +266,9 @@ function botDelete(rc: RequestContext, deps: { settings: Settings }): Response {
 }
 
 /**
- * `POST /api/bots/retire` (spec/bots.md, retire).
+ * `POST /api/bots/retire`.
  *
- * `Vqe` answers with a sentence, never a bare "no", and every one of them tells
+ * Retirement answers with a sentence, never a bare "no", and every one of them tells
  * the operator what to do instead. The three refusals a fresh install can reach
  * are here; the "cannot be retired right now" branch needs an account key store
  * that fails to read, which this slice does not have, so it is unreachable by
@@ -303,7 +296,7 @@ function botRetire(rc: RequestContext, deps: { settings: Settings }): Response {
     });
   }
 
-  // `vpe`: a bot whose context belongs to a connected account is not retired,
+  // A bot whose context belongs to a connected account is not retired,
   // it is deleted from its own card.
   const ctx = contextOfBot(bot);
   const connected = accounts(deps.settings).some((account) => account.contextId === ctx);
@@ -342,11 +335,11 @@ function hedgeCoverage(rc: RequestContext, deps: FamilyDeps): Response {
 }
 
 /**
- * `POST /api/bots/order` (spec/bots.md, and `Zme` for the four refusals).
+ * `POST /api/bots/order`.
  *
  * The order is a display preference: it is stored per context, unknown ids are
- * dropped rather than refused (the original keeps the intersection with the ids
- * that exist), and the answer is what was actually stored.
+ * dropped rather than refused (only the intersection with the ids that exist is
+ * kept), and the answer is what was actually stored.
  */
 function botOrder(rc: RequestContext, deps: FamilyDeps): Response {
   const parsed = parseBody(rc);
@@ -374,7 +367,7 @@ function botOrder(rc: RequestContext, deps: FamilyDeps): Response {
     seen.add(entry);
   }
 
-  // Grid ids belong in the order too in the original; this slice has no grid
+  // Grid ids belong in the order too; this slice has no grid
   // service, so the id set is the registrations themselves.
   const known = new Set(botsOf(deps.settings).map((bot) => String(bot.id ?? "")));
   const kept = (order as string[]).filter((entry) => known.has(entry));
@@ -402,7 +395,7 @@ function botOrder(rc: RequestContext, deps: FamilyDeps): Response {
 }
 
 /**
- * `POST /api/bots/update` (spec/bots.md, update).
+ * `POST /api/bots/update`.
  *
  * Settings first, then the registration: `enabled` and `create` are checked
  * before the id is looked up, so a bad boolean is reported even for a bot that
@@ -437,16 +430,16 @@ function botUpdate(rc: RequestContext, deps: { settings: Settings }): Response {
   const refused = wrongContext(bot, gate.ctx);
   if (refused) return json(409, { error: refused, ok: false });
 
-  // Enabling bot1 re-runs the credential and scanner guards (`mj`, `KW`), and
-  // the write answers with the bot list and its live instances (`XL`, `pM`).
+  // Enabling bot1 re-runs the credential and scanner guards, and the write
+  // answers with the bot list and its live instances.
   // Neither exists in this slice, so the update stops here.
   return json(501, { error: "bot update not implemented", ok: false });
 }
 
 /**
- * `POST /api/bots/preflight` (spec/bots.md, pre-flight).
+ * `POST /api/bots/preflight`.
  *
- * `Zzt` decides four things in order and its sentences name the missing piece,
+ * Preflight decides four things in order and its sentences name the missing piece,
  * because the button that sends this is the only way to learn a configuration
  * will be rejected before it is saved.
  */
@@ -483,7 +476,7 @@ function botPreflight(rc: RequestContext, deps: { settings: Settings }): Respons
 }
 
 /**
- * `POST /api/bots/tv-secret/rotate` (spec/bots.md, webhook commands).
+ * `POST /api/bots/tv-secret/rotate`.
  *
  * The acknowledgement is checked *before* the bot is looked up: the point of the
  * route is that the operator understood what rotation breaks, and that is true
@@ -525,11 +518,11 @@ function tvSecretRotate(rc: RequestContext, deps: { settings: Settings }): Respo
 /* ------------------------------------------------------------------ */
 
 /**
- * The shared spine of the five deal routes (spec/deals.md).
+ * The shared spine of the five deal routes.
  *
  * All five share the same three questions in the same order: the identifier,
- * then `GH`, which resolves the context that owns the deal, then the owner's
- * own method. `GH`'s refusal is a 409 that names the route and the context,
+ * then the ownership lookup, which resolves the context that owns the deal, then
+ * the owner's own method. The ownership refusal is a 409 that names the route and the context,
  * because "no open deal X here" is a different problem from "bad request".
  *
  * The owner methods (`dcaNow`, `retryDcaLadder`, `addFunds`, `updateDeal`) live
@@ -543,7 +536,7 @@ function dealIdentifier(body: Body): string {
 function dealOwnership(settings: Settings, body: Body, identifier: string, label: string): Response {
   const gate = actionGate(settings, body, label);
   if (!gate.ok) return json(409, { error: gate.error, ok: false });
-  // `Abe` walks the contexts' bots for one that claims the deal. There is no
+  // Ownership walks the contexts' bots for one that claims the deal. There is no
   // runtime to ask, so nothing claims it, and the sentence says exactly that.
   return json(409, {
     error: `${label} refused: no open deal ${identifier} belongs to context ${gate.ctx}. Reload the page before trying again.`,
@@ -552,8 +545,7 @@ function dealOwnership(settings: Settings, body: Body, identifier: string, label
 }
 
 /**
- * `POST /api/deals/close`: a market close of one deal (spec/deals.md, "The close
- * path").
+ * `POST /api/deals/close`: a market close of one deal.
  *
  * The outcomes are the ones this path can reach: a settled close (200), a
  * refusal that names the reason (400 for a missing identifier, 409 for
@@ -562,24 +554,21 @@ function dealOwnership(settings: Settings, body: Body, identifier: string, label
  * exists for a close that may or may not have reached the venue, and this path
  * never reaches one.
  *
- * With no account on the context the product's own execution path is its paper
- * adapter, whose current price is 0 until a read fills it (`server.deob.js
- * 4383068`: `marketCloseBase` differences `taker(qty * cur)`). The close
- * therefore receives no quote. The product books exactly that
- * (`:4857421`): the whole basis becomes the loss on a long, and the row records
- * the entry price because a zero price is not a fill. The fixture family drives
- * this step on both servers; see `harness/state_fixtures.ps1`.
+ * With no account on the context the execution path is a paper adapter, whose
+ * current price is 0 until a read fills it. The close therefore receives no
+ * quote, and is booked exactly that way: the whole basis becomes the loss on a
+ * long, and the row records the entry price because a zero price is not a fill.
  */
 function dealClose(rc: RequestContext, deps: FamilyDeps): Response {
   const parsed = parseBody(rc);
-  // The product's body reader answers `{}` when the bytes will not parse
-  // (`E0`, `:12906700`), so a malformed close reaches the identifier check and
+  // The body reader answers `{}` when the bytes will not parse, so a malformed
+  // close reaches the identifier check and
   // gets the same 400 as an empty one rather than a different sentence.
   const body: Body = parsed.kind === "object" ? parsed.body : {};
   const identifier = dealIdentifier(body);
   if (!identifier) return json(400, { error: "symbol or dealId required", ok: false });
 
-  // `Zdt`: an exchange-only or hedge-only row is a view, never a target.
+  // An exchange-only or hedge-only row is a view, never a target.
   if (/#(?:exchange-only|hedge-only):/i.test(identifier)) {
     return json(409, {
       error: "Deal close refused: this exchange position is a read-only view, not a deal action target.",
@@ -590,10 +579,9 @@ function dealClose(rc: RequestContext, deps: FamilyDeps): Response {
   const gate = actionGate(deps.settings, body, "Deal close");
   if (!gate.ok) return json(409, { error: gate.error, ok: false });
 
-  // `GH`: each bot in the context is asked whether it claims the deal, and a
-  // disagreement is refused rather than guessed at.
-  // `GH` normalises the identifier itself (`:12172168`): the suffix after `#`
-  // is not part of the symbol it compares.
+  // Each bot in the context is asked whether it claims the deal, and a
+  // disagreement is refused rather than guessed at. The suffix after `#` is not
+  // part of the symbol it compares.
   const wanted = identifier.split("#")[0].trim().toUpperCase();
   const rows = openDeals(deps.config.dataFile, gate.ctx).filter(
     (row) =>
@@ -679,10 +667,9 @@ function dealAddFunds(rc: RequestContext, deps: { settings: Settings }): Respons
 /**
  * `POST /api/deals/override`: per-deal edits.
  *
- * spec/deals.md puts the take-profit ladder through `hD` before ownership is
- * resolved, and joins its messages with `; `. The spec does not quote those
- * messages and the sheet does not either, so this rebuild does not pretend to
- * have them: a ladder edit is answered by the ownership refusal like every other
+ * A take-profit ladder edit would be validated before ownership is resolved,
+ * with its messages joined by `; `. Those messages are not written yet, so this
+ * route does not pretend to have them: a ladder edit is answered by the ownership refusal like every other
  * edit, which is what a credential-free install returns anyway.
  */
 function dealOverride(rc: RequestContext, deps: { settings: Settings }): Response {
@@ -699,7 +686,7 @@ function dealOverride(rc: RequestContext, deps: { settings: Settings }): Respons
 /* ------------------------------------------------------------------ */
 
 /**
- * The control-character strip `BL` applies before the 4000 cap. Newlines and
+ * The control-character strip applies before the 4000 cap. Newlines and
  * tabs survive, because a pasted stack trace is the point of the field.
  */
 function clean(text: string): string {
@@ -707,7 +694,7 @@ function clean(text: string): string {
 }
 
 /**
- * `POST /api/feedback` (spec/support.md, the local ledger).
+ * `POST /api/feedback`.
  *
  * `submit` cleans, then refuses an empty report with a sentence that is the
  * whole reason the route exists. An unknown kind becomes `note` rather than an
@@ -733,7 +720,7 @@ function feedback(rc: RequestContext): Response {
   });
 }
 
-/** `WO`: the five ways a Discord webhook URL is rejected (spec/support.md §notify). */
+/** The five ways a Discord webhook URL is rejected. */
 function webhookUrlProblem(raw: string): string | null {
   const value = raw.trim();
   if (!value) return "Enter a Discord webhook URL.";
@@ -764,7 +751,7 @@ function webhookUrlProblem(raw: string): string | null {
 }
 
 /**
- * `GET /api/notify/routing` (spec/support.md, the two routes).
+ * `GET /api/notify/routing`.
  *
  * The unconfigured env context inherits an empty install route. The account
  * store checks that there is no saved webhook or env mode that changes this.
@@ -799,9 +786,9 @@ function notifyRoutingRead(rc: RequestContext, deps: FamilyDeps): Response {
  *
  * The two scope sentences are deliberately different — "must be exactly shared
  * or custom" from this route and "must be shared or custom" from the helper it
- * calls — and a rebuild that unifies them changes two user-visible strings.
+ * calls — and unifying them would change two user-visible strings.
  *
- * Encryption is where this slice stops: `jft` stores the URL encrypted with the
+ * Encryption is where this slice stops: the URL is stored encrypted with the
  * account store's salt, and there is no account store here, so the answer is the
  * route's own crypto-failure sentence rather than a save that did not happen.
  */
@@ -850,8 +837,7 @@ function notifyRoutingWrite(rc: RequestContext, deps: { settings: Settings }): R
  * The scope must be named exactly, and the answer is the attempt rather than a
  * success claim: a test can succeed while event notifications stay silent, and
  * the note says so. There is no notifier in this slice, so `notifier not ready`
- * is the truthful status 200 — the same answer the product gives before its
- * notifier exists.
+ * is the truthful status 200.
  */
 function notifyTest(rc: RequestContext, deps: { settings: Settings }): Response {
   const parsed = parseBody(rc);

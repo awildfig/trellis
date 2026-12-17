@@ -6,10 +6,10 @@
  * Four families that share one property: on a credential-free install there is
  * nothing for any of them to change. No account exists until a first-boot
  * adoption offer is accepted, loopback mode has no login to change, and no
- * settings bundle has been supplied. So the
- * recorded corpus for this family is a table of refusals — and the refusal
- * sentence, not the happy path, is what a rebuild has to reproduce word for
- * word, because it is what the UI shows next to the control that failed.
+ * settings bundle has been supplied. So on a fresh install this family is a
+ * table of refusals — and the refusal sentence, not the happy path, is what has
+ * to stay exact word for word, because it is what the UI shows next to the
+ * control that failed.
  *
  * Where a handler could only be finished by guessing what a live engine would
  * answer, it refuses with an explicit "not implemented" envelope instead of
@@ -40,10 +40,8 @@ type Read =
 /**
  * The body reader.
  *
- * The shipped routes read through `E0`, whose rejection becomes a `400` carrying
- * the parser's message (`spec/accounts.md`: every mutating route here is wrapped
- * in the same envelope). An empty body is `{}`, which is the shape the recorded
- * cases send.
+ * A rejected body becomes a `400` carrying the parser's message: every mutating
+ * route here is wrapped in the same envelope. An empty body is `{}`.
  */
 function readBody(rc: RequestContext, withOk: boolean): Read {
   const raw = rc.body.trim();
@@ -65,18 +63,18 @@ function storedAccounts(settings: Settings): StoredAccount[] {
   return accountsOf(settings) as unknown as StoredAccount[];
 }
 
-/** The venue field is stored as `exchange` in the shipped record. */
+/** The venue field is stored as `exchange` in the account record. */
 function venueOf(account: StoredAccount): string {
   return String(account.venue ?? account.exchange ?? "").toLowerCase();
 }
 
 /**
- * The shipped `xd()`: the stored accounts plus the capacity picture the account
+ * The stored accounts plus the capacity picture the account
  * screen needs to decide whether "add account" is offered.
  *
  * `limit` is null because unset means unlimited, and `remaining` is null for the
  * same reason — a `0` there would read as "none left", which is the opposite of
- * what an unlimited plan means (`spec/accounts.md`, "Adding an account").
+ * what an unlimited plan means.
  */
 function storeView(settings: Settings) {
   const stored = storedAccounts(settings);
@@ -88,7 +86,7 @@ function storeView(settings: Settings) {
 }
 
 /**
- * `PATCH /api/accounts/active` (spec/accounts.md, "Moving the view").
+ * `PATCH /api/accounts/active`.
  *
  * The route most likely to be misread: its name suggests it changes what the bot
  * trades, and it does not — it moves the view. The order of its checks is the
@@ -121,26 +119,25 @@ function accountsActive(rc: RequestContext, settings: Settings): Response {
 }
 
 /**
- * `POST /api/accounts/adopt` (spec/accounts.md, "The first-boot adoption
- * offer"; `generated/server.deob.js:261355`).
+ * `POST /api/accounts/adopt`: the first-boot adoption offer.
  *
  * The offer is a map entry the boot reconcile pass writes when it finds
- * positions on an account this app did not open (`:246583`), so the handler has
+ * positions on an account this app did not open, so the handler has
  * one job: answer the question the Accounts screen is showing. Three answers
  * exist and the order matters.
  *
  *   1. no offer for that account, 404.
  *   2. `action: "dismiss"`, 200, and the account is ordinary from then on.
- *   3. anything else, which the original treats as `"adopt"` first and only then
+ *   3. anything else, which is treated as `"adopt"` first and only then
  *      validates, so the `400` for a misspelt action comes after the dismissal
  *      branch rather than before it.
  *
  * Accepting is the one branch this slice cannot finish. It fetches the account's
  * live positions from the venue, hands them to the Manual Bot, and waits on the
  * exchange; that needs the asynchronous trading runtime, while these handlers
- * are synchronous by design (`family.ts`). The rebuild therefore answers the
- * same `409` the reference answers on an install where the account is not in
- * the run plan, and the runtime step is named in the spec rather than faked.
+ * are synchronous by design (`family.ts`). The handler therefore answers the
+ * `409` an install gives when the account is not in the run plan, rather than
+ * faking the runtime step.
  */
 function accountsAdopt(rc: RequestContext, deps: FamilyDeps): Response {
   const read = readBody(rc, true);
@@ -157,10 +154,9 @@ function accountsAdopt(rc: RequestContext, deps: FamilyDeps): Response {
     });
   }
 
-  // The original keeps a set of accounts whose acceptance is mid-flight and
-  // refuses a second one (`:261366`). Nothing here can be in flight, but the
-  // guard is in the ladder because a rebuild that drops it would let a double
-  // click adopt twice once the runtime lands.
+  // A set of accounts whose acceptance is mid-flight refuses a second one.
+  // Nothing here can be in flight yet, but the guard is in the ladder because
+  // without it a double click would adopt twice once the runtime lands.
   if (ADOPTING.has(accountId)) {
     return json(409, { error: "Manual Bot acceptance is already in progress for this account", ok: false });
   }
@@ -181,8 +177,7 @@ function accountsAdopt(rc: RequestContext, deps: FamilyDeps): Response {
     return json(400, { error: 'action must be "adopt" or "dismiss"', ok: false });
   }
 
-  // No live context on this account: the reference's own answer on a fresh
-  // install, because the account is not in the run plan yet (`:261372`).
+  // No live context on this account: the answer on a fresh install, because the account is not in the run plan yet.
   return json(409, {
     error:
       `no live context on account ${accountId} — nothing here can adopt anything.` +
@@ -191,11 +186,11 @@ function accountsAdopt(rc: RequestContext, deps: FamilyDeps): Response {
   });
 }
 
-/** Accounts whose acceptance is in flight (`bW` in the original). */
+/** Accounts whose acceptance is in flight. */
 const ADOPTING = new Set<string>();
 
 /**
- * `POST /api/accounts/bitunix-single-trade` (spec/accounts.md, "Trade mode").
+ * `POST /api/accounts/bitunix-single-trade`.
  *
  * Bitunix accounts need Multi-Trade turned off before they can be connected; an
  * account that arrived anyway is unusable for this app until the operator says
@@ -227,14 +222,14 @@ function accountsBitunixSingleTrade(rc: RequestContext, settings: Settings): Res
 }
 
 /**
- * `POST /api/accounts/remove` (spec/accounts.md, "Removing an account").
+ * `POST /api/accounts/remove`.
  *
  * The only route in this family that can lose money, so it is the most
  * defensive: the plan is computed first and a refusal carries its evidence —
  * the id, whether an override would work, and the holds that made it refuse.
  *
  * With no accounts the plan refuses immediately, and the sentence interpolates
- * the (empty) id, which is why the recorded answer has two spaces in it. That is
+ * the (empty) id, which is why the answer has two spaces in it. That is
  * the printed contract, not a typo: the id is interpolated, not trimmed.
  */
 function accountsRemove(rc: RequestContext, settings: Settings): Response {
@@ -258,13 +253,13 @@ function accountsRemove(rc: RequestContext, settings: Settings): Response {
   }
 
   // A live account's removal needs the stop plan, the successor promotion and
-  // the run-markets/cap-key cleanup (spec/accounts.md). Reporting a removal that
+  // the run-markets/cap-key cleanup. Reporting a removal that
   // did not happen would strand a credential, so this refuses instead.
   return json(501, { error: "account removal not implemented", ok: false });
 }
 
 /**
- * `POST /api/accounts/trade-mode` (spec/accounts.md, "Trade mode").
+ * `POST /api/accounts/trade-mode`.
  *
  * Two values and a one-way latch. `stacked` means many deals per pair and side,
  * capped by `maxPerPairSide`; anything else means one deal per pair, where the
@@ -279,11 +274,10 @@ function accountsTradeMode(rc: RequestContext, settings: Settings): Response {
   const account = storedAccounts(settings).find((candidate) => candidate.id === accountId);
   if (!account) return json(404, { error: "unknown account", ok: false });
 
-  // The shipped store keeps the mode as an enum code rather than a word:
-  // 406 is stacked, 331 is position. Keeping the code keeps the document
-  // readable by the original.
+  // The account store keeps the mode as an enum code rather than a word:
+  // 406 is stacked, 331 is position.
   account.tradeMode = body.tradeMode === "stacked" ? 406 : 331;
-  // `Number(x) || 1` in the original, then clamped to 1..20 and rounded, so a 0
+  // `Number(x) || 1`, then clamped to 1..20 and rounded, so a 0
   // becomes 1 instead of "no deals".
   const requested = Number(body.maxPerPairSide) || account.maxPerPairSide || 1;
   account.maxPerPairSide = Math.max(1, Math.min(20, Math.round(requested)));
@@ -293,7 +287,7 @@ function accountsTradeMode(rc: RequestContext, settings: Settings): Response {
 }
 
 /**
- * `POST /api/accounts/update` (spec/accounts.md, "Editing an account").
+ * `POST /api/accounts/update`.
  *
  * The four rules create does not have: a key pair rotates as a pair, the
  * demo-only gate runs before the duplicate check, markets merge rather than
@@ -322,7 +316,7 @@ function accountsUpdate(rc: RequestContext, settings: Settings): Response {
   return json(501, { error: "account edit not implemented", ok: false });
 }
 
-/** `POST /api/auth/password` (spec/server.md 4). */
+/** `POST /api/auth/password`. */
 function authPassword(_rc: RequestContext, mode: string): Response {
   // In loopback mode there is no login at all, so there is no password to
   // change. The refusal names the mode instead of asking for a credential the
@@ -336,7 +330,7 @@ function authPassword(_rc: RequestContext, mode: string): Response {
   return json(501, { error: "password change not implemented", ok: false });
 }
 
-/** The slot ids the shipped seed ships (spec/server.md 6: slot identity is fixed). */
+/** The slot ids the default seed carries. */
 const SLOT_IDS = new Set(["bot1", "bot2", "bot3", "bot4", "bot5", "bot6", "bot90"]);
 
 /** Semver comparison, left to right: true only when `candidate` is newer. */
@@ -357,7 +351,7 @@ function hasNonDefaultBots(settings: Settings): boolean {
   const bots = Array.isArray(settings.bots) ? settings.bots : [];
   return bots.some((bot: any) => {
     if (!bot || typeof bot.id !== "string") return false;
-    // A registered slot that is not the shipped set, or a slot the operator
+    // A registered slot that is not the default set, or a slot the operator
     // created or enabled. bot1 ships created, so it is not "configured" on its
     // own — it is the default slot.
     return !SLOT_IDS.has(bot.id) || (bot.id !== "bot1" && Boolean(bot.created || bot.enabled));
@@ -365,7 +359,7 @@ function hasNonDefaultBots(settings: Settings): boolean {
 }
 
 /**
- * `POST /api/settings/import-bundle` (spec/server.md 7, "Persistence").
+ * `POST /api/settings/import-bundle`.
  *
  * The import gates run before anything is written, and they run in one order, so
  * a user with a configured install is told what to remove rather than learning
@@ -373,8 +367,7 @@ function hasNonDefaultBots(settings: Settings): boolean {
  * install is untouched and the answer is the sentence the UI shows.
  *
  * (`GET /api/settings/export-bundle` is the counterpart and is not part of this
- * slice; the corpus case for it is a POST, which the shipped dispatcher answers
- * with its plain `not found` tail.)
+ * slice; a POST to it gets the dispatcher's plain `not found` tail.)
  */
 function settingsImportBundle(rc: RequestContext, settings: Settings, version: string): Response {
   const read = readBody(rc, true);

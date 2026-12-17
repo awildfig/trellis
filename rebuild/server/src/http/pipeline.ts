@@ -1,11 +1,10 @@
 /**
  * The request pipeline.
  *
- * One place decides everything, in a fixed order, exactly as the shipped
- * dispatcher does (spec/server.md 3). A refusal ends the request; nothing later
- * in the chain can soften it. Keeping every gate in one readable function is
- * the point: a rebuild that scatters these checks across handlers reproduces
- * the routes but not the behaviour.
+ * One place decides everything, in a fixed order. A refusal ends the request;
+ * nothing later in the chain can soften it. Keeping every gate in one readable
+ * function is the point: scattering these checks across handlers keeps the
+ * routes but loses the behaviour.
  *
  * Implemented here: URL parsing, Host checks, cross-site and cross-origin
  * refusals, the health short-circuit, and the 404 tail. Not implemented in this
@@ -34,9 +33,9 @@ const TEXT = "text/plain";
 const JSON_TYPE = "application/json; charset=utf-8";
 
 export function text(status: number, body: string, extra?: Record<string, string>): Response {
-  // The shipped server sends plain sentences as text/plain and nothing else:
-  // no charset, no newline conventions of its own. A rewrite that adds a charset
-  // is friendlier and no longer byte-compatible.
+  // Plain sentences go out as text/plain and nothing else: no charset, no
+  // newline conventions of its own. Adding a charset would change the header
+  // clients already compare against.
   return { status, body, contentType: TEXT, headers: extra };
 }
 
@@ -141,7 +140,7 @@ export function runGates(request: Request, config: Config, body = ""): GateResul
 
   // Gate 5: a mutating request needs a trusted origin, and a browser always
   // sends one. A non-browser client (no Origin) is allowed through, which is
-  // how the shipped product behaves for scripts and the TradingView webhook.
+  // what scripts and the TradingView webhook rely on.
   if (isMutating(method)) {
     const origin = request.headers.get("origin");
     if (origin && !isTrustedOrigin(origin, url, config)) {

@@ -4,14 +4,12 @@
  *
  * This is the first test in the tree that crosses all three finished halves at
  * once. It spawns the real `rebuild/engine/currents-engine` (no fake core), points the
- * rebuilt execution service at `harness/fake-venue/server.mjs` through the host
- * override an operator actually uses (`CURRENTS_BINANCE_REST`, spec/execution.md
- * 4.1), and drives `runTick` directly. Nothing is stubbed between the print and
+ * execution service at a fake venue through the host override an operator
+ * actually uses (`CURRENTS_BINANCE_REST`), and drives `runTick` directly. Nothing is stubbed between the print and
  * the row:
  *
  *   1. a fresh liquidation print arrives and Gate A passes;
- *   2. the `trigger` frame is built the way spec/payloads.md §3 describes and the
- *      real core answers `enter`;
+ *   2. the `trigger` frame is built and the real core answers `enter`;
  *   3. the configured notional becomes a base quantity, priced by the venue's own
  *      step, and the order is submitted through the execution service;
  *   4. the fake venue acknowledges it, the service reads it back, and the deal
@@ -512,7 +510,7 @@ describe("the trigger frame", () => {
       marks: { [SYMBOL]: 58_500 },
     });
 
-    // spec/payloads.md §3: `contextKey` and `botId` are both the bot id (:9874).
+    // `contextKey` and `botId` are both the bot id.
     assert.equal(body.contextKey, BOT);
     assert.equal(body.botId, BOT);
     assert.equal(body.symbol, SYMBOL);
@@ -549,7 +547,7 @@ describe("the trigger frame", () => {
       marks: { [SYMBOL]: 58_500 },
     });
     // A not-ready band is not a malformed request: the core refuses it with its
-    // own sentence (entry-gate.md, ladder row 7), and :9859 zeroes the mark.
+    // own sentence, and the request zeroes the mark.
     assert.equal(body.band.ready, false);
     assert.equal(body.vwap, null);
     assert.equal(body.mark, 0);
@@ -719,14 +717,14 @@ describe("a signal that trades", () => {
     assert.equal(outcome.attempts.length, 1);
 
     // The attempt carries the engine's own sentence, which is the feed row's
-    // `result` and therefore part of the contract (spec/entry-gate.md).
+    // `result` and therefore part of the contract.
     assert.equal(outcome.attempts[0].stage, "entered");
     assert.equal(
       outcome.attempts[0].reason,
       "Optimized band: liq -2.50% from VWAP · band 2.00%",
     );
 
-    // The row: side, size and symbol, from spec/bot-engine.md §1.2.
+    // The row: side, size and symbol.
     const row = outcome.deals[0];
     assert.equal(row.dealId, SYMBOL);
     assert.equal(row.symbol, SYMBOL);
@@ -739,7 +737,7 @@ describe("a signal that trades", () => {
     assert.equal(row.state.avgEntry, VENUE_MARK);
     assert.equal(row.state.quoteSpent, 600);
 
-    // The book on disk is the same row, and the cooldown clock moved (§4.2).
+    // The book on disk is the same row, and the cooldown clock moved.
     const book = readDealBook(caseState.dataFile, CONTEXT, BOT);
     assert.equal(book.open.length, 1);
     assert.equal(book.open[0].state.baseSize, 0.01);
@@ -767,7 +765,7 @@ describe("a signal that trades", () => {
     await resetVenue();
     const at = Date.now();
     // 1% of the fake venue's 10,000 USDT equity is 100 USDT, which floors to
-    // 0.001 BTC at 58,500. The arithmetic is spec/bot-engine.md §2.1.
+    // 0.001 BTC at 58,500.
     const caseState = harness({ entry: { sizeType: "percent", entrySizeUsd: 1 } });
     const outcome = await runTick(
       depsOf(caseState, at),
@@ -856,7 +854,7 @@ describe("a refusal leaves no deal", () => {
     assert.equal(outcome.attempts[0].stage, "submit");
     assert.ok(outcome.attempts[0].reason.length > 0);
     // The refusal is a definite one, so the submit hold was released and the
-    // next signal is free to try again (spec/execution.md 8.3-8.4).
+    // next signal is free to try again.
     assert.equal(openRows(caseState).length, 0);
     assert.ok(
       caseState.logs.some((line) => line.includes("order refused")),
@@ -875,7 +873,7 @@ describe("a refusal leaves no deal", () => {
     const print = liqPrint(at);
     const caseSnapshot = snapshot({ prints: [print, print], bands: { [SYMBOL]: band(at) } });
 
-    // Twice in one ring: the second is claimed, not decided (§1.1).
+    // Twice in one ring: the second is claimed, not decided.
     const first = await runTick(depsOf(caseState, at, { claims }), caseSnapshot);
     assert.equal(first.considered, 1);
     assert.equal(first.deals.length, 1);

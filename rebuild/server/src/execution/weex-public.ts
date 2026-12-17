@@ -3,41 +3,39 @@
  *
  * `WeexVenue` refuses to price or place a new entry without a `marketData`
  * cache, and says so: *"instrument rules come from the public-data cache and
- * none was injected"* (weex.ts, `instrumentsList`). That refusal is faithful —
- * the reference adapter reads its rules from a market-data layer
- * (`this.marketData.instruments()`, 187985) rather than from a signed endpoint —
- * but until this file existed nothing in the rebuilt server supplied the cache,
- * so a WEEX account could not reach the order path at all.
+ * none was injected"* (weex.ts, `instrumentsList`). That refusal is right —
+ * WEEX's rules come from public market data rather than from a signed
+ * endpoint — and this file is what supplies the cache, so a WEEX account can
+ * reach the order path.
  *
- * The reference layer is `loadDiscovery` (191064):
+ * Discovery reads:
  *
  *   GET /capi/v3/market/exchangeInfo        the instrument rows
  *   GET /capi/v3/market/apiTradingSymbols   which of them the API may trade
  *
- * on the host `WEEX_PUBLIC_REST ?? CURRENTS_WEEX_REST ?? api-contract.weex.com`
- * (`_g0`, 189932), refreshed every 30 minutes (`qg0`, 189933). Those two paths
+ * on the host `WEEX_PUBLIC_REST ?? CURRENTS_WEEX_REST ?? api-contract.weex.com`,
+ * refreshed every 30 minutes. Those two paths
  * are unsigned, which is why a public host is a separate setting from the signed
- * one (spec/execution.md 4.1).
+ * one.
  *
- * What is transcribed and what is not: the row filters (`NEe`, 49083) for a
- * tradable perpetual, and `BEe` (49001) for the two precisions. The reference
- * also joins a 24-hour ticker and a premium row to every instrument before it is
- * accepted, because its *pair scanner* needs a price and a funding rate; an
- * order only needs the step, the minimum and the caps, so this reader does not
+ * What is read and what is not: the row filters for a tradable perpetual, and
+ * the two precisions. A *pair scanner* would also join a 24-hour ticker and a
+ * premium row to every instrument, because it needs a price and a funding rate;
+ * an order only needs the step, the minimum and the caps, so this reader does not
  * invent values for fields it does not fetch. A row whose step is unreadable is
- * skipped rather than defaulted, exactly as `NEe` records an `unreadable` row
- * instead of trading it.
+ * skipped rather than defaulted: an `unreadable` row is recorded instead of
+ * traded.
  */
 
 import { asNumber, asText, isSuccessStatus, Transport, type FetchLike } from "./wire.ts";
 import { hasRepeatedJsonMembers, matchingOrderEcho } from "./position-order-read.ts";
 import { WeexEntryDataInvalid, weexEntryInstrument, weexSymbolEcho, type WeexInstrument, type WeexMarketData } from "./weex.ts";
 
-/** `_g0` (189932): the public-data host, in the reference's own order. */
+/** The public-data host setting, checked before the signed host. */
 export const WEEX_PUBLIC_REST_ENV = "WEEX_PUBLIC_REST";
 export const WEEX_PUBLIC_DEFAULT = "https://api-contract.weex.com";
 
-/** `qg0` (189933): the census is refreshed every 30 minutes. */
+/** The census is refreshed every 30 minutes. */
 const CENSUS_TTL_MS = 30 * 60_000;
 
 /** The envelope codes WEEX treats as success (weex.ts `SUCCESS_CODES`). */
@@ -50,7 +48,7 @@ export interface WeexPublicOptions {
   readonly now?: () => number;
 }
 
-/** `WEEX_PUBLIC_REST`, then the signed host, then the venue's own (189932). */
+/** `WEEX_PUBLIC_REST`, then the signed host, then the venue's own. */
 export function weexPublicBaseUrl(env: NodeJS.ProcessEnv, signedBaseUrl?: string): string {
   const configured = String(env[WEEX_PUBLIC_REST_ENV] ?? "").trim();
   if (configured) return configured.replace(/\/$/, "");
@@ -105,7 +103,7 @@ function instrumentOf(row: unknown, eligible: ReadonlySet<string>): WeexInstrume
   const record = row as Record<string, unknown>;
   const rawSymbol = asText(record.symbol) || asText(record.contractCode);
   const symbol = rawSymbol.trim().toUpperCase();
-  // `Hx` (49016): a symbol is upper-case alphanumerics, 3 to 40 of them.
+  // A symbol is upper-case alphanumerics, 3 to 40 of them.
   if (!/^[A-Z0-9]{3,40}$/.test(symbol)) return null;
   if (eligible.size && !eligible.has(symbol)) return null;
 
@@ -116,10 +114,10 @@ function instrumentOf(row: unknown, eligible: ReadonlySet<string>): WeexInstrume
     asText(record.marginCoin)
   ).toUpperCase();
   const forward = record.forwardContractFlag === true || record.forwardContractFlag === "true";
-  // `NEe`: a perpetual, USDT-margined, forward contract, and nothing else.
+  // A perpetual, USDT-margined, forward contract, and nothing else.
   if (!contractType.endsWith("PERPETUAL") || quote !== "USDT" || !forward) return null;
 
-  // `BEe` (49001): the precision is decimal places, and the step is 10^-n.
+  // The precision is decimal places, and the step is 10^-n.
   const qtyDp = asNumber(record.quantityPrecision);
   const pxDp = asNumber(record.pricePrecision);
   if (qtyDp === null || !Number.isInteger(qtyDp) || qtyDp < -12 || qtyDp > 18) return null;
@@ -178,7 +176,7 @@ export function createWeexPublicData(options: WeexPublicOptions = {}): WeexMarke
         throw new WeexEntryDataInvalid(`WEEX public entry data for ${path} repeats a field`);
       }
     }
-    // `OK` (189972): the rows are the body itself, or under data/list/rows/symbols.
+    // `OK`: the rows are the body itself, or under data/list/rows/symbols.
     let data = envelope.data ?? answer.body;
     if (exactPositionCap && !answer.bodyUnreadable && answer.text) {
       if (hasRepeatedJsonMembers(answer.text, new Set(["maxPositionSize"]))) {

@@ -1,20 +1,17 @@
-# currents-engine (rebuild): transport + the `bands` op
+# currents-engine: the Currents Desk decision core
 
 A standalone Go module (standard library only) that speaks the decision core's
-stdio protocol and implements the `bands` op exactly as `spec/bands.md` describes.
-It is an independent reimplementation; source comments cite the material each
-part was derived from, and `go.mod` has no dependencies.
+stdio frame protocol and answers the ops the control plane asks. `go.mod` has
+no dependencies.
 
 ```sh
-# build the target the harness expects
 cd rebuild/engine
 GOOS=linux GOARCH=amd64 go build -o currents-engine .
 ```
 
 ## Flags
 
-The same shape as the shipped binary, because the harness and the refusal
-messages depend on it:
+The control plane passes these through `CURRENTS_ENGINE_ARGS`:
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -32,21 +29,19 @@ checked before the caller deadline. EOF drains admitted jobs. A shutdown signal
 closes admission and gives those jobs up to the configured grace period, even
 when stdin stays open.
 
-Run the synthetic scheduler checks from the repository root with
-`python harness/worker_scheduling.py path/to/rebuilt-engine scheduling.json`.
-On Windows the signal checks send Ctrl+Break to the worker's process group.
+Run the tests with `go test ./...` from this directory.
 
 ## What is and is not implemented
 
 * framing: 4-byte big-endian length, 16 MiB cap (an oversize header closes stdout
-  and exits 0, like the original), one handshake frame on start;
-* the envelope gates in the order the original applies them: JSON → `expiresAtMs`
-  validity → caller deadline → unknown op → protocol version → algorithm version →
-  body decode → compute (§2 of the spec);
+  and exits 0), one handshake frame on start;
+* the envelope gates, in this order: JSON → `expiresAtMs` validity → caller
+  deadline → unknown op → protocol version → algorithm version → body decode →
+  compute;
 * `bands`, including the version-2 window delta and the delta cache;
-* the six other ops the original serves are refused with `code: "unsupported_op"`
-  and a sentence naming the op — the `unknown_op` sentence is reserved for ops the
-  original does not know either, so it is not misused here;
+* `trigger`, `liqEntry`, `hedgeTick`, `hedgeTickFinish` and
+  `lifecycle.tick.decision`;
+* any other op is refused with `code: "unknown_op"` and a sentence naming it;
 * no lease or attestation gate, and no licence ops at all. Currents Desk is
   free and open source; `lease.install` and `attest.install` answer
   `unknown_op`.

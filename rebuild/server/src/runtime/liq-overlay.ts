@@ -7,7 +7,7 @@ const WINDOW_MS = 1_000;
 const GRACE_MS = 400;
 const LANES = new Set(LIQ_SOURCE_CATALOGUE.map(({ id }) => id));
 
-/** Real-context defaults and the regular overlay's closed source vocabulary (spec/liq-feeds.md). */
+/** Real-context defaults and the regular overlay's closed source vocabulary. */
 export function selectedLiqSources(configured: unknown, market: string, venue?: string): string[] {
   if (Array.isArray(configured)) {
     const selected = [...new Set(configured.filter((lane): lane is string => LANES.has(lane)))];
