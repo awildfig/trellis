@@ -43,7 +43,10 @@ function patchState(d) {
     liveAccounts: [{ id: 'acc1', label: 'Main Bybit' }], runAccountId: 'acc1', viewAccountId: 'acc1',
   });
   d.contexts = d.contexts.map(c => ({ ...c, accountLabel: 'Main Bybit', venue: 'Bybit', equity: 2483.62, feedHealth: 'live', liqPrints: 18240, lastUniverseRefresh: NOW - 46 * 60e3, botsRunning: 2, bots: 3, deals: 3, noTrade: false }));
-  d.bots = d.bots.map(b => (b.id === 'bot1' || b.id === 'bot2') ? { ...b, enabled: true, created: true, running: true } : b.id === 'bot3' ? { ...b, created: true } : b);
+  const botStats = { bot1: { openPositions: 2, closedTrades: 9 }, bot2: { openPositions: 1, closedTrades: 3 } };
+  d.bots = d.bots.map((b) => (botStats[b.id]
+    ? { ...b, enabled: true, created: true, running: true, stats: { ...botStats[b.id], pnlHistory: { available: true, source: 'Bybit', withheldSymbols: [] } } }
+    : b.id === 'bot3' ? { ...b, created: true } : b));
   d.botInstances = [...(d.botInstances || []), { botId: 'bot2:env:futures', ctx: 'env:futures', id: 'bot2', name: 'TV Signal', running: true, type: 'tv-signal' }];
   return d;
 }
@@ -79,7 +82,7 @@ async function capture(browser, { sample, screens, prefix }) {
     for (const s of screens) {
       await page.goto(`${BASE}/#/${s}`);
       await page.waitForTimeout(1600);
-      await page.screenshot({ path: `${out}/${prefix}${s}-${tag}.png`, fullPage: tag === 'desktop' });
+      await page.screenshot({ path: `${out}/${prefix}${s.replace('/', '-')}-${tag}.png`, fullPage: tag === 'desktop' });
     }
     await ctx.close();
   }
@@ -87,7 +90,7 @@ async function capture(browser, { sample, screens, prefix }) {
 
 (async () => {
   const browser = await chromium.launch();
-  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'deals', 'positions', 'terminal', 'liquidity', 'bots'] });
+  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'deals', 'positions', 'terminal', 'liquidity'] });
   await capture(browser, { sample: false, prefix: 'fresh-', screens: ['dashboard', 'accounts', 'strategies', 'login'] });
   await browser.close();
 })();

@@ -14,7 +14,7 @@ The desk while it is trading. These captures use made-up sample data (one accoun
 | [![Deals, desktop](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | [![Positions and P&L, phone](docs/screenshots/positions-phone.png)](docs/screenshots/positions-phone.png) |
 | [![Terminal, desktop](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | [![Terminal, phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) |
 
-The screener, My bots and the fresh-install screens are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+My bots, a single bot, Create a bot, the screener and the fresh-install screens are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## What this is
 

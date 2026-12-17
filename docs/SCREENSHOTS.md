@@ -2,7 +2,7 @@
 
 Two sets of captures. **In use** shows the desk while it is trading. **Fresh install** shows it straight after setup, before an exchange account is connected.
 
-The in-use captures answer a few reads with made-up sample data: one Bybit account, three open deals, twelve closed trades, a BTCUSDT chart and five minutes of liquidations. No exchange was involved and none of the figures are real results. [capture.cjs](screenshots/capture.cjs) produces every image here, so they can be taken again after a change.
+The in-use captures answer a few reads with made-up sample data: one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart and five minutes of liquidations. No exchange was involved and none of the figures are real results. [capture.cjs](screenshots/capture.cjs) produces every image here, so they can be taken again after a change.
 
 - Desktop: 1440 x 1000 viewport, full page.
 - Phone: 390 x 844 viewport, first screen only.
@@ -14,6 +14,26 @@ The in-use captures answer a few reads with made-up sample data: one Bybit accou
 [![Dashboard while trading, desktop](screenshots/dashboard-desktop.png)](screenshots/dashboard-desktop.png)
 
 [![Dashboard while trading, phone](screenshots/dashboard-phone.png)](screenshots/dashboard-phone.png)
+
+### My bots
+
+Each bot shows its result, what it has open and its latest trades.
+
+[![My bots, desktop](screenshots/bots-desktop.png)](screenshots/bots-desktop.png)
+
+[![My bots, phone](screenshots/bots-phone.png)](screenshots/bots-phone.png)
+
+### One bot
+
+[![Liq Scalper settings and trades, desktop](screenshots/bots-bot1-desktop.png)](screenshots/bots-bot1-desktop.png)
+
+[![Liq Scalper, phone](screenshots/bots-bot1-phone.png)](screenshots/bots-bot1-phone.png)
+
+### Create a bot
+
+[![Create a bot, desktop](screenshots/create-desktop.png)](screenshots/create-desktop.png)
+
+[![Create a bot, phone](screenshots/create-phone.png)](screenshots/create-phone.png)
 
 ### Deals
 
@@ -42,12 +62,6 @@ The chart uses the Currents candle colours: sky for rising, gold for falling.
 [![Screener, desktop](screenshots/liquidity-desktop.png)](screenshots/liquidity-desktop.png)
 
 [![Screener, phone](screenshots/liquidity-phone.png)](screenshots/liquidity-phone.png)
-
-### My bots
-
-[![My bots, desktop](screenshots/bots-desktop.png)](screenshots/bots-desktop.png)
-
-[![My bots, phone](screenshots/bots-phone.png)](screenshots/bots-phone.png)
 
 ## Fresh install
 

@@ -77,10 +77,10 @@ svg{display:block}
 .tab[aria-current="page"] .tabmark{opacity:1;color:var(--ink)}
 #view a:not(.btn),.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn-h);min-width:var(--btn-h)}
 
-#view{padding:24px 24px 64px;width:100%;max-width:1248px;margin:0 auto;display:grid;gap:24px;align-content:start;min-height:50vh;min-width:0}
+#view{padding:20px 24px 48px;width:100%;max-width:1680px;margin:0 auto;display:grid;gap:16px;align-content:start;min-height:50vh;min-width:0}
 .hero{display:flex;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin:0}
 .hero>div:first-child{min-width:0}
-.hero h1{font-family:var(--font-display);font-size:40px;font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
+.hero h1{font-family:var(--font-display);font-size:34px;font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
 .hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.5;max-width:68ch;overflow-wrap:anywhere}
 .hero .spacer{flex:1}
 .hero-num{font-family:var(--font-num);font-size:var(--fs-display-xl);font-weight:600;line-height:1;letter-spacing:var(--track-hero);font-variant-numeric:tabular-nums;color:var(--ink);margin:4px 0 8px}
@@ -89,34 +89,62 @@ svg{display:block}
 .unit{font-size:.4em;font-weight:500;color:var(--muted);margin-left:.25em;letter-spacing:0}
 .kicker{margin:0;font-size:13px;font-weight:500;color:var(--muted)}
 .hero .kicker{color:var(--muted);font-size:13px}
-.foot{padding:0 24px 32px;max-width:1248px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
+.foot{padding:0 24px 32px;max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
 
 /* Cards, grid and tiles */
-.card{background:var(--white);border:1px solid var(--line-card);padding:24px;min-width:0;overflow-wrap:anywhere}
+.card{background:var(--white);border:1px solid var(--line-card);padding:18px 20px;min-width:0;overflow-wrap:anywhere}
 .card.focal{border-color:var(--ink);box-shadow:var(--shadow-focal)}
 .card.focal:has(> .cardlink){padding-top:0}
 .card.focal>.cardlink{background:var(--sky-pale);margin:0 -24px 16px;padding:12px 24px;border-bottom:1px solid var(--ink)}
 .card h2,.card>h2,.cardlink h2{font-family:var(--font-display);font-size:24px;font-weight:620;line-height:1.2;letter-spacing:-0.01em;color:var(--ink);margin:0}
 .card .card h2{font-size:20px;font-weight:600}
 .card>.sub,.card .sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45;max-width:82ch;overflow-wrap:anywhere}
-.cardbody{margin-top:16px;min-width:0}
+.cardbody{margin-top:12px;min-width:0}
 .cardlink{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
 .cardlink>div{min-width:0}
 .cardlink .actions{margin-top:0}
 .card.inset{background:var(--paper-inset);border:0;border-left:2px solid var(--line-card);padding:16px;box-shadow:none}
 .card.inset h2{font-size:20px;font-weight:600}
 .card.inset th,.card.inset td{padding:8px}
-.cols{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start}
+.cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
 .cols.split-wide{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
-.tiles{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.botgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}
+.botfacts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
+.bfact{min-width:0}
+.bfact .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
+.bfact .v{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
+.bfact.lead .v{font-size:44px;line-height:1;letter-spacing:-0.02em}
+.bfact .v.up{color:var(--gain)}
+.bfact .v.down{color:var(--loss)}
+.bfact .v .unit{font-size:.45em}
+.bfact .d{font-size:13px;color:var(--muted);margin-top:4px}
+.livemark{margin-left:auto;align-self:flex-start;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft)}
+.livemark::before{content:"";width:8px;height:8px;background:var(--ok)}
+.livemark.off::before{background:var(--ink-faint)}
+.feed{list-style:none;margin:0 0 16px;padding:0}
+.feed li{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line-quiet);font-variant-numeric:tabular-nums}
+.feed li:first-child{border-top:0}
+.feed .t{font-size:13px;color:var(--muted)}
+.feed .what{font-weight:600;overflow-wrap:anywhere}
+.feed .what small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
+.feed .res{font-family:var(--font-num);font-weight:600;text-align:right}
+.feed .res.up{color:var(--gain)}
+.feed .res.down{color:var(--loss)}
+.tradesfeed{margin-top:16px}
+.feedhead{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 4px}
+.feedhead h3{margin:0;font-size:15px}
+.feedhead span{font-size:13px;color:var(--muted)}
+@media (max-width:600px){.botfacts{gap:12px 24px}.bfact.lead{flex-basis:100%}.bfact.lead .v{font-size:36px}.livemark{margin-left:0}}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
 .tiles[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tiles[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-.tiles[data-count="5"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiles[data-count="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tiles[data-count="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}
 .tiles.spaced{margin-bottom:16px}
-.tile{background:var(--white);border:1px solid var(--line-card);padding:16px;min-width:0}
+.tile{background:var(--white);border:1px solid var(--line-card);padding:12px 14px;min-width:0}
 .tile .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
-.tile .v{font-family:var(--font-num);font-size:28px;font-weight:600;line-height:1.1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
+.tile .v{font-family:var(--font-num);font-size:26px;font-weight:600;line-height:1.1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
 .tile .v.up{color:var(--gain)}
 .tile .v.down{color:var(--loss)}
 .tile .d{font-size:13px;line-height:1.4;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
@@ -264,13 +292,13 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 @media (max-width:900px){
   .topbar-row{padding:12px 16px;gap:10px 12px}
   .tabs{padding:6px 16px 0}
-  #view{padding:24px 16px 48px;gap:20px}
+  #view{padding:16px 16px 40px;gap:16px}
   .foot{padding:0 16px 24px}
   .card{padding:16px}
   .card.focal:has(> .cardlink){padding-top:0}
   .card.focal>.cardlink{margin:0 -16px 16px;padding:12px 16px}
-  .cols{gap:20px}
-  .hero h1{font-size:36px}
+  .cols{gap:16px}
+  .hero h1{font-size:30px}
   .tiles,.tiles[data-count]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
   .tiles[data-count="3"]>.tile:last-child,.tiles[data-count="5"]>.tile:last-child{grid-column:1/-1}
@@ -553,6 +581,61 @@ const BOT_KINDS = {
   "manual": "Manual trades",
   "opt-liq": "Liquidation bands",
 };
+/** The trades that belong to one bot, from the desk's open and closed lists. */
+function botTrades(d, bot) {
+  const mine = (row) => row && (row.botId === bot.id || row.bot === bot.id || (bot.name && row.botName === bot.name));
+  const open = (Array.isArray(d.positions) ? d.positions : []).filter(mine);
+  const closed = (Array.isArray(d.closed) ? d.closed : []).filter(mine)
+    .sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0));
+  const results = closed.map((row) => Number(row.closedPnl ?? row.pnl)).filter(Number.isFinite);
+  const net = results.length ? results.reduce((sum, value) => sum + value, 0) : null;
+  const wins = results.filter((value) => value > 0).length;
+  const openResult = open.map((row) => Number(row.pnl)).filter(Number.isFinite);
+  return {
+    open, closed, net,
+    winRate: results.length ? (wins / results.length) * 100 : null,
+    openNet: openResult.length ? openResult.reduce((sum, value) => sum + value, 0) : null,
+  };
+}
+
+/** The facts row at the top of a bot: its result in big signed figures, then the counts. */
+function botFacts(d, bot) {
+  const t = botTrades(d, bot);
+  const fact = (k, v, opts = {}) => h("div.bfact" + (opts.lead ? ".lead" : ""), null,
+    h("div.k", { text: k }),
+    h("div.v", { cls: opts.tone || "" }, v, opts.unit ? h("span.unit", { text: opts.unit }) : null),
+    opts.d ? h("div.d", { text: opts.d }) : null);
+  const signedNum = (value) => fmt.signed(value).replace(" USDT", "");
+  return h("div.botfacts", null,
+    fact("Result, closed trades", t.net === null ? "0.00" : signedNum(t.net), { lead: true, unit: "USDT", tone: fmt.tone(t.net) }),
+    fact("Open now", t.openNet === null ? fmt.int(t.open.length) : signedNum(t.openNet), { tone: fmt.tone(t.openNet), unit: t.openNet === null ? "" : "USDT", d: `${t.open.length} ${t.open.length === 1 ? "deal" : "deals"} open` }),
+    fact("Closed trades", fmt.int(t.closed.length)),
+    fact("Win rate", t.winRate === null ? "Not yet" : `${Math.round(t.winRate)}%`),
+    h("div.livemark" + (bot.running ? "" : ".off"), { text: bot.running ? "Running now" : (bot.enabled ? "Switched on, waiting" : "Switched off") }),
+  );
+}
+
+/** The latest closed trades of a bot as a short feed, newest first. */
+function botFeed(d, bot, limit = 4) {
+  const t = botTrades(d, bot);
+  const side = (row) => { const v = String(row.side || "").toLowerCase(); return v.startsWith("l") || v === "buy" ? "long" : v ? "short" : ""; };
+  return h("div", null,
+    h("div.feedhead", null, h("h3", { text: "Latest trades" }), h("span", { text: "UTC" })),
+    t.closed.length
+      ? h("ul.feed", null, t.closed.slice(0, limit).map((row) => h("li", null,
+          h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
+          h("span.what", null, row.pair || row.symbol || "", h("small", { text: side(row) })),
+          h("span.res", { cls: fmt.tone(row.closedPnl ?? row.pnl), text: fmt.signed(row.closedPnl ?? row.pnl) }))))
+      : empty("No closed trades yet.", "Each trade this bot closes shows here with its result."));
+}
+
+/** A bot's trading direction in words. */
+function sideLabel(side) {
+  const key = String((side && (side.label || side.value)) || "").toLowerCase();
+  const words = { both: "Long and short", long: "Long only", short: "Short only", "picks up both": "Follows your positions" };
+  return words[key] || (key ? key[0].toUpperCase() + key.slice(1) : "Not read");
+}
+
 /** The plain name for a bot kind, as Create a bot names it. */
 function botKind(type) {
   if (!type) return "Unknown";
@@ -1493,7 +1576,7 @@ async function start() {
 }
 
 globalThis.WH = {
-  plain, botKind, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
+  plain, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
   configForm, setPath, fmt, screen, gateway, ctxPath, registrations, needContext, refresh, route, report, start,
   screens, go(hash) { location.hash = hash; },
 };
@@ -1620,12 +1703,18 @@ screen({
     );
 
     const pnlCard = card({ title: "Closed trades", sub: "Totals since the start, after fees. The full report is on Positions and P&L." },
-      h("div.tiles", { data: { count: 4 } },
+      h("div.tiles.spaced", { data: { count: 2 } },
         h("div.tile", null, h("div.k", { text: "Net result" }), h("div.v", { cls: fmt.tone(pnl.netProfit), text: pnl.netProfit === null || pnl.netProfit === undefined ? "Not read" : fmt.signed(pnl.netProfit) })),
         h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "Not read" : fmt.num(pnl.closedTrades) })),
         h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "Not read" })),
         h("div.tile", null, h("div.k", { text: "In trades now" }), h("div.v", { text: pnl.deployed === null ? "Not read" : fmt.usdt(pnl.deployed) })),
       ),
+      (Array.isArray(d.closed) && d.closed.length) ? h("div", null,
+        h("div.feedhead", null, h("h3", { text: "Latest trades" }), h("span", { text: "UTC" })),
+        h("ul.feed", null, [...d.closed].sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0)).slice(0, 5).map((row) => h("li", null,
+          h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
+          h("span.what", null, row.pair || row.symbol || "", h("small", { text: row.botName || "" })),
+          h("span.res", { cls: fmt.tone(row.closedPnl ?? row.pnl), text: fmt.signed(row.closedPnl ?? row.pnl) }))))) : null,
       h("p.hint", { text: `Best trade ${d.best === null || d.best === undefined ? "not read" : fmt.signed(d.best)}, worst ${d.worst === null || d.worst === undefined ? "not read" : fmt.signed(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. "Not read" means nothing has been measured yet, which is different from zero.` }),
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" })),
     );
@@ -1643,7 +1732,7 @@ screen({
             h("a.btn.quiet.sm", { href: "#/login", text: "Full checklist" })))
       : null;
 
-    root.replaceChildren(...[hero, notice, metrics, h("div.cols", null, gateCard, contextCard), h("div.cols", null, botsCard, runtimeCard), pnlCard, firstRun].filter(Boolean));
+    root.replaceChildren(...[hero, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstRun].filter(Boolean));
   },
 });
 </script>
@@ -1687,17 +1776,8 @@ screen({
           ),
         ),
         h("div.cardbody", null,
-          h("div.tiles.spaced", { data: { count: 4 } },
-            h("div.tile", null, h("div.k", { text: "Switched on" }), h("div.v", { text: bot.enabled ? "Yes" : "No" })),
-            h("div.tile", null, h("div.k", { text: "Set up here" }), h("div.v", { text: bot.created ? "Yes" : "No" })),
-            h("div.tile", null, h("div.k", { text: "Open positions" }), h("div.v", { text: bot.stats && bot.stats.openPositions !== undefined ? String(bot.stats.openPositions) : "Not read" })),
-            h("div.tile", null, h("div.k", { text: "Direction" }), h("div.v", { text: (bot.side && bot.side.label) || "Not read" })),
-          ),
-          bot.stats && bot.stats.pnlHistory
-            ? h("p.hint", { text: bot.stats.pnlHistory.available
-                ? `Results come from ${bot.stats.pnlHistory.source || "the exchange"}${(bot.stats.pnlHistory.withheldSymbols || []).length ? `, with ${(bot.stats.pnlHistory.withheldSymbols || []).length} coins held back until their history is complete` : ""}.`
-                : "No trade history is available for this bot yet." })
-            : null,
+          bot.created ? globalThis.WH.botFacts(d, bot) : null,
+          bot.created ? globalThis.WH.botFeed(d, bot, 3) : empty("Not set up on this market yet.", `Open its settings to set it up, then switch it on.`),
           h("div.actions", null,
             h("a.btn.quiet.sm", { href: `#/bots/${id}`, text: "Open settings" }),
             button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", "/api/bots/update", { id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true }),
@@ -1706,7 +1786,7 @@ screen({
             button("Delete bot", () => send("Delete", "/api/bots/delete", { id, ctx: d.ctx }, "the bot is deleted."), { kind: "danger", sm: true }),
           ),
           cardLog.node,
-          instance ? h("p.hint", { text: `Running now as ${fmt.title(instance.type || instance.botId)}${instance.virtual ? ", simulated" : ""}.` }) : null,
+          instance && instance.virtual ? h("p.hint", { text: "This bot is running as a simulation, so it places no real orders." }) : null,
         ),
       );
     });
@@ -1733,7 +1813,7 @@ screen({
         h("div.spacer"),
         h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
-      ...(rows.length ? rows : [card({ title: "No bots yet", focal: true }, empty("You have no bots on this market.", "Create one to get started."), h("div.actions", null, h("a.btn.sm", { href: "#/create", text: "Create a bot" })))]),
+      rows.length ? h("div.botgrid", null, rows) : card({ title: "No bots yet", focal: true }, empty("You have no bots on this market.", "Create one to get started."), h("div.actions", null, h("a.btn.sm", { href: "#/create", text: "Create a bot" }))),
       orderBox,
     );
   },
@@ -2019,15 +2099,15 @@ screen({
         bot.running ? badge("Running", "good") : badge("Stopped", "mute")),
       sub: globalThis.WH.plain(bot.note || ""),
     },
+      globalThis.WH.botFacts(d, bot),
       kv([
         ["Kind", bot.type ? globalThis.WH.botKind(bot.type) : null],
         ["Set up on this market", bot.created ? "Yes" : "No"],
         ["Switched on", bot.enabled ? "Yes" : "No"],
-        ["Direction", (bot.side && bot.side.label) || "Not read"],
+        ["Direction", globalThis.WH.sideLabel(bot.side)],
         ["About the direction", bot.side && bot.side.title ? globalThis.WH.plain(bot.side.title) : null],
-        ["Stopped on", Array.isArray(bot.haltedIn) && bot.haltedIn.length ? bot.haltedIn.join(", ") : "Nowhere"],
-        ["Why it stopped", bot.haltReason ? globalThis.WH.plain(bot.haltReason) : null],
-        ["Trades", bot.stats ? `${bot.stats.openPositions ?? "not read"} open, ${bot.stats.closedTrades ?? "not read"} closed` : "None yet"],
+        Array.isArray(bot.haltedIn) && bot.haltedIn.length ? ["Stopped on", bot.haltedIn.join(", ")] : null,
+        bot.haltReason ? ["Why it stopped", globalThis.WH.plain(bot.haltReason)] : null,
       ]),
       h("div.actions", null,
         button(bot.enabled ? "Switch off" : "Switch on", async () => {
@@ -2108,11 +2188,28 @@ screen({
       );
     }
 
+    const mine = globalThis.WH.botTrades(d, bot);
+    const tradesCard = card({ title: "Trades", sub: "What this bot holds now and what it closed, after fees." },
+      h("div.feedhead", null, h("h3", { text: "Open deals" })),
+      table({
+        cols: [
+          { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+          { k: "side", label: "Side", get: globalThis.WH.sideWord },
+          { k: "entry", label: "Entry", num: true, get: (row) => (row.entry ?? row.avgEntry) == null ? null : fmt.price(row.entry ?? row.avgEntry) },
+          { k: "mark", label: "Mark", num: true, get: (row) => (row.mark ?? row.markPrice) == null ? null : fmt.price(row.mark ?? row.markPrice) },
+          { k: "pnl", label: "Result", num: true, get: (row) => globalThis.WH.resultCell(row.pnl) },
+        ],
+        rows: mine.open,
+        empty: { title: "No open deals.", sub: "A deal shows here as soon as this bot's entry fills." },
+      }),
+      h("div.tradesfeed", null, globalThis.WH.botFeed(d, bot, 6)),
+    );
+
     root.replaceChildren(
       h("div.hero", null,
         h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings and controls for this bot on ${globalThis.WH.market()}.` })),
         h("div.spacer"), back),
-      registration,
+      h("div.cols", null, registration, tradesCard),
       editor,
       ...extra,
     );
