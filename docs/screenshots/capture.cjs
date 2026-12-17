@@ -15,7 +15,7 @@ const H = 3600e3;
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 const r = rng(42);
 const candles = []; let p = 97420;
-for (let i = 0; i < 90; i++) { const o = p; const c = o + (r() - 0.47) * 180; const hi = Math.max(o, c) + r() * 70; const lo = Math.min(o, c) - r() * 70; candles.push([NOW - (90 - i) * 300e3, o, hi, lo, c]); p = c; }
+for (let i = 0; i < 90; i++) { const o = p; const c = o + (r() - 0.47) * 180; const hi = Math.max(o, c) + r() * 70; const lo = Math.min(o, c) - r() * 70; candles.push([NOW - (90 - i) * 300e3, o, hi, lo, c].map((v, j) => (j ? Math.round(v * 10) / 10 : v))); p = Math.round(c * 10) / 10; }
 const last = p;
 const positions = [
   { pair: 'BTCUSDT', side: 'long', size: 0.012, entry: 97180.5, mark: last, pnl: +((last - 97180.5) * 0.012).toFixed(2), botName: 'Liq Scalper' },

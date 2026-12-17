@@ -66,6 +66,7 @@ svg{display:block}
 .fact+.fact{margin-left:12px;padding-left:12px;border-left:1px solid var(--on-ink-line)}
 .fact.mute{color:var(--on-ink-soft)}
 .fact.mute::before{background:var(--on-ink-soft)}
+.fact.live::before{background:#5fb38a}
 .fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
 .fact.warn::before{background:var(--brown)}
 .topreload{flex:none;margin-left:auto}
@@ -120,8 +121,37 @@ svg{display:block}
 .spark-up{fill:none;stroke:var(--sky-deep);stroke-width:1.75}
 .spark-down{fill:none;stroke:var(--gold);stroke-width:1.75}
 details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
+.seg{display:inline-flex;border:1px solid var(--line-control);background:var(--white)}
+.seg button{min-height:34px;min-width:40px;padding:0 10px;background:transparent;border:0;border-left:1px solid var(--line-quiet);font:inherit;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--m-micro) var(--ease-enter)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--sky-pale);color:var(--ink);font-weight:600}
+.seg button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.chartctl{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.pairbar{display:flex;gap:6px;align-items:center}
+.pairbar label{font-size:13px;color:var(--muted)}
+.pairbar input{width:9.5em;min-height:34px;padding:0 8px}
+.h2sub{font-family:var(--font-ui);font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
+.pricestrip{margin-bottom:8px}
+.ohlc{margin:0 0 8px;font-size:13px;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:pre-wrap}
+.stack{display:grid;gap:16px;align-content:start;min-width:0}
+.card.pickcard{padding:0}
+.pickgrid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);min-height:0}
+.pick{list-style:none;margin:0;padding:0;border-right:1px solid var(--line-card);background:var(--paper-inset)}
+.pick li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:12px 16px;border-top:1px solid var(--line-quiet);cursor:pointer;transition:background-color var(--m-micro) var(--ease-enter)}
+.pick li:first-child{border-top:0}
+.pick li:hover{background:var(--white)}
+.pick li[aria-selected="true"]{background:var(--sky-pale);box-shadow:inset 3px 0 0 var(--ink)}
+.pick li:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.pickname{font-weight:600;color:var(--ink)}
+.picknote{grid-column:1/-1;font-size:13px;line-height:1.4;color:var(--muted)}
+.pickdetail{padding:18px 20px;min-width:0;display:grid;gap:12px;align-content:start}
+.pickdetail .lede{margin:0;color:var(--ink-soft);max-width:70ch}
+.pickdetail .sectionhead{margin:4px 0 0}
+.checks li{display:flex;gap:10px;align-items:baseline}
+.formgrid.one{grid-template-columns:minmax(0,360px)}
+@media (max-width:900px){.pickgrid{grid-template-columns:minmax(0,1fr)}.pick{border-right:0;border-bottom:1px solid var(--line-card)}}
 .botgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}
-.botfacts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
+.botfacts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
 .bfact{min-width:0}
 .bfact .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
 .bfact .v{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
@@ -751,6 +781,23 @@ function card(options, ...body) {
   );
   if (opts.focal) section.dataset.focal = "explicit";
   return section;
+}
+
+/**
+ * An unboxed row of figures, the first one large. Each item is
+ * { k, v, unit, tone, d, lead }. Money goes in as a number with unit "USDT"
+ * so the unit sits small beside it, as on the Trading-desk price strip.
+ */
+function strip(items) {
+  return h("div.botfacts.strip", null, items.filter(Boolean).map((item, index) => h("div.bfact" + ((item.lead ?? index === 0) ? ".lead" : ""), null,
+    h("div.k", { text: item.k }),
+    h("div.v", { cls: item.tone || "" }, item.v instanceof Node ? item.v : String(item.v ?? NOT_READ), item.unit ? h("span.unit", { text: item.unit }) : null),
+    item.d ? h("div.d", { text: item.d }) : null)));
+}
+/** A money figure for strip(): the number alone, signed when asked. */
+function moneyNum(value, signed) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return NOT_READ;
+  return (signed ? fmt.signed(value) : fmt.usdt(value)).replace(" USDT", "");
 }
 
 function tiles(items) {
@@ -1463,13 +1510,19 @@ function renderChrome() {
   }
   const state = gateway.state;
   if (state && state.ok && state.data) {
-    const blocked = state.data.tradingBlocked;
+    const d = state.data;
+    const blocked = d.tradingBlocked;
+    const context = (Array.isArray(d.contexts) && d.contexts[0]) || {};
     if (blocked && blocked.chip) {
       facts.append(h("span.fact.warn", { text: plain(blocked.chip), title: plain(blocked.sentence) || "" }));
     } else {
-      addFact("Ready to trade");
+      addFact(`Trading on${context.venue ? `, ${context.venue}` : ""}`);
     }
-    addFact(`Equity ${state.data.equity === null ? "not read yet" : fmt.usdt(state.data.equity)}`, "mute");
+    const feed = String(context.feedHealth || "").toLowerCase();
+    if (feed) addFact(feed === "live" ? "Prices live" : `Prices ${feed}`, feed === "live" ? "live" : "mute");
+    const stream = String((d.posStream && d.posStream.health) || "").toLowerCase();
+    if (stream === "live") addFact("Positions streaming", "live");
+    addFact(`Equity ${d.equity === null ? "not read yet" : fmt.usdt(d.equity)}`, "mute");
   } else if (state) {
     addFact("The desk did not load", "warn", plain(state.message));
   }
@@ -1588,7 +1641,7 @@ async function start() {
 }
 
 globalThis.WH = {
-  plain, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
+  plain, strip, moneyNum, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
   configForm, setPath, fmt, screen, gateway, ctxPath, registrations, needContext, refresh, route, report, start,
   screens, go(hash) { location.hash = hash; },
 };
@@ -1633,15 +1686,19 @@ screen({
           accountsMissing ? h("div.actions", null,
             h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }),
             h("a.btn.quiet.sm", { href: "#/login", text: "See the setup steps" })) : null)
-      : card({ title: gate.state === "blocked" ? "New trades are paused" : "Ready to trade", focal: true, aside: gate.state === "blocked" ? badge("Paused", "warn") : badge("Open", "good") },
-          h("p.hint", { text: gate.state === "blocked" ? "Nothing new opens right now. Open trades keep their stops and still close as planned." : "Nothing is stopping a new trade on this market." }));
+      : gate.state === "blocked"
+        ? card({ title: "New trades are paused", focal: true, aside: badge("Paused", "warn") },
+            h("p.hint", { text: "Nothing new opens right now. Open trades keep their stops and still close as planned." }))
+        : null;
 
-    const metrics = tiles([
-      { k: "Equity", v: d.equity === null ? nil() : fmt.usdt(d.equity), d: d.usdtEquity === null ? "Not read from the exchange yet" : `${fmt.usdt(d.usdtEquity)} held as USDT` },
-      { k: "Result today", v: d.dayPnl === null ? nil() : fmt.signed(d.dayPnl), tone: fmt.tone(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} not priced yet` : "Priced from the last marks" },
+    const W = globalThis.WH;
+    const metrics = W.strip([
+      { k: "Equity", v: W.moneyNum(d.equity), unit: d.equity === null ? "" : "USDT", d: d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
+      { k: "Result today", v: W.moneyNum(d.dayPnl, true), unit: d.dayPnl === null ? "" : "USDT", tone: fmt.tone(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} not priced yet` : "Priced from the last marks" },
+      { k: "Result, all closed trades", v: W.moneyNum(pnl.netProfit, true), unit: "USDT", tone: fmt.tone(pnl.netProfit), d: pnl.closedTrades ? `${fmt.int(pnl.closedTrades)} trades, ${Math.round(pnl.winRate || 0)}% won` : "No closed trades yet" },
       { k: "Open deals", v: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)}`, d: d.openCount >= d.maxOpen ? "At the limit, nothing new opens" : "Room for more" },
-      { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `Out of ${fmt.int(d.universeCount)} the exchange lists` },
       { k: "Bots running", v: `${running} of ${bots.length}`, d: `${created} set up on this market` },
+      { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `Of ${fmt.int(d.universeCount)} listed` },
     ]);
 
     const gateItems = Array.isArray(gate.reasons) ? gate.reasons : [];
@@ -1664,14 +1721,13 @@ screen({
         : null,
     );
 
-    const botsCard = card({ title: "Bots on this market", sub: "Each market keeps its own bots, so a bot set up elsewhere will not show here." },
+    const botsCard = card({ title: "Bots on this market", focal: !notice, sub: "Each market keeps its own bots, so a bot set up elsewhere will not show here." },
       table({
         cols: [
-          { k: "name", label: "Bot", get: (row) => h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }) },
-          { k: "type", label: "Kind", get: (row) => badge(globalThis.WH.botKind(row.type), "mute") },
-          { k: "created", label: "Set up", get: (row) => (row.created ? "Yes" : "No") },
-          { k: "enabled", label: "Switched on", get: (row) => (row.enabled ? "Yes" : "No") },
-          { k: "running", label: "Running", get: (row) => (row.running ? badge("Running", "good") : badge("Stopped", "mute")) },
+          { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.WH.botKind(row.type) })) },
+          { k: "running", label: "Status", get: (row) => (row.running ? badge("Running", "good") : row.created ? badge(row.enabled ? "Waiting" : "Switched off", "mute") : badge("Not set up", "warn")) },
+          { k: "net", label: "Result", num: true, get: (row) => { const t = globalThis.WH.botTrades(d, row); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
+          { k: "open", label: "Open now", num: true, get: (row) => { const t = globalThis.WH.botTrades(d, row); return t.open.length ? h("span", { cls: fmt.tone(t.openNet), text: `${fmt.signed(t.openNet)}, ${t.open.length} open` }) : h("span.k", { text: "None" }); } },
         ],
         rows: bots,
         empty: { title: "No bots yet.", sub: "Create one and it will show here." },
@@ -1714,20 +1770,13 @@ screen({
       ]),
     );
 
-    const pnlCard = card({ title: "Closed trades", sub: "Totals since the start, after fees. The full report is on Positions and P&L." },
-      h("div.tiles.spaced", { data: { count: 2 } },
-        h("div.tile", null, h("div.k", { text: "Net result" }), h("div.v", { cls: fmt.tone(pnl.netProfit), text: pnl.netProfit === null || pnl.netProfit === undefined ? "Not read" : fmt.signed(pnl.netProfit) })),
-        h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", { text: pnl.closedTrades === null ? "Not read" : fmt.num(pnl.closedTrades) })),
-        h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", { text: pnl.winRate ? fmt.pct(pnl.winRate) : "Not read" })),
-        h("div.tile", null, h("div.k", { text: "In trades now" }), h("div.v", { text: pnl.deployed === null ? "Not read" : fmt.usdt(pnl.deployed) })),
-      ),
+    const pnlCard = card({ title: "Closed trades", sub: "Newest first, after fees. The full report is on Positions and P&L." },
       (Array.isArray(d.closed) && d.closed.length) ? h("div", null,
-        h("div.feedhead", null, h("h3", { text: "Latest trades" }), h("span", { text: "UTC" })),
-        h("ul.feed", null, [...d.closed].sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0)).slice(0, 5).map((row) => h("li", null,
+        h("ul.feed", null, [...d.closed].sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0)).slice(0, 8).map((row) => h("li", null,
           h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
           h("span.what", null, row.pair || row.symbol || "", h("small", { text: row.botName || "" })),
           h("span.res", { cls: fmt.tone(row.closedPnl ?? row.pnl), text: fmt.signed(row.closedPnl ?? row.pnl) }))))) : null,
-      h("p.hint", { text: `Best trade ${d.best === null || d.best === undefined ? "not read" : fmt.signed(d.best)}, worst ${d.worst === null || d.worst === undefined ? "not read" : fmt.signed(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. "Not read" means nothing has been measured yet, which is different from zero.` }),
+      h("p.hint", { text: `Best trade ${d.best === null || d.best === undefined ? "not read" : fmt.signed(d.best)}, worst ${d.worst === null || d.worst === undefined ? "not read" : fmt.signed(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. Times are UTC.` }),
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" })),
     );
 
@@ -1913,6 +1962,16 @@ const TYPES = [
   { type: "opt-liq", name: "Optimized Liquidation", label: "Liquidation band bot", note: "Enters around the price bands where liquidations cluster. The desk sets it up for you rather than from a fixed template." },
 ];
 
+const HOW = {
+  "liq-scalper": ["After a wave of liquidations slows", "Averaging orders, take profit and stop loss", "A liquidation feed for the market"],
+  "tv-signal": ["When your TradingView alert fires", "Averaging orders, take profit and stop loss", "A TradingView alert pointed at this desk"],
+  "hedge-attach": ["Against a position you already hold", "The hedge size and its stops", "A Bybit futures account"],
+  "grid": ["At set steps inside a price range", "Buy and sell orders across the range", "A price range you choose"],
+  "strategy-builder": ["When all your indicator rules are true", "Averaging orders, take profit and stop loss", "Rules made in the Strategy builder"],
+  "manual": ["Never: you open trades yourself", "Averaging orders, take profit and stop loss", "Positions you open on the exchange"],
+  "opt-liq": ["Around price bands where liquidations cluster", "Averaging orders, take profit and stop loss", "Liquidation history for each pair"],
+};
+
 screen({
   id: "create", title: "Create a bot", group: "Trading",
   async render(root, g) {
@@ -1922,49 +1981,81 @@ screen({
     const bots = state && Array.isArray(state.bots) ? globalThis.WH.registrations(state.bots, state.ctx) : [];
     const byType = new Map();
     for (const bot of bots) if (bot && bot.type && !byType.has(bot.type)) byType.set(bot.type, bot);
+    const accounts = g.accounts && g.accounts.ok && g.accounts.data && Array.isArray(g.accounts.data.accounts) ? g.accounts.data.accounts : [];
+    const firstFree = TYPES.find((entry) => !(byType.get(entry.type) || {}).created) || TYPES[0];
+    let chosen = firstFree.type;
 
-    const attempt = async (type) => {
-      const result = await api("/api/bots/create", { method: "POST", body: { ctx: g.ctx, type, name: TYPES.find((t) => t.type === type)?.name || type } });
-      outcome.show(result, TYPES.find((t) => t.type === type)?.label || "New bot", "set up. Open its settings to finish.");
+    const attempt = async (type, name) => {
+      const entry = TYPES.find((t) => t.type === type);
+      const result = await api("/api/bots/create", { method: "POST", body: { ctx: g.ctx, type, name: name || entry?.name || type } });
+      outcome.show(result, entry?.label || "New bot", "set up. It is switched off until you switch it on.");
+      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 500);
     };
 
-    const cards = TYPES.map((entry, index) => {
+    const list = h("ul.pick", { role: "listbox", "aria-label": "Kinds of bot" });
+    const detail = h("div.pickdetail");
+
+    const drawList = () => list.replaceChildren(...TYPES.map((entry) => {
       const existing = byType.get(entry.type);
-      return h("div.card" + (index === 0 ? ".focal" : ""), index === 0 ? { data: { focal: "explicit" } } : null,
-        h("div.cardlink", null,
-          h("h2", { text: entry.label || entry.name }),
-          existing ? badge(existing.created ? "Set up" : "Not set up", existing.created ? "good" : "mute") : badge("Not set up", "mute"),
-        ),
-        h("p.sub", { text: entry.note }),
-        h("div.cardbody", null,
-          h("div.tiles.spaced", { data: { count: 2 } },
-            h("div.tile", null, h("div.k", { text: "Name" }), h("div.v", { text: existing ? (existing.name || existing.id) : "New" })),
-            h("div.tile", null, h("div.k", { text: "Switched on" }), h("div.v", { text: existing ? (existing.enabled ? "Yes" : "No") : "Not read" })),
-          ),
-          h("div.actions", null,
-            button(`Create ${(entry.label || entry.name).toLowerCase()}`, () => attempt(entry.type), { kind: index === 0 ? "primary" : "ghost", sm: true }),
-            existing ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: "Open settings" }) : null,
-          ),
-        ),
-      );
+      const item = h("li", { role: "option", tabindex: "0", "aria-selected": entry.type === chosen ? "true" : "false", data: { type: entry.type } },
+        h("span.pickname", { text: entry.label }),
+        existing && existing.created ? badge(existing.running ? "Running" : "Set up", existing.running ? "good" : "mute") : null,
+        h("span.picknote", { text: entry.note }));
+      return item;
+    }));
+    const choose = (type) => { chosen = type; drawList(); drawDetail(); };
+    list.addEventListener("click", (event) => { const li = event.target.closest("li[data-type]"); if (li) choose(li.dataset.type); });
+    list.addEventListener("keydown", (event) => {
+      const li = event.target.closest("li[data-type]");
+      if (!li) return;
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(li.dataset.type); }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const next = event.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling;
+        if (next) { choose(next.dataset.type); list.querySelector(`li[data-type="${next.dataset.type}"]`).focus(); }
+      }
     });
 
+    const drawDetail = () => {
+      const entry = TYPES.find((t) => t.type === chosen);
+      const existing = byType.get(entry.type);
+      const how = HOW[entry.type] || ["", "", ""];
+      const nameInput = h("input", { id: "newBotName", type: "text", value: existing && existing.created ? `${entry.name} 2` : entry.name, spellcheck: "false" });
+      const check = (done, text, hint) => h("li", null, badge(done ? "Ready" : "Needed", done ? "good" : "warn"), h("span", null, text, hint ? h("span.k", { text: ` ${hint}` }) : null));
+      detail.replaceChildren(
+        h("div.cardlink", null, h("h2", { text: entry.label }), existing && existing.created ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: `Open your ${entry.name}` }) : null),
+        h("p.lede", { text: entry.note }),
+        globalThis.WH.kv([
+          ["Opens a trade", how[0]],
+          ["Then manages", how[1]],
+          ["Needs", how[2]],
+          ["Market", globalThis.WH.market()],
+        ]),
+        h("div.sectionhead", null, h("h3", { text: "Before it is created" })),
+        h("ul.list.checks", null,
+          check(accounts.length > 0, accounts.length ? `Exchange account: ${accounts[0].label || "connected"}.` : "An exchange account.", accounts.length ? "" : "Connect one under Accounts."),
+          check(!(existing && existing.created), existing && existing.created ? `You already have a ${entry.label.toLowerCase()} on this market.` : "A free place for this kind of bot on this market."),
+          check(true, "A check of the coin's limits on the exchange.", "Done when you create it."),
+        ),
+        h("div.formgrid.one", null, h("div.field", null, h("label", { for: "newBotName", text: "Name" }), nameInput)),
+        h("div.actions", null,
+          button(`Create ${entry.label.toLowerCase()}`, () => attempt(entry.type, nameInput.value.trim()), { kind: "primary", sm: true }),
+          h("span.k", { text: "It starts switched off. Nothing trades until you switch it on." })),
+        outcome.node,
+      );
+    };
+    drawList();
+    drawDetail();
+
     root.replaceChildren(
-      h("div.hero", null,
+      h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "Create a bot" }),
-          h("p", { text: `Pick the kind of bot you want on ${globalThis.WH.market()}. It starts switched off, so nothing trades until you switch it on yourself.` })),
+          h("p", { text: `Pick a kind of bot for ${globalThis.WH.market()}. You can change every setting after it is created.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" }),
       ),
-      card({ title: "What a new bot needs", sub: "The desk checks these in order and tells you which one is missing." },
-        h("ul.list", null,
-          h("li", null, h("span.k", { text: "1. A connected exchange account. Without one, nothing can be created or traded." })),
-          h("li", null, h("span.k", { text: "2. A free place for that kind of bot on this market." })),
-          h("li", null, h("span.k", { text: "3. A quick check of the coin's limits on the exchange, before anything is saved." })),
-        ),
-        outcome.node),
-      h("div.cols", null, ...cards),
+      h("section.card.focal.pickcard", { data: { focal: "explicit" } }, h("div.pickgrid", null, list, detail)),
     );
   },
 });
@@ -2366,12 +2457,17 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" }),
       ),
-      h("div.tiles", { data: { count: 4 } },
-        h("div.tile", null, h("div.k", { text: "Open" }), h("div.v", { text: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)}` }), h("div.d", { text: d.openCount >= d.maxOpen ? "At the limit" : "Room for more" })),
-        h("div.tile", null, h("div.k", { text: "Waiting to enter" }), h("div.v", { text: fmt.int(pending.length) })),
-        h("div.tile", null, h("div.k", { text: "Opened by you" }), h("div.v", { text: fmt.int(exchangeOnly.length) }), h("div.d", { text: "On the exchange, not by a bot" })),
-        h("div.tile", null, h("div.k", { text: "Closed" }), h("div.v", { text: fmt.int(closed.length) })),
-      ),
+      (() => {
+        const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
+        const closedNet = closed.map((row) => Number(row.closedPnl ?? row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
+        return globalThis.WH.strip([
+          { k: "Open now", v: globalThis.WH.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)} deals open` },
+          { k: "Closed deals", v: globalThis.WH.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
+          { k: "Waiting to enter", v: fmt.int(pending.length) },
+          { k: "Opened by you", v: fmt.int(exchangeOnly.length), d: "On the exchange, not by a bot" },
+          { k: "Hedges", v: fmt.int(hedgeOnly.length) },
+        ]);
+      })(),
       card({ title: "Open deals", focal: true, sub: "One row per trade a bot is looking after." },
         dealTable(positions, "No open deals.", "A deal shows here as soon as a bot's entry fills."),
       ),
@@ -2440,17 +2536,18 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Positions and P&L" }),
-        h("p.kicker", { text: "Net result, after fees" }),
-        h("div.hero-num", { cls: fmt.tone(net) }, net === null || net === undefined ? "Not read" : fmt.signed(net).replace(" USDT", ""), h("span.unit", { text: "USDT" })),
-        h("p", { text: `Your open positions and closed trades on ${globalThis.WH.market()}.` })),
+        h("p", { text: `Your open positions and closed trades on ${globalThis.WH.market()}, after fees.` })),
     );
 
-    const tilesRow = h("div.tiles", { data: { count: 4 } },
-      h("div.tile", null, h("div.k", { text: "Equity" }), h("div.v", null, d && d.equity !== null ? fmt.usdt(d.equity) : nil())),
-      h("div.tile", null, h("div.k", { text: "Closed trades" }), h("div.v", null, s ? fmt.int(pnl.closedTrades) : nil())),
-      h("div.tile", null, h("div.k", { text: "Win rate" }), h("div.v", null, s && pnl.winRate ? fmt.pct(pnl.winRate) : nil())),
-      h("div.tile", null, h("div.k", { text: "In trades now" }), h("div.v", null, s ? fmt.usdt(pnl.deployed) : nil()), h("div.d", { text: s && pnl.profitFactor ? `Profit factor ${fmt.num(pnl.profitFactor)}` : "" })),
-    );
+    const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
+    const tilesRow = globalThis.WH.strip([
+      { k: "Net result, after fees", v: globalThis.WH.moneyNum(net, true), unit: net === null || net === undefined ? "" : "USDT", tone: fmt.tone(net) },
+      { k: "Open now", v: globalThis.WH.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${positions.length} ${positions.length === 1 ? "position" : "positions"}` },
+      { k: "Equity", v: globalThis.WH.moneyNum(d && d.equity), unit: d && d.equity !== null ? "USDT" : "" },
+      { k: "Closed trades", v: s ? fmt.int(pnl.closedTrades) : "Not read" },
+      { k: "Win rate", v: s && pnl.winRate ? `${Math.round(pnl.winRate)}%` : "Not read" },
+      { k: "In trades now", v: s ? globalThis.WH.moneyNum(pnl.deployed) : "Not read", unit: s ? "USDT" : "", d: s && pnl.profitFactor ? `Profit factor ${fmt.num(pnl.profitFactor)}` : "" },
+    ]);
 
     const positionCard = card({ title: "Open positions", focal: true, sub: "What you hold right now, at the latest mark price." },
       table({
@@ -2557,7 +2654,7 @@ function readCandles(data) {
 
 /** The brand candle chart: sky bodies rising, gold falling, sky-deep and brown edges and wicks, horizontal grid only. */
 function candleChart(candles) {
-  const W = 760, H = 300, padR = 72, padT = 12, padB = 28;
+  const W = 1200, H = 360, padR = 80, padT = 12, padB = 28;
   const lo = Math.min(...candles.map((c) => c.l)), hi = Math.max(...candles.map((c) => c.h));
   const span = hi - lo || 1;
   const y = (v) => padT + (hi - v) / span * (H - padT - padB);
@@ -2601,20 +2698,55 @@ screen({
     const planLog = log();
     const pair = () => pairInput.value.trim().toUpperCase();
 
+    const TIMEFRAMES = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["1d", "1D"]];
+    let tf = "5m";
     const chartBox = h("div.chart-box");
-    const chartCard = card({ title: "BTCUSDT, 5m", focal: true, sub: "Rising candles are sky, falling candles are gold." }, chartBox);
+    const priceStrip = h("div.botfacts.pricestrip");
+    const ohlc = h("p.ohlc");
+    const seg = h("div.seg", { role: "group", "aria-label": "Candle length" }, TIMEFRAMES.map(([value, label]) =>
+      h("button", { type: "button", text: label, "aria-pressed": value === tf ? "true" : "false", data: { tf: value } })));
+    seg.addEventListener("click", (event) => {
+      const target = event.target.closest("button[data-tf]");
+      if (!target) return;
+      tf = target.dataset.tf;
+      for (const b of seg.querySelectorAll("button")) b.setAttribute("aria-pressed", b === target ? "true" : "false");
+      loadPair();
+    });
+    const pairBar = h("form.pairbar", null,
+      h("label", { for: "terminalPair", text: "Pair" }), pairInput,
+      h("button.btn.sm", { type: "submit", text: "Show" }));
+    pairBar.addEventListener("submit", (event) => { event.preventDefault(); loadPair(); });
+    const chartCard = card({ title: "BTCUSDT", focal: true, aside: h("div.chartctl", null, pairBar, seg) },
+      priceStrip, ohlc, chartBox,
+      h("p.hint", { text: "Rising candles are sky, falling candles are gold. Times are UTC." }));
+    const tfLabel = () => (TIMEFRAMES.find(([value]) => value === tf) || [tf, tf])[1];
 
     const loadPair = async (symbol) => {
       const target = symbol || pair();
-      chartCard.querySelector("h2").textContent = `${target}, 5m`;
+      chartCard.querySelector("h2").replaceChildren(target, h("small.h2sub", { text: ` Perpetual, ${tfLabel()}` }));
       const [info, candles] = await Promise.all([
         api(`/api/pair-info?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(target)}`),
-        api(`/api/kline/${encodeURIComponent(target)}?ctx=${encodeURIComponent(ctx)}&tf=5m`),
+        api(`/api/kline/${encodeURIComponent(target)}?ctx=${encodeURIComponent(ctx)}&tf=${encodeURIComponent(tf)}`),
       ]);
       const bars = candles.ok ? readCandles(candles.data) : [];
+      priceStrip.replaceChildren();
+      ohlc.textContent = "";
       if (bars.length) {
+        const shown = bars.slice(-120);
+        const first = shown[0], last = shown[shown.length - 1];
+        const change = ((last.c - first.o) / first.o) * 100;
+        const hi = Math.max(...shown.map((c) => c.h)), lo = Math.min(...shown.map((c) => c.l));
+        const fact = (k, v, tone, lead) => h("div.bfact" + (lead ? ".lead" : ""), null, h("div.k", { text: k }), h("div.v", { cls: tone || "", text: v }));
+        priceStrip.append(
+          fact("Last price", fmt.price(last.c), "", true),
+          fact(`Change, ${shown.length} candles`, `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`, fmt.tone(change)),
+          fact("High", fmt.price(hi)),
+          fact("Low", fmt.price(lo)),
+          fact("Range", `${(((hi - lo) / lo) * 100).toFixed(2)}%`),
+        );
+        ohlc.textContent = `${Number.isFinite(last.t) ? `${fmt.short(last.t)} UTC  ` : ""}O ${fmt.price(last.o)}  H ${fmt.price(last.h)}  L ${fmt.price(last.l)}  C ${fmt.price(last.c)}`;
         chartBox.classList.add("drawn");
-        chartBox.replaceChildren(candleChart(bars.slice(-90)));
+        chartBox.replaceChildren(candleChart(shown));
       } else {
         chartBox.classList.remove("drawn");
         chartBox.replaceChildren(h("div.chart-note", null,
@@ -2639,13 +2771,9 @@ screen({
       bookLog.show(book, "Order book", "loaded.");
     };
 
-    const pairCard = card({ title: "Pair", sub: "Type a pair to see its chart and exchange limits." },
-      h("div.formgrid", null,
-        h("div.field", null, h("label", { for: "terminalPair", text: "Pair" }), pairInput),
-      ),
+    const pairCard = card({ title: "Order book", sub: "The book for the pair on the chart, read when you ask." },
       h("div.actions", null,
-        button("Show this pair", () => loadPair(), { kind: "primary", sm: true }),
-        button("Show the order book", () => readBook(), { kind: "quiet", sm: true }),
+        button("Show the order book", () => readBook(), { kind: "ghost", sm: true }),
         h("a.btn.quiet.sm", { href: "#/liquidity", text: "Open the screener" }),
       ),
       bookLog.node,
@@ -2698,10 +2826,8 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }),
       ),
-      h("div.cols.split-wide", null, ownersCard, chartCard),
-      pairCard,
-      pairLog.node,
-      planCard,
+      chartCard,
+      h("div.cols", null, ownersCard, h("div.stack", null, pairCard, pairLog.node), planCard),
     );
 
     await loadPair(pair());

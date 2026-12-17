@@ -31,6 +31,8 @@ Each bot shows its result, what it has open and its latest trades.
 
 ### Create a bot
 
+Pick a kind on the left; the right side says how it trades, what it needs and whether you are ready.
+
 [![Create a bot, desktop](screenshots/create-desktop.png)](screenshots/create-desktop.png)
 
 [![Create a bot, phone](screenshots/create-phone.png)](screenshots/create-phone.png)
@@ -51,7 +53,7 @@ Open deals, an entry waiting to fill, and closed deals with their results.
 
 ### Terminal
 
-The chart uses the Currents candle colours: sky for rising, gold for falling.
+Pair, candle length and a last-price strip sit above the chart. Candles use the Currents colours: sky for rising, gold for falling.
 
 [![Terminal, desktop](screenshots/terminal-desktop.png)](screenshots/terminal-desktop.png)
 
