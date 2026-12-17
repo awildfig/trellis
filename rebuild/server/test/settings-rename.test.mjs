@@ -49,7 +49,7 @@ const bootScript = `
 
   const dispatchUrl = new URL("./src/http/dispatch.ts", import.meta.url);
   const routes = await import(dispatchUrl);
-  mock.module(dispatchUrl, { exports: { ...routes, dispatch: (rc, deps) => routes.dispatch(rc, {
+  mock.module(dispatchUrl, { namedExports: { ...routes, dispatch: (rc, deps) => routes.dispatch(rc, {
     ...deps, onSettingsPublished(previous, current) {
       trace.push({ op: "publish", stored: JSON.parse(read(target, "utf8")) });
       deps.onSettingsPublished(previous, current);

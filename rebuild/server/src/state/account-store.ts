@@ -177,8 +177,9 @@ export class AccountStore {
 
   /** Write the file back, creating the directory the data file lives in. */
   write(file: AccountStoreFile): void {
-    mkdirSync(dirname(this.path), { recursive: true });
-    writeFileSync(this.path, JSON.stringify(file, null, 2), "utf8");
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    // Encrypted API keys: readable by the owner only.
+    writeFileSync(this.path, JSON.stringify(file, null, 2), { encoding: "utf8", mode: 0o600 });
   }
 
   list(): StoredAccount[] {

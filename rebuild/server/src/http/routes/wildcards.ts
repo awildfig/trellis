@@ -9,6 +9,7 @@
  * `dispatch.ts` tests those two prefixes instead of listing paths.
  */
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { soleContext } from "../../state/store.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -92,6 +93,12 @@ export function kline(rc: RequestContext): Response {
  * the bot runtime, so a correct secret answers an explicit 501 rather than a
  * receipt this build cannot honour.
  */
+/** Compares secrets in constant time, so response timing does not leak them. */
+function sameSecret(a: string, b: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(a), digest(b));
+}
+
 export function tvWebhook(rc: RequestContext, deps: FamilyDeps): Response {
   const configured = deps.settings.botConfigs?.tvSignal?.secret;
   let presented = "";
@@ -100,7 +107,7 @@ export function tvWebhook(rc: RequestContext, deps: FamilyDeps): Response {
   } catch {
     presented = "";
   }
-  if (!configured || !presented || presented !== configured) {
+  if (!configured || !presented || !sameSecret(presented, configured)) {
     return json(401, { error: "unauthorized", ok: false });
   }
   return json(501, { error: "signal engine not implemented", ok: false });

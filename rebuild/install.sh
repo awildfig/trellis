@@ -126,7 +126,8 @@ STAGE="$PREFIX/.stage.$$"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -R "$SRC/." "$STAGE/"
-rm -rf "$STAGE/node_modules" "$STAGE/out.log" "$STAGE/err.log"
+# Never carry a checkout's data (settings, encrypted keys) into the install.
+rm -rf "$STAGE/node_modules" "$STAGE/data" "$STAGE/out.log" "$STAGE/err.log"
 # The UI lives beside the server in a checkout and inside the install root in a
 # release. The server looks for both layouts, so staging is a copy either way.
 if [ -d "$SRC/../ui" ]; then

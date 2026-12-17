@@ -96,9 +96,9 @@ export function writeJsonObject(
   value: JsonObject,
   replace: (temporary: string, path: string) => void = renameSync,
 ): void {
-  mkdirSync(dirname(path), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 1)}\n`, "utf8");
+  writeFileSync(temporary, `${JSON.stringify(value, null, 1)}\n`, { encoding: "utf8", mode: 0o600 });
   replace(temporary, path);
 }
 

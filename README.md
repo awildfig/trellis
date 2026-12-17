@@ -4,6 +4,10 @@ Currents Desk is a free, open source desk for running trading bots on perpetual 
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026. The Currents name, the Currents mark and Currents Desk branding are not covered by MIT; see [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md).
 
+## Use at your own risk
+
+Currents Desk can sign and send real orders to real exchanges with your API keys. It is unfinished, it is not financial advice, and you can lose money with it, including more than you meant to risk on a leveraged position. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before you give it a key, start with a small sub-account, and never give it a key that can withdraw funds. The software is provided as is, without warranty of any kind; see [LICENSE](LICENSE).
+
 ## Screenshots
 
 Currents Desk while it is trading. These use made-up sample data, so none of the figures are real results. Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).

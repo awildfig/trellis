@@ -80,10 +80,16 @@ export function loadConfig(): Config {
   }
 
   const mode: Mode = publicOrigin || hasCredential ? "public" : "loopback";
+  const host = env("HOST") || DEFAULT_HOST;
+  if (mode === "loopback" && !["127.0.0.1", "::1", "localhost"].includes(host.replace(/^\[|\]$/g, "").toLowerCase())) {
+    throw new Error(
+      `HOST=${host} would put the desk on the network with no login; a local install listens on 127.0.0.1, ::1 or localhost only`,
+    );
+  }
 
   return {
     dataFile: env("LIQHUNTER_DATA") || DEFAULT_DATA_FILE,
-    host: env("HOST") || DEFAULT_HOST,
+    host,
     port: parsePort(env("PORT")),
     publicOrigin,
     mode,

@@ -51,7 +51,7 @@ export function isMutating(method: string): boolean {
 
 export function isLoopbackHostname(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0";
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
 function hostOf(url: URL, request: Request): string {
@@ -124,9 +124,11 @@ export function runGates(request: Request, config: Config, body = ""): GateResul
 
   // Gate 3 is public mode only, which this build refuses at boot.
 
-  // Gate 4: a browser telling us the request is cross-site is believed.
+  // Gate 4: a browser telling us the request came from another site, or from
+  // another port on this machine (same-site), is believed and refused. Only
+  // the desk's own page (same-origin) and typed addresses (none) pass.
   const fetchSite = (request.headers.get("sec-fetch-site") ?? "").toLowerCase();
-  if (fetchSite === "cross-site") {
+  if (fetchSite === "cross-site" || fetchSite === "same-site") {
     return { kind: "answer", response: text(403, "cross-site request refused") };
   }
 
@@ -154,9 +156,7 @@ function isTrustedOrigin(origin: string, url: URL, config: Config): boolean {
   if (config.publicOrigin) {
     return parsed.origin === config.publicOrigin.origin;
   }
-  // Loopback installs trust the origin they were reached on, plus loopback.
-  if (parsed.origin === `http://${url.host}` || parsed.origin === `https://${url.host}`) {
-    return true;
-  }
-  return isLoopbackHostname(parsed.hostname);
+  // Loopback installs trust only the exact origin they were reached on. Other
+  // pages on localhost (a dev server on another port) are not the desk.
+  return parsed.origin === `http://${url.host}` || parsed.origin === `https://${url.host}`;
 }

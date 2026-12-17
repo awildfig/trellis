@@ -470,6 +470,12 @@ function ticketOf(body: Record<string, any>): TicketRequest | string {
   const qty = Number(body.qty);
   if (!Number.isFinite(qty) || qty <= 0) return "qty must be a positive number. Nothing was sent.";
   const declared = String(body.positionSide ?? "").trim().toLowerCase();
+  const closing = body.reduceOnly === true || body.closing === true;
+  // A close has to name the leg it closes; guessing the leg from the side
+  // would turn "sell to close a long" into "sell to open a short".
+  if (closing && declared !== "long" && declared !== "short") {
+    return "A closing order needs an explicit positionSide (long or short). Nothing was sent.";
+  }
   const positionSide = declared === "short" ? "short" : declared === "long" ? "long" : side === "buy" ? "long" : "short";
   const price = body.price === undefined || body.price === null ? undefined : Number(body.price);
   let protection: TicketRequest["protection"];

@@ -566,6 +566,13 @@ export class ExecutionService {
         throw new ExecutionRefusal(400, "Protection requires a market close on the named hedge leg");
       }
     }
+    if ((request.closing === true || request.reduceOnly === true) &&
+        request.side !== (request.positionSide === "long" ? "sell" : "buy")) {
+      throw new ExecutionRefusal(
+        400,
+        `A closing order on the ${request.positionSide} leg must ${request.positionSide === "long" ? "sell" : "buy"}; this one would add to the position instead. Nothing was sent.`,
+      );
+    }
     const rules = await adapter.marketRules(request.symbol).catch((error: unknown) => {
       throw new ExecutionRefusal(502, (error as Error)?.message ?? String(error));
     });

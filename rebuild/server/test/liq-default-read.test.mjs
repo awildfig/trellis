@@ -44,8 +44,8 @@ const bootScript = `
     const deny = () => { throw new Error("Unexpected transport call"); };
     hub = new liq.LiqHub({ env: {}, now: () => now, monotonicNow: () => now - ${epoch},
       connect: deny, fetchBybit: deny, fetchPublic: deny });
-    mock.module(liqUrl, { exports: { ...liq, ensureLiqFeed: () => hub } });
-    mock.module(schedulerUrl, { exports: { ...scheduler, startTickScheduler: (options) => {
+    mock.module(liqUrl, { namedExports: { ...liq, ensureLiqFeed: () => hub } });
+    mock.module(schedulerUrl, { namedExports: { ...scheduler, startTickScheduler: (options) => {
       attached = options;
       return { stop() {} };
     } } });

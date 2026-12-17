@@ -43,19 +43,29 @@ This matters more than the list above, so it is not buried:
   Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
-- **No venue adapters yet.** The registry describes seven venues and their
-  capabilities; nothing places an order on any of them. Every route that would
-  need a live venue refuses with a sentence.
-- **No persistence.** The state document is seeded at boot and a restart returns
-  to the seed. A save that is not implemented says so rather than pretending.
-- **No sessions, no CSRF, no public mode.** A loopback install reports itself as
-  local and unauthenticated. Public mode refuses to start, because answering
-  401s without a session store would look finished and be wrong.
+- **Order adapters exist, but the bot cannot manage a trade yet.** The server
+  has signed order adapters for Binance, Bitget, Bitunix, WEEX, BloFin and
+  Aster, and the terminal order route sends real orders to them. Bybit is listed
+  but has no order adapter. When the bot loop is switched on (`WH_TICK_MS`) it
+  can open positions, but it does not yet place a stop-loss or take-profit, set
+  leverage or margin mode, or close what it opened. Do not run the bot loop
+  with real keys.
+- **Partial persistence.** Settings, deal books, pending submits, protective
+  orders and the encrypted key store are written to `data/` and survive a
+  restart. Bots and several saves are not implemented and say so.
+- **No sessions and no public mode.** A loopback install is local and
+  unauthenticated, and refuses to start on any address other than
+  127.0.0.1, ::1 or localhost. Browser requests are accepted only from the
+  desk's own page: the Host, Origin and Sec-Fetch-Site headers are the only
+  protection, so do not expose the port through a tunnel or proxy. Public mode
+  refuses to start, because answering 401s without a session store would look
+  finished and be wrong.
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
-- **No live data behind the screens.** The interface is written, but with no
-  venue adapters most trading screens render the API's refusal rather than a
-  chart, an order book or a position.
+- **Little live data behind the screens.** The market feeds are off unless
+  `WH_LIQ_FEED`, `WH_UNIVERSE` or `WH_BANDS` is set to `1`, so most trading
+  screens render the API's refusal rather than a chart, an order book or a
+  position.
 
 `coverage-*.md` at the repository root records how much of the original surface is
 reproduced, route by route, and `rebuild/server/README.md` states the same thing

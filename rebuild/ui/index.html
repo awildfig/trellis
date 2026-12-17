@@ -704,7 +704,7 @@ function plain(text) {
 // what the desk shows in the Currents voice without hiding what happened.
 const PLAIN_WORDS = [
   [/\bcandle read not implemented\b/gi, "Price candles are not available on this install yet"],
-  [/\b(\w+) read not implemented\b/gi, "Reading $1 is not available on this install yet"],
+  [/\b(\w[\w ]*?) read not implemented\b/gi, "Reading $1 is not available on this install yet"],
   [/\bnot implemented\b/gi, "not available on this install yet"],
   [/\bvenue data\b/gi, "exchange data"],
   [/\bvenue\b/gi, "exchange"],
@@ -2157,7 +2157,7 @@ screen({
             const input = document.getElementById(`cred-${field.slot}`);
             if (input && input.value.trim()) body[field.slot] = input.value.trim();
           }
-          const result = await api("/api/accounts/create", { method: "POST", body });
+          const result = await api("/api/accounts", { method: "POST", body });
           addLog.show(result, "Account", "connected.");
         }, { kind: "primary" }),
       ),
@@ -2485,7 +2485,7 @@ screen({
           h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USDT)" }), usdInput),
         ),
         h("div.actions", null,
-          button("Close deal", () => act("Close", `/api/deals/close?${new URLSearchParams(bodyWith({})).toString()}`, undefined, "the deal is closing."), { kind: "danger", sm: true }),
+          button("Close deal", () => act("Close", "/api/deals/close", bodyWith({}), "the deal is closing."), { kind: "danger", sm: true }),
           button("Add the next averaging order now", () => act("Averaging order", "/api/deals/dca-now", bodyWith({}), "placed."), { kind: "ghost", sm: true }),
           button("Retry averaging orders", () => act("Averaging orders", "/api/deals/dca-retry", bodyWith({}), "placed again."), { kind: "quiet", sm: true }),
           button("Add funds", () => act("Add funds", "/api/deals/add-funds", bodyWith({ usd: Number(usdInput.value) }), "added."), { kind: "quiet", sm: true }),
