@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { series, computable } from "../src/domain/indicator-math.ts";
-import { aggregate, firesOn, validateStrategy } from "../src/domain/strategy.ts";
+import { aggregate, barsNeeded, firesOn, validateStrategy } from "../src/domain/strategy.ts";
 import { ALERT, parseAlert } from "../src/domain/signal.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
 import { step } from "../src/domain/lifecycle.ts";
@@ -55,6 +55,11 @@ test("DPO compares the close half a window back with today's average", () => {
   const rising = Array.from({ length: 80 }, (_, i) => ({ t: i * MIN, o: 100 + i, h: 100 + i, l: 100 + i, c: 100 + i, v: 1 }));
   const last = series("dpo", rising, { len: 20 }).at(-1);
   assert.ok(Math.abs(last - ((168 - 169.5) / 169.5) * 100) < 1e-9, String(last));
+});
+
+test("live rules fetch enough candles for the longest window", () => {
+  const groups = [{ conditions: [{ ind: "vwap_dist", tf: "1m", op: "gt", value: 0, params: { len: 1500 } }] }];
+  assert.ok(barsNeeded(groups, "1m") >= 1500);
 });
 
 test("every candle indicator in the catalogue computes; liquidation ones say they can't", () => {

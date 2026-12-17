@@ -130,7 +130,8 @@ export function timeframesOf(groups: readonly Group[]): Timeframe[] {
 /** Candles of each timeframe needed for every indicator to settle. */
 export function barsNeeded(groups: readonly Group[], tf: Timeframe): number {
   const list = groups.flatMap((g) => g.conditions.filter((c) => c.tf === tf));
-  return Math.min(1000, Math.max(60, ...list.map((c) => warmup(c.ind, c.params) + 2)));
+  // No cap: parameters are already range-checked, and a window must fill to read at all.
+  return Math.max(60, ...list.map((c) => warmup(c.ind, c.params) + 2));
 }
 
 /** Join finer candles into a coarser timeframe. Only whole candles are kept. */
