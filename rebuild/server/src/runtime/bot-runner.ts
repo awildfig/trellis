@@ -35,7 +35,7 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore): 
       const dealOpen = dealIsOpen(store.get(id));
       if (!opensTrades(state) && !dealOpen) continue;
       const list = out.get(ctx) ?? [];
-      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state) });
+      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state), account: ctx });
       out.set(ctx, list);
     }
   }
@@ -77,9 +77,11 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
     try {
       await runOnce(options);
     } finally {
-      if (!stopped) timer = setTimeout(round, options.intervalMs ?? 5000);
+      if (!stopped) schedule(options.intervalMs ?? 5000);
     }
   };
-  timer = setTimeout(round, 0);
+  // The runner never keeps the process alive on its own: the HTTP server does.
+  const schedule = (ms: number) => { timer = setTimeout(round, ms); timer.unref?.(); };
+  schedule(0);
   return () => { stopped = true; runnerActive = false; if (timer) clearTimeout(timer); };
 }

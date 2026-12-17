@@ -91,6 +91,7 @@ export interface DealRecord {
   state: DealState;
   symbol: string;
   side: "long" | "short";
+  account?: string;
   /** Balance when the deal opened; order sizes come from it. */
   cycleBalance: number;
   firstPrice: number;
@@ -193,6 +194,8 @@ export interface AveragingBotRun {
   readonly settings: AveragingSettings;
   /** The bot may open new deals (running). When false, an open deal is still looked after. */
   readonly opensTrades: boolean;
+  /** The account it trades on; two bots never hold a deal on one pair of one account. */
+  readonly account?: string;
 }
 
 /* ------------------------------------------------------------- the tick */
@@ -215,7 +218,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const done = (note: string | null = rec.note): TickReport => { rec.note = note; save(); return { state: rec.state, actions, note }; };
   // A deal keeps the pair and direction it opened with; changed settings take
   // effect from the next deal.
-  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; }
+  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; rec.account = bot.account; }
   const sym = rec.symbol;
   const long = rec.side === "long";
   const buy = long ? "buy" : "sell";
@@ -238,6 +241,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   if (rec.state === "flat") {
     if (!bot.opensTrades) return done(null);
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
+    const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)
+      && other.symbol === sym && (other.account ?? "") === (bot.account ?? ""));
+    if (holder) return done(`Another bot has a trade open on ${sym}, so this one waits for it to finish.`);
     const pos = await venue.position(sym, rec.side);
     if (pos && pos.size > 0) return done(`A ${pos.side} position on ${sym} is already open and was not opened by this bot, so it waits.`);
     const balance = await venue.balance();
@@ -342,7 +348,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     for (const [id, info] of Object.entries(rec.pending)) {
       if (open.has(id)) continue;
       const found = await venue.lookup(sym, id);
-      if (found && found.status === "filled") { rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id]; }
+      // A level counts as taken once anything of it filled, even if the rest was
+      // cancelled (a market order's unfilled part, or a resting order we pulled).
+      if (found && (found.status === "filled" || (found.status === "gone" && found.filledQty > 0))) {
+        rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id];
+      }
       else if (!found || found.status === "gone") delete rec.pending[id];
     }
     if (averaged) {

@@ -348,3 +348,52 @@ test("changing the direction in settings does not flip an open trade", async () 
   r = await tickAveraging(bot({ side: "short" }), ex, store, 70_000);
   assert.equal(ex.pos.side, "short"); // the next trade follows the new setting
 });
+
+test("a second bot on the same pair waits while the first one's entry is still pending", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const place = ex.place.bind(ex);
+  ex.place = async (order) => { // the entry is accepted but not filled yet
+    const o = { ...order, orderId: `o${++ex.seq}`, status: "resting", filledQty: 0, avgPrice: 0 };
+    ex.orders.set(order.clientId, o); ex.sent.push(order);
+    return { orderId: o.orderId };
+  };
+  let r = await tickAveraging(bot(), ex, store, 0);
+  assert.equal(r.state, "entering");
+  r = await tickAveraging({ ...bot(), id: "avg-2" }, ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Another bot/);
+  assert.equal(ex.sent.length, 1);
+  // A bot on another account is not held up.
+  ex.place = place;
+  r = await tickAveraging({ ...bot(), id: "avg-3", account: "other" }, ex, store, 0);
+  assert.notEqual(r.state, "flat");
+});
+
+test("a partly filled averaging order that is then cancelled counts as taken", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const [rest] = await ex.openOrders();
+  const o = ex.orders.get(rest.clientId);
+  o.status = "gone"; o.filledQty = 1; o.avgPrice = 98; // half filled, rest cancelled
+  ex.pos.avgPrice = (ex.pos.avgPrice * ex.pos.size + 98) / (ex.pos.size + 1); ex.pos.size += 1;
+  ex.mark = 98;
+  const r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").filled, 2);
+  assert.deepEqual((await ex.openOrders()).map((x) => x.price), [96]); // the next level, a fresh id
+});
+
+test("a pair changed during the rest is used for the next trade", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  ex.setMark(120);
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "cooldown");
+  r = await tickAveraging(bot({ symbol: "XRPUSDT" }), ex, store, 70_000);
+  assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").symbol, "XRPUSDT");
+  assert.equal(ex.sent.at(-2).symbol, "XRPUSDT");
+});
