@@ -465,3 +465,23 @@ describe("Stop all bots reaches grids and the Hedge bot", () => {
     assert.equal(record.legs.length, 1, "after resuming it hedges again");
   });
 });
+
+describe("grids own their pair against averaging bots", () => {
+  test("an averaging bot may not open on a pair an active grid trades", async () => {
+    const { averagingPairTaken } = await import("../src/runtime/bot-safety.ts");
+    const { gridStoreFor } = await import("../src/runtime/grid-runner.ts");
+    const dataFile = join(mkdtempSync(join(tmpdir(), "trellis-grid-owns-")), "trellis.json");
+    const taken = averagingPairTaken(dataFile);
+    assert.equal(taken("env:futures", "ETHUSDT"), false);
+    const record = newGridRecord("env:futures", { symbol: "ETHUSDT", lower: 3700, upper: 4100, levels: 11, spacing: "arithmetic", direction: "neutral", orderQuote: 20, leverage: 3, stopPct: 5 }, "", Date.now());
+    record.state = "running";
+    gridStoreFor(dataFile).put(record.id, record);
+    assert.equal(taken("env:futures", "ETHUSDT"), true);
+    assert.equal(taken("env:futures", "ETHUSDT", "long"), true);
+    assert.equal(taken("env:futures", "BTCUSDT"), false);
+    assert.equal(taken("env:spot", "ETHUSDT"), false);
+    record.state = "stopped";
+    gridStoreFor(dataFile).put(record.id, record);
+    assert.equal(taken("env:futures", "ETHUSDT"), false);
+  });
+});

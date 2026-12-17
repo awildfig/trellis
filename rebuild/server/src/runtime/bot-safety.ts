@@ -160,6 +160,23 @@ export function legBotTrades(dataFile: string): LegBotTrade[] {
  * still running on the pair (either side, since its orders can fill at any
  * moment), and the side a Hedge bot's steps are on.
  */
+/**
+ * Where an averaging bot may not open a deal: a pair a scalper trades, or a
+ * pair an active grid owns (a grid needs its pair to itself, both sides). A
+ * hedge does not block it: the Hedge bot is meant to hedge bot trades.
+ */
+export function averagingPairTaken(dataFile: string): (ctx: string, symbol: string, side?: "long" | "short") => boolean {
+  const scalper = scalperPairTaken(dataFile);
+  return (ctx, symbol, side) => {
+    if (scalper(ctx, symbol, side)) return true;
+    try {
+      return gridStoreFor(dataFile).all().some((g) => g.ctx === ctx && g.symbol === symbol && gridActive(g.state));
+    } catch {
+      return true; // an unreadable grid book: wait rather than risk sharing a pair
+    }
+  };
+}
+
 export function otherBotsOwn(dataFile: string): (ctx: string, symbol: string, side?: "long" | "short") => boolean {
   const scalper = scalperPairTaken(dataFile);
   return (ctx, symbol, side) => {
