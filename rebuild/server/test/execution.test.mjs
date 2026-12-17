@@ -56,7 +56,7 @@ const CREDENTIALS = {
   passphrase: DEFAULT_CREDENTIALS.passphrase,
 };
 
-/** The WEEX instrument cache the original's market-data layer owns (187985). */
+/** The WEEX instrument cache the market-data layer owns. */
 const WEEX_MARKET_DATA = {
   async instruments() {
     return [
@@ -420,7 +420,7 @@ describe("bitunix adapter against the fake venue", () => {
     });
     const closeBody = JSON.parse(orderById(close.orderId).received.body);
     assert.equal(closeBody.tradeSide, "CLOSE");
-    // `side` is the LEG, not the flow: closing a long is a BUY (194436).
+    // `side` is the LEG, not the flow: closing a long is a BUY.
     assert.equal(closeBody.side, "BUY");
     assert.equal(closeBody.positionId, "pos-BTCUSDT-long");
     assert.equal(closeBody.reduceOnly, true);
@@ -592,7 +592,7 @@ describe("aster adapter against the fake venue", () => {
   });
 
   test("two orders in one millisecond get distinct microsecond nonces", async () => {
-    // `Zwt` (183735-183743): the nonce is the clock in microseconds, advanced by
+    // The nonce is the clock in microseconds, advanced by
     // one per reuse. A random nonce passed this test suite and would have failed
     // at the venue, which is why the wire is read rather than the plan.
     const adapter = new AsterVenue({ baseUrl, signer: TEST_ASTER_SIGNER });
@@ -629,7 +629,7 @@ describe("aster adapter against the fake venue", () => {
           qty: 0.01,
         }),
       (error) => {
-        // `H4` wraps a not-attempted refusal as a rejected submit, and says so.
+        // The submit classifier wraps a not-attempted refusal as a rejected submit, and says so.
         assert.ok(error instanceof VenueSubmitError);
         assert.equal(error.outcome, "rejected");
         assert.match(error.message, /EIP-712/);
@@ -818,7 +818,7 @@ describe("venues without an adapter", () => {
     ]);
   });
 
-  test("WEEX refuses a non-mainnet environment in the original's words", () => {
+  test("WEEX refuses a non-mainnet environment", () => {
     assert.throws(
       () => createVenue("weex", CREDENTIALS, { env: "demo" }),
       /WEEX supports mainnet USDT-M futures only/,

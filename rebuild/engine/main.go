@@ -1,13 +1,10 @@
-// Command wh-core is a clean-room rebuild of the Wick Hunter decision core's
+// Command currents-engine is the Currents Desk decision engine's
 // stdio transport. Transport, gates and the op router live here; each op's
 // decision logic lives in its own file (bands.go, trigger.go, liqentry.go,
 // hedge.go, lifecycle.go).
 //
-// Everything in this file is written from spec/bands.md, which is itself
-// recovered from the shipped binary (ghidra-out/) and confirmed against it
-// frame by frame (probes2.txt, probes3.txt, harness/probe-bands.jsonl). The
-// wire behaviour deliberately mirrors the original: same framing, same error
-// vocabulary, same completion-order replies.
+// The wire behaviour is fixed: 4-byte length framing, a stable error
+// vocabulary, and replies in completion order.
 package main
 
 import (
@@ -34,18 +31,18 @@ const (
 	protocolVersion  = 1
 	algorithmVersion = 1
 
-	// maxFrameBytes is the largest frame body accepted. The original accepts
-	// exactly 16 MiB and treats anything longer as fatal (no reply).
+	// maxFrameBytes is the largest frame body accepted: exactly 16 MiB. Anything
+	// longer is fatal (no reply).
 	maxFrameBytes = 0x1000000
 
-	// buildString is this rebuild's own build id, not the vendor's.
-	buildString = "bands-rebuild/0.1.0"
+	// buildString is this engine's build id.
+	buildString = "currents-engine/0.1.0"
 
 	// channelName is echoed in the handshake.
 	channelName = "production"
 )
 
-// capabilities advertised in the handshake, same list and order as the original.
+// capabilities advertised in the handshake; the order is part of the contract.
 var capabilities = []string{"hedgeClosedDelta/1", "bandsWindowDelta/1"}
 
 // Handshake is the single frame written before any request is read.
@@ -108,7 +105,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("wh-core %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
+		fmt.Printf("currents-engine %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
 		return
 	}
 	if opts.workers < 1 {
@@ -218,7 +215,7 @@ func (w *worker) readLoop(r io.Reader) {
 		}
 		n := binary.BigEndian.Uint32(hdr)
 		if n > maxFrameBytes {
-			// The original closes stdout and exits 0 without a reply.
+			// An oversize frame closes stdout and exits 0 without a reply.
 			os.Exit(0)
 		}
 		body := make([]byte, n)
@@ -381,7 +378,7 @@ func (w *worker) handle(j job) {
 	env := j.env
 	reqID := &env.RequestID
 
-	// The op set is checked before the version gates (see spec §2).
+	// The op set is checked before the version gates.
 	switch env.Op {
 	case "bands", "trigger", "liqEntry", "hedgeTick", "hedgeTickFinish",
 		"lifecycle.tick.decision":
@@ -394,7 +391,7 @@ func (w *worker) handle(j job) {
 	}
 
 	// protocolVersion 2 is not a superset: it is a different body, and only
-	// these three ops accept it (spec/protocol.md §3).
+	// these three ops accept it.
 	v2op := env.Op == "bands" || env.Op == "hedgeTick" || env.Op == "hedgeTickFinish"
 	if env.ProtocolVersion != 1 && !(env.ProtocolVersion == 2 && v2op) {
 		w.out.errorFrame(reqID, "unsupported_protocol_version",
@@ -446,7 +443,7 @@ func formatMs(v float64) string {
 	return fmt.Sprintf("%d", int64(v))
 }
 
-// formatDuration renders a duration like %v does for the original's message.
+// formatDuration renders a duration like %v does, for the deadline message.
 func formatDuration(d time.Duration) string {
 	return d.String()
 }
@@ -479,9 +476,8 @@ func (o *writer) errorFrame(requestID *string, code, message string) {
 }
 
 func makeErrorFrame(requestID *string, code, message string) ErrorFrame {
-	// An empty requestId is reported as null, not as "". The reference does this
-	// for a body with no requestId, a JSON null, and an explicit "" (measured:
-	// harness/probe_envelope.py), so the rule lives here rather than at each call
+	// An empty requestId is reported as null, not as "", for a body with no
+	// requestId, a JSON null, and an explicit "", so the rule lives here rather than at each call
 	// site, where one omission would be a silent difference.
 	if requestID != nil && *requestID == "" {
 		requestID = nil

@@ -1,7 +1,7 @@
 /**
  * The deal books: what an open position and a closed trade look like on disk.
  *
- * The shipped product keeps one book per bot per context, at
+ * There is one book per bot per context, at
  * `<data dir>/ctx/<context>/positions-<bot>.json`, where the context is the
  * context key with `:` replaced by `_` (`env:futures` -> `env_futures`). The
  * document has three keys this store owns and six it carries:
@@ -12,17 +12,16 @@
  *
  * An `open[]` row is `{dealId, symbol, openedAt, enteredOnPct, leverage,
  * state:{...}}` and a `closed[]` row is `{ts, symbol, side, qty, entry, exit,
- * closedPnl, leverage, durationMs, dealId, cycleId, providerLifecycleId}`
- * (spec/bot-engine.md 4.3). Both are read and written here exactly as they are
+ * closedPnl, leverage, durationMs, dealId, cycleId, providerLifecycleId}`.
+ * Both are read and written here exactly as they are
  * stored: an unknown key on a row or on the document is carried through a
  * rewrite, because a fixture that was written by one build has to survive a
  * round trip through another.
  *
- * Three deliberate differences from the product, all of them recorded in
- * `spec/deals.md`:
+ * Three deliberate choices:
  *
- *   - an unreadable book is reported and treated as empty; the product refuses
- *     to boot the context instead;
+ *   - an unreadable book is reported and treated as empty, rather than refusing
+ *     to boot the context;
  *   - the close path here books a whole position, because a partial exit needs
  *     the fill stream rather than the position row;
  *   - nothing here places, amends or cancels an order. `bookClose` books an exit
@@ -60,7 +59,7 @@ export interface DealBook {
 /** A row with the bot that owns it attached, which is not part of the row. */
 export type OwnedRow = DealRow & { readonly botId: string };
 
-/** The empty book. The six cleanup arrays are the product's own shape. */
+/** The empty book, including the six carried cleanup arrays. */
 function emptyDocument(): JsonObject {
   return {
     realizedTotal: 0,
@@ -175,7 +174,7 @@ export function readDealBook(
   };
 }
 
-/** `<data dir>/ctx/<slug>/positions-<bot>.json` (spec/state.md, deal store). */
+/** `<data dir>/ctx/<slug>/positions-<bot>.json`. */
 export function dealBookPath(dataFile: string, context: string, botId: string): string {
   return join(dirname(dataFile), "ctx", contextSlug(context), `positions-${botId}.json`);
 }
@@ -303,13 +302,11 @@ export function openDeals(dataFile: string, context: string): OwnedRow[] {
 /**
  * The strategy a restored row was opened with, when the row predates the field.
  *
- * The product builds the object in `XD.frozenStrategySnapshot`
- * (`server.deob.js:5508260`): the slot's stored strategy plus the entry order
- * type, cloned. `ensureOpenedWith` (`:5508268`) writes it onto a restored row
- * that has none, and the load loop calls that for every `open[]` row
- * (`:5517553`). The freeze is what makes a saved deal drawable: without it there
- * is no ladder, no take profit and no DCA cap to report, which is why a rebuild
- * that skipped the step answered "four levels" with an empty list.
+ * The object is the slot's stored strategy plus the entry order type, cloned.
+ * It is written onto every restored `open[]` row that has none. The freeze is
+ * what makes a saved deal drawable: without it there is no ladder, no take
+ * profit and no DCA cap to report, and a deal view would answer "four levels"
+ * with an empty list.
  *
  * The slot's namespace decides where the strategy lives: the liq-scalper is
  * `root` and reads the context's own `strategy`, while a tv-signal or manual
@@ -337,11 +334,10 @@ function slotStrategy(
 
 /**
  * Freeze the strategy onto every restored row that lacks one, and carry the
- * book's `lastNewEntryAt` forward, the two things the product's load writes back
+ * book's `lastNewEntryAt` forward, the two things a book load writes back
  * to disk. Called once at boot, before any route reads a book.
  *
- * Only this book's document is mutated, and only the fields the product's own
- * load writes; a book with a reported problem is left exactly as it was found,
+ * Only this book's document is mutated, and only those two fields; a book with a reported problem is left exactly as it was found,
  * because rewriting a partially read file would turn evidence into a "repaired"
  * document nobody can inspect.
  */
@@ -358,13 +354,12 @@ export function freezeRestoredDeals(dataFile: string, settings: Settings): void 
         if (state.openedWith && typeof state.openedWith === "object") continue;
         if (!slot) continue;
         // A clone, not a spread of the settings object: the frozen block is a
-        // copy of the strategy at this moment (`j7` = `structuredClone`,
-        // `:4428663`), so a later settings edit cannot reach back into the row.
+        // copy of the strategy at this moment, so a later settings edit cannot reach back into the row.
         state.openedWith = { ...structuredClone(slot.strategy), entryOrderType: slot.entryOrderType };
         changed = true;
       }
 
-      // The product's load rule (`:5515449`): the running maximum of the stored
+      // The load rule: the running maximum of the stored
       // value and every open row this bot opened itself. Adopted and marketplace
       // rows are somebody else's entry and do not move it.
       let last = finite(book.document.lastNewEntryAt) ?? 0;
@@ -392,7 +387,7 @@ export function closedDeals(dataFile: string, context: string): OwnedRow[] {
 }
 
 /**
- * The HTTP identifier rule (spec/deals.md): the body names a `dealId` or a
+ * The HTTP identifier rule: the body names a `dealId` or a
  * symbol, `#` strips a stacked suffix (`SYMBOL#2` -> `SYMBOL`), and the symbol
  * is compared upper-cased.
  */
@@ -404,7 +399,7 @@ function cleanupSymbol(key: unknown): string {
   return typeof key === "string" ? dealIdentifier(key.split(":")[0]) : "";
 }
 
-/** The symbols whose previous close is still being cleaned up (spec/bot-engine.md 4.3). */
+/** The symbols whose previous close is still being cleaned up. */
 export function pendingCleanupSymbols(book: DealBook): Set<string> {
   const keys = book.document.pendingDropCleanup;
   const symbols = new Set<string>();
@@ -434,10 +429,9 @@ export interface BookCloseInput {
   /** A dealId or a symbol, resolved by the same rule the routes use. */
   readonly identifier: string;
   /**
-   * The quote the exit actually received. The product books this figure, not
-   * `qty * price`: `marketCloseBase` returns the quote (the paper adapter's is
-   * `server.deob.js:4383068`) and `closeTpBody` differences it against
-   * `quoteSpent` (`:4857421`). On an install with no venue read the figure is
+   * The quote the exit actually received. The close is booked on this figure,
+   * not `qty * price`: the market close returns the quote and the booking
+   * differences it against `quoteSpent`. On an install with no venue read the figure is
    * 0, which books the whole basis as a loss rather than inventing a fill
    * nobody got.
    */
@@ -449,8 +443,7 @@ export interface BookCloseInput {
 }
 
 /**
- * Book a full close the way the product does (spec/bot-engine.md 4.2,
- * `server.deob.js:4857421`):
+ * Book a full close:
  *
  *     fee   = exit quote * takerFeePct / 100
  *     gross = side === "short" ? quoteSpent - exitQuote : exitQuote - quoteSpent
@@ -460,9 +453,8 @@ export interface BookCloseInput {
  * already inside it. `realizedTotal` grows by the same number, the row moves
  * from `open` to the front of `closed`, and the book is written once.
  *
- * The closed row's key set is the product's (`:5282556`): `providerLifecycleId`
- * is present only on a marketplace copy, and `cycleId` is
- * `dealId + "@" + openedAt` (`Ad`, `:106151`), so a reopened symbol is a
+ * The closed row's key set is fixed: `providerLifecycleId` is present only on
+ * a marketplace copy, and `cycleId` is `dealId + "@" + openedAt`, so a reopened symbol is a
  * different cycle.
  *
  * A refused close throws an Error whose message is a sentence for the log; the

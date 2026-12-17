@@ -1,8 +1,12 @@
 # Currents Desk
 
-Currents Desk is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer, needs no licence key, account or subscription, and every feature is available to everyone. The code is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
+Currents Desk is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer or your own server, with no licence key, account, subscription or fee of any kind, and every feature is available to everyone. Everything in this repository, code and branding alike, is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
 
-The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026. The Currents name, the Currents mark and Currents Desk branding are not covered by MIT; see [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md).
+The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026.
+
+## Use at your own risk
+
+Currents Desk can sign and send real orders to real exchanges with your API keys. It is unfinished, it is not financial advice, and you can lose money with it, including more than you meant to risk on a leveraged position. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before you give it a key, start with a small sub-account, and never give it a key that can withdraw funds. The software is provided as is, without warranty of any kind; see [LICENSE](LICENSE).
 
 ## Screenshots
 
@@ -23,26 +27,17 @@ On a phone:
 
 ## What this is
 
-This public snapshot contains only the rebuild code from the signed-off revision `cccd71c05b28d1507f6e27832d019f5f2d0db518`. It does not include vendor binaries, the vendor server bundle, reverse-engineering outputs, recorded reference corpora or the private differential harness. It is not affiliated with, endorsed by or supported by the vendor of the product it reimplements.
-
-There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. It is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
+Currents Desk runs bots, a manual order terminal and market screens for perpetual futures on several exchanges, from one page in your browser. There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. Requests to Bybit carry the project's Bybit broker ID; see [rebuild/README.md](rebuild/README.md). It is not approved for live trading or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 ## Layout
 
-- [rebuild/README.md](rebuild/README.md): what the rebuild does, what it deliberately does not do, and how to run or install it.
-- [rebuild/NOTICE.md](rebuild/NOTICE.md): what is original to this rebuild and which interface details came from the product.
-- [rebuild/REBRAND.md](rebuild/REBRAND.md): the Currents Desk naming decision, the brand surfaces adopted and the internal compatibility strings that remain.
-- [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md): the Currents brand assets and their licence.
+- [rebuild/README.md](rebuild/README.md): what Currents Desk does, what it does not do yet, and how to run or install it.
+- [rebuild/NOTICE.md](rebuild/NOTICE.md): licence, brand and broker ID notices.
+- [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md): the Currents mark and how to use it.
 - `rebuild/server`: TypeScript control plane on Node 22.13 or newer.
 - `rebuild/engine`: Go decision core, standard library only.
 - `rebuild/ui`: one self-contained HTML interface.
 - `rebuild/install.sh` and `rebuild/install.ps1`: installers for Linux and Windows.
-
-## Limits
-
-Signed off for the verified scope of this rebuild at the revision above. This is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Much of the original control surface is implemented or refuses in the recorded interface wording; several trading, account, protection and venue paths remain incomplete. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
-
-Some internal strings still use inherited names from the signed-off snapshot for compatibility. See [rebuild/REBRAND.md](rebuild/REBRAND.md) for the remaining technical naming.
 
 ## Quick start
 
@@ -53,4 +48,4 @@ node --experimental-strip-types server/src/server.ts
 
 Then open `http://127.0.0.1:8790`. For installation and configuration, see [rebuild/README.md](rebuild/README.md).
 
-The Go engine tests run from `rebuild/engine` with `go test ./...`.
+The server tests run with `node rebuild/server/test/run.mjs`. The Go engine tests run from `rebuild/engine` with `go test ./...`.

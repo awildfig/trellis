@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: rebuild/engine/go.mod
+      - name: Engine vet and tests
+        working-directory: rebuild/engine
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build the engine
+        working-directory: rebuild/engine
+        shell: bash
+        run: CGO_ENABLED=0 go build -o currents-engine$([ "$RUNNER_OS" = "Windows" ] && echo .exe) .
+      - name: Server tests
+        run: node rebuild/server/test/run.mjs
+
+  smoke:
+    name: Screen crawl
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Open every screen
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node rebuild/ui/test/smoke.cjs

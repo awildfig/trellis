@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -131,7 +131,7 @@ for (const [side, leg] of [["buy", "long"], ["sell", "short"]]) {
     }
 
     test(`Bitget ${lane} ${leg} recovers an original bot entry once with clean evidence`, async (t) => {
-      const dir = mkdtempSync(join(tmpdir(), "bitget-entry-fixture-"));
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "bitget-entry-fixture-")));
       t.after(() => rmSync(dir, { recursive: true, force: true }));
       const dataFile = join(dir, "settings.json");
       const journal = join(dir, "pending-submits.json");

@@ -63,7 +63,7 @@ interface StreamOptions extends LiqStreamOptions {
 }
 
 /**
- * `dy` (`:14220`-ish): a delay plus up to 500 ms of jitter.
+ * A delay plus up to 500 ms of jitter.
  *
  * Jitter is not decoration: an install that reconnects in lockstep with every
  * other install reconnects in a thundering herd.

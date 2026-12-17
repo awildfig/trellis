@@ -489,7 +489,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 
 /* =========================================================================
    Core runtime: DOM builder, the one fetch client, render states and router.
-   Every screen module below this block registers itself with WH.screen().
+   Every screen module below this block registers itself with DESK.screen().
    The shell is a single document on purpose: this build's control plane
    serves exactly one document route (GET /), and answers every other static
    path with its 404 tail. Nothing here may depend on a second request for
@@ -704,7 +704,7 @@ function plain(text) {
 // what the desk shows in the Currents voice without hiding what happened.
 const PLAIN_WORDS = [
   [/\bcandle read not implemented\b/gi, "Price candles are not available on this install yet"],
-  [/\b(\w+) read not implemented\b/gi, "Reading $1 is not available on this install yet"],
+  [/\b(\w[\w ]*?) read not implemented\b/gi, "Reading $1 is not available on this install yet"],
   [/\bnot implemented\b/gi, "not available on this install yet"],
   [/\bvenue data\b/gi, "exchange data"],
   [/\bvenue\b/gi, "exchange"],
@@ -1401,10 +1401,25 @@ function needContext(root, what) {
 }
 
 /* --------------------------------------------------------------- chrome - */
+// Which parts work on this install, from GET /api/features. A screen whose
+// part is not finished is left out of the navigation, and opening it directly
+// says so instead of showing controls that cannot work.
+let features = {};
+async function loadFeatures() {
+  try {
+    const res = await fetch("/api/features", { headers: { accept: "application/json" } });
+    const body = res.ok ? await res.json() : null;
+    features = body && body.features ? body.features : {};
+  } catch {
+    features = {};
+  }
+}
+const available = (item) => !item.feature || features[item.feature] === true;
+
 function buildNav() {
   const nav = document.getElementById("nav");
   for (const item of screens) {
-    if (item.hidden) continue;
+    if (item.hidden || !available(item)) continue;
     const link = h("a.tab", { href: `#/${item.id}` },
       h("span.tabmark", { "aria-hidden": "true" }),
       h("span", { text: item.title }),
@@ -1595,6 +1610,11 @@ async function route() {
   setActiveNav(item.navId || item.id);
   document.title = `${item.title} | Currents Desk`;
   view.replaceChildren(loading(`Opening ${item.title.toLowerCase()}…`));
+  if (!available(item)) {
+    view.replaceChildren(card({ title: item.title, sub: "This part of the desk is not finished yet, so it is switched off in this version. It will appear in the menu when it is ready." },
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/dashboard", text: "Back to the dashboard" }))));
+    return;
+  }
   try {
     await item.render(view, gateway, parts);
     markFocalCard();
@@ -1625,6 +1645,7 @@ async function refresh() {
 }
 
 async function start() {
+  await loadFeatures();
   buildNav();
   document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("tab-hidden", document.hidden));
   if (!location.hash) history.replaceState(null, "", "#/dashboard");
@@ -1640,7 +1661,7 @@ async function start() {
   }
 }
 
-globalThis.WH = {
+globalThis.DESK = {
   plain, strip, moneyNum, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
   configForm, setPath, fmt, screen, gateway, ctxPath, registrations, needContext, refresh, route, report, start,
   screens, go(hash) { location.hash = hash; },
@@ -1648,7 +1669,7 @@ globalThis.WH = {
 </script>
 
 <script type="module" data-screen="dashboard">
-const { h, card, tiles, kv, table, badge, refusal, show, empty, nil, button, fmt, screen, needContext } = globalThis.WH;
+const { h, card, tiles, kv, table, badge, refusal, show, empty, nil, button, fmt, screen, needContext } = globalThis.DESK;
 
 screen({
   id: "dashboard", title: "Dashboard", group: "Trading",
@@ -1664,7 +1685,7 @@ screen({
     const d = state.data;
     const blocked = d.tradingBlocked || null;
     const gate = d.entryGate || {};
-    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const bots = globalThis.DESK.registrations(d.bots, d.ctx);
     const running = bots.filter((bot) => bot && bot.running).length;
     const created = bots.filter((bot) => bot && bot.created).length;
     const context = (d.contexts && d.contexts[0]) || {};
@@ -1674,15 +1695,15 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Dashboard" }),
-        h("p", { text: `Where ${globalThis.WH.market()} stands right now: your equity, whether new trades can open, and what your bots are doing.` }),
+        h("p", { text: `Where ${globalThis.DESK.market()} stands right now: your equity, whether new trades can open, and what your bots are doing.` }),
       ),
       h("div.spacer"),
-      button("Read again", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
+      button("Read again", () => globalThis.DESK.refresh(), { kind: "ghost", sm: true }),
     );
 
     const notice = blocked && blocked.sentence
       ? card({ title: "Nothing can trade yet", focal: true, aside: badge("Not trading", "warn") },
-          h("p.hint", { text: globalThis.WH.plain(blocked.sentence) }),
+          h("p.hint", { text: globalThis.DESK.plain(blocked.sentence) }),
           accountsMissing ? h("div.actions", null,
             h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }),
             h("a.btn.quiet.sm", { href: "#/login", text: "See the setup steps" })) : null)
@@ -1691,7 +1712,7 @@ screen({
             h("p.hint", { text: "Nothing new opens right now. Open trades keep their stops and still close as planned." }))
         : null;
 
-    const W = globalThis.WH;
+    const W = globalThis.DESK;
     const metrics = W.strip([
       { k: "Equity", v: W.moneyNum(d.equity), unit: d.equity === null ? "" : "USDT", d: d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
       { k: "Result today", v: W.moneyNum(d.dayPnl, true), unit: d.dayPnl === null ? "" : "USDT", tone: fmt.tone(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} not priced yet` : "Priced from the last marks" },
@@ -1708,13 +1729,13 @@ screen({
       gateItems.length
         ? h("ul.list", null, gateItems.map((reason) => h("li", { title: reason.code || null },
             h("span", null,
-              h("strong", { text: globalThis.WH.plain(reason.sentence || reason.reason || "A reason was given without words.") }),
-              reason.nextStep ? h("span", { text: ` ${globalThis.WH.plain(reason.nextStep)}` }) : null,
+              h("strong", { text: globalThis.DESK.plain(reason.sentence || reason.reason || "A reason was given without words.") }),
+              reason.nextStep ? h("span", { text: ` ${globalThis.DESK.plain(reason.nextStep)}` }) : null,
               h("br"),
               h("span.k", { text: `${reason.accountLabel ? `Account ${reason.accountLabel}` : "No account"}, since ${reason.since ? fmt.when(reason.since) : "an unknown time"}` }),
             ))))
         : blocked && blocked.sentence
-          ? empty(globalThis.WH.plain(blocked.sentence), "The card at the top of this screen has the next step.")
+          ? empty(globalThis.DESK.plain(blocked.sentence), "The card at the top of this screen has the next step.")
           : empty("Nothing is in the way.", "When something stops new trades, it shows here with the next step."),
       gate.managingExisting !== undefined
         ? h("p.hint", { text: gate.managingExisting ? "Open trades are still looked after: stops, targets and closing carry on." : "Open trades are not being looked after right now." })
@@ -1724,10 +1745,10 @@ screen({
     const botsCard = card({ title: "Bots on this market", focal: !notice, sub: "Each market keeps its own bots, so a bot set up elsewhere will not show here." },
       table({
         cols: [
-          { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.WH.botKind(row.type) })) },
+          { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.DESK.botKind(row.type) })) },
           { k: "running", label: "Status", get: (row) => (row.running ? badge("Running", "good") : row.created ? badge(row.enabled ? "Waiting" : "Switched off", "mute") : badge("Not set up", "warn")) },
-          { k: "net", label: "Result", num: true, get: (row) => { const t = globalThis.WH.botTrades(d, row); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
-          { k: "open", label: "Open now", num: true, get: (row) => { const t = globalThis.WH.botTrades(d, row); return t.open.length ? h("span", { cls: fmt.tone(t.openNet), text: `${fmt.signed(t.openNet)}, ${t.open.length} open` }) : h("span.k", { text: "None" }); } },
+          { k: "net", label: "Result", num: true, get: (row) => { const t = globalThis.DESK.botTrades(d, row); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
+          { k: "open", label: "Open now", num: true, get: (row) => { const t = globalThis.DESK.botTrades(d, row); return t.open.length ? h("span", { cls: fmt.tone(t.openNet), text: `${fmt.signed(t.openNet)}, ${t.open.length} open` }) : h("span.k", { text: "None" }); } },
         ],
         rows: bots,
         empty: { title: "No bots yet.", sub: "Create one and it will show here." },
@@ -1737,7 +1758,7 @@ screen({
 
     const contextCard = card({ title: "Account and market", sub: "Everything on this screen belongs to this account and market." },
       kv([
-        ["Market", context.label || d.runMarketLabel || globalThis.WH.market()],
+        ["Market", context.label || d.runMarketLabel || globalThis.DESK.market()],
         ["Account", accountsMissing ? "No exchange account yet" : context.accountLabel === "env keys" ? "Keys from the server settings file" : context.accountLabel || "No exchange account yet"],
         ["Exchange", context.venue || "None connected"],
         ["Equity", context.equity === null || context.equity === undefined ? nil() : fmt.usdt(context.equity)],
@@ -1760,10 +1781,10 @@ screen({
       kv([
         ["Version", d.version],
         ["Read at", fmt.when(d.ts)],
-        ["Position updates", runtime.health ? `${fmt.title(runtime.health)}${runtime.why ? `, ${globalThis.WH.plain(runtime.why)}` : ""}` : null],
+        ["Position updates", runtime.health ? `${fmt.title(runtime.health)}${runtime.why ? `, ${globalThis.DESK.plain(runtime.why)}` : ""}` : null],
         ["Price checks", tick.enabled ? `Every ${fmt.num(tick.intervalMs)} ms` : "Off"],
         ["Trading engine", core.ready ? badge("Working", "good") : badge("Not working", "warn")],
-        core.ready ? null : ["Why", core.reason ? globalThis.WH.plain(core.reason) : null],
+        core.ready ? null : ["Why", core.reason ? globalThis.DESK.plain(core.reason) : null],
         ["Hedging", d.hedgeStubbed ? "Not available on this install" : "Available"],
         d.hedgeStubbed ? ["What it needs", "A connected Bybit futures account. Hedging starts working once one is added."] : null,
         ["Markets in use", `${fmt.int((d.contexts || []).length)} of ${fmt.int(d.maxContexts)}`],
@@ -1799,7 +1820,7 @@ screen({
 </script>
 
 <script type="module" data-screen="bots">
-const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, needContext } = globalThis.DESK;
 
 const SVG = "http://www.w3.org/2000/svg";
 /** A small line of the running result, no axes: rising sky when ahead, gold when behind. */
@@ -1835,9 +1856,9 @@ screen({
       return;
     }
     const d = state.data;
-    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const bots = globalThis.DESK.registrations(d.bots, d.ctx);
     const outcome = log();
-    const W = globalThis.WH;
+    const W = globalThis.DESK;
 
     const send = async (what, path, body, okText) => {
       const result = await api(path, { method: "POST", body });
@@ -1950,7 +1971,7 @@ screen({
 </script>
 
 <script type="module" data-screen="create">
-const { h, api, card, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
+const { h, api, card, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.DESK;
 
 const TYPES = [
   { type: "liq-scalper", name: "Liq Scalper", label: "Liquidation scalper", note: "Trades against a burst of liquidations once it slows, then manages the trade with averaging, targets and a stop." },
@@ -1978,7 +1999,7 @@ screen({
     if (!needContext(root)) return;
     const outcome = log();
     const state = g.state && g.state.ok ? g.state.data : null;
-    const bots = state && Array.isArray(state.bots) ? globalThis.WH.registrations(state.bots, state.ctx) : [];
+    const bots = state && Array.isArray(state.bots) ? globalThis.DESK.registrations(state.bots, state.ctx) : [];
     const byType = new Map();
     for (const bot of bots) if (bot && bot.type && !byType.has(bot.type)) byType.set(bot.type, bot);
     const accounts = g.accounts && g.accounts.ok && g.accounts.data && Array.isArray(g.accounts.data.accounts) ? g.accounts.data.accounts : [];
@@ -1989,7 +2010,7 @@ screen({
       const entry = TYPES.find((t) => t.type === type);
       const result = await api("/api/bots/create", { method: "POST", body: { ctx: g.ctx, type, name: name || entry?.name || type } });
       outcome.show(result, entry?.label || "New bot", "set up. It is switched off until you switch it on.");
-      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 500);
+      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 500);
     };
 
     const list = h("ul.pick", { role: "listbox", "aria-label": "Kinds of bot" });
@@ -2025,11 +2046,11 @@ screen({
       detail.replaceChildren(
         h("div.cardlink", null, h("h2", { text: entry.label }), existing && existing.created ? h("a.btn.quiet.sm", { href: `#/bots/${existing.id}`, text: `Open your ${entry.name}` }) : null),
         h("p.lede", { text: entry.note }),
-        globalThis.WH.kv([
+        globalThis.DESK.kv([
           ["Opens a trade", how[0]],
           ["Then manages", how[1]],
           ["Needs", how[2]],
-          ["Market", globalThis.WH.market()],
+          ["Market", globalThis.DESK.market()],
         ]),
         h("div.sectionhead", null, h("h3", { text: "Before it is created" })),
         h("ul.list.checks", null,
@@ -2051,7 +2072,7 @@ screen({
       h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "Create a bot" }),
-          h("p", { text: `Pick a kind of bot for ${globalThis.WH.market()}. You can change every setting after it is created.` })),
+          h("p", { text: `Pick a kind of bot for ${globalThis.DESK.market()}. You can change every setting after it is created.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" }),
       ),
@@ -2062,7 +2083,7 @@ screen({
 </script>
 
 <script type="module" data-screen="accounts">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext } = globalThis.DESK;
 
 screen({
   id: "accounts", title: "Accounts", group: "Account",
@@ -2088,7 +2109,7 @@ screen({
             h("div.tiles.spaced", { data: { count: 4 } },
               h("div.tile", null, h("div.k", { text: "Connected" }), h("div.v", { text: fmt.int(accounts.data.accountCapacity?.used) })),
               h("div.tile", null, h("div.k", { text: "Room for" }), h("div.v", { text: accounts.data.accountCapacity?.remaining === null || accounts.data.accountCapacity?.remaining === undefined ? "No limit" : fmt.int(accounts.data.accountCapacity?.remaining) })),
-              h("div.tile", null, h("div.k", { text: "Looking at" }), h("div.v", { text: globalThis.WH.market() })),
+              h("div.tile", null, h("div.k", { text: "Looking at" }), h("div.v", { text: globalThis.DESK.market() })),
             ),
             table({
               cols: [
@@ -2135,7 +2156,7 @@ screen({
           field.where ? h("span.help", { text: field.where }) : null,
         ));
       }
-      if (venue && venue.note) credentialBox.append(h("p.hint.span-all", { text: globalThis.WH.plain(venue.note) }));
+      if (venue && venue.note) credentialBox.append(h("p.hint.span-all", { text: globalThis.DESK.plain(venue.note) }));
     };
     venueSelect.addEventListener("change", paintCredentials);
     if (venueRows.length) { venueSelect.value = venueRows[0].id; paintCredentials(); }
@@ -2157,7 +2178,7 @@ screen({
             const input = document.getElementById(`cred-${field.slot}`);
             if (input && input.value.trim()) body[field.slot] = input.value.trim();
           }
-          const result = await api("/api/accounts/create", { method: "POST", body });
+          const result = await api("/api/accounts", { method: "POST", body });
           addLog.show(result, "Account", "connected.");
         }, { kind: "primary" }),
       ),
@@ -2173,7 +2194,7 @@ screen({
           { k: "hasDemo", label: "Demo account", get: (row) => yesNo(row.hasDemo) },
           { k: "hasLiqFeed", label: "Liquidation feed", get: (row) => yesNo(row.hasLiqFeed) },
           { k: "needsPassphrase", label: "Needs a passphrase", get: (row) => yesNo(row.needsPassphrase) },
-          { k: "note", label: "Note", wrap: true, get: (row) => (row.note ? globalThis.WH.plain(row.note) : null) },
+          { k: "note", label: "Note", wrap: true, get: (row) => (row.note ? globalThis.DESK.plain(row.note) : null) },
         ],
         rows: venueRows,
         empty: { title: "No exchanges listed.", sub: "Press Reload. If the list stays empty, something is wrong with this install." },
@@ -2195,7 +2216,7 @@ screen({
         for (const item of address.addresses) dd.append(h("div.mono", { text: typeof item === "string" ? item : JSON.stringify(item) }));
       } else dd.append(h("span", { text: "None found. This computer has no address another device can reach." }));
       list.append(dd);
-      if (address.note) list.append(h("dt", { text: "Note" }), h("dd", { text: globalThis.WH.plain(address.note) }));
+      if (address.note) list.append(h("dt", { text: "Note" }), h("dd", { text: globalThis.DESK.plain(address.note) }));
       return list;
     }
 
@@ -2205,7 +2226,7 @@ screen({
 </script>
 
 <script type="module" data-screen="bot-detail">
-const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, fmt, screen, configForm } = globalThis.WH;
+const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, fmt, screen, configForm } = globalThis.DESK;
 
 screen({
   id: "bot", navId: "bots", hidden: true, title: "Bot settings", group: "Trading",
@@ -2220,11 +2241,11 @@ screen({
       return;
     }
     const d = state.data;
-    const bots = globalThis.WH.registrations(d.bots, d.ctx);
+    const bots = globalThis.DESK.registrations(d.bots, d.ctx);
     const bot = bots.find((item) => item && item.id === id) || null;
     if (!bot) {
       root.replaceChildren(
-        h("div.hero", null, h("div", null, h("h1", { text: "Bot not found" }), h("p", { text: `There is no bot called "${id}" on ${globalThis.WH.market()}.` })), h("div.spacer"), back),
+        h("div.hero", null, h("div", null, h("h1", { text: "Bot not found" }), h("p", { text: `There is no bot called "${id}" on ${globalThis.DESK.market()}.` })), h("div.spacer"), back),
         card({ title: "Bot not found", focal: true },
           empty("This bot is not on this market.",
             "Each market keeps its own bots, so it may be on another account or market. Your bots here are listed on My bots."),
@@ -2259,26 +2280,26 @@ screen({
         : { contexts: { [ctx]: { botConfigs: { [ns]: patch } } } };
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body });
       saveLog.show(result, "Settings", `${touched} ${touched === 1 ? "change" : "changes"} saved.`);
-      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
+      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
     };
 
     const registration = card({
       title: bot.name || id,
       aside: h("div.actions", null,
-        badge(globalThis.WH.botKind(bot.type), "mute"),
+        badge(globalThis.DESK.botKind(bot.type), "mute"),
         bot.enabled ? badge("Switched on", "good") : badge("Switched off", "mute"),
         bot.running ? badge("Running", "good") : badge("Stopped", "mute")),
-      sub: globalThis.WH.plain(bot.note || ""),
+      sub: globalThis.DESK.plain(bot.note || ""),
     },
-      globalThis.WH.botFacts(d, bot),
+      globalThis.DESK.botFacts(d, bot),
       kv([
-        ["Kind", bot.type ? globalThis.WH.botKind(bot.type) : null],
+        ["Kind", bot.type ? globalThis.DESK.botKind(bot.type) : null],
         ["Set up on this market", bot.created ? "Yes" : "No"],
         ["Switched on", bot.enabled ? "Yes" : "No"],
-        ["Direction", globalThis.WH.sideLabel(bot.side)],
-        ["About the direction", bot.side && bot.side.title ? globalThis.WH.plain(bot.side.title) : null],
+        ["Direction", globalThis.DESK.sideLabel(bot.side)],
+        ["About the direction", bot.side && bot.side.title ? globalThis.DESK.plain(bot.side.title) : null],
         Array.isArray(bot.haltedIn) && bot.haltedIn.length ? ["Stopped on", bot.haltedIn.join(", ")] : null,
-        bot.haltReason ? ["Why it stopped", globalThis.WH.plain(bot.haltReason)] : null,
+        bot.haltReason ? ["Why it stopped", globalThis.DESK.plain(bot.haltReason)] : null,
       ]),
       h("div.actions", null,
         button(bot.enabled ? "Switch off" : "Switch on", async () => {
@@ -2305,15 +2326,15 @@ screen({
       title: "Settings",
       focal: true,
       sub: hasConfig
-        ? `How this bot trades on ${globalThis.WH.market()}. Only the fields you change are saved.`
-        : `This bot has no saved settings on ${globalThis.WH.market()} yet.`,
+        ? `How this bot trades on ${globalThis.DESK.market()}. Only the fields you change are saved.`
+        : `This bot has no saved settings on ${globalThis.DESK.market()} yet.`,
       aside: form ? h("span.dirty", { text: "Only changed fields are saved" }) : null,
     },
       form ? form.node : empty("No settings saved for this bot yet.",
         "Its entry, averaging and pair settings will show here once they exist."),
       form ? h("div.actions", null,
         button("Save settings", save, { kind: "primary" }),
-        button("Discard changes", () => globalThis.WH.route(), { kind: "quiet" }),
+        button("Discard changes", () => globalThis.DESK.route(), { kind: "quiet" }),
       ) : null,
       saveLog.node,
       h("p.hint", { text: "Secrets and webhook addresses are not edited here. Manage them from the bot's own controls." }),
@@ -2348,7 +2369,7 @@ screen({
                 h("div.tile", null, h("div.k", { text: "Step growth" }), h("div.v", { text: `${fmt.num(ladder.data.stepScale)}x` })),
                 h("div.tile", null, h("div.k", { text: "Side" }), h("div.v", { text: ladder.data.side ? fmt.title(ladder.data.side) : "Not read" })),
               ),
-              ladder.data.note ? h("p.hint", { text: globalThis.WH.plain(ladder.data.note) }) : null,
+              ladder.data.note ? h("p.hint", { text: globalThis.DESK.plain(ladder.data.note) }) : null,
               table({
                 cols: [{ k: "pair", label: "Pair" }, { k: "level", label: "Level", num: true }, { k: "price", label: "Price", num: true }],
                 rows: Array.isArray(ladder.data.rows) ? ladder.data.rows : [],
@@ -2359,26 +2380,26 @@ screen({
       );
     }
 
-    const mine = globalThis.WH.botTrades(d, bot);
+    const mine = globalThis.DESK.botTrades(d, bot);
     const tradesCard = card({ title: "Trades", sub: "What this bot holds now and what it closed, after fees." },
       h("div.feedhead", null, h("h3", { text: "Open deals" })),
       table({
         cols: [
           { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-          { k: "side", label: "Side", get: globalThis.WH.sideWord },
+          { k: "side", label: "Side", get: globalThis.DESK.sideWord },
           { k: "entry", label: "Entry", num: true, get: (row) => (row.entry ?? row.avgEntry) == null ? null : fmt.price(row.entry ?? row.avgEntry) },
           { k: "mark", label: "Mark", num: true, get: (row) => (row.mark ?? row.markPrice) == null ? null : fmt.price(row.mark ?? row.markPrice) },
-          { k: "pnl", label: "Result", num: true, get: (row) => globalThis.WH.resultCell(row.pnl) },
+          { k: "pnl", label: "Result", num: true, get: (row) => globalThis.DESK.resultCell(row.pnl) },
         ],
         rows: mine.open,
         empty: { title: "No open deals.", sub: "A deal shows here as soon as this bot's entry fills." },
       }),
-      h("div.tradesfeed", null, globalThis.WH.botFeed(d, bot, 6)),
+      h("div.tradesfeed", null, globalThis.DESK.botFeed(d, bot, 6)),
     );
 
     root.replaceChildren(
       h("div.hero", null,
-        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings and controls for this bot on ${globalThis.WH.market()}.` })),
+        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings and controls for this bot on ${globalThis.DESK.market()}.` })),
         h("div.spacer"), back),
       h("div.cols", null, registration, tradesCard),
       editor,
@@ -2389,7 +2410,7 @@ screen({
 </script>
 
 <script type="module" data-screen="deals">
-const { h, api, card, table, badge, refusal, nil, button, log, fmt, screen, needContext, plain } = globalThis.WH;
+const { h, api, card, table, badge, refusal, nil, button, log, fmt, screen, needContext, plain } = globalThis.DESK;
 
 /** A result cell: signed USDT in the gain or loss colour, zero in ink. */
 function resultCell(value) {
@@ -2403,8 +2424,8 @@ function sideWord(row) {
   return side ? fmt.title(side) : null;
 }
 function price(value) { return value === null || value === undefined ? null : fmt.price(value); }
-globalThis.WH.resultCell = resultCell;
-globalThis.WH.sideWord = sideWord;
+globalThis.DESK.resultCell = resultCell;
+globalThis.DESK.sideWord = sideWord;
 
 screen({
   id: "deals", title: "Deals", group: "Trading",
@@ -2453,16 +2474,16 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Deals" }),
-          h("p", { text: `Every trade your bots are running on ${globalThis.WH.market()}, and the ones they closed. You can step in on any of them here.` })),
+          h("p", { text: `Every trade your bots are running on ${globalThis.DESK.market()}, and the ones they closed. You can step in on any of them here.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" }),
       ),
       (() => {
         const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
         const closedNet = closed.map((row) => Number(row.closedPnl ?? row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
-        return globalThis.WH.strip([
-          { k: "Open now", v: globalThis.WH.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)} deals open` },
-          { k: "Closed deals", v: globalThis.WH.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
+        return globalThis.DESK.strip([
+          { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)} deals open` },
+          { k: "Closed deals", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
           { k: "Waiting to enter", v: fmt.int(pending.length) },
           { k: "Opened by you", v: fmt.int(exchangeOnly.length), d: "On the exchange, not by a bot" },
           { k: "Hedges", v: fmt.int(hedgeOnly.length) },
@@ -2485,7 +2506,7 @@ screen({
           h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USDT)" }), usdInput),
         ),
         h("div.actions", null,
-          button("Close deal", () => act("Close", `/api/deals/close?${new URLSearchParams(bodyWith({})).toString()}`, undefined, "the deal is closing."), { kind: "danger", sm: true }),
+          button("Close deal", () => act("Close", "/api/deals/close", bodyWith({}), "the deal is closing."), { kind: "danger", sm: true }),
           button("Add the next averaging order now", () => act("Averaging order", "/api/deals/dca-now", bodyWith({}), "placed."), { kind: "ghost", sm: true }),
           button("Retry averaging orders", () => act("Averaging orders", "/api/deals/dca-retry", bodyWith({}), "placed again."), { kind: "quiet", sm: true }),
           button("Add funds", () => act("Add funds", "/api/deals/add-funds", bodyWith({ usd: Number(usdInput.value) }), "added."), { kind: "quiet", sm: true }),
@@ -2512,14 +2533,14 @@ screen({
 </script>
 
 <script type="module" data-screen="positions">
-const { h, api, card, table, badge, refusal, nil, fmt, kv, screen, needContext, plain } = globalThis.WH;
+const { h, api, card, table, badge, refusal, nil, fmt, kv, screen, needContext, plain } = globalThis.DESK;
 
 screen({
   id: "positions", title: "Positions and P&L", group: "Trading",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
-    const { resultCell, sideWord } = globalThis.WH;
+    const { resultCell, sideWord } = globalThis.DESK;
     const [summary, trades] = await Promise.all([
       api(`/api/pnl/summary?ctx=${encodeURIComponent(ctx)}`),
       api(`/api/pnl/trades?ctx=${encodeURIComponent(ctx)}`),
@@ -2536,17 +2557,17 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Positions and P&L" }),
-        h("p", { text: `Your open positions and closed trades on ${globalThis.WH.market()}, after fees.` })),
+        h("p", { text: `Your open positions and closed trades on ${globalThis.DESK.market()}, after fees.` })),
     );
 
     const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
-    const tilesRow = globalThis.WH.strip([
-      { k: "Net result, after fees", v: globalThis.WH.moneyNum(net, true), unit: net === null || net === undefined ? "" : "USDT", tone: fmt.tone(net) },
-      { k: "Open now", v: globalThis.WH.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${positions.length} ${positions.length === 1 ? "position" : "positions"}` },
-      { k: "Equity", v: globalThis.WH.moneyNum(d && d.equity), unit: d && d.equity !== null ? "USDT" : "" },
+    const tilesRow = globalThis.DESK.strip([
+      { k: "Net result, after fees", v: globalThis.DESK.moneyNum(net, true), unit: net === null || net === undefined ? "" : "USDT", tone: fmt.tone(net) },
+      { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${positions.length} ${positions.length === 1 ? "position" : "positions"}` },
+      { k: "Equity", v: globalThis.DESK.moneyNum(d && d.equity), unit: d && d.equity !== null ? "USDT" : "" },
       { k: "Closed trades", v: s ? fmt.int(pnl.closedTrades) : "Not read" },
       { k: "Win rate", v: s && pnl.winRate ? `${Math.round(pnl.winRate)}%` : "Not read" },
-      { k: "In trades now", v: s ? globalThis.WH.moneyNum(pnl.deployed) : "Not read", unit: s ? "USDT" : "", d: s && pnl.profitFactor ? `Profit factor ${fmt.num(pnl.profitFactor)}` : "" },
+      { k: "In trades now", v: s ? globalThis.DESK.moneyNum(pnl.deployed) : "Not read", unit: s ? "USDT" : "", d: s && pnl.profitFactor ? `Profit factor ${fmt.num(pnl.profitFactor)}` : "" },
     ]);
 
     const positionCard = card({ title: "Open positions", focal: true, sub: "What you hold right now, at the latest mark price." },
@@ -2633,7 +2654,7 @@ screen({
 </script>
 
 <script type="module" data-screen="terminal">
-const { h, api, card, table, badge, refusal, nil, button, log, fmt, kv, screen, needContext, plain } = globalThis.WH;
+const { h, api, card, table, badge, refusal, nil, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
 
 const SVG = "http://www.w3.org/2000/svg";
 function svg(tag, attrs) {
@@ -2822,7 +2843,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Terminal" }),
-          h("p", { text: `Chart, order book and manual trades on ${globalThis.WH.market()}. Nothing is sent to the exchange until you confirm it.` })),
+          h("p", { text: `Chart, order book and manual trades on ${globalThis.DESK.market()}. Nothing is sent to the exchange until you confirm it.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }),
       ),
@@ -2836,7 +2857,7 @@ screen({
 </script>
 
 <script type="module" data-screen="liquidity">
-const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.DESK;
 
 /** Feed ids are exchange-market pairs such as bybit-usdt. */
 function feedName(id) {
@@ -2866,7 +2887,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Screener" }),
-          h("p", { text: `Liquidations on ${globalThis.WH.market()} over the last five minutes, and how big a liquidation has to be to count as large.` })),
+          h("p", { text: `Liquidations on ${globalThis.DESK.market()} over the last five minutes, and how big a liquidation has to be to count as large.` })),
       ),
       h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Liquidations, 5 min" }), h("div.v", null, s ? fmt.int(s.agg5m && s.agg5m.count) : nil())),
@@ -2924,10 +2945,10 @@ screen({
 </script>
 
 <script type="module" data-screen="bands">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.DESK;
 
 screen({
-  id: "bands", title: "Optimized bands", group: "Tools",
+  id: "bands", title: "Optimized bands", group: "Tools", feature: "bands",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -2942,7 +2963,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Optimized bands" }),
-          h("p", { text: `Price bands where liquidations cluster on ${globalThis.WH.market()}. A liquidation band bot enters around them.` })),
+          h("p", { text: `Price bands where liquidations cluster on ${globalThis.DESK.market()}. A liquidation band bot enters around them.` })),
       ),
       h("div.cols", null,
         card({ title: "Band chart", focal: true, sub: "Pick a pair your band bot watches to see its bands against price." },
@@ -2971,7 +2992,7 @@ screen({
                 (scope.data.rejected || []).length ? h("div", null,
                   h("div.sectionhead", null, h("h3", { text: "Left out" })),
                   table({
-                    cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Why", wrap: true, get: (row) => (row.reason ? globalThis.WH.plain(row.reason) : null) }],
+                    cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Why", wrap: true, get: (row) => (row.reason ? globalThis.DESK.plain(row.reason) : null) }],
                     rows: scope.data.rejected,
                   })) : null)
             : refusal(scope, "Pairs watched")),
@@ -2995,10 +3016,10 @@ screen({
 </script>
 
 <script type="module" data-screen="hedge">
-const { h, api, card, table, badge, refusal, show, empty, button, log, fmt, kv, screen, needContext, plain } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
 
 screen({
-  id: "hedge", title: "Hedge bot", group: "Tools",
+  id: "hedge", title: "Hedge bot", group: "Tools", feature: "hedge",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3021,7 +3042,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Hedge bot" }),
-          h("p", { text: `Opens a counter position when a trade on ${globalThis.WH.market()} moves against you, then closes it in steps. It can hedge trades you opened by hand too.` })),
+          h("p", { text: `Opens a counter position when a trade on ${globalThis.DESK.market()} moves against you, then closes it in steps. It can hedge trades you opened by hand too.` })),
       ),
       h("div.cols", null,
       card({ title: "Hedge a position", focal: true, sub: "Type the pair of an open position, then choose what to do." },
@@ -3082,10 +3103,10 @@ screen({
 </script>
 
 <script type="module" data-screen="grids">
-const { h, api, card, table, refusal, show, button, log, fmt, kv, screen, needContext, plain } = globalThis.WH;
+const { h, api, card, table, refusal, show, button, log, fmt, kv, screen, needContext, plain } = globalThis.DESK;
 
 screen({
-  id: "grids", title: "Grids", group: "Tools",
+  id: "grids", title: "Grids", group: "Tools", feature: "grids",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3114,7 +3135,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Grids" }),
-          h("p", { text: `Grid bots place buy and sell orders at set steps inside a price range on ${globalThis.WH.market()}, and profit as price moves back and forth.` })),
+          h("p", { text: `Grid bots place buy and sell orders at set steps inside a price range on ${globalThis.DESK.market()}, and profit as price moves back and forth.` })),
       ),
       h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Your grids" }), h("div.v", { text: grids ? fmt.int(grids.length) : d ? fmt.int(d.gridListCount) : "Not read" })),
@@ -3175,10 +3196,10 @@ screen({
 </script>
 
 <script type="module" data-screen="strategies">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.DESK;
 
 screen({
-  id: "strategies", title: "Strategy builder", group: "Tools",
+  id: "strategies", title: "Strategy builder", group: "Tools", feature: "strategyBuilder",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3254,7 +3275,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Strategy builder" }),
-          h("p", { text: `Build the indicator rules your strategy builder bot trades on ${globalThis.WH.market()}. A trade opens when every condition in one rule is true.` })),
+          h("p", { text: `Build the indicator rules your strategy builder bot trades on ${globalThis.DESK.market()}. A trade opens when every condition in one rule is true.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }),
       ),
@@ -3314,7 +3335,7 @@ screen({
 </script>
 
 <script type="module" data-screen="indicators">
-const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen } = globalThis.DESK;
 
 screen({
   id: "indicators", title: "Indicators", group: "Tools",
@@ -3391,7 +3412,7 @@ screen({
 </script>
 
 <script type="module" data-screen="settings">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.DESK;
 
 screen({
   id: "settings", title: "Settings", group: "Account",
@@ -3401,7 +3422,7 @@ screen({
     const state = g.state;
     const [session, channel, routing, exportBundle] = await Promise.all([
       api("/api/auth/session"),
-      api("/api/support/release-channel"),
+      api("/api/health"),
       api(`/api/notify/routing?ctx=${encodeURIComponent(ctx)}`),
       api("/api/settings/export-bundle"),
     ]);
@@ -3410,8 +3431,6 @@ screen({
 
     const saveLog = log();
     const notifyLog = log();
-    const sessionLog = log();
-    const channelLog = log();
     const bundleLog = log();
     const contextLog = log();
 
@@ -3426,28 +3445,22 @@ screen({
       if (!built.touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
       saveLog.show(result, "Defaults", `${built.touched} ${built.touched === 1 ? "change" : "changes"} saved.`);
-      if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
+      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
     };
 
-    const passwordInput = h("input", { id: "newPassword", type: "password", autocomplete: "new-password", placeholder: "new password" });
     const webhookInput = h("input", { id: "notifyUrl", type: "url", placeholder: "https://discord.com/api/webhooks/…", spellcheck: "false" });
-    const channelSelect = h("select", { id: "channelSelect" },
-      h("option", { value: "production", text: "Stable" }),
-      h("option", { value: "beta", text: "Early access" }),
-    );
-    if (channel.ok && channel.data && channel.data.channel) channelSelect.value = channel.data.channel;
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Settings" }),
-          h("p", { text: `Your trading defaults for ${globalThis.WH.market()}, where alerts go, how you sign in and which updates you follow.` })),
+          h("p", { text: `Your trading defaults for ${globalThis.DESK.market()}, where alerts go, and which version you run.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
       h("div.tiles", { data: { count: 3 } },
         h("div.tile", null, h("div.k", { text: "Sign-in" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "This computer" : (session.data.authed ? "Signed in" : "Signed out")) : "Not read" }), h("div.d", { text: session.ok && session.data && session.data.localOnly ? "No password needed" : "" })),
-        h("div.tile", null, h("div.k", { text: "Updates" }), h("div.v", { text: channel.ok && channel.data ? (channel.data.channel === "beta" ? "Early access" : "Stable") : "Not read" }), h("div.d", { text: channel.ok && channel.data ? (channel.data.explicit ? "Chosen by you" : "As installed") : "Did not load" })),
+        h("div.tile", null, h("div.k", { text: "Version" }), h("div.v", { text: channel.ok && channel.data && channel.data.version ? channel.data.version : "Not read" }), h("div.d", { text: "New versions are on the project page" })),
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
@@ -3465,45 +3478,14 @@ screen({
           ),
           notifyLog.node,
         ),
-        card({ title: "Sign-in and password", sub: "When the desk only answers on this computer there is no sign-in, so there is no password to change." },
-          session.ok && session.data
-            ? kv([
-                ["Signed in", session.data.authed ? "Yes" : "No"],
-                ["Password sign-in", session.data.enabled === false ? "No, this computer only" : "Yes"],
-                ["This computer only", session.data.localOnly ? "Yes" : "No"],
-              ])
-            : refusal(session, "Sign-in"),
-          h("div.sectionhead", null, h("h3", { text: "Change the password" })),
-          h("div.field", null, h("label", { for: "newPassword", text: "New password" }), passwordInput),
+        card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
+          kv([
+            ["This version", channel.ok && channel.data ? channel.data.version : null],
+            ["Sign-in", session.ok && session.data && session.data.localOnly ? "None needed, this computer only" : "Not read"],
+          ]),
           h("div.actions", null,
-            button("Change password", async () => {
-              sessionLog.show(await api("/api/auth/password", { method: "POST", body: { newPassword: passwordInput.value } }), "Password", "changed.");
-            }, { kind: "ghost", sm: true }),
+            h("a.btn.quiet.sm", { href: "https://github.com/awildfig/trellis/releases", target: "_blank", rel: "noopener", text: "See new versions" }),
           ),
-          sessionLog.node,
-        ),
-        card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project's releases page, and the desk never installs one by itself." },
-          channel.ok && channel.data
-            ? kv([
-                ["You follow", channel.data.channel === "beta" ? "Early access" : "Stable"],
-                ["Chosen by you", channel.data.explicit ? "Yes" : "No, as installed"],
-                ["This version", channel.data.current],
-                ["Changed", fmt.when(channel.data.updatedAt)],
-              ])
-            : refusal(channel, "Updates"),
-          h("div.formgrid", null,
-            h("div.field", null, h("label", { for: "channelSelect", text: "Follow" }), channelSelect),
-          ),
-          h("div.actions", null,
-            button("Save choice", async () => {
-              const value = channelSelect.value;
-              channelLog.show(await api("/api/support/release-channel", { method: "POST", body: { channel: value, betaOptIn: value === "beta" } }), "Updates", "your choice is saved. Nothing was installed.");
-            }, { kind: "ghost", sm: true }),
-            button("Check for an update", async () => {
-              channelLog.show(await api("/api/support/release-channel/refresh", { method: "POST", body: {} }), "Update check");
-            }, { kind: "quiet", sm: true }),
-          ),
-          channelLog.node,
         ),
       ),
       card({ title: "Trading defaults", focal: true, sub: "Entry, exit and pair-filter values a new bot starts from. Each bot keeps its own copy, so saving here does not change a bot you already have." },
@@ -3522,7 +3504,7 @@ screen({
               bundleLog.show(await api("/api/settings/import-bundle", { method: "POST", body: {} }), "Import", "imported.");
             }, { kind: "quiet", sm: true }),
             button("Import and replace everything", async () => {
-              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "liqhunter-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import and replace", "imported. Your old settings were replaced.");
+              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "currents-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import and replace", "imported. Your old settings were replaced.");
             }, { kind: "quiet", sm: true }),
           ),
           bundleLog.node,
@@ -3548,7 +3530,7 @@ screen({
             ["Most markets", d ? fmt.int(d.maxContexts) : null],
             ["Pairs come from", d && d.pairFilterVenue ? fmt.title(d.pairFilterVenue) : null],
             ["Pair categories", d && Array.isArray(d.pairFilterCategories) ? d.pairFilterCategories.join(", ") : null],
-            ["Filtering", d && d.pairFilterCapability ? globalThis.WH.plain(d.pairFilterCapability.summary) : null],
+            ["Filtering", d && d.pairFilterCapability ? globalThis.DESK.plain(d.pairFilterCapability.summary) : null],
           ]),
         ),
       ),
@@ -3558,7 +3540,7 @@ screen({
 </script>
 
 <script type="module" data-screen="diagnostics">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
+const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.DESK;
 
 const DECISION_WORDS = {
   bands: "Price bands worked out",
@@ -3596,21 +3578,21 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Diagnostics" }),
-          h("p", { text: `How the desk itself is running on ${globalThis.WH.market()}. Useful when something looks wrong, or when you report a problem.` })),
+          h("p", { text: `How the desk itself is running on ${globalThis.DESK.market()}. Useful when something looks wrong, or when you report a problem.` })),
         h("div.spacer"),
-        button("Read again", () => globalThis.WH.refresh(), { kind: "ghost", sm: true }),
+        button("Read again", () => globalThis.DESK.refresh(), { kind: "ghost", sm: true }),
       ),
       h("div.tiles", { data: { count: 4 } },
-        h("div.tile", null, h("div.k", { text: "Server" }), h("div.v", null, health.ok ? badge("Working", "good") : badge("Not working", "bad")), h("div.d", { text: health.ok ? `Version ${health.data.version}` : globalThis.WH.plain(health.message) })),
-        h("div.tile", null, h("div.k", { text: "Position updates" }), h("div.v", { text: stream.health ? fmt.title(stream.health) : "Not read" }), h("div.d", { text: stream.why ? globalThis.WH.plain(stream.why) : "" })),
+        h("div.tile", null, h("div.k", { text: "Server" }), h("div.v", null, health.ok ? badge("Working", "good") : badge("Not working", "bad")), h("div.d", { text: health.ok ? `Version ${health.data.version}` : globalThis.DESK.plain(health.message) })),
+        h("div.tile", null, h("div.k", { text: "Position updates" }), h("div.v", { text: stream.health ? fmt.title(stream.health) : "Not read" }), h("div.d", { text: stream.why ? globalThis.DESK.plain(stream.why) : "" })),
         h("div.tile", null, h("div.k", { text: "Trading engine" }), h("div.v", null, authority.ready ? badge("Working", "good") : badge("Not working", "warn")), h("div.d", { text: authority.reason ? "Why is below" : "" })),
-        h("div.tile", null, h("div.k", { text: "Price checks" }), h("div.v", { text: tick.enabled ? `${fmt.num(tick.intervalMs)} ms` : "Off" }), h("div.d", { text: tick.reason ? globalThis.WH.plain(tick.reason) : "" })),
+        h("div.tile", null, h("div.k", { text: "Price checks" }), h("div.v", { text: tick.enabled ? `${fmt.num(tick.intervalMs)} ms` : "Off" }), h("div.d", { text: tick.reason ? globalThis.DESK.plain(tick.reason) : "" })),
       ),
       card({ title: "Trading engine", focal: true, sub: "The part of the desk that makes every entry, exit and hedge decision. Nothing trades while it is not working." },
         kv([
           ["Switched on", authority.enabled ? "Yes" : "No"],
           ["Working", authority.ready ? "Yes" : "No"],
-          ["Why", authority.reason ? globalThis.WH.plain(authority.reason) : null],
+          ["Why", authority.reason ? globalThis.DESK.plain(authority.reason) : null],
           ["Engine version", authority.build ? String(authority.build).split("/").pop() : null],
           ["Restarts", fmt.int(authority.restartCount)],
         ]),
@@ -3684,17 +3666,13 @@ screen({
 </script>
 
 <script type="module" data-screen="support">
-const { h, api, card, table, refusal, nil, button, log, kv, screen, plain } = globalThis.WH;
+const { h, api, card, table, refusal, nil, button, log, kv, screen, plain } = globalThis.DESK;
 
 screen({
   id: "support", title: "Help", group: "Help",
   async render(root) {
-    const [faq, revert] = await Promise.all([
-      api("/api/support/faq"),
-      api("/api/support/revert"),
-    ]);
+    const faq = await api("/api/support/faq");
     const reportLog = log();
-    const revertLog = log();
     const report = h("textarea", { id: "feedbackText", placeholder: "What you did, what you saw, and what you expected." });
     const faqs = faq.ok && faq.data && Array.isArray(faq.data.faqs) ? faq.data.faqs : [];
 
@@ -3728,34 +3706,13 @@ screen({
           }),
         ),
       ),
-      card({ title: "Go back a version", sub: "If an update caused trouble, the desk can return to the version before it, once there is one to return to." },
-        revert.ok && revert.data
-          ? h("div", null,
-              kv([
-                ["This version", revert.data.current],
-                ["Updates you follow", revert.data.installedChannel === "beta" ? "Early access" : "Stable"],
-                ["Busy updating", revert.data.busy ? "Yes" : "No"],
-                ["Version to go back to", revert.data.target === null ? nil("There is no earlier version to go back to.") : revert.data.target],
-                ["Held back", revert.data.pin === null ? "Nothing" : JSON.stringify(revert.data.pin)],
-                ["Note", revert.data.reason ? plain(revert.data.reason) : null],
-              ]),
-              h("div.actions", null,
-                button("Go back a version", async () => {
-                  revertLog.show(await api("/api/support/revert", { method: "POST", body: {} }), "Go back", "started.");
-                }, { kind: "ghost", sm: true }),
-                button("Allow the held-back version", async () => {
-                  revertLog.show(await api("/api/support/revert/unpin", { method: "POST", body: {} }), "Held-back version", "allowed again.");
-                }, { kind: "quiet", sm: true }),
-              ),
-              revertLog.node)
-          : refusal(revert, "Versions")),
     );
   },
 });
 </script>
 
 <script type="module" data-screen="login">
-const { h, api, card, badge, refusal, button, log, kv, screen, plain } = globalThis.WH;
+const { h, api, card, badge, refusal, button, log, kv, screen, plain } = globalThis.DESK;
 
 screen({
   id: "login", title: "Getting started", group: "Help",
@@ -3770,7 +3727,7 @@ screen({
     const s = session.ok && session.data ? session.data : null;
     const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
     const state = g.state && g.state.ok ? g.state.data : null;
-    const bots = state && Array.isArray(state.bots) ? globalThis.WH.registrations(state.bots, state.ctx) : [];
+    const bots = state && Array.isArray(state.bots) ? globalThis.DESK.registrations(state.bots, state.ctx) : [];
     const accountCount = accounts ? (accounts.accounts || []).length : 0;
     const created = bots.filter((bot) => bot && bot.created).length;
 
@@ -3784,7 +3741,7 @@ screen({
         title: "Connect an exchange account",
         done: accountCount > 0,
         detail: accountCount
-          ? `${accountCount} ${accountCount === 1 ? "account is" : "accounts are"} connected, on ${globalThis.WH.market()}.`
+          ? `${accountCount} ${accountCount === 1 ? "account is" : "accounts are"} connected, on ${globalThis.DESK.market()}.`
           : "Add an API key from your exchange. Until you do, bots cannot be created and nothing can trade.",
         link: "#/accounts",
         linkText: "Connect an account",
@@ -3846,6 +3803,6 @@ screen({
 </script>
 
 <!-- SCREEN MODULES -->
-<script type="module" id="boot">globalThis.WH.start();</script>
+<script type="module" id="boot">globalThis.DESK.start();</script>
 </body>
 </html>

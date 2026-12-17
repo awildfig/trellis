@@ -6,17 +6,16 @@
  * binance, bitget, bitunix, weex, blofin and aster. Each gets a sealed account
  * store, a spawned server, `/api/terminal/order/plan`, then
  * `/api/terminal/order`, then the lost-acknowledgement path in both of its
- * outcomes. Nothing is mocked that the product itself would not have.
+ * outcomes. Nothing is mocked that the server itself would not have.
  *
- * The fake venue speaks each venue's wire shapes; `harness/fake-venue/server.mjs`
- * records what each adapter actually sent, which is how a lost acknowledgement is
+ * The fake venue speaks each venue's wire shapes and records what each adapter actually sent, which is how a lost acknowledgement is
  * resolved from the venue's own book rather than from a stored guess.
  */
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -33,7 +32,7 @@ const SECRET = "venues-test-secret";
 /**
  * Aster's three credential slots are not names for the same thing: the apiKey
  * slot is the API wallet ADDRESS, the apiSecret slot is its private key, and the
- * passphrase slot is the master wallet that owns it (spec/execution.md 4.5). The
+ * passphrase slot is the master wallet that owns it. The
  * pair below is the first vector in `aster-signer.test.mjs`, so a signature made
  * here is recoverable to the address the account names.
  */
@@ -84,7 +83,7 @@ function writeStore(path, venue) {
 }
 
 async function boot(venue, venueUrl) {
-  const root = mkdtempSync(join(tmpdir(), `wh-venue-${venue.id}-`));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `cd-venue-${venue.id}-`)));
   const accountsFile = join(root, "accounts.json");
   writeStore(accountsFile, venue);
   const port = await freePort();
@@ -95,19 +94,19 @@ async function boot(venue, venueUrl) {
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      LIQHUNTER_DATA: join(root, "liqhunter.json"),
-      LIQHUNTER_ACCOUNTS: accountsFile,
-      LIQHUNTER_SECRET: SECRET,
-      LIQHUNTER_BINANCE_REST: venueUrl,
-      LIQHUNTER_BITGET_REST: venueUrl,
-      LIQHUNTER_BITUNIX_REST: venueUrl,
-      LIQHUNTER_WEEX_REST: venueUrl,
-      LIQHUNTER_BLOFIN_REST: venueUrl,
-      LIQHUNTER_ASTER_REST: venueUrl,
-      WH_ORDER_TIMEOUT_MS: "1000",
-      WH_CORE_BIN: join(root, "no-such-core"),
-      WH_CORE_MAX_RESTARTS: "0",
-      WH_LIQ_FEED: "",
+      CURRENTS_DATA: join(root, "desk.json"),
+      CURRENTS_ACCOUNTS: accountsFile,
+      CURRENTS_SECRET: SECRET,
+      CURRENTS_BINANCE_REST: venueUrl,
+      CURRENTS_BITGET_REST: venueUrl,
+      CURRENTS_BITUNIX_REST: venueUrl,
+      CURRENTS_WEEX_REST: venueUrl,
+      CURRENTS_BLOFIN_REST: venueUrl,
+      CURRENTS_ASTER_REST: venueUrl,
+      CURRENTS_ORDER_TIMEOUT_MS: "1000",
+      CURRENTS_ENGINE_BIN: join(root, "no-such-core"),
+      CURRENTS_ENGINE_MAX_RESTARTS: "0",
+      CURRENTS_LIQ_FEED: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

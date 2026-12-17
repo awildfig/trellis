@@ -5,11 +5,11 @@
  * write framed requests, match replies by `requestId`, enforce a deadline, and
  * restart on a crash with exponential backoff. Everything it knows is in
  * `status()`, and a call it cannot honour is refused with the reason it really
- * has — never answered with a made-up decision (spec/licence.md: refusing to
- * open is a business decision, refusing to close is how you lose money; the same
- * rule applies to a control plane that cannot reach its core).
+ * has — never answered with a made-up decision. Refusing to open is a business
+ * decision, refusing to close is how you lose money, and the same rule applies
+ * to a control plane that cannot reach its core.
  *
- * The wire is the one in spec/protocol.md §1: a 4-byte big-endian length prefix
+ * The wire is a 4-byte big-endian length prefix
  * (16 MiB cap) and a JSON body. Replies may arrive in any order — the core runs
  * N workers and writes in completion order — so `requestId` is the only way to
  * match them, which is why it is a non-empty string on every request.
@@ -18,7 +18,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EngineConfig, EngineTransport } from "./config.ts";
 
-/** Largest frame either side accepts: 16 MiB (spec/protocol.md §1). */
+/** Largest frame either side accepts: 16 MiB. */
 const MAX_FRAME_BYTES = 0x1000000;
 
 /** Envelope keys the client writes itself; a body may not smuggle them in. */
@@ -184,7 +184,7 @@ export class EngineClient {
     if (this.state === "idle") this.start();
     if (this.state === "degraded" && !this.restartTimer) {
       return Promise.reject(new EngineUnavailableError(
-        `wh-core is degraded${this.lastError ? `: ${this.lastError}` : ""}`,
+        `currents-engine is degraded${this.lastError ? `: ${this.lastError}` : ""}`,
         this.status(),
         this.lastErrorCode ?? "engine_exited",
       ));
@@ -203,7 +203,7 @@ export class EngineClient {
       const timer = setTimeout(() => {
         this.readyWaiters = this.readyWaiters.filter((entry) => entry !== waiter);
         reject(new EngineUnavailableError(
-          `no handshake from wh-core within ${timeoutMs} ms (state: ${this.state})`,
+          `no handshake from currents-engine within ${timeoutMs} ms (state: ${this.state})`,
           this.status(),
           "handshake_timeout",
         ));
@@ -236,8 +236,8 @@ export class EngineClient {
 
     // The envelope key order is part of the contract: the core's queue-deadline
     // peek only accepts op/expiresAtMs/protocolVersion/algorithmVersion before
-    // `requestId`, and it stops at the first key it does not know
-    // (spec/workerloop.md §5). Anything else and the request loses its id.
+    // `requestId`, and it stops at the first key it does not know.
+    // Anything else and the request loses its id.
     const payload: Record<string, unknown> = {
       op,
       expiresAtMs,
@@ -342,7 +342,7 @@ export class EngineClient {
         windowsHide: true,
       });
     } catch (error) {
-      this.fail(`wh-core could not be started: ${messageOf(error)}`, "spawn_failed");
+      this.fail(`currents-engine could not be started: ${messageOf(error)}`, "spawn_failed");
       return;
     }
 
@@ -353,7 +353,7 @@ export class EngineClient {
       // A stale child object (one a restart has already replaced) must not be
       // able to speak for the live one.
       if (this.child !== child) return;
-      this.fail(`wh-core could not be started (${this.config.command[0]}): ${messageOf(error)}`, "spawn_failed");
+      this.fail(`currents-engine could not be started (${this.config.command[0]}): ${messageOf(error)}`, "spawn_failed");
     });
     child.on("exit", (code, signal) => {
       if (this.child !== null && this.child !== child) return;
@@ -362,14 +362,14 @@ export class EngineClient {
     child.stdout.on("data", (chunk: Buffer) => this.onStdout(chunk));
     child.stderr.on("data", (chunk: Buffer) => this.onStderr(chunk));
     child.stdin.on("error", (error) => {
-      this.lastError = `write to wh-core failed: ${messageOf(error)}`;
+      this.lastError = `write to currents-engine failed: ${messageOf(error)}`;
     });
 
     this.handshakeTimer = setTimeout(() => {
       this.handshakeTimer = null;
       if (this.state !== "starting") return;
       this.fail(
-        `wh-core wrote no handshake within ${this.config.handshakeTimeoutMs} ms`,
+        `currents-engine wrote no handshake within ${this.config.handshakeTimeoutMs} ms`,
         "handshake_timeout",
       );
       this.killChild();
@@ -415,7 +415,7 @@ export class EngineClient {
     this.pid = null;
 
     const how = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
-    this.rejectPending("engine_exited", `wh-core exited (${how}) before answering`);
+    this.rejectPending("engine_exited", `currents-engine exited (${how}) before answering`);
 
     if (this.stopRequested) {
       this.setState("stopped");
@@ -430,8 +430,8 @@ export class EngineClient {
 
     this.restarts += 1;
     this.lastError = this.lastError
-      ? `${this.lastError}; wh-core exited (${how})`
-      : `wh-core exited (${how})`;
+      ? `${this.lastError}; currents-engine exited (${how})`
+      : `currents-engine exited (${how})`;
     this.lastErrorCode = "engine_exited";
     if (this.restarts > this.config.maxRestarts) {
       this.lastError = `${this.lastError}; giving up after ${this.config.maxRestarts} restarts`;
@@ -462,7 +462,7 @@ export class EngineClient {
       if (length > MAX_FRAME_BYTES) {
         // The core never writes one of these; treating it as a boundary means
         // the stream is no longer trustworthy, so the session ends.
-        this.fail(`wh-core declared a ${length}-byte frame, above the 16 MiB cap`, "protocol_violation");
+        this.fail(`currents-engine declared a ${length}-byte frame, above the 16 MiB cap`, "protocol_violation");
         this.killChild();
         return;
       }
@@ -475,7 +475,7 @@ export class EngineClient {
       try {
         frame = JSON.parse(body.toString("utf8")) as Record<string, unknown>;
       } catch (error) {
-        this.fail(`wh-core wrote a frame that is not JSON: ${messageOf(error)}`, "protocol_violation");
+        this.fail(`currents-engine wrote a frame that is not JSON: ${messageOf(error)}`, "protocol_violation");
         this.killChild();
         return;
       }
@@ -497,7 +497,7 @@ export class EngineClient {
       // A reply nobody is waiting for is a fact about the link, not an answer to
       // anyone's question: count it, keep it, never hand it to a caller.
       this.strayReplies += 1;
-      this.lastError = `wh-core replied to ${
+      this.lastError = `currents-engine replied to ${
         requestId ? `unknown requestId "${requestId}"` : "a frame with no requestId"
       }: ${describeReply(frame)}`;
       return;
@@ -520,14 +520,14 @@ export class EngineClient {
     }
     if (this.state !== "starting") {
       this.strayReplies += 1;
-      this.lastError = "wh-core sent a second handshake";
+      this.lastError = "currents-engine sent a second handshake";
       return;
     }
     const protocol = frame.protocolVersion;
     const algorithm = frame.algorithmVersion;
     if (typeof protocol !== "number" || typeof algorithm !== "number" || typeof frame.build !== "string") {
       this.fail(
-        `wh-core's handshake is not one this client understands: ${describeReply(frame)}`,
+        `currents-engine's handshake is not one this client understands: ${describeReply(frame)}`,
         "handshake_invalid",
       );
       this.killChild();
@@ -560,7 +560,7 @@ export class EngineClient {
 
   nextRequestId(): string {
     this.sequence += 1;
-    return `wh-${this.sequence.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    return `cd-${this.sequence.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
   sendFrame(
@@ -572,7 +572,7 @@ export class EngineClient {
     const child = this.child;
     if (!child || this.state !== "ready" || !child.stdin.writable) {
       return Promise.reject(new EngineUnavailableError(
-        `wh-core is not ready (state: ${this.state})${this.lastError ? `: ${this.lastError}` : ""}`,
+        `currents-engine is not ready (state: ${this.state})${this.lastError ? `: ${this.lastError}` : ""}`,
         this.status(),
         this.state === "stopped" ? "engine_stopped" : "engine_exited",
       ));
@@ -593,7 +593,7 @@ export class EngineClient {
         this.deadlineMisses += 1;
         reject(new EngineTransportError(
           "deadline_exceeded",
-          `wh-core did not answer "${op}" within ${timeoutMs} ms (requestId ${requestId})`,
+          `currents-engine did not answer "${op}" within ${timeoutMs} ms (requestId ${requestId})`,
           this.status(),
         ));
       }, Math.max(1, timeoutMs));
@@ -609,7 +609,7 @@ export class EngineClient {
         clearTimeout(timer);
         reject(new EngineTransportError(
           "write_failed",
-          `could not write to wh-core: ${messageOf(error)}`,
+          `could not write to currents-engine: ${messageOf(error)}`,
           this.status(),
         ));
       }
@@ -640,7 +640,7 @@ export class EngineClient {
       // one; this is the fallback for a state change with no message of its own.
       this.rejectWaiters(
         next === "stopped" ? "engine_stopped" : "engine_exited",
-        `wh-core is ${next}${this.lastError ? `: ${this.lastError}` : ""}`,
+        `currents-engine is ${next}${this.lastError ? `: ${this.lastError}` : ""}`,
       );
     }
     this.options.onStatusChange?.(this.status());

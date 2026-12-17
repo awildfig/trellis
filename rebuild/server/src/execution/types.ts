@@ -1,11 +1,11 @@
 /**
  * The venue interface: one shape every adapter answers to, and the exact
- * vocabulary the deal engine reads back (spec/execution.md 5.1, 8.6).
+ * vocabulary the deal engine reads back.
  *
- * Nothing here is shared "convenience" state. The four statuses are the ones
- * `nZ` accepts (`resting | partial | filled | gone`), not a boolean, because a
- * zero-fill cancel and a filled order are different facts about a position and
- * the original refuses to collapse them (spec 8.6).
+ * Nothing here is shared "convenience" state. There are four statuses
+ * (`resting | partial | filled | gone`), not a boolean, because a zero-fill
+ * cancel and a filled order are different facts about a position and must not
+ * be collapsed.
  */
 
 /** Venues this build has an adapter for. `aster` needs an injected signer. */
@@ -19,13 +19,13 @@ export type PositionSide = "long" | "short";
 export type OrderType = "market" | "limit";
 
 /**
- * The normalised order state (`nZ`, server.deob.js:201618): `filledBase` must
+ * The normalised order state: `filledBase` must
  * be finite and >= 0 for the row to mean anything, and `gone` must not carry
  * the contradiction `filledBase === 0 && filledQuote > 0`.
  */
 export type OrderStatus = "resting" | "partial" | "filled" | "gone";
 
-/** What a caller hands to `placeOrder`. Field by field from spec 5.1. */
+/** What a caller hands to `placeOrder`. */
 export interface OrderRequest {
   /** Internal symbol, already upper-case and unseparated (`BTCUSDT`). */
   readonly symbol: string;
@@ -102,7 +102,7 @@ export interface OrderState {
 }
 
 /**
- * One order found by its client id (spec/execution.md 8.4, 8.5).
+ * One order found by its client id.
  *
  * This exists because a lost submit leaves a client id and nothing else. The
  * order id was in the answer that never arrived, so the only way to establish
@@ -183,7 +183,7 @@ export interface AccountUsage {
 /**
  * Market rules, in the venue's own units. `qtyStep` and `priceStep` keep the
  * venue's published string where the venue publishes a string (Binance), so the
- * grid assertion can be exact rather than float-tolerant (spec 7.3).
+ * grid assertion can be exact rather than float-tolerant.
  */
 export interface MarketRules {
   readonly symbol: string;
@@ -217,15 +217,16 @@ export interface VenueAdapter {
 
   placeOrder(request: OrderRequest): Promise<PlacedOrder>;
   cancelOrder(symbol: string, orderId: string): Promise<void>;
-  /** `null` means proved absent, never "the read failed" (spec 8.5). */
+  /** `null` means proved absent, never "the read failed". */
   getOrder(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null>;
   /**
    * The order carrying this client id, or `null` for proved absence.
    *
    * Optional on purpose. Every venue in the set can be asked, but only the ones
-   * with a read this build has transcribed implement it, and a venue without it
+   * with a read this build has implemented provide it, and a venue without it
    * makes an ambiguous submit *unresolvable* rather than guessed at. That
-   * distinction is the whole of spec 8.4, so it belongs in the type.
+   * distinction is what keeps a lost answer from becoming a duplicate order, so
+   * it belongs in the type.
    */
   getOrderByClientId?(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null>;
 
@@ -238,7 +239,7 @@ export interface VenueAdapter {
 }
 
 /**
- * The submit classification (`v0`, server.deob.js:93759-93766 plus 9.1).
+ * The submit classification.
  * `rejected` = the venue refused definitively, clear the hold. `ambiguous` =
  * the venue may or may not have it, hold the id and never retry with a new one.
  */
@@ -271,7 +272,7 @@ export class VenueRefusal extends Error {
   }
 }
 
-/** The answer contradicted the question; never read as absence (`ha`, 93767). */
+/** The answer contradicted the question; never read as absence. */
 export class VenueOrderUnreadable extends Error {
   constructor(message: string) {
     super(message);

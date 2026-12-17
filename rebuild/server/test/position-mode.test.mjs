@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,8 +34,8 @@ function fixtureAccount(id, fields = {}) {
 }
 
 test("Binance position mode through a booted server and signed loopback venue", { timeout: 30_000 }, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-position-mode-"));
-  const dataFile = join(root, "liqhunter.json");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-position-mode-")));
+  const dataFile = join(root, "desk.json");
   const accountFile = join(root, "accounts.json");
   const selected = fixtureAccount("selected");
   const active = fixtureAccount("active", { env: "demo", markets: undefined });
@@ -91,10 +91,10 @@ test("Binance position mode through a booted server and signed loopback venue", 
   `], {
     cwd: serverDir,
     env: {
-      HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: dataFile,
-      LIQHUNTER_ACCOUNTS: accountFile, LIQHUNTER_SECRET: STORE_SECRET,
+      HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile,
+      CURRENTS_ACCOUNTS: accountFile, CURRENTS_SECRET: STORE_SECRET,
       ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, host])),
-      WH_CORE_BIN: join(root, "no-core"), WH_CORE_MAX_RESTARTS: "0",
+      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });

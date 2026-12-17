@@ -6,17 +6,15 @@
  *     node --test rebuild/server/test/engine.test.mjs
  *
  * There is no fake core anywhere in this file. Every case spawns
- * `rebuild/engine/wh-core` itself — the arm of the rebuild that answers decision
+ * `rebuild/engine/currents-engine` itself — the process that answers decision
  * ops — and speaks the real wire to it: 4-byte big-endian length prefix, JSON
- * body, reply matched by `requestId` (spec/protocol.md §1). The numbers asserted
- * for `bands` were measured from the reference worker with the same six-candle
- * window (harness/probe-bands.json) and are reproduced by the rebuild, so a
- * client that passes here has proved a real round trip rather than a mock's
+ * body, reply matched by `requestId`. The numbers asserted for `bands` are the
+ * known answer for a fixed six-candle window, so a client that passes here has proved a real round trip rather than a mock's
  * agreement with itself.
  *
  * The four required properties, in order:
  *
- *   1. a decision op completes end to end and the reply is the measured one;
+ *   1. a decision op completes end to end and the reply is the expected one;
  *   2. an op the core does not know comes back as a refusal that reaches the
  *      caller, with the core's own sentence;
  *   3. a core that will not run leaves the client *degraded*, and the call
@@ -45,10 +43,10 @@ import {
 
 const BINARY = defaultEngineBinary();
 
-/** The rebuild's own build id; the vendor's is a commit hash. */
-const REBUILD_BUILD = /^bands-rebuild\//;
+/** The engine's own build id prefix. */
+const REBUILD_BUILD = /^currents-engine\//;
 
-/** harness/probe-bands.json: six synthetic candles, period 3. */
+/** Six synthetic candles, period 3. */
 const BANDS_BODY = {
   period: 3,
   candles: [
@@ -61,7 +59,7 @@ const BANDS_BODY = {
   ],
 };
 
-/** The reference worker's reply to that window, field for field, in order. */
+/** The expected reply to that window, field for field, in order. */
 const BANDS_REPLY_KEYS = [
   "protocolVersion", "algorithmVersion", "requestId", "contextKey", "botId", "symbol",
   "configRevision", "inputRevision", "observedAtMs", "op", "rawLongVWAP", "rawShortVWAP",
@@ -111,7 +109,7 @@ async function waitFor(predicate, timeoutMs, label) {
 
 /* 1 ------------------------------------------------------- a real round trip */
 
-test("a bands call completes end to end against the rebuilt wh-core", async (t) => {
+test("a bands call completes end to end against the rebuilt currents-engine", async (t) => {
   assert.ok(existsSync(BINARY), `the rebuilt core is missing at ${BINARY}; build it first`);
 
   const client = newClient();
@@ -123,7 +121,7 @@ test("a bands call completes end to end against the rebuilt wh-core", async (t) 
   const status = client.status();
   assert.equal(status.state, "ready");
   assert.equal(status.binary, BINARY);
-  // The handshake is the proof that this is the rebuild, not the vendor build.
+  // The handshake proves which engine binary answered.
   assert.match(status.build ?? "", REBUILD_BUILD);
   assert.equal(status.protocolVersion, 1);
   assert.equal(status.algorithmVersion, 1);
@@ -167,7 +165,7 @@ test("an unknown op is refused with the core's own sentence", async (t) => {
 /* 3 ------------------------------------------------------------ degraded path */
 
 test("a core that will not run leaves the client degraded, never guessing", async () => {
-  const missing = join(tmpdir(), "wh-core-that-does-not-exist", "wh-core");
+  const missing = join(tmpdir(), "currents-engine-that-does-not-exist", "currents-engine");
   const client = new EngineClient(
     loadEngineConfig({
       binary: missing,

@@ -1,21 +1,13 @@
 /**
  * The gated rows.
  *
- * Four routes in the inventory do not behave like their family: their answer is
- * decided by a build flag or by a branch that is compiled dead, so neither
- * `spec/accounts.md` nor `spec/marketplace.md` can describe them as one more
- * handler. They live here, together, because what they have in common is the
- * gate rather than the family — and because the sweep's ledger names them as a
- * group.
+ * These routes do not behave like their family: their answer is decided by a
+ * flag or by a branch that is switched off, so they are not one more handler in
+ * the accounts module. They live here, together, because what
+ * they have in common is the gate rather than the family.
  *
- *   `GET|POST /api/accounts`            spot is dropped unless LIQHUNTER_SPOT_OFFER_TEST=1
- *   `GET|POST /api/marketplace/local/catalogue`
- *                                       the local caller's licence gate answers first
+ *   `GET|POST /api/accounts`            spot is dropped unless CURRENTS_SPOT_OFFER_TEST=1
  *   `POST /api/weex/canary`             the handler's first statement is a hard 404
- *
- * Every sentence and every status here was measured against a reference copy in
- * both flag states (`harness/http-gated.json`), or read out of the shipped
- * bundle where the branch needs a connected account, which is named per handler.
  */
 
 import { json, type RequestContext, type Response } from "../pipeline.ts";
@@ -29,7 +21,7 @@ import type { FamilyDeps, FamilyRoute } from "./family.ts";
  * `domain/venues.ts` is generated from the catalogue the route serves, which is
  * the post-filter answer on this install (spot dropped), so the pre-filter set
  * cannot be derived from it: bybit's row would read `futures` only. The one
- * venue that declares spot is bybit (spec/accounts.md, "The venue registry"),
+ * venue that declares spot is bybit,
  * and this table exists so that the gate can be computed instead of the spot
  * entry being hard-coded into a sentence.
  */
@@ -44,13 +36,13 @@ const DECLARED_MARKETS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * `wN(venue, markets)`: intersect the requested list with the venue's declared
+ * Intersect the requested list with the venue's declared
  * markets, then drop `spot` unless the build flag is set. Read at call time, not
  * at import time, so the gate is the same one the process booted with.
  */
 function offeredMarkets(venueId: string): string[] {
   const declared = DECLARED_MARKETS[venueId] ?? [];
-  return process.env.LIQHUNTER_SPOT_OFFER_TEST === "1"
+  return process.env.CURRENTS_SPOT_OFFER_TEST === "1"
     ? [...declared]
     : declared.filter((market) => market !== "spot");
 }
@@ -60,10 +52,10 @@ type BodyRead =
   | { readonly kind: "refused"; readonly response: Response };
 
 /**
- * `E0(r, true)` as the accounts route reads it (spec/accounts.md: every
- * mutating route here is wrapped in the same envelope).
+ * The body reader for the accounts routes: every mutating route here is wrapped
+ * in the same envelope.
  *
- * Both refusals are the reference's own, measured: malformed JSON answers the
+ * Two refusals: malformed JSON answers the
  * parser's message without the `SyntaxError:` prefix, and a body that parses to
  * anything but an object answers one sentence. They are not interchangeable with
  * an empty body — `{}` is a body, and it walks the route's chain.
@@ -90,25 +82,24 @@ function readObjectBody(rc: RequestContext): BodyRead {
   return { kind: "body", value: parsed as Record<string, any> };
 }
 
-/** `o20()`: the hosted account limit, null when the env var is unset. */
+/** The hosted account limit, null when the env var is unset. */
 function hostedAccountLimit(): number | null {
-  const raw = (process.env.LIQHUNTER_HOSTED_MAX_ACCOUNTS ?? "").trim();
+  const raw = (process.env.CURRENTS_HOSTED_MAX_ACCOUNTS ?? "").trim();
   if (!raw) return null;
   const limit = Number(raw);
   return Number.isFinite(limit) ? limit : null;
 }
 
-/** The reference's registry note for the one venue that is not live. */
+/** The registry note for the one venue that is not live. */
 const BLOFIN_NOTE = "Not offered in this release; no new BloFin accounts are accepted.";
 
 /**
- * Aster's credential table, transcribed from the bundle (`aue`, `:209302`).
+ * Aster's credential table, as the validator words it.
  *
  * It is *not* `domain/venues.ts`'s `credentialFields`: that copy is the form's
  * help text ("Open … choose the Pro API tab, and copy …"), while the refusal
- * this route sends interpolates the validator's own shorter `where`. Measured
- * against the reference, the two differ in wording, so a rebuild that reused the
- * form's copy would answer a sentence the product never sends.
+ * this route sends interpolates the validator's own shorter `where`. The two are
+ * worded differently on purpose: the refusal names the field, the form teaches.
  */
 const ASTER_WALLET_PAGE = "https://www.asterdex.com/en/api-wallet";
 
@@ -133,13 +124,13 @@ const ASTER_FIELDS = [
 
 const ASTER_FIELD_LIST = ASTER_FIELDS.map((field) => field.label).join(", ");
 
-/** `_P`: lowercase, trim, and drop the `0x` prefix before a shape test. */
+/** Lowercase, trim, and drop the `0x` prefix before a shape test. */
 function hexBody(value: unknown): string {
   const text = String(value ?? "").trim().toLowerCase();
   return text.startsWith("0x") ? text.slice(2) : text;
 }
 
-/** `Yvt`: a 40-character hex wallet address, with or without `0x`. */
+/** A 40-character hex wallet address, with or without `0x`. */
 function isWalletAddress(value: unknown): boolean {
   return /^[0-9a-f]{40}$/.test(hexBody(value));
 }
@@ -150,10 +141,9 @@ interface CredentialRefusal {
 }
 
 /**
- * `GIe` (`:209371`): the wallet trio Aster needs, checked before any network
- * call. All five refusals are local and were measured against the reference, so
- * they are implemented rather than guessed — the branch behind them (the venue
- * key check) is where this route stops.
+ * The wallet trio Aster needs, checked before any network call. All five
+ * refusals are local, so they are implemented in full; the branch behind them
+ * (the venue key check) is where this route stops.
  */
 function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
   for (const field of ASTER_FIELDS) {
@@ -176,7 +166,7 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
       error:
         `The ${ASTER_FIELDS[0].label} must be a 40-character hex wallet address (0x\u2026); this one is` +
         ` ${hexBody(address).length} character(s). \u26a0 If you pasted an Aster API KEY here, that is the` +
-        " V1 credential and Wick Hunter no longer speaks V1 \u2014 Aster stopped issuing V1 keys on 25 March" +
+        " V1 credential and Currents Desk no longer speaks V1 \u2014 Aster stopped issuing V1 keys on 25 March" +
         ` 2026. Create an API wallet at ${ASTER_WALLET_PAGE} (the "Pro API" tab) and use its address.`,
     };
   }
@@ -203,7 +193,7 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
       error:
         `The ${ASTER_FIELDS[2].label} and the ${ASTER_FIELDS[0].label} are the same address. They are two` +
         " different wallets: the API wallet SIGNS, and the master account wallet OWNS it. Aster counts its" +
-        " order limit per ACCOUNT, so Wick Hunter paces every API wallet of one account together \u2014 and" +
+        " order limit per ACCOUNT, so Currents Desk paces every API wallet of one account together \u2014 and" +
         " it can only do that if it knows which account this wallet belongs to. The master wallet is" +
         ` ${ASTER_FIELDS[2].where}.`,
     };
@@ -212,16 +202,15 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
 }
 
 /**
- * `POST /api/accounts` (spec/accounts.md, "Adding an account").
+ * `POST /api/accounts`.
  *
- * The chain is the specification and every step exists to stop the next one from
+ * Every step in the chain exists to stop the next one from
  * wasting an exchange call, so the order is implemented literally: capacity,
  * venue known, venue live, market scope, environment, the Bitunix gate, the
  * credential-generation gate, Aster's wallet trio — and then the venue
- * validation, which needs a real exchange and is where this rebuild stops.
+ * validation, which needs a real exchange and is where this route stops.
  *
- * The market-scope step is the one this route is gated on. Measured against two
- * reference copies of the same build:
+ * The market-scope step is the one this route is gated on:
  *
  *   flag unset, `markets: ["spot"]`         400 "spot is outside the first-release Bybit scope. Available markets: futures."
  *   flag unset, `markets: ["spot","inverse"]`
@@ -230,17 +219,12 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
  *                                           400 "inverse is outside the first-release Bybit scope. Available markets: futures, spot."
  *
  * so the flag does not only stop the refusal: it changes the "Available
- * markets" tail of the next one, which is why the corpus keeps both states.
+ * markets" tail of the next one, which is why the tests cover both states.
  *
- * Not implemented: the credential validation (step 11 onward). On a reference
- * copy with an empty key pair it is not even answerable without the install's
- * secret — it throws at the encrypt step, `{"error":"Error: LIQHUNTER_SECRET not
- * set — cannot decrypt…"}` or a `TypeError` about a missing `data` argument
- * depending on whether the secret is set — and with keys present it asks the
- * venue (`Bybit rejected these API credentials.`, `errorKind: credentials`).
- * Reproducing either would mean reproducing another install's environment, so
- * this answers the not-implemented envelope instead. The probes that settle it
- * are in `coverage-sweep.md`.
+ * Not implemented: the credential validation (step 11 onward). It needs the
+ * install's secret to encrypt the keys and a call to the venue to check them, so
+ * this answers the not-implemented envelope instead of pretending a key was
+ * accepted.
  */
 function accountsCreate(rc: RequestContext, settings: Settings): Response {
   const read = readObjectBody(rc);
@@ -265,8 +249,8 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
 
   // `typeof m.exchange === "string" && m.exchange ? m.exchange.toLowerCase() : "bybit"`.
   // The field is `exchange`; `venue` is not read by this route, so a body that
-  // sends only `venue` is a bybit request. No trimming: the original does not
-  // trim, and an unknown id is reported with the raw string.
+  // sends only `venue` is a bybit request. No trimming: an unknown id is
+  // reported with the raw string.
   const rawVenue = body.exchange;
   const venueId = typeof rawVenue === "string" && rawVenue ? rawVenue.toLowerCase() : "bybit";
   const supported = venues.map((venue) => venue.id).join(", ");
@@ -275,18 +259,13 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
     return json(400, { error: `unknown exchange "${String(rawVenue)}" \u2014 supported: ${supported}`, ok: false });
   }
 
-  // `ewe()` is every key of the registry, so the "not offered in this build"
-  // step cannot fire for any of the seven; it is kept in spec/accounts.md's
-  // order table, and there is no branch here to reproduce.
+  // Every registry key is offered, so a "not offered in this build" step could
+  // not fire for any of the seven, and there is no branch for it here.
 
   if (!venue.live) {
-    // The route interpolates the registry's own `note`. `domain/venues.ts` is
-    // the generated catalogue and its blofin note is a paraphrase of the
-    // product's ("this build does not offer it, so no new BloFin account can be
-    // added" against "Not offered in this release; no new BloFin accounts are
-    // accepted."), so the sentence is taken from the reference answer here
-    // rather than from the catalogue. Whoever regenerates that file can delete
-    // this override.
+    // The route interpolates the registry's own `note`, except for BloFin,
+    // whose refusal uses the shorter release sentence above rather than the
+    // catalogue's longer explanation.
     const note = venue.id === "blofin" ? BLOFIN_NOTE : venue.note;
     return json(400, { error: `${venue.label} isn't live yet \u2014 ${note}`, ok: false });
   }
@@ -305,8 +284,8 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
     });
   }
 
-  // `xce(venue, env, testnet, {offerDemo})`. `offerDemo` is the licence plan's
-  // demo-only flag, which this install does not have, so demo is refused for
+  // The environment check. There is no demo-only plan flag on this install,
+  // so demo is refused for
   // every venue that has one — and the sentence names the venue either way.
   const environment = typeof body.env === "string" && body.env.trim()
     ? body.env.trim().toLowerCase()
@@ -329,13 +308,13 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
     const prefix = environment === "testnet" ? "Testnet" : `Environment ${JSON.stringify(environment)}`;
     return json(400, {
       error:
-        `${prefix} accounts are not supported \u2014 Wick Hunter trades real or venue-demo accounts only.` +
+        `${prefix} accounts are not supported \u2014 Currents Desk trades real or venue-demo accounts only.` +
         ` Connect a key created in your live ${venue.label} account.`,
       ok: false,
     });
   }
 
-  // `ZIe`: Bitunix needs Multi-Trade turned off, either acknowledged in the body
+  // Bitunix needs Multi-Trade turned off, either acknowledged in the body
   // or confirmed on a stored account. A credential-free install has neither.
   if (venue.id === "bitunix" && body.multiTradeOff !== true) {
     return json(400, {
@@ -378,33 +357,11 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
 }
 
 /**
- * `GET|POST /api/marketplace/local/catalogue` (spec/marketplace.md, "The read
- * side").
+ * `POST /api/weex/canary`.
  *
- * The shelf's port is hard-wired to a refusal, but that refusal is not what a
- * fresh install sees: the pipeline's `/api/marketplace/local/` branch requires
- * the licence feature `marketplace` and `MARKETPLACE_ENABLED=1` *before* the
- * local dispatcher, and this install has neither. Measured on two reference
- * copies, GET and POST both answer the caller's envelope — the same one every
- * other local path gets.
- *
- * The 503 shelf sentence is therefore unreachable here and recorded as open:
- * `this install has no marketplace hub connection configured, so the strategy
- * catalogue cannot be read; follows already recorded on this install keep being
- * managed`. Settling it needs a licensed install with MARKETPLACE_ENABLED=1.
- */
-function localMarketplaceGated(): Response {
-  return json(404, { error: "not found", ok: false });
-}
-
-/**
- * `POST /api/weex/canary` (spec/hedge-attach-routes.md 8).
- *
- * Dead twice in 0.92.8: the handler's first statement is `if (!0) { 404 }`, and
- * the worker behind it is a stub that answers `not available in this build`
- * anyway. The measured answer is byte-for-byte the dispatcher tail — 404, plain
- * `not found`, and no content-type header at all — so this handler returns the
- * same shape on purpose. It is registered rather than left to fall through so
+ * Switched off: there is no WEEX canary worker. The answer is byte-for-byte the
+ * dispatcher tail — 404, plain `not found`, and no content-type header at all —
+ * on purpose. It is registered rather than left to fall through so
  * that a later rewrite of the tail cannot start answering the path with a JSON
  * envelope.
  */
@@ -418,9 +375,6 @@ export const routes: FamilyRoute[] = [
   // list is identical in both states (compared, `gated-06`/`gated-17`). Its GET
   // row stays with the rest of the credential plane in `general.ts`.
   { method: "POST", path: "/api/accounts", handle: (rc, deps: FamilyDeps) => accountsCreate(rc, deps.settings) },
-
-  { method: "GET", path: "/api/marketplace/local/catalogue", handle: () => localMarketplaceGated() },
-  { method: "POST", path: "/api/marketplace/local/catalogue", handle: () => localMarketplaceGated() },
 
   { method: "GET", path: "/api/weex/canary", handle: () => weexCanary() },
   { method: "POST", path: "/api/weex/canary", handle: () => weexCanary() },

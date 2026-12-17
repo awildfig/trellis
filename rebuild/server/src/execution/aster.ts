@@ -2,33 +2,28 @@
  * Aster USDT-M futures: Binance grammar on `/fapi/v3`, with Aster's own
  * quantity and price renderer.
  *
- * The order path is Binance's with four differences (spec 5.2):
- *  - quantity goes through `fmtQty` -> `wGe` (`PRECISION_RENDER`), price through
+ * The order path is Binance's with four differences:
+ *  - quantity goes through `fmtQty` (`PRECISION_RENDER`), price through
  *    `fmtPx`, so an off-grid number is **refused** rather than snapped;
  *  - a post-only rejection that says "reprice" returns `null` instead of
- *    throwing — "no order, and that is fine, try again at a new price"
- *    (199555-199558);
- *  - the failure note is the `uyt` sentence built from the cohort table
- *    (`tg0`, 186752-186771);
+ *    throwing — "no order, and that is fine, try again at a new price";
+ *  - the failure note is a sentence built from the cohort table;
  *  - the credential is an API wallet: three slots where `apiKey` is the signing
- *    wallet, `apiSecret` its private key and `passphrase` the owning account
- *    (spec/venues.md). The signature is secp256k1 over an EIP-712 typed
- *    structure.
+ *    wallet, `apiSecret` its private key and `passphrase` the owning account.
+ *    The signature is secp256k1 over an EIP-712 typed structure.
  *
  * That last point is why the signer is a seam rather than code in here. EIP-712
  * needs keccak256 and an EC implementation, both of which belong with a wallet
  * and neither of which belongs in an HTTP adapter, so `AsterVenue` asks the
  * caller for `&signature=` over the exact parameter string the venue expects.
  * Without a signer it refuses to place an order and says why. Reads, cancels and
- * the census need no signature at all in the reference build's shape and work as
- * they are.
+ * the census need no signature at all and work as they are.
  *
  * The signer this build ships is `createAsterSigner` in `aster-signer.ts`: pure
  * TypeScript keccak256 and secp256k1. `node:crypto` has secp256k1 ECDSA but no
  * keccak256 digest this build can rely on across platform builds, and this
  * server carries no dependencies, so signing must not depend on which Node the
- * operator happens to run. That module also builds the parameter string, which
- * is where the reference builds it too (`Lh0`, 183706-183716): see
+ * operator happens to run. That module also builds the parameter string: see
  * `AsterSigner.params` below.
  */
 
@@ -60,7 +55,7 @@ import {
   type VenueAdapter,
 } from "./types.ts";
 
-/** `pf0` (181226-181248): every Aster route is `/fapi/v3/...`, not `/fapi/v1/...`. */
+/** Every Aster route is `/fapi/v3/...`, not `/fapi/v1/...`. */
 const ROUTES = {
   time: "/fapi/v3/time",
   exchangeInfo: "/fapi/v3/exchangeInfo",
@@ -70,10 +65,10 @@ const ROUTES = {
   order: "/fapi/v3/order",
 } as const;
 
-/** `mmt`'s client-id grammar (spec 8.2): `^[.A-Za-z0-9_:/-]{1,36}$`. */
+/** The client-id grammar: `^[.A-Za-z0-9_:/-]{1,36}$`. */
 const CLIENT_ID = /^[.A-Za-z0-9_:/-]{1,36}$/;
 
-/** The 5 s nonce trip-wire (`Ch0`, 183733), in milliseconds of clock. */
+/** The 5 s nonce trip-wire, in milliseconds of clock. */
 const NONCE_AHEAD_MS = 5_000;
 
 /**
@@ -88,8 +83,7 @@ export interface AsterSigner {
    * The parameter string this venue signs, built by the signer.
    *
    * Optional, and worth the one awkward line in `call()` below, because the
-   * reference builds the string inside the signing module (`Lh0`,
-   * 183706-183716) and appends two fields the caller cannot know: `nonce`, and
+   * signing module builds the string and appends two fields the caller cannot know: `nonce`, and
    * `signer`, the API wallet address. A signature over a string without
    * `signer=` is a signature over a request Aster never receives, so a signer
    * that knows how to build it is asked to. One that does not still works: the
@@ -128,11 +122,11 @@ export class AsterVenue implements VenueAdapter {
   private readonly filters = new Map<string, AsterFilter>();
   private readonly instrumentRows: Instrument[] = [];
   /**
-   * `Zwt` (183735-183743): the next request nonce, in microseconds.
+   * The next request nonce, in microseconds.
    *
-   * The reference keeps one counter per signer (`kwt`, keyed by the API wallet)
-   * and takes `max(now, last + 1)`, which is what makes two orders placed in the
-   * same millisecond distinct. The 5 s trip-wire (`Ch0`, 183733) is the venue
+   * One counter is kept per signer (keyed by the API wallet), taking
+   * `max(now, last + 1)`, which is what makes two orders placed in the same
+   * millisecond distinct. The 5 s trip-wire is the venue
    * window showing through: a nonce more than 5 s past the clock means the clock
    * went backwards, and the venue would answer with a clock error rather than
    * the caller with a sentence they can act on.
@@ -180,19 +174,18 @@ export class AsterVenue implements VenueAdapter {
       if (!this.signer) {
         throw new VenueRefusal(
           "aster: placing or cancelling an order needs an EIP-712 API-wallet signer and none was supplied; " +
-            "the account has no complete API wallet credential (spec/execution.md 4.2)",
+            "the account has no complete API wallet credential",
         );
       }
       const timestamp = Date.now();
-      // `Zwt` (183735-183743): the nonce is the local clock in MICROseconds, advanced
-      // by one per reuse and remembered per signer, so two requests in the same
-      // millisecond never collide. `Ch0` (183733) is the 5 s ceiling: a stored value
+      // The nonce is the local clock in MICROseconds, advanced by one per reuse
+      // and remembered per signer, so two requests in the same millisecond never
+      // collide. The 5 s ceiling: a stored value
       // further than that ahead of the clock means the clock moved backwards, and the
       // venue would reject the nonce anyway, so refuse here instead of sending it.
       const stamp = this.nextNonce(timestamp);
-      // The signer builds the string when it can, because the reference builds it
-      // inside the signing module and appends `signer=` there (`Lh0`,
-      // 183706-183716). The fallback is the same shape the adapter always used.
+      // The signer builds the string when it can, because it has to append
+      // `signer=` to what it signs. The fallback is the same shape the adapter always used.
       const paramString =
         typeof this.signer.params === "function"
           ? this.signer.params(params, stamp)
@@ -214,7 +207,7 @@ export class AsterVenue implements VenueAdapter {
         code,
         bodyUnreadable: answer.bodyUnreadable === true,
       });
-      // -2013 is absence on a read; on a mutation it is a rejection (spec 9.3).
+      // -2013 is absence on a read; on a mutation it is a rejection.
       if (method === "GET" && code === "-2013") throw error;
       if (method !== "GET") {
         throw new VenueSubmitError(
@@ -231,10 +224,10 @@ export class AsterVenue implements VenueAdapter {
   /* ------------------------------------------------------------- census */
 
   /**
-   * Aster's census (186645-186697): `quantityPrecision` and `pricePrecision`
-   * from exchangeInfo, checked against `stepSize` and `tickSize`, with the drift
-   * codes recorded rather than swallowed. A symbol with no usable step is
-   * **skipped**, not traded (186645, `unreadable`).
+   * Aster's census: `quantityPrecision` and `pricePrecision` from exchangeInfo,
+   * checked against `stepSize` and `tickSize`, with the drift codes kept rather
+   * than swallowed. A symbol with no usable step is **skipped** (`unreadable`),
+   * not traded.
    */
   private async ensurePrecision(): Promise<void> {
     if (this.filters.size) return;
@@ -341,7 +334,7 @@ export class AsterVenue implements VenueAdapter {
     };
   }
 
-  /** `fmtQty` -> `wGe`: a refusal, not a snap. */
+  /** `fmtQty`: a refusal, not a snap. */
   private fmtQty(symbol: string, value: number): string {
     const filter = this.filters.get(symbol);
     const rendered = precisionRender(value, filter?.qtyDp ?? null, {
@@ -413,7 +406,7 @@ export class AsterVenue implements VenueAdapter {
       if (request.postOnly && classified.outcome === "rejected") {
         const message = classified.message;
         if (/reprice|price/i.test(message)) {
-          // "No order, and that is fine, try again at a new price" (199557).
+          // "No order, and that is fine, try again at a new price".
           throw new VenueSubmitError("rejected", `aster: post-only reprice — ${message}`, error);
         }
       }
@@ -431,7 +424,6 @@ export class AsterVenue implements VenueAdapter {
     }
   }
 
-  /** `parseOrder` (199578-199609). */
   private parseOrder(row: unknown): OrderState {
     const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const status = asText(record.status).toUpperCase();
@@ -471,13 +463,13 @@ export class AsterVenue implements VenueAdapter {
   }
 
   /**
-   * The order carrying this client id (`getOrderByClientId`, 199622-199676).
+   * The order carrying this client id.
    *
-   * This is transcribed from the reference's own Aster read, not derived from
-   * the Binance shape: the 36-character refusal, the echo check, the known
+   * This follows Aster's own read rather than the Binance shape: the
+   * 36-character refusal, the echo check, the known
    * status vocabulary, the executed-quantity check and the two pending statuses
-   * that read as resting or partial are all its rules. A `-2013` here is
-   * absence, the same as `getOrder` reads it (spec 9.3); a response that names a
+   * that read as resting or partial are all Aster rules. A `-2013` here is
+   * absence, the same as `getOrder` reads it; a response that names a
    * different id is unreadable rather than absent, because treating a
    * contradiction as absence is how a live order gets duplicated.
    */
@@ -534,7 +526,6 @@ export class AsterVenue implements VenueAdapter {
   }
   /* ------------------------------------------------------------ account */
 
-  /** `readPositionRows` (199706-199736). */
   async positions(): Promise<Position[]> {
     const data = await this.call("GET", ROUTES.positionRisk);
     if (!Array.isArray(data)) {
@@ -561,7 +552,7 @@ export class AsterVenue implements VenueAdapter {
     return positions;
   }
 
-  /** `accountFacts` (199413-199417): `totalMarginBalance` is the only equity this build trusts. */
+  /** `totalMarginBalance` is the only equity this adapter trusts. */
   async balances(): Promise<AccountUsage> {
     const data = await this.call("GET", ROUTES.account);
     if (!data || typeof data !== "object" || Array.isArray(data)) {

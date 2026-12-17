@@ -13,12 +13,11 @@
     server/                   the control plane source (Node runs it directly)
     ui/                       the pages
     engine.exe / engine       the compiled core, when it has been built
-    LICENSE, NOTICE.md        ours, and what is not
+    LICENSE, NOTICE.md        the licence and the notices
     README.txt                how to run it, in plain words
     SHA256SUMS                one line per file, so a download can be checked
 
-  What never goes in: vendor/, ghidra-out/, evidence/, corpus/, fixtures/.
-  The release is the rebuild, not the study of the original.
+  What never goes in: tests, fixtures or anything else outside the list above.
 
   Determinism: file order is sorted and timestamps inside the archive are the
   files' own. Two builds of the same tree differ only in the archive timestamp.
@@ -32,8 +31,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$Brand = if ($env:WH_BRAND) { $env:WH_BRAND } else { "currents-desk" }
-$DisplayName = if ($env:WH_DISPLAY_NAME) { $env:WH_DISPLAY_NAME } else { "Currents Desk" }
+$Brand = if ($env:CURRENTS_BRAND) { $env:CURRENTS_BRAND } else { "currents-desk" }
+$DisplayName = if ($env:CURRENTS_DISPLAY_NAME) { $env:CURRENTS_DISPLAY_NAME } else { "Currents Desk" }
 
 if (-not $Version) {
   $package = Get-Content (Join-Path $PSScriptRoot "server/package.json") -Raw | ConvertFrom-Json
@@ -46,8 +45,8 @@ function Say($message) { Write-Host "  $message" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $engineDir = Join-Path $PSScriptRoot "engine"
-$engineWin = Join-Path $engineDir "wh-core.exe"
-$engineLinux = Join-Path $engineDir "wh-core-linux-amd64"
+$engineWin = Join-Path $engineDir "currents-engine.exe"
+$engineLinux = Join-Path $engineDir "currents-engine-linux-amd64"
 
 # Build the engine rather than hoping a previous build is lying around: both
 # targets are pure Go, so a Windows box can produce the Linux binary too.
@@ -78,7 +77,7 @@ if ($goExe) {
 
 $engine = @($engineWin, (Join-Path $engineDir "bin/engine.exe"), (Join-Path $engineDir "engine.exe")) |
   Where-Object { Test-Path $_ } | Select-Object -First 1
-$linuxEngine = @($engineLinux, (Join-Path $engineDir "wh-core"), (Join-Path $engineDir "bin/engine")) |
+$linuxEngine = @($engineLinux, (Join-Path $engineDir "currents-engine"), (Join-Path $engineDir "bin/engine")) |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $engine) {
   Say "warning: no Windows engine binary; the archive will refuse trading decisions"
