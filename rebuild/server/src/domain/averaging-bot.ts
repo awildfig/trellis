@@ -304,7 +304,8 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
   };
 
   const close = (price: number, fee: number, kind: "target" | "stop" | "liq") => {
-    const result = kind === "liq" ? -margin : pnlAt(price);
+    // Isolated: the position's margin is lost. Cross: the whole account backs it.
+    const result = kind === "liq" && settings.marginMode === "isolated" ? -margin : pnlAt(price);
     const valueInMargin = inverse ? qty / price : qty * price;
     const f = kind === "liq" ? 0 : valueInMargin * fee;
     cash += result - f;
@@ -365,11 +366,30 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
       const stopPrice = () => settings.stopPct > 0 ? avg() * (long ? 1 - settings.stopPct / 100 : 1 + settings.stopPct / 100) : null;
       // Forced close when the loss reaches the position's margin. Coin-margined
       // losses grow faster on the way down, so the price is nearer.
-      const liqPrice = () => settings.marginMode === "isolated" && L > 1
-        ? (inverse
-          ? avg() * (long ? L / (L + 1) + MAINTENANCE : L / Math.max(1e-9, L - 1) - MAINTENANCE)
-          : avg() * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE))
-        : null;
+      // Cross margin: closed when the whole account's equity falls to the
+      // maintenance margin of the position.
+      const liqPrice = (): number | null => {
+        const a = avg();
+        if (settings.marginMode === "isolated") {
+          if (inverse) {
+            if (long) return a * (L / (L + 1) + MAINTENANCE);
+            return L > 1 ? a * (L / (L - 1) - MAINTENANCE) : null; // 1x coin-margined short cannot be closed out
+          }
+          return a * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE);
+        }
+        let price: number;
+        if (inverse) {
+          if (long) price = (qty * (1 + MAINTENANCE)) / (cash + qty / a);
+          else {
+            const d = qty / a - cash;
+            if (d <= 0) return null;
+            price = (qty * (1 - MAINTENANCE)) / d;
+          }
+        } else {
+          price = long ? (qty * a - cash) / (qty * (1 - MAINTENANCE)) : (cash + qty * a) / (qty * (1 + MAINTENANCE));
+        }
+        return price > 0 && Number.isFinite(price) ? price : null;
+      };
       let closed = false;
       // An averaging order that cannot be placed this candle (no money left,
       // or no bounce for a trailing entry) drops out; the exits still count.
@@ -435,6 +455,12 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           } else if (trailActive) {
             // The armed exit was met in the walk above if the price reached it.
             trailPeak = long ? Math.max(trailPeak, favourable) : Math.min(trailPeak, favourable);
+          }
+          // From the best point the price runs back to the close; a trailing
+          // exit armed or raised on the way out is met there.
+          if (trailActive) {
+            const exit = trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100);
+            if (worse(candle.c, exit)) { close(exit, MAKER, "target"); closed = true; }
           }
         } else if (long ? favourable >= target : favourable <= target) {
           close(target, MAKER, "target");

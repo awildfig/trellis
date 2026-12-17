@@ -116,6 +116,29 @@ test("an armed trailing exit is met before a forced close further down", () => {
   assert.ok(r.returnPct > 2.5, String(r.returnPct));
 });
 
+test("a 1x coin-margined long is still closed out at about half its entry", () => {
+  const btc = STARTERS.find((x) => x.settings.category === "inverse").settings;
+  const s = { ...btc, leverage: 1, orders: 1, firstOrderPct: 60, trailingEntryPct: 0, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 101, 10, 100)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.wins, 0);
+});
+
+test("a trailing exit armed at the high is met on the way back to the close", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const r = backtest(s, [candle(0, 100, 110, 100, 100)], 15);
+  assert.equal(r.wins, 1);
+  assert.equal(r.openAtEnd, null);
+});
+
+test("cross margin is closed out when the account runs out", () => {
+  const s = { ...STARTERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 60, orders: 1, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 101, 1, 100)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.wins, 0);
+  assert.ok(r.returnPct <= -99 && r.returnPct > -100.1, String(r.returnPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
