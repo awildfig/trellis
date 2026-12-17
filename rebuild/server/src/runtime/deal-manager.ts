@@ -107,6 +107,8 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Close was asked for while the entry was still in flight. */
+  closeWanted?: boolean;
   /** Leverage set on the exchange when the deal opened; its orders are sized with it. */
   leverage?: number;
   /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
@@ -295,6 +297,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.closeAttempts = 0;
     rec.levelRetries = {};
     rec.leverage = s.leverage;
+    rec.closeWanted = false;
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -328,6 +331,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.filled = 1;
     move("filled");
     actions.push(`entry filled at ${rec.firstPrice}`);
+    if (rec.closeWanted) {
+      rec.closeWanted = false;
+      move("close");
+      actions.push("closing, as asked while the entry was in flight");
+    }
     save();
   }
 
@@ -517,7 +525,16 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 /** Close the bot's open deal at the market: used by Stop and by a failed stop. */
 export async function closeDeal(botId: string, store: DealStore, now: number): Promise<boolean> {
   const rec = store.get(botId);
-  if (!rec || !["unprotected", "open", "trailing"].includes(rec.state)) return false;
+  if (!rec) return false;
+  if (rec.state === "entering") {
+    // The entry's outcome is not known yet: remember the ask, and close the
+    // trade the moment the entry is seen to have filled.
+    rec.closeWanted = true;
+    rec.updatedAt = now;
+    store.put(rec);
+    return true;
+  }
+  if (!["unprotected", "open", "trailing"].includes(rec.state)) return false;
   rec.state = step(DEAL, rec.state, "close");
   rec.history = [...rec.history, { state: rec.state, at: now }];
   rec.updatedAt = now;

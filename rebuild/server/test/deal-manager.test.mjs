@@ -610,3 +610,15 @@ test("averaging orders keep the leverage the trade opened with", async () => {
   assert.equal(again.qty, before.qty);
   assert.equal(ex.leverage, 2);
 });
+
+test("a close asked for while the entry is in flight closes the trade once it fills", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let r = await tickAveraging(bot(), ex, store, 0);
+  // This fake fills market orders at once; put the deal back to before the fill was seen.
+  const rec = store.get("avg-1"); rec.state = "entering"; store.put(rec);
+  assert.equal(await closeDeal("avg-1", store, 10), true);
+  r = await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 1000);
+  assert.equal(ex.pos, null);
+  assert.ok(["closing", "cooldown"].includes(r.state), r.state);
+});
