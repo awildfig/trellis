@@ -402,4 +402,17 @@ describe("review fixes", () => {
     }
     assert.equal((await desk.snapshot(ctx, true)).orders.length, 55);
   });
+
+  test("closed trades read every page of the last seven days", async () => {
+    const { desk, ctx } = await connected();
+    const now = Date.now();
+    for (let i = 0; i < 230; i += 1) {
+      bybit.state.closed.push({ symbol: "BTCUSDT", side: "Sell", qty: "0.001", closedSize: "0.001", avgEntryPrice: "100000", avgExitPrice: "100100",
+        closedPnl: "0.1", leverage: "3", orderId: `old-${i}`, createdTime: String(now - i * 60_000), updatedTime: String(now - i * 60_000) });
+    }
+    bybit.state.closed.push({ symbol: "BTCUSDT", side: "Sell", qty: "0.001", closedSize: "0.001", avgEntryPrice: "1", avgExitPrice: "1",
+      closedPnl: "99", leverage: "3", orderId: "too-old", createdTime: String(now - 9 * 24 * 3600_000), updatedTime: String(now - 9 * 24 * 3600_000) });
+    const closed = await desk.closedTrades(ctx);
+    assert.equal(closed.length, 230);
+  });
 });

@@ -279,7 +279,14 @@ export async function startFakeBybit(options = {}) {
       const next = start + limit < list.length ? String(start + limit) : "";
       return ok({ category: "linear", nextPageCursor: next, list: list.slice(start, start + limit) });
     }
-    if (path === "/v5/position/closed-pnl") return ok({ category: "linear", nextPageCursor: "", list: state.closed.slice(0, Number(params.limit || 50)) });
+    if (path === "/v5/position/closed-pnl") {
+      const since = Number(params.startTime || 0);
+      const list = state.closed.filter((row) => Number(row.createdTime) >= since);
+      const limit = Math.min(100, Number(params.limit) || 50);
+      const start = Number(params.cursor || 0);
+      const next = start + limit < list.length ? String(start + limit) : "";
+      return ok({ category: "linear", nextPageCursor: next, list: list.slice(start, start + limit) });
+    }
     return err(10017, `fake: ${path} is not modelled`);
   };
 

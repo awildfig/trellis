@@ -534,7 +534,8 @@ export class TradingDesk {
   async closedTrades(ctx: string): Promise<BybitClosedTrade[]> {
     const { venue } = this.account(ctx);
     try {
-      return await venue.closedPnl({ limit: 50 });
+      // Every close of the last seven days, so the weekly total and win rate are whole.
+      return await venue.closedPnl({ startTime: this.now() - 7 * 24 * 60 * 60 * 1000 });
     } catch (error) {
       throw new TradeRefusal(503, "history-unread", `Could not read closed trades. ${bybitSentence(error)}`);
     }

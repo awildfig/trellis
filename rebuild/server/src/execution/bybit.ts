@@ -621,14 +621,27 @@ export class BybitVenue implements VenueAdapter {
   }
 
   /** Closed trades as Bybit booked them, newest first (last 7 days unless a start is given). */
-  async closedPnl(options: { symbol?: string; startTime?: number; limit?: number } = {}): Promise<BybitClosedTrade[]> {
-    const result = await this.call("GET", "/v5/position/closed-pnl", {
-      category: "linear",
-      ...(options.symbol ? { symbol: options.symbol } : {}),
-      ...(options.startTime ? { startTime: options.startTime } : {}),
-      limit: Math.max(1, Math.min(100, options.limit ?? 50)),
-    });
-    return listOf(result).map((row) => ({
+  /**
+   * Closed trades, newest first. Follows Bybit's page cursor until `max` rows
+   * are read (default 2000), so totals over a period are not cut at one page.
+   */
+  async closedPnl(options: { symbol?: string; startTime?: number; limit?: number; max?: number } = {}): Promise<BybitClosedTrade[]> {
+    const max = Math.max(1, options.max ?? 2000);
+    const rows: Record<string, unknown>[] = [];
+    let cursor = "";
+    while (rows.length < max) {
+      const result = await this.call("GET", "/v5/position/closed-pnl", {
+        category: "linear",
+        ...(options.symbol ? { symbol: options.symbol } : {}),
+        ...(options.startTime ? { startTime: options.startTime } : {}),
+        limit: Math.max(1, Math.min(100, options.limit ?? 100)),
+        ...(cursor ? { cursor } : {}),
+      });
+      rows.push(...listOf(result));
+      cursor = asText(rowOf(result).nextPageCursor);
+      if (!cursor) break;
+    }
+    return rows.slice(0, max).map((row) => ({
       symbol: asText(row.symbol),
       // Bybit names the closing order's side: a Sell closed a long.
       side: (asText(row.side) === "Sell" ? "long" : "short") as PositionSide,
