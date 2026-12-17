@@ -51,6 +51,12 @@ test("Fisher Transform matches Ehlers' formula", () => {
   assert.ok(Math.abs(first - 0.5 * Math.log(1.33 / 0.67)) < 1e-9, String(first));
 });
 
+test("DPO compares the close half a window back with today's average", () => {
+  const rising = Array.from({ length: 80 }, (_, i) => ({ t: i * MIN, o: 100 + i, h: 100 + i, l: 100 + i, c: 100 + i, v: 1 }));
+  const last = series("dpo", rising, { len: 20 }).at(-1);
+  assert.ok(Math.abs(last - ((168 - 169.5) / 169.5) * 100) < 1e-9, String(last));
+});
+
 test("every candle indicator in the catalogue computes; liquidation ones say they can't", () => {
   const b = bars(400, { down: 200 });
   for (const id of ["macd_hist", "adx", "supertrend_dist", "psar_dist", "bb_pctb", "mfi", "ichimoku_tk", "squeeze_on", "stdev_rank", "engulfing"]) {

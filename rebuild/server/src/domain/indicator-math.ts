@@ -340,7 +340,8 @@ const CALC: Record<string, Calc> = {
   ac: (b) => { const a = awesome(b); return zip(a, sma(a, 5), (x, y) => x - y); },
   ppo: (b, p) => pctGap(ema(close(b), p.fast), ema(close(b), p.slow)),
   force_index: (b, p) => ema(change(close(b)).map((d, i) => d * vol(b)[i]), p.len),
-  dpo: (b, p) => pctGap(close(b), shift(sma(close(b), p.len), Math.floor(p.len / 2) + 1)),
+  // The close half a window back against the average now: the trend drops out.
+  dpo: (b, p) => pctGap(shift(close(b), Math.floor(p.len / 2) + 1), sma(close(b), p.len)),
   elder_bull: (b, p) => pctGap(high(b), ema(close(b), p.len)),
   elder_bear: (b, p) => pctGap(low(b), ema(close(b), p.len)),
   hma_dist: (b, p) => pctGap(close(b), hma(close(b), p.len)),
