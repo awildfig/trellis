@@ -108,6 +108,18 @@ svg{display:block}
 .card.inset th,.card.inset td{padding:8px}
 .cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
 .cols.split-wide{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
+.botfacts.strip{margin:0;padding:4px 0 12px}
+.hero.compact h1{margin-bottom:2px}
+.botname{display:flex;flex-direction:column;line-height:1.3}
+#view .botname a{font-weight:600;color:var(--ink);min-height:0;min-width:0;justify-content:flex-start}
+.botname small,.k{color:var(--muted);font-size:13px}
+.strong{font-family:var(--font-num);font-weight:600}
+.rowacts{display:flex;gap:4px;justify-content:flex-end;white-space:nowrap}
+.spark{display:block;overflow:visible}
+.spark-zero{stroke:var(--line-quiet);stroke-width:1}
+.spark-up{fill:none;stroke:var(--sky-deep);stroke-width:1.75}
+.spark-down{fill:none;stroke:var(--gold);stroke-width:1.75}
+details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .botgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}
 .botfacts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
 .bfact{min-width:0}
@@ -134,7 +146,7 @@ svg{display:block}
 .feedhead{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 4px}
 .feedhead h3{margin:0;font-size:15px}
 .feedhead span{font-size:13px;color:var(--muted)}
-@media (max-width:600px){.botfacts{gap:12px 24px}.bfact.lead{flex-basis:100%}.bfact.lead .v{font-size:36px}.livemark{margin-left:0}}
+@media (max-width:600px){.botfacts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;align-items:start}.bfact.lead{grid-column:1/-1}.bfact.lead .v{font-size:36px}.livemark{margin-left:0;grid-column:1/-1}}
 .tiles{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .tiles[data-count="1"]{grid-template-columns:minmax(0,1fr)}
 .tiles[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -157,7 +169,7 @@ svg{display:block}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.45;table-layout:auto}
 thead{background:var(--white)}
 th{position:sticky;top:0;z-index:2;text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:10px 12px;background:var(--white);border-bottom:1px solid var(--line-card);white-space:normal;vertical-align:bottom;overflow-wrap:normal}
-td{padding:10px 12px;border-bottom:1px solid var(--line-row);vertical-align:top;white-space:normal;overflow-wrap:break-word}
+td{padding:8px 12px;border-bottom:1px solid var(--line-row);vertical-align:middle;white-space:normal;overflow-wrap:break-word}
 .cellv{display:inline;min-width:0;overflow-wrap:inherit}
 tbody tr:last-child td{border-bottom:0}
 th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -633,7 +645,7 @@ function botFeed(d, bot, limit = 4) {
 function sideLabel(side) {
   const key = String((side && (side.label || side.value)) || "").toLowerCase();
   const words = { both: "Long and short", long: "Long only", short: "Short only", "picks up both": "Follows your positions" };
-  return words[key] || (key ? key[0].toUpperCase() + key.slice(1) : "Not read");
+  return words[key] || (key ? key[0].toUpperCase() + key.slice(1) : "Not set");
 }
 
 /** The plain name for a bot kind, as Create a bot names it. */
@@ -1738,7 +1750,30 @@ screen({
 </script>
 
 <script type="module" data-screen="bots">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, screen, needContext, ctxPath } = globalThis.WH;
+const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, needContext } = globalThis.WH;
+
+const SVG = "http://www.w3.org/2000/svg";
+/** A small line of the running result, no axes: rising sky when ahead, gold when behind. */
+function sparkline(values) {
+  const node = document.createElementNS(SVG, "svg");
+  node.setAttribute("viewBox", "0 0 96 24");
+  node.setAttribute("width", "96");
+  node.setAttribute("height", "24");
+  node.setAttribute("aria-hidden", "true");
+  node.classList.add("spark");
+  if (values.length < 2) return node;
+  const lo = Math.min(0, ...values), hi = Math.max(0, ...values), span = hi - lo || 1;
+  const y = (v) => 22 - ((v - lo) / span) * 20;
+  const x = (i) => (i / (values.length - 1)) * 94 + 1;
+  const base = document.createElementNS(SVG, "line");
+  base.setAttribute("x1", "0"); base.setAttribute("x2", "96"); base.setAttribute("y1", y(0)); base.setAttribute("y2", y(0));
+  base.setAttribute("class", "spark-zero");
+  const line = document.createElementNS(SVG, "polyline");
+  line.setAttribute("points", values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" "));
+  line.setAttribute("class", values[values.length - 1] >= 0 ? "spark-up" : "spark-down");
+  node.append(base, line);
+  return node;
+}
 
 screen({
   id: "bots", title: "My bots", group: "Trading",
@@ -1752,68 +1787,113 @@ screen({
     }
     const d = state.data;
     const bots = globalThis.WH.registrations(d.bots, d.ctx);
-    const instances = Array.isArray(d.botInstances) ? d.botInstances : [];
     const outcome = log();
+    const W = globalThis.WH;
 
-    const rows = bots.map((bot, index) => {
-      const cardLog = log();
-      const instance = instances.find((item) => item && item.botId === bot.id && item.ctx === (bot.ctx || d.ctx));
-      const id = bot.id;
-      const send = async (what, path, body, okText) => {
-        const result = await api(path, { method: "POST", body });
-        cardLog.show(result, what, okText);
-        if (result.ok) setTimeout(() => globalThis.WH.refresh(), 400);
-      };
-      return h("div.card" + (index === 0 ? ".focal" : ""), index === 0 ? { data: { focal: "explicit" } } : null,
-        h("div.cardlink", null,
-          h("div", null,
-            h("h2", { text: bot.name || id }),
-            h("p.sub", { text: globalThis.WH.plain(bot.note || "") }),
-          ),
-          h("div.actions", null,
-            badge(globalThis.WH.botKind(bot.type), "mute"),
-            bot.running ? badge("Running", "good") : badge(bot.created ? "Stopped" : "Not set up", bot.created ? "mute" : "warn"),
-          ),
-        ),
-        h("div.cardbody", null,
-          bot.created ? globalThis.WH.botFacts(d, bot) : null,
-          bot.created ? globalThis.WH.botFeed(d, bot, 3) : empty("Not set up on this market yet.", `Open its settings to set it up, then switch it on.`),
-          h("div.actions", null,
-            h("a.btn.quiet.sm", { href: `#/bots/${id}`, text: "Open settings" }),
-            button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", "/api/bots/update", { id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true }),
-            button("Check before starting", () => send("Check", "/api/bots/preflight", { ctx: d.ctx, type: bot.type, patch: {} }, "nothing is in the way."), { kind: "quiet", sm: true }),
-            button("Retire bot", () => send("Retire", "/api/bots/retire", { id }, "the bot is retired."), { kind: "quiet", sm: true }),
-            button("Delete bot", () => send("Delete", "/api/bots/delete", { id, ctx: d.ctx }, "the bot is deleted."), { kind: "danger", sm: true }),
-          ),
-          cardLog.node,
-          instance && instance.virtual ? h("p.hint", { text: "This bot is running as a simulation, so it places no real orders." }) : null,
-        ),
-      );
-    });
+    const send = async (what, path, body, okText) => {
+      const result = await api(path, { method: "POST", body });
+      outcome.show(result, what, okText);
+      if (result.ok) setTimeout(() => W.refresh(), 400);
+    };
 
-    const orderBox = h("div.card", null,
-      h("h2", { text: "Order on this screen" }),
-      h("p.sub", { text: "Saves the order your bots appear in on this market. It changes nothing about how they trade, so it works even before an account is connected." }),
-      h("div.cardbody", null,
-        h("div.actions", null,
-          button("Save this order", async () => {
-            outcome.show(await api("/api/bots/order", { method: "POST", body: { ctx: d.ctx, order: bots.map((bot) => bot.id) } }), "Order", "saved for this market.");
-          }, { kind: "ghost", sm: true }),
-        ),
-        outcome.node,
+    const stats = new Map(bots.map((bot) => [bot.id, W.botTrades(d, bot)]));
+    const all = [...stats.values()];
+    const sum = (list) => list.reduce((a, b) => a + b, 0);
+    const net = sum(all.map((t) => t.net || 0));
+    const openNet = sum(all.map((t) => t.openNet || 0));
+    const openCount = sum(all.map((t) => t.open.length));
+    const closedCount = sum(all.map((t) => t.closed.length));
+    const wins = sum(all.map((t) => t.closed.filter((row) => Number(row.closedPnl ?? row.pnl) > 0).length));
+    const running = bots.filter((bot) => bot.running).length;
+    const signedNum = (value) => fmt.signed(value).replace(" USDT", "");
+    const fact = (k, v, opts = {}) => h("div.bfact" + (opts.lead ? ".lead" : ""), null,
+      h("div.k", { text: k }),
+      h("div.v", { cls: opts.tone || "" }, v, opts.unit ? h("span.unit", { text: opts.unit }) : null),
+      opts.d ? h("div.d", { text: opts.d }) : null);
 
-      ),
+    const summary = h("div.botfacts.strip", null,
+      fact("All bots, closed trades", signedNum(net), { lead: true, unit: "USDT", tone: fmt.tone(net) }),
+      fact("Open now", signedNum(openNet), { unit: "USDT", tone: fmt.tone(openNet), d: `${openCount} ${openCount === 1 ? "deal" : "deals"} open` }),
+      fact("Running", `${running} of ${bots.length}`),
+      fact("Closed trades", fmt.int(closedCount)),
+      fact("Win rate", closedCount ? `${Math.round((wins / closedCount) * 100)}%` : "Not yet"),
     );
 
+    const statusBadge = (bot) => bot.running ? badge("Running", "good")
+      : bot.created ? badge(bot.enabled ? "Waiting" : "Switched off", "mute")
+      : badge("Not set up", "warn");
+
+    const ledger = card({ title: "Bots", focal: true, sub: "One row per bot. Open a bot for its settings, checks and every trade." },
+      table({
+        cols: [
+          { k: "name", label: "Bot", get: (bot) => h("span.botname", null,
+              h("a", { href: `#/bots/${bot.id}`, text: bot.name || bot.id }),
+              h("small", { text: W.botKind(bot.type) })) },
+          { k: "status", label: "Status", get: statusBadge },
+          { k: "net", label: "Result", num: true, get: (bot) => { const t = stats.get(bot.id); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
+          { k: "open", label: "Open now", num: true, get: (bot) => { const t = stats.get(bot.id); return t.open.length ? h("span", null, h("span", { cls: fmt.tone(t.openNet), text: fmt.signed(t.openNet) }), h("small.k", { text: ` ${t.open.length} open` })) : h("span.k", { text: "None" }); } },
+          { k: "closed", label: "Closed", num: true, get: (bot) => fmt.int(stats.get(bot.id).closed.length) },
+          { k: "win", label: "Win rate", num: true, get: (bot) => { const t = stats.get(bot.id); return t.winRate === null ? h("span.k", { text: "Not yet" }) : `${Math.round(t.winRate)}%`; } },
+          { k: "trend", label: "Trend", get: (bot) => {
+              const closed = [...stats.get(bot.id).closed].reverse();
+              let run = 0;
+              return sparkline(closed.map((row) => (run += Number(row.closedPnl ?? row.pnl) || 0)));
+            } },
+          { k: "side", label: "Direction", get: (bot) => W.sideLabel(bot.side) },
+          { k: "act", label: "", get: (bot) => h("span.rowacts", null,
+              bot.created
+                ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
+                : h("a.btn.ghost.sm", { href: `#/bots/${bot.id}`, text: "Set up" }),
+              h("a.btn.quiet.sm", { href: `#/bots/${bot.id}`, text: "Open" })) },
+        ],
+        rows: bots,
+        empty: { title: "No bots yet.", sub: "Create one to get started." },
+      }),
+      outcome.node,
+    );
+
+    const feed = [...(Array.isArray(d.closed) ? d.closed : [])].sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0)).slice(0, 6);
+    const latest = card({ title: "Latest trades", aside: h("span.k", { text: "UTC" }) },
+      feed.length
+        ? h("ul.feed", null, feed.map((row) => h("li", null,
+            h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
+            h("span.what", null, row.pair || row.symbol || "", h("small", { text: row.botName || "" })),
+            h("span.res", { cls: fmt.tone(row.closedPnl ?? row.pnl), text: fmt.signed(row.closedPnl ?? row.pnl) }))))
+        : empty("No closed trades yet.", "Each trade a bot closes shows here with its result."));
+
+    const openRows = Array.isArray(d.positions) ? d.positions : [];
+    const openCard = card({ title: "Open deals", aside: h("a.btn.quiet.sm", { href: "#/deals", text: "All deals" }) },
+      table({
+        cols: [
+          { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+          { k: "side", label: "Side", get: (row) => (W.sideWord ? W.sideWord(row) : row.side) },
+          { k: "bot", label: "Bot", get: (row) => row.botName || row.botId || null },
+          { k: "pnl", label: "Result", num: true, get: (row) => (W.resultCell ? W.resultCell(row.pnl) : fmt.signed(row.pnl)) },
+        ],
+        rows: openRows,
+        empty: { title: "No open deals.", sub: "A deal shows here as soon as a bot's entry fills." },
+      }));
+
+    const orderLog = log();
+    const orderBox = h("details.quietbox", null,
+      h("summary", { text: "Change the order bots appear in" }),
+      h("p.hint", { text: "Saves the order your bots appear in on this market. It changes nothing about how they trade." }),
+      h("div.actions", null, button("Save the current order", async () => {
+        orderLog.show(await api("/api/bots/order", { method: "POST", body: { ctx: d.ctx, order: bots.map((bot) => bot.id) } }), "Order", "saved for this market.");
+      }, { kind: "ghost", sm: true })),
+      orderLog.node);
+
     root.replaceChildren(
-      h("div.hero", null,
+      h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "My bots" }),
-          h("p", { text: `Your bots on ${globalThis.WH.market()}. A bot can be set up but switched off, or switched on but waiting, so each card shows all three.` })),
+          h("p", { text: `Your bots on ${W.market()}, with what each has made.` })),
         h("div.spacer"),
         h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
-      rows.length ? h("div.botgrid", null, rows) : card({ title: "No bots yet", focal: true }, empty("You have no bots on this market.", "Create one to get started."), h("div.actions", null, h("a.btn.sm", { href: "#/create", text: "Create a bot" }))),
+      summary,
+      ledger,
+      h("div.cols", null, latest, openCard),
       orderBox,
     );
   },
