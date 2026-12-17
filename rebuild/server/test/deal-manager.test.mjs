@@ -265,6 +265,7 @@ test("the Bybit view sends plain decimal text, books each deal on its side, and 
     async cancelOrder(...a) { calls.push(["cancel", ...a]); },
     async setTradingStop(r) { calls.push(["stop", r]); },
     async symbolPositionMode(symbol) { return symbol === "HEDGEUSDT" ? "hedge" : "one-way"; },
+    async marginMode() { return "REGULAR_MARGIN"; },
   };
   const v = bybitDealVenue(fake, async () => null);
   assert.deepEqual(await v.balance(), { equity: 1000, available: 800 });
@@ -283,6 +284,7 @@ test("the Bybit view sends plain decimal text, books each deal on its side, and 
   await v.protect({ symbol: "HEDGEUSDT", leg: "long", stopLoss: 9 });
   assert.deepEqual(calls.at(-1)[1], { symbol: "HEDGEUSDT", positionIdx: 1, stopLoss: "9.000" });
   assert.equal((await v.lookup("SOLUSDT", "tr-x-1-e")).status, "partial");
+  assert.equal(await v.marginMode(), "cross");
 });
 
 test("the trade ends only once its resting orders are really gone", async () => {
@@ -396,4 +398,32 @@ test("a pair changed during the rest is used for the next trade", async () => {
   assert.equal(r.state, "open");
   assert.equal(store.get("avg-1").symbol, "XRPUSDT");
   assert.equal(ex.sent.at(-2).symbol, "XRPUSDT");
+});
+
+test("a bot set to isolated margin does not trade on a cross-margin account", async () => {
+  const ex = new FakeExchange();
+  ex.marginMode = async () => "cross";
+  const store = memoryDealStore();
+  let r = await tickAveraging(bot(), ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /cross margin.*isolated/);
+  assert.equal(ex.sent.length, 0);
+  ex.marginMode = async () => null;
+  r = await tickAveraging(bot(), ex, store, 1000);
+  assert.match(r.note, /could not be read/);
+  ex.marginMode = async () => "isolated";
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "open");
+});
+
+test("a bot paused or deleted while a round waits on the exchange sends no entry", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let alive = true;
+  const rules = ex.rules.bind(ex);
+  ex.rules = async (s) => { alive = false; return rules(s); }; // deleted while this read was in flight
+  const r = await tickAveraging({ ...bot(), stillOpens: () => alive }, ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.equal(ex.sent.length, 0);
+  assert.equal(store.get("avg-1")?.seq ?? 0, 0);
 });

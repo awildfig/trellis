@@ -80,6 +80,8 @@ export interface DealVenue {
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
   protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
+  /** The account's margin mode, or null when it cannot be read. */
+  marginMode?(): Promise<"isolated" | "cross" | null>;
 }
 
 /* ------------------------------------------------------------ the record */
@@ -196,6 +198,11 @@ export interface AveragingBotRun {
   readonly opensTrades: boolean;
   /** The account it trades on; two bots never hold a deal on one pair of one account. */
   readonly account?: string;
+  /**
+   * Asked again just before an entry is sent: the bot may have been paused or
+   * deleted while this round was waiting on the exchange.
+   */
+  readonly stillOpens?: () => boolean;
 }
 
 /* ------------------------------------------------------------- the tick */
@@ -252,12 +259,20 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const qty = qtyFor(shares[0], price);
     if (!bigEnough(qty, price)) return done(`The first order would be ${qty} ${sym}, below what the exchange accepts. Raise the first order or the balance.`);
     if ((rec.cycleBalance * shares[0]) / 100 > balance.available) return done("Not enough free balance for the first order.");
+    if (venue.marginMode) {
+      const mode = await venue.marginMode();
+      if (mode === null) return done("The account's margin mode could not be read, so the bot waits.");
+      if (mode !== s.marginMode) {
+        return done(`The account uses ${mode} margin but this bot is set to ${s.marginMode}. Change one so they match before it trades.`);
+      }
+    }
     try {
       await venue.setLeverage(sym, s.leverage);
     } catch (error) {
       // Bybit answers "not modified" when the leverage is already set.
       if (!/not modified|110043/i.test(String((error as Error).message))) return done(`Leverage could not be set: ${(error as Error).message}`);
     }
+    if (bot.stillOpens && !bot.stillOpens()) return done(null);
     rec.seq += 1;
     rec.filled = 0;
     rec.pending = {};

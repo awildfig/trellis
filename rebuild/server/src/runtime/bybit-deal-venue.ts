@@ -23,6 +23,8 @@ export interface BybitLike {
   cancelOrder(symbol: string, orderId: string): Promise<void>;
   setTradingStop(input: { symbol: string; positionIdx: 0 | 1 | 2; stopLoss?: string; takeProfit?: string }): Promise<void>;
   symbolPositionMode(symbol: string): Promise<"one-way" | "hedge">;
+  /** Bybit's account margin mode: ISOLATED_MARGIN, REGULAR_MARGIN (cross) or PORTFOLIO_MARGIN. */
+  marginMode(): Promise<string | null>;
 }
 
 /** Plain decimal text on a step, as Bybit wants it. */
@@ -90,6 +92,11 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       return { orderId: found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
     cancel: (symbol, orderId) => venue.cancelOrder(symbol, orderId),
+    async marginMode() {
+      const mode = await venue.marginMode();
+      if (!mode) return null;
+      return mode === "ISOLATED_MARGIN" ? "isolated" : "cross";
+    },
     async protect({ symbol, leg, stopLoss, takeProfit }) {
       const r = await rules(symbol);
       const step = r?.priceStep ?? 0.0001;
