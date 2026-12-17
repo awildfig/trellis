@@ -31,7 +31,7 @@
   "grid": {
    "defaults": {
     "levels": 12,
-    "leverage": 5,
+    "leverage": 3,
     "orderQuote": 20,
     "spacing": "geometric"
    }

@@ -16,6 +16,20 @@ Everything a user would notice, newest first. Versions follow
   passwords and alert secrets are never in the file.
 - The AI strategy bot is gone; it needed a paid service.
 
+### Hedge bot and Grids
+- The Hedge bot is switched on. Name a pair and it waits for a trade on it
+  (yours or a bot's). When price moves against that trade it opens a counter
+  trade in steps, puts a stop on each step once it is in profit, follows price
+  with those stops, and closes trade and hedge together at a shared target.
+  Stopping it closes only its own steps; your trade stays.
+- Grids are switched on: buy and sell orders at set steps inside a range, on
+  both sides, long only or short only, with a stop beyond the range. "Suggest
+  from last week" picks a range from real prices, and "Try it on past prices"
+  replays the last ten days with Bybit's fees.
+- Both keep running after a restart and check their orders against the exchange
+  every few seconds. A grid needs its pair to itself; the Hedge bot can hedge a
+  trade a bot opened.
+
 ### Trading on Bybit
 - Accounts lists all seven exchanges with what connecting each one needs and
   whether it has demo money. Bybit is ready; the others show "Coming later"
