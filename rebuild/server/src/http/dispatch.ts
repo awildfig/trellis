@@ -24,6 +24,7 @@ import * as opsExtra from "./routes/ops-extra.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
+import * as botBuilder from "./routes/bot-builder.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
 
@@ -72,7 +73,6 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/venues", handle: bind(general.venueList) },
   { method: "GET", path: "/api/support/faq", handle: bind(general.supportFaq) },
   { method: "GET", path: "/api/strategy/indicators", handle: bind(general.indicators) },
-  { method: "POST", path: "/api/bots/create", handle: bind(general.botsCreate) },
 
   { method: "GET", path: "/api/state", handle: (ctx, deps) => market.state(ctx, deps.settings, deps.config.version, deps.config.dataFile, coreFacts(deps)) },
   { method: "GET", path: "/api/strategy", handle: (ctx, deps) => market.strategyLoad(ctx, deps.settings) },
@@ -104,6 +104,7 @@ export const routes: Route[] = [
   ...opsExtra.routes,
   ...terminalStrategy.routes,
   ...accountsAuth.routes,
+  ...botBuilder.routes,
   ...botsDeals.routes,
 
   // The gated rows: a build flag or a compiled-dead branch decides their answer,

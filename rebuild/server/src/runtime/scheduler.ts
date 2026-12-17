@@ -278,7 +278,8 @@ export function startTickScheduler(options: TickSchedulerOptions): TickScheduler
 
 function hasEnabledBot1Slot(document: Settings | null | undefined): boolean {
   const slot = document?.botSlots?.[TICK_BOT_ID];
-  return Boolean(slot) && slot.enabled !== false;
+  // Only a bot that was created and switched on is ticked; a missing flag is off.
+  return Boolean(slot) && slot.created === true && slot.enabled === true;
 }
 
 /**

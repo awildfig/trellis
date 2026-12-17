@@ -12,6 +12,7 @@
  * refuse is stored here for now.
  */
 
+import { savedSettings, validate } from "../../domain/bot-builder.ts";
 import type { Config } from "../../env.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import {
@@ -219,6 +220,19 @@ export function configPatch(
 
   const next = structuredClone(settings);
   merge(next, patch, []);
+
+  // A created liquidation scalper's settings go through the same checks as the
+  // bot builder, so a raw settings save cannot remove its stop.
+  for (const id of Object.keys(patch.contexts ?? {})) {
+    const context = next.contexts?.[id];
+    if (context?.botSlots?.bot1?.created !== true) continue;
+    const touched = ["entry", "strategy", "filters"].some((section) => patch.contexts[id]?.[section] !== undefined);
+    if (!touched) continue;
+    const problems = validate(savedSettings(context));
+    if (problems.length) {
+      return json(400, { ok: false, error: problems[0].message, problems });
+    }
+  }
 
   // Publish the draft to live readers only after the atomic file write succeeds.
   try {
