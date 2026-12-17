@@ -255,6 +255,19 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
     save();
   }
 
+  // Stop all bots: before anything else (a grid waiting for you too), take down resting entry orders so nothing new fills; exits stay.
+  if (isHalted() && (record.state === "running" || record.state === "attention")) {
+    for (const cell of record.cells) {
+      if (cell.state !== "entering" || !cell.clientId) continue;
+      const order = open.get(cell.clientId);
+      if (order) {
+        await venue.cancel(symbol, order.orderId).catch(() => undefined);
+        actions.push(`took down step ${cell.index}'s entry while bots are stopped`);
+      }
+    }
+    if (record.state === "running") record.note = "All bots are stopped: the grid only closes what it holds until you resume bots.";
+  }
+
   if (record.state !== "running") return { id: record.id, state: record.state, actions };
 
   // The stop beyond the range.
@@ -314,19 +327,6 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
     }
   }
 
-  // Stop all bots: take down resting entry orders so nothing new fills; exits stay.
-  if (isHalted()) {
-    for (const cell of record.cells) {
-      if (cell.state !== "entering" || !cell.clientId) continue;
-      const order = open.get(cell.clientId);
-      if (order) {
-        await venue.cancel(symbol, order.orderId).catch(() => undefined);
-        actions.push(`took down step ${cell.index}'s entry while bots are stopped`);
-      }
-    }
-    record.note = "All bots are stopped: the grid only closes what it holds until you resume bots.";
-  }
-
   // 3. Place what each step is missing: an entry when ready, an exit when holding.
   let sent = 0;
   for (const cell of record.cells) {
@@ -370,19 +370,21 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
 
 /** Cancel the grid's orders, then close what its steps hold, then rest. */
 async function stopNow(
-  record: GridRecord, venue: LegVenue, rules: LegRules, legs: { side: LegSide; size: number }[],
+  record: GridRecord, venue: LegVenue, rules: LegRules, seenLegs: { side: LegSide; size: number }[],
   open: Map<string, LegOrder>, actions: string[], now: number, save: () => void,
 ): Promise<void> {
   for (const order of open.values()) {
     await venue.cancel(record.symbol, order.orderId).catch(() => undefined);
   }
   // A starting market order may still be in flight: what it bought is the grid's to close.
+  let filledSince = false;
   const seed = record.seed;
   if (seed && !seed.done && seed.clientId) {
     const r = await settle(venue, record.symbol, seed.clientId, seed.sentAt, now);
     if (r.kind === "wait") { save(); return; }
     seed.done = true;
     if (r.kind === "filled") {
+      filledSince = true;
       for (const cell of record.cells) {
         if (!seed.cells.includes(cell.index) || cell.state !== "ready") continue;
         cellMove(cell, "entryFilled");
@@ -394,7 +396,7 @@ async function stopNow(
   for (const cell of record.cells) {
     if ((cell.state === "entering" || cell.state === "exiting") && cell.clientId) {
       const r = await settle(venue, record.symbol, cell.clientId, cell.sentAt ?? now, now + LOST_AFTER_MS);
-      if (cell.state === "entering" && r.kind === "filled") { cellMove(cell, "entryFilled"); cell.held = r.price; }
+      if (cell.state === "entering" && r.kind === "filled") { cellMove(cell, "entryFilled"); cell.held = r.price; filledSince = true; }
       if (cell.state === "exiting" && r.kind === "filled") {
         cellMove(cell, "exitFilled");
         const gain = (cell.kind === "long" ? r.price - (cell.held ?? cell.entry) : (cell.held ?? cell.entry) - r.price) * cell.qty;
@@ -403,6 +405,8 @@ async function stopNow(
       cell.clientId = null;
     }
   }
+  // Anything that filled since the first read is on the exchange now: size the close from a fresh read.
+  const legs = filledSince ? await venue.legs(record.symbol) : seenLegs;
   const held = heldBySide(record);
   let pending = false;
   for (const side of ["long", "short"] as const) {
