@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -71,7 +71,7 @@ const bootScript = `
 `;
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), "wh-settings-rename-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-settings-rename-")));
   const file = join(root, "settings.json");
   const before = JSON.stringify({ entry: { entrySizeUsd: 100 }, strategy: { takerFeePct: 0.055 },
     contexts: { [context]: { entry: {} } }, bots: [{ id: "bot1", ctx: context }] });

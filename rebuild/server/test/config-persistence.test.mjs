@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ const serverDir = fileURLToPath(new URL("../", import.meta.url));
 const configPath = "/api/config?ctx=env%3Afutures";
 
 test("a failed config save leaves running and persisted settings intact through retry", { timeout: 30_000 }, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-config-persistence-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-config-persistence-")));
   const dataFile = join(root, "liqhunter.json");
   let stop = async () => {};
   t.after(async () => {

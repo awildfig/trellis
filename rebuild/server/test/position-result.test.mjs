@@ -17,7 +17,7 @@ const slot = "synthetic-slot";
 const exactFill = { base: 1, quote: 96, avgPrice: 96, execution: { base: "1", quote: "96" } };
 
 function fixture(t, { venue = "binance", leg = "long" } = {}) {
-  const dir = fs.mkdtempSync(join(tmpdir(), "wh-result-checkpoint-"));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "wh-result-checkpoint-")));
   t.after(() => { resetHolds(); fs.rmSync(dir, { recursive: true, force: true }); });
   const dataFile = join(dir, "settings.json"), journal = join(dir, "pending-submits.json");
   const peer = holdSubmit(dataFile, { slot: "peer", clientId: "peer-client", at: 1, kind: "mo", symbol: "PEER" });
@@ -406,7 +406,7 @@ for (const kind of ["same token", "no token", "unreadable"]) {
 }
 
 test("an unsafe writer sidecar refuses without creating the journal", (t) => {
-  const dir = fs.mkdtempSync(join(tmpdir(), "wh-unavailable-writer-"));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "wh-unavailable-writer-")));
   t.after(() => { resetHolds(); fs.rmSync(dir, { recursive: true, force: true }); });
   fs.mkdirSync(join(dir, "pending-submits.json.writer.sqlite"));
   assert.throws(() => holdSubmit(join(dir, "settings.json"), {

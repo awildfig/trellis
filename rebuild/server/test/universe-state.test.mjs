@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -39,7 +39,7 @@ async function waitFor(ready) {
 
 async function fixture(mode) {
   const ids = mode === "single" ? [south] : [north, south];
-  const root = mkdtempSync(join(tmpdir(), "wh-universe-state-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-universe-state-")));
   const dataFile = join(root, "settings.json");
   const settings = {
     accounts: [], universalBlacklist: [],

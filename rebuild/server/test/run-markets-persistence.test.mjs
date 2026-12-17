@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -64,7 +64,7 @@ async function boot(t, root, dataFile) {
 for (const initialPlan of [undefined, { env: ["futures"], peer: ["spot"] }]) {
   test(`run-markets publishes only after persistence with an ${initialPlan ? "existing" : "absent"} map`,
     { timeout: 30_000 }, async (t) => {
-      const root = mkdtempSync(join(tmpdir(), "wh-run-markets-"));
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-run-markets-")));
       t.after(() => rmSync(root, { recursive: true, force: true }));
       const dataFile = join(root, "settings.json");
       const original = { contexts: { [context]: { entry: { liqSources: ["bybit-usdt"] } } },

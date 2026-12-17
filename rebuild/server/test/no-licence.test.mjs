@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { routes as accountRoutes } from "../src/http/routes/accounts-auth.ts";
@@ -16,7 +16,7 @@ import { routes as supportRoutes } from "../src/http/routes/marketplace-support.
 import { earn } from "../src/http/routes/general.ts";
 import { seedSettings } from "../src/state/store.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "currents-no-licence-"));
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-no-licence-")));
 const config = {
   dataFile: join(dir, "liqhunter.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
   mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false, gridCreateEnabled: false,

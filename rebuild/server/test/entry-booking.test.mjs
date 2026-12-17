@@ -46,7 +46,7 @@ function fixture(t, {
   seed = true, botId = BOT, phase = "reconcile", change = () => {}, outcome = "fill",
   pairs = [SYMBOL], maxOpenPairs = 8, onVerdict = () => {},
 } = {}) {
-  const dir = fs.mkdtempSync(join(tmpdir(), "wh-entry-booking-"));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "wh-entry-booking-")));
   t.after(() => {
     resetHolds();
     fs.rmSync(dir, { recursive: true, force: true });

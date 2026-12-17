@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -77,7 +77,7 @@ const childScript = `
 `;
 
 function runCase(t, platform, mode) {
-  const root = mkdtempSync(join(tmpdir(), "wh-journal-rename-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-journal-rename-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const child = spawnSync(process.execPath, ["--input-type=module", "--eval", childScript], {
     cwd: serverRoot,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,7 +24,7 @@ const STALE = "Liquidation print is no longer fresh";
 const SLOT_REFUSAL = "Scheduled bot slot is no longer enabled";
 
 function fixture(t, scenario, point) {
-  const root = mkdtempSync(join(tmpdir(), "wh-entry-presend-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-entry-presend-")));
   t.after(() => {
     resetHolds();
     rmSync(root, { recursive: true, force: true });

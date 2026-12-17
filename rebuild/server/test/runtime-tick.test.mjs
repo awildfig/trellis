@@ -31,7 +31,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, unlinkSync, writeFileSync, realpathSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -66,7 +66,7 @@ let accountsFile;
 const roots = [];
 
 function tempRoot(label) {
-  const dir = mkdtempSync(join(tmpdir(), `wh-tick-${label}-`));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-tick-${label}-`)));
   roots.push(dir);
   return dir;
 }

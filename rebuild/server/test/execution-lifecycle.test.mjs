@@ -34,7 +34,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -46,7 +46,7 @@ import { heldSubmit, holdSubmit, releaseSubmit, resetHolds } from "../src/execut
 import { AccountStore, NO_SECRET, UNREADABLE_KEY, sealCredential } from "../src/state/account-store.ts";
 
 test("a late response cannot clear a newer hold even when the client order ID is reused", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-held-order-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-held-order-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const path = join(root, "liqhunter.json");
   const slot = "env|ticket|BTCUSDT";
@@ -85,7 +85,7 @@ function freePort() {
 }
 
 function tempRoot(label) {
-  const dir = mkdtempSync(join(tmpdir(), `wh-g3-${label}-`));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-g3-${label}-`)));
   roots.push(dir);
   return dir;
 }

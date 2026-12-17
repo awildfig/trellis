@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -84,7 +84,7 @@ function writeStore(path, venue) {
 }
 
 async function boot(venue, venueUrl) {
-  const root = mkdtempSync(join(tmpdir(), `wh-venue-${venue.id}-`));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-venue-${venue.id}-`)));
   const accountsFile = join(root, "accounts.json");
   writeStore(accountsFile, venue);
   const port = await freePort();

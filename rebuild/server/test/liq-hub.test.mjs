@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -250,7 +250,7 @@ test("metadata arriving after shutdown cannot send a subscription", async (t) =>
 });
 
 test("a booted server shows the source catalogue before the first print", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-liq-test-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-liq-test-")));
   const sockets = [];
   const oldWebSocket = globalThis.WebSocket;
   const nativeFetch = globalThis.fetch;

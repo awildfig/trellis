@@ -15,13 +15,13 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { routes } from "../src/http/routes/accounts-auth.ts";import { clearOffered, hasOutstanding, markOffered, peekOffer, recordOffer, resetOffers } from "../src/state/offers.ts";
 import { seedSettings } from "../src/state/store.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "wh-adopt-"));
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-adopt-")));
 const config = { dataFile: join(dir, "data", "liqhunter.json") };
 const settings = seedSettings();
 

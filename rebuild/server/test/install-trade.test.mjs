@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,7 +103,7 @@ test("the release archive installs, talks to a venue, and uninstalls", async (t)
   console.log(`  archive: ${archive}`);
 
   const venue = await startFakeVenue();
-  const root = mkdtempSync(join(tmpdir(), "wh-g6-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-g6-")));
   const extracted = join(root, "archive");
   const prefix = join(root, "prefix");
   mkdirSync(extracted, { recursive: true });

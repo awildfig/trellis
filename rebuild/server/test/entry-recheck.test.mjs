@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,7 +15,7 @@ const SYMBOL = "BTCUSDT";
 const T0 = 1_800_000_000_000;
 
 function fixture(t, pairMode = "manual", botId = "bot1") {
-  const root = mkdtempSync(join(tmpdir(), "wh-entry-recheck-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-entry-recheck-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dataFile = join(root, "liqhunter.json");
   const entry = {

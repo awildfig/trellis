@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,7 +18,7 @@ const stops = [20, 40, 50, 60, 75, 80, 90, 95, 99];
 const noAggregate = { biggest: null, count: 0, longUsd: 0, shortUsd: 0 };
 
 function fixture(t, initial = {}, accountDocument) {
-  const root = mkdtempSync(join(tmpdir(), "wh-liq-default-read-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-liq-default-read-")));
   const dataFile = join(root, "settings.json");
   const accountFile = join(root, "accounts.json");
   const entry = { pairMode: "manual", manualPairs: [symbol] };

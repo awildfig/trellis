@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ function fixtureAccount(id, fields = {}) {
 }
 
 test("Binance position mode through a booted server and signed loopback venue", { timeout: 30_000 }, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-position-mode-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-position-mode-")));
   const dataFile = join(root, "liqhunter.json");
   const accountFile = join(root, "accounts.json");
   const selected = fixtureAccount("selected");

@@ -15,7 +15,7 @@
  */
 
 import { deepStrictEqual } from "node:assert/strict";
-import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -259,7 +259,7 @@ const closeRow = {
   },
 };
 
-const closeRoot = mkdtempSync(join(tmpdir(), "wh-deals-"));
+const closeRoot = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-deals-")));
 const closeData = join(closeRoot, "data", "liqhunter.json");
 const closeBook = join(closeRoot, "data", "ctx", "env_futures", "positions-bot1.json");
 const closeConfig = { ...config, dataFile: closeData };

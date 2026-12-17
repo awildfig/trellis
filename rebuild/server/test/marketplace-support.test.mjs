@@ -16,7 +16,7 @@
  * cannot be dropped silently.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { routes } from "../src/http/routes/marketplace-support.ts";
@@ -54,7 +54,7 @@ function recordedDataDir() {
   return null;
 }
 
-const REFERENCE_DATA_DIR = recordedDataDir() ?? mkdtempSync(join(tmpdir(), "wh-support-"));
+const REFERENCE_DATA_DIR = recordedDataDir() ?? realpathSync.native(mkdtempSync(join(tmpdir(), "wh-support-")));
 if (!recordedDataDir()) {
   // The baseline normalised the reference's own install path to `<path>` (both
   // `reason` and `error` are text fields, and the recorder collapses paths so

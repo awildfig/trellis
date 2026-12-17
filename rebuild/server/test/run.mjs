@@ -48,7 +48,13 @@ for (const file of files) {
   console.log(`${ok ? "ok  " : "FAIL"}  ${file}`);
   if (!ok) {
     failed.push(file);
-    process.stdout.write(run.stdout.split("\n").filter((l) => /not ok|Error|error:/.test(l)).slice(0, 15).join("\n") + "\n");
+    // Each failing case with the lines that explain it, so a CI log is enough.
+    const lines = `${run.stdout}\n${run.stderr}`.split("\n");
+    const shown = [];
+    lines.forEach((line, i) => {
+      if (/^\s*not ok|^\S*Error/.test(line)) shown.push(...lines.slice(i, i + 14), "");
+    });
+    process.stdout.write(shown.slice(0, 120).join("\n") + "\n");
   }
 }
 for (const line of unavailable) console.log(`need  ${line}`);
