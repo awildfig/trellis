@@ -1,0 +1,84 @@
+/**
+ * The emergency stop for every bot, and the check of each exchange account
+ * against the deal book.
+ *
+ * Stopping all bots is one flag in the settings, `botsHalted`. While it is set
+ * no bot of any kind opens a new trade; trades already open are still looked
+ * after (their stop and target stay on the exchange) unless the person also
+ * asked to close everything, which moves every open deal to closing.
+ *
+ * The check runs at start and then every half minute while Trellis runs: it
+ * reads each connected account's open positions and lists the ones no bot's
+ * deal accounts for. Trellis never touches those; it shows them so the person
+ * can decide.
+ */
+
+import type { DealStore } from "./deal-manager.ts";
+import { dealIsOpen } from "./deal-manager.ts";
+
+export function botsHalted(settings: Record<string, any> | null | undefined): boolean {
+  return settings?.botsHalted === true;
+}
+
+export interface Unmanaged {
+  readonly ctx: string;
+  readonly symbol: string;
+  readonly side: "long" | "short";
+  readonly size: number;
+}
+
+export interface Reconciliation {
+  /** When each account was last read, by settings context. */
+  readonly checkedAt: Record<string, number>;
+  /** Positions on the exchange that no open deal accounts for. */
+  readonly unmanaged: Unmanaged[];
+  /** Accounts that could not be read on the last check, with the reason. */
+  readonly failed: Record<string, string>;
+}
+
+let latest: Reconciliation = { checkedAt: {}, unmanaged: [], failed: {} };
+
+export function lastReconciliation(): Reconciliation {
+  return latest;
+}
+
+export interface PositionReader {
+  positions(): Promise<{ symbol: string; side: "long" | "short"; size: number }[]>;
+}
+
+/** Compare each account's open positions with the open deals recorded for it. */
+export async function reconcile(
+  contexts: string[],
+  readerFor: (ctx: string) => PositionReader | null,
+  store: DealStore,
+  now: number,
+): Promise<Reconciliation> {
+  const checkedAt: Record<string, number> = { ...latest.checkedAt };
+  const failed: Record<string, string> = {};
+  const unmanaged: Unmanaged[] = latest.unmanaged.filter((row) => !contexts.includes(row.ctx));
+  const deals = store.all().filter(dealIsOpen);
+  for (const ctx of contexts) {
+    const reader = readerFor(ctx);
+    if (!reader) continue;
+    try {
+      const positions = await reader.positions();
+      checkedAt[ctx] = now;
+      for (const pos of positions) {
+        if (!(pos.size > 0)) continue;
+        const owned = deals.some((deal) => (deal.account ?? ctx) === ctx && deal.symbol === pos.symbol && deal.side === pos.side);
+        if (!owned) unmanaged.push({ ctx, symbol: pos.symbol, side: pos.side, size: pos.size });
+      }
+    } catch (error) {
+      failed[ctx] = (error as Error).message;
+      // Keep what the last good read showed for this account.
+      unmanaged.push(...latest.unmanaged.filter((row) => row.ctx === ctx));
+    }
+  }
+  latest = { checkedAt, unmanaged, failed };
+  return latest;
+}
+
+/** Tests only. */
+export function resetReconciliation(): void {
+  latest = { checkedAt: {}, unmanaged: [], failed: {} };
+}

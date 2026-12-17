@@ -80,6 +80,8 @@ export interface DealVenue {
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
   protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
+  /** Every open position on the account, for the check against the deal book. */
+  positions?(): Promise<{ symbol: string; side: "long" | "short"; size: number }[]>;
   /** The account's margin mode, or null when it cannot be read. */
   marginMode?(): Promise<"isolated" | "cross" | null>;
 }

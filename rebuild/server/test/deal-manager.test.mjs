@@ -277,6 +277,7 @@ test("the Bybit view sends plain decimal text, books each deal on its side, and 
   await v.protect({ symbol: "SOLUSDT", leg: "long", stopLoss: null, takeProfit: 101.0004 });
   assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", positionIdx: 0, stopLoss: "0", takeProfit: "101.000" });
   assert.equal((await v.position("SOLUSDT", "long")).size, 2);
+  assert.deepEqual(await v.positions(), [{ symbol: "SOLUSDT", side: "long", size: 2 }]);
   // Two-sided (hedge) mode: a short deal is the sell side, positionIdx 2.
   assert.equal((await v.position("HEDGEUSDT", "short")).size, 5);
   assert.equal((await v.position("HEDGEUSDT", "long")).size, 3);
@@ -510,4 +511,79 @@ test("an open deal is looked after only on the account it opened on", async () =
   } };
   const runs = averagingRuns(settings, store);
   assert.deepEqual([...runs.keys()], ["a:futures"]);
+});
+
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { routes as safetyRoutes } from "../src/http/routes/bot-safety.ts";
+import { lastReconciliation, reconcile, resetReconciliation } from "../src/runtime/bot-safety.ts";
+import { dealStoreFor } from "../src/runtime/deal-manager.ts";
+
+test("stopping all bots opens nothing new but still looks after open trades", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const settings = { contexts: { "env:futures": { averagingBots: {
+    "avg-1": { enabled: true, state: "running", settings: base },
+    "avg-2": { enabled: true, state: "running", settings: { ...base, symbol: "XRPUSDT" } },
+  } } } };
+  await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 0 }); // avg-1 opens; avg-2 waits (one fake pair)
+  settings.botsHalted = true;
+  ex.setMark(97.5); // averaging fills
+  const results = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 1000 });
+  assert.equal(results.get("avg-1").state, "open"); // re-protected after the fill
+  assert.ok(ex.pos.takeProfit < 101);
+  assert.equal(results.has("avg-2") && results.get("avg-2").state !== "flat", false);
+  ex.setMark(120);
+  await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 2000 });
+  const after = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 200_000 });
+  assert.equal(after.size, 0); // nothing open, nothing to do while stopped
+  assert.equal(ex.pos, null);
+});
+
+test("the account check lists positions no bot's trade accounts for", async () => {
+  resetReconciliation();
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0);
+  const reader = { positions: async () => [
+    { symbol: "SOLUSDT", side: "long", size: 2 }, // the bot's
+    { symbol: "BTCUSDT", side: "short", size: 0.01 }, // opened by hand
+  ] };
+  const r = await reconcile(["env:futures", "other:futures"], (ctx) => (ctx === "env:futures" ? reader : null), store, 5);
+  assert.deepEqual(r.unmanaged, [{ ctx: "env:futures", symbol: "BTCUSDT", side: "short", size: 0.01 }]);
+  // A failed read keeps what the last good read showed.
+  await reconcile(["env:futures"], () => ({ positions: async () => { throw new Error("timeout"); } }), store, 6);
+  assert.equal(lastReconciliation().unmanaged.length, 1);
+  assert.match(lastReconciliation().failed["env:futures"], /timeout/);
+  resetReconciliation();
+});
+
+test("Stop all bots, with close, closes every open bot trade; Resume undoes the stop", async (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-safety-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const store = dealStoreFor(dataFile);
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "env:futures" }, ex, store, 0);
+  const deps = { settings: { contexts: {} }, config: { dataFile } };
+  const call = async (method, path, body) => {
+    const route = safetyRoutes.find((r) => r.method === method && r.path === path);
+    const response = await route.handle({ url: new URL(`http://desk${path}`), body: body === undefined ? "" : JSON.stringify(body), method }, deps);
+    return { status: response.status, body: JSON.parse(response.body) };
+  };
+  let r = await call("GET", "/api/bots/safety");
+  assert.equal(r.body.halted, false);
+  assert.equal(r.body.openTrades.length, 1);
+  r = await call("POST", "/api/bots/stop-all", { close: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.halted, true);
+  assert.equal(r.body.closing, 1);
+  assert.equal(deps.settings.botsHalted, true);
+  assert.equal(store.get("avg-1").state, "closing");
+  await tickAveraging({ ...bot(), opensTrades: false, account: "env:futures" }, ex, store, 1000);
+  assert.equal(ex.pos, null);
+  r = await call("POST", "/api/bots/resume");
+  assert.equal(r.body.halted, false);
+  assert.equal(deps.settings.botsHalted, undefined);
 });
