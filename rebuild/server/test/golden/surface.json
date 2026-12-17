@@ -21,43 +21,57 @@
     {
      "hasDemo": true,
      "id": "bybit",
+     "keyNeeds": "key and secret",
      "label": "Bybit",
+     "note": "USDT perpetual contracts are the only instrument traded in this build.",
      "ready": true
     },
     {
      "hasDemo": false,
      "id": "bitunix",
+     "keyNeeds": "key and secret",
      "label": "Bitunix",
+     "note": "USDT-margined futures only, and only on the main Bitunix account.",
      "ready": false
     },
     {
-     "hasDemo": false,
+     "hasDemo": true,
      "id": "bitget",
+     "keyNeeds": "key, secret, passphrase",
      "label": "Bitget",
+     "note": "USDT futures on Classic and Unified Bitget accounts are supported here.",
      "ready": false
     },
     {
-     "hasDemo": false,
+     "hasDemo": true,
      "id": "binance",
+     "keyNeeds": "key and secret",
      "label": "Binance",
+     "note": "USDT perpetuals only; check regional availability before connecting an account.",
      "ready": false
     },
     {
      "hasDemo": false,
      "id": "aster",
+     "keyNeeds": "API wallet keys",
      "label": "Aster",
+     "note": "USDT perpetuals only, on the main Aster account.",
      "ready": false
     },
     {
      "hasDemo": false,
      "id": "weex",
+     "keyNeeds": "key, secret, passphrase",
      "label": "WEEX",
+     "note": "USDT perpetuals on the main account only.",
      "ready": false
     },
     {
-     "hasDemo": false,
+     "hasDemo": true,
      "id": "blofin",
+     "keyNeeds": "key, secret, passphrase",
      "label": "BloFin",
+     "note": "this build does not offer it, so no new BloFin account can be added.",
      "ready": false
     }
    ],
