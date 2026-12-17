@@ -389,6 +389,36 @@ describe("Stop all bots reaches grids and the Hedge bot", () => {
     assert.equal(resting[0].reduceOnly, true);
   });
 
+  test("a halt pressed while the grid waits on the exchange still stops its entries", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    bybit.state.marks.BTCUSDT = 101_000;
+    let halted = false;
+    const slow = Object.create(venue);
+    slow.rules = async (symbol) => { const rules = await venue.rules(symbol); halted = true; return rules; };
+    const record = newGridRecord(ctx, { ...spec, direction: "long" }, "", now());
+    await tickGrid(record, slow, store, later(), () => halted);
+    assert.equal(bybit.state.orders.length, 0);
+    assert.equal(bybit.state.positions["BTCUSDT|1"], undefined);
+  });
+
+  test("stopping a grid whose starting order is still unconfirmed closes what it bought", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    bybit.state.marks.BTCUSDT = 101_000;
+    const record = newGridRecord(ctx, { ...spec, direction: "long" }, "", now());
+    await tickGrid(record, venue, store, later());
+    assert.ok(bybit.state.positions["BTCUSDT|1"].size > 0);
+    // Put the grid back to before the fill was seen, then ask it to stop.
+    record.seed.done = false;
+    for (const cell of record.cells) if (record.seed.cells.includes(cell.index)) { cell.state = "ready"; cell.held = null; cell.clientId = null; }
+    stopGrid(record, store, now(), "Stop all bots closed it.");
+    await tickGrid(record, venue, store, later());
+    await tickGrid(record, venue, store, later());
+    assert.equal(record.state, "stopped");
+    assert.equal(bybit.state.positions["BTCUSDT|1"], undefined);
+  });
+
   test("the Hedge bot opens no new step while bots are stopped", async () => {
     const { venue, ctx } = await connected();
     const store = memoryStore();

@@ -85,7 +85,9 @@ async function stopAll(rc: RequestContext, deps: Deps): Promise<Response> {
     const grids = gridStoreFor(deps.config.dataFile);
     for (const grid of grids.all()) {
       if (!["starting", "running", "attention"].includes(grid.state)) continue;
-      if (!held.some((row) => row.kind === "grid" && row.botId === grid.id)) continue;
+      // Holding something, or an entry still in flight that may fill: either way it stops and closes.
+      const inFlight = (grid.seed && !grid.seed.done && !!grid.seed.clientId) || grid.cells.some((cell) => cell.state === "entering");
+      if (!inFlight && !held.some((row) => row.kind === "grid" && row.botId === grid.id)) continue;
       stopGrid(grid, grids, now, "Stop all bots closed it.");
       closing += 1;
     }

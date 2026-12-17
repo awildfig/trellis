@@ -163,7 +163,9 @@ export function planGrid(record: GridRecord, rules: LegRules, price: number): st
  * One safe step for one grid. Throws only for a read failure; an exchange
  * refusal is written on the record as a note.
  */
-export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridStore, now: number, halted = false): Promise<GridReport> {
+export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridStore, now: number, halted: boolean | (() => boolean) = false): Promise<GridReport> {
+  // Read live: Stop all bots can be pressed while this tick waits on the exchange.
+  const isHalted = typeof halted === "function" ? halted : () => halted;
   const actions: string[] = [];
   const save = () => { record.updatedAt = now; store.put(record.id, record); };
   const symbol = record.symbol;
@@ -179,7 +181,7 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
   }
 
   // Stop all bots: a grid that has not placed anything yet waits; nothing new is bought or sold.
-  if (record.state === "starting" && halted && !record.seed?.clientId) {
+  if (record.state === "starting" && isHalted() && !record.seed?.clientId) {
     record.note = "All bots are stopped. The grid starts when you resume bots.";
     save();
     return { id: record.id, state: record.state, actions };
@@ -212,6 +214,11 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
     const seed = record.seed;
     if (seed && !seed.done) {
       if (!seed.clientId) {
+        if (isHalted()) {
+          record.note = "All bots are stopped. The grid starts when you resume bots.";
+          save();
+          return { id: record.id, state: record.state, actions };
+        }
         seed.clientId = nextClientId(record);
         seed.sentAt = now;
         save();
@@ -308,7 +315,7 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
   }
 
   // Stop all bots: take down resting entry orders so nothing new fills; exits stay.
-  if (halted) {
+  if (isHalted()) {
     for (const cell of record.cells) {
       if (cell.state !== "entering" || !cell.clientId) continue;
       const order = open.get(cell.clientId);
@@ -325,7 +332,7 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
   for (const cell of record.cells) {
     if (sent >= ORDERS_PER_TICK) break;
     if (cell.state !== "ready" && cell.state !== "holding") continue;
-    if (halted && cell.state === "ready") continue;
+    if (cell.state === "ready" && isHalted()) continue;
     const entering = cell.state === "ready";
     cell.clientId = nextClientId(record);
     cell.sentAt = now;
@@ -368,6 +375,20 @@ async function stopNow(
 ): Promise<void> {
   for (const order of open.values()) {
     await venue.cancel(record.symbol, order.orderId).catch(() => undefined);
+  }
+  // A starting market order may still be in flight: what it bought is the grid's to close.
+  const seed = record.seed;
+  if (seed && !seed.done && seed.clientId) {
+    const r = await settle(venue, record.symbol, seed.clientId, seed.sentAt, now);
+    if (r.kind === "wait") { save(); return; }
+    seed.done = true;
+    if (r.kind === "filled") {
+      for (const cell of record.cells) {
+        if (!seed.cells.includes(cell.index) || cell.state !== "ready") continue;
+        cellMove(cell, "entryFilled");
+        cell.held = r.price;
+      }
+    }
   }
   // A cell's order may have filled before the cancel arrived: settle each one first.
   for (const cell of record.cells) {
@@ -474,7 +495,7 @@ export async function runGridsOnce(options: GridRunnerOptions): Promise<Map<stri
         continue;
       }
       try {
-        const report = await tickGrid(record, venue, options.store, now(), options.halted?.() ?? false);
+        const report = await tickGrid(record, venue, options.store, now(), options.halted ?? false);
         results.set(record.id, report);
         if (report.actions.length) options.log?.(`${record.id}: ${report.actions.join("; ")}`);
       } catch (error) {

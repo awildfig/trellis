@@ -132,7 +132,9 @@ async function settle(venue: LegVenue, symbol: string, clientId: string, sentAt:
  * runner logs it and tries again next round); an exchange refusal is written
  * on the record as a note.
  */
-export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted = false): Promise<HedgeReport> {
+export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted: boolean | (() => boolean) = false): Promise<HedgeReport> {
+  // Read live: Stop all bots can be pressed while this tick waits on the exchange.
+  const isHalted = typeof halted === "function" ? halted : () => halted;
   const actions: string[] = [];
   const save = () => { record.updatedAt = now; store.put(record.key, record); };
   if (record.state === "off") return { key: record.key, state: record.state, actions };
@@ -239,7 +241,7 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       break;
     } else if (intent.do === "open") {
       // Stop all bots: no new hedge step. Steps already open keep their stops.
-      if (halted) {
+      if (isHalted()) {
         record.note = "All bots are stopped, so no new hedge step opens until you resume bots.";
         save();
         continue;
@@ -481,7 +483,7 @@ export async function runHedgesOnce(options: HedgeRunnerOptions): Promise<Map<st
         continue;
       }
       try {
-        const report = await tickHedge(record, options.configFor(ctx), venue, options.store, now(), options.halted?.() ?? false);
+        const report = await tickHedge(record, options.configFor(ctx), venue, options.store, now(), options.halted ?? false);
         results.set(record.key, report);
         if (report.actions.length) options.log?.(`${record.key}: ${report.actions.join("; ")}`);
       } catch (error) {

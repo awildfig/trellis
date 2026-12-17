@@ -697,10 +697,17 @@ test("Stop all bots closes grids' and hedges' holdings, and the account check co
   assert.equal(owns(ctx, "XRPUSDT", "long"), false, "the trade the hedge protects is not the hedge's");
   assert.equal(owns("env:other", "ETHUSDT", "long"), false);
 
+  // A grid whose starting market order is sent but not yet confirmed holds nothing on paper.
+  const seeding = newGridRecord(ctx, { symbol: "ADAUSDT", lower: 1, upper: 2, levels: 3, spacing: "arithmetic", direction: "long", orderQuote: 10, leverage: 3, stopPct: 0 }, "", 0);
+  seeding.cells = [{ index: 0, kind: "long", entry: 1, exit: 1.5, qty: 3, state: "ready", clientId: null, orderId: null, sentAt: null, held: null, trips: 0, profit: 0, failures: 0 }];
+  seeding.seed = { clientId: "tg-x-1", leg: "long", qty: 3, cells: [0], sentAt: 0, done: false };
+  gridStoreFor(dataFile).put(seeding.id, seeding);
+
   const deps = { settings: { contexts: { [ctx]: {} } }, config: { dataFile } };
   const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
   const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);
-  assert.equal(res.closing, 2);
+  assert.equal(res.closing, 3);
+  assert.equal(gridStoreFor(dataFile).get(seeding.id).state, "stopping");
   assert.equal(res.notClosed, 0);
   assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.side, row.closable]).sort(),
     [["grid", "ETHUSDT", "long", true], ["hedge-attach", "XRPUSDT", "short", true]]);
