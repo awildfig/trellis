@@ -1,0 +1,513 @@
+/**
+ * The deal manager against a small fake exchange: one-way USDT perpetual,
+ * market orders fill at the mark, limit orders fill when the mark crosses
+ * them, the stop and target sit on the position and fire at the mark.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { closeDeal, memoryDealStore, orderId, tickAveraging } from "../src/runtime/deal-manager.ts";
+import { averagingRuns } from "../src/runtime/bot-runner.ts";
+
+class FakeExchange {
+  constructor({ equity = 1000, mark = 100 } = {}) {
+    this.equity = equity;
+    this.mark = mark;
+    this.pos = null; // { side, size, avgPrice, stopLoss, takeProfit }
+    this.orders = new Map(); // clientId -> order
+    this.leverage = null;
+    this.sent = [];
+    this.loseNextAnswer = false;
+    this.refuseProtect = false;
+    this.seq = 0;
+  }
+  async rules() { return { qtyStep: 0.01, priceStep: 0.01, minQty: 0.01, minNotional: 5 }; }
+  async price() { return this.mark; }
+  async balance() {
+    const used = this.pos ? (this.pos.size * this.pos.avgPrice) / (this.leverage || 1) : 0;
+    const resting = [...this.orders.values()].filter((o) => o.status === "resting" && !o.reduceOnly)
+      .reduce((sum, o) => sum + (o.qty * o.price) / (this.leverage || 1), 0);
+    return { equity: this.equity, available: this.equity - used - resting };
+  }
+  async setLeverage(_symbol, leverage) { this.leverage = leverage; }
+  async position() { return this.pos ? { ...this.pos } : null; }
+  async openOrders() {
+    return [...this.orders.values()].filter((o) => o.status === "resting")
+      .map((o) => ({ orderId: o.orderId, clientId: o.clientId, side: o.side, price: o.price, qty: o.qty, reduceOnly: !!o.reduceOnly }));
+  }
+  async place(order) {
+    if (this.orders.has(order.clientId)) throw new Error("duplicate order id");
+    const o = { ...order, orderId: `o${++this.seq}`, status: "resting", filledQty: 0, avgPrice: 0 };
+    this.orders.set(order.clientId, o);
+    this.sent.push(order);
+    if (order.type === "market") this.fill(o, this.mark);
+    if (this.loseNextAnswer) { this.loseNextAnswer = false; const e = new Error("timed out"); e.kind = "ambiguous"; throw e; }
+    return { orderId: o.orderId };
+  }
+  async lookup(_symbol, clientId) {
+    const o = this.orders.get(clientId);
+    return o ? { orderId: o.orderId, status: o.status, filledQty: o.filledQty, avgPrice: o.avgPrice } : null;
+  }
+  async cancel(_symbol, id) { for (const o of this.orders.values()) if (o.orderId === id && o.status === "resting") o.status = "gone"; }
+  async protect({ stopLoss, takeProfit }) {
+    if (this.refuseProtect) throw new Error("stop refused");
+    if (!this.pos) throw new Error("no position");
+    if (stopLoss !== undefined) this.pos.stopLoss = stopLoss;
+    if (takeProfit !== undefined) this.pos.takeProfit = takeProfit;
+  }
+  fill(o, price) {
+    o.status = "filled"; o.filledQty = o.qty; o.avgPrice = price;
+    const side = o.side === "buy" ? "long" : "short";
+    if (o.reduceOnly || (this.pos && this.pos.side !== side)) { this.closeAt(price); return; }
+    if (!this.pos) this.pos = { side, size: 0, avgPrice: 0, stopLoss: null, takeProfit: null };
+    const size = this.pos.size + o.qty;
+    this.pos.avgPrice = (this.pos.avgPrice * this.pos.size + price * o.qty) / size;
+    this.pos.size = Number(size.toFixed(8));
+  }
+  closeAt(price) {
+    if (!this.pos) return;
+    const sign = this.pos.side === "long" ? 1 : -1;
+    this.equity += sign * this.pos.size * (price - this.pos.avgPrice);
+    this.pos = null;
+  }
+  /** Move the mark: rests fill, then the stop and target fire. */
+  setMark(price) {
+    this.mark = price;
+    for (const o of this.orders.values()) {
+      if (o.status !== "resting" || o.type !== "limit") continue;
+      if (o.side === "buy" ? price <= o.price : price >= o.price) this.fill(o, o.price);
+    }
+    if (this.pos) {
+      const long = this.pos.side === "long";
+      if (this.pos.stopLoss !== null && (long ? price <= this.pos.stopLoss : price >= this.pos.stopLoss)) this.closeAt(this.pos.stopLoss);
+      else if (this.pos.takeProfit !== null && (long ? price >= this.pos.takeProfit : price <= this.pos.takeProfit)) this.closeAt(this.pos.takeProfit);
+    }
+  }
+}
+
+const base = { ...STARTERS[0].settings, symbol: "SOLUSDT", category: "linear", side: "long", marginMode: "isolated", leverage: 2,
+  firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
+  tpPct: 1, trailingTpPct: 0, stopPct: 10, stopType: "market", stopLimitPct: 0, cooldownSec: 60, maxTrades: 0 };
+const bot = (over = {}) => ({ id: "avg-1", settings: { ...base, ...over }, opensTrades: true });
+
+test("opens, protects at once, rests the next order, averages and re-protects, takes profit, rests", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let t = 0;
+  let r = await tickAveraging(bot(), ex, store, t);
+  assert.equal(r.state, "open", JSON.stringify(r));
+  assert.equal(ex.leverage, 2);
+  assert.equal(ex.pos.size, 2); // 10% of 1000 at 2x = 200 USDT at 100
+  assert.equal(ex.pos.stopLoss, 90);
+  assert.equal(ex.pos.takeProfit, 101);
+  assert.deepEqual((await ex.openOrders()).map((o) => [o.price, o.qty]), [[98, 2.04]]);
+
+  ex.setMark(97.5); // averaging order fills at 98
+  r = await tickAveraging(bot(), ex, store, (t += 1000));
+  assert.equal(r.state, "open");
+  const avg = ex.pos.avgPrice;
+  assert.ok(avg < 99.1 && avg > 98.9, String(avg));
+  assert.equal(ex.pos.takeProfit, Number((avg * 1.01).toFixed(2)));
+  assert.deepEqual((await ex.openOrders()).map((o) => o.price), [96]);
+
+  ex.setMark(100.5); // target fires on the exchange
+  r = await tickAveraging(bot(), ex, store, (t += 1000));
+  assert.equal(r.state, "cooldown");
+  assert.deepEqual(await ex.openOrders(), []);
+  assert.ok(ex.equity > 1000);
+
+  r = await tickAveraging(bot(), ex, store, (t += 1000));
+  assert.equal(r.state, "cooldown");
+  r = await tickAveraging(bot(), ex, store, (t += 60_000));
+  assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").seq, 2);
+});
+
+test("a lost answer is looked up by its id and never sent twice", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  ex.loseNextAnswer = true;
+  let r = await tickAveraging(bot(), ex, store, 0);
+  assert.equal(r.state, "open");
+  assert.equal(ex.sent.filter((o) => o.type === "market").length, 1);
+  // A restart: a fresh store read from the same records finds the same orders.
+  r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(ex.sent.length, 2); // entry and one averaging order, nothing doubled
+});
+
+test("after a crash between journal and send, the deal is settled from the exchange", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  // The record says "entering"; the exchange never got the order.
+  store.put({ botId: "avg-1", seq: 1, state: "entering", symbol: "SOLUSDT", side: "long", cycleBalance: 1000, firstPrice: 0, filled: 0,
+    pending: {}, trailPeak: null, entryArmed: false, entryExtreme: null, protectFailures: 0, nextAllowed: 0, doneTrades: 0,
+    startedAt: 0, updatedAt: 0, note: null, history: [] });
+  let r = await tickAveraging(bot(), ex, store, 5000);
+  assert.equal(r.state, "entering"); // waits for a late answer first
+  r = await tickAveraging(bot(), ex, store, 40_000);
+  assert.equal(r.state, "flat");
+  assert.equal(ex.sent.length, 0);
+});
+
+test("a position the bot did not open is left alone", async () => {
+  const ex = new FakeExchange();
+  ex.pos = { side: "long", size: 1, avgPrice: 100, stopLoss: null, takeProfit: null };
+  const r = await tickAveraging(bot(), ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /not opened by this bot/);
+  assert.equal(ex.sent.length, 0);
+});
+
+test("a stop that cannot be placed closes the trade", async () => {
+  const ex = new FakeExchange();
+  ex.refuseProtect = true;
+  const store = memoryDealStore();
+  let r;
+  for (let i = 0; i < 3; i++) r = await tickAveraging(bot(), ex, store, i * 1000);
+  assert.equal(r.state, "closing");
+  r = await tickAveraging(bot(), ex, store, 4000);
+  assert.equal(ex.pos, null);
+  r = await tickAveraging(bot(), ex, store, 5000);
+  assert.equal(r.state, "cooldown");
+});
+
+test("trailing target follows the price and closes on the pull-back", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const b = bot({ trailingTpPct: 0.5, orders: 1 });
+  await tickAveraging(b, ex, store, 0);
+  assert.equal(ex.pos.takeProfit, null);
+  ex.setMark(101.2);
+  let r = await tickAveraging(b, ex, store, 1000);
+  assert.equal(r.state, "trailing");
+  ex.setMark(103);
+  r = await tickAveraging(b, ex, store, 2000);
+  assert.equal(r.state, "trailing");
+  ex.setMark(102.4); // more than 0.5% below 103
+  r = await tickAveraging(b, ex, store, 3000);
+  assert.equal(ex.pos, null);
+  r = await tickAveraging(b, ex, store, 4000);
+  assert.equal(r.state, "cooldown");
+});
+
+test("a paused bot opens nothing new but still looks after its open trade", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  ex.setMark(97.5);
+  const r = await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.ok(ex.pos.takeProfit < 101);
+  ex.setMark(102);
+  await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 2000);
+  const after = await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 120_000);
+  assert.equal(after.state, "flat");
+  assert.equal(ex.pos, null);
+});
+
+test("Stop closes an open deal at the market", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal(await closeDeal("avg-1", store, 1000), true);
+  await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 1000);
+  assert.equal(ex.pos, null);
+  const r = await tickAveraging({ ...bot(), opensTrades: false }, ex, store, 2000);
+  assert.equal(r.state, "cooldown");
+  assert.deepEqual(await ex.openOrders(), []);
+});
+
+test("order ids fit the exchange's limit", () => {
+  const id = orderId("avg-0123456789abcdef", 123456, "a49");
+  assert.ok(id.length <= 36, id);
+  assert.match(id, /^[A-Za-z0-9-]+$/);
+});
+
+import { runOnce } from "../src/runtime/bot-runner.ts";
+import { bybitDealVenue } from "../src/runtime/bybit-deal-venue.ts";
+
+test("the runner ticks running bots and looks after open deals of paused ones", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const settings = { contexts: { "env:futures": { averagingBots: {
+    "avg-1": { name: "On", enabled: true, state: "running", settings: base },
+    "avg-2": { name: "Off", enabled: false, state: "off", settings: { ...base, symbol: "XRPUSDT" } },
+  } } } };
+  let results = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 0 });
+  assert.deepEqual([...results.keys()], ["avg-1"]);
+  assert.equal(results.get("avg-1").state, "open");
+  settings.contexts["env:futures"].averagingBots["avg-1"].enabled = false;
+  settings.contexts["env:futures"].averagingBots["avg-1"].state = "paused";
+  results = await runOnce({ settings: () => settings, venueFor: () => ex, store, now: () => 1000 });
+  assert.equal(results.get("avg-1").state, "open"); // still looked after
+  results = await runOnce({ settings: () => settings, venueFor: () => null, store, now: () => 2000 });
+  assert.match(results.get("avg-1").error, /no exchange key/);
+});
+
+test("the Bybit view sends plain decimal text, books each deal on its side, and removes a stop with 0", async () => {
+  const calls = [];
+  const fake = {
+    async marketRules() { return { qtyStep: 0.1, priceStep: 0.001, minQty: 0.1, minNotional: 5 }; },
+    async wallet() { return { equity: 900, available: 800, usdt: { equity: 1000, walletBalance: 1000 } }; },
+    async setLeverage(...a) { calls.push(["lev", ...a]); },
+    async openPositions(symbol) {
+      return symbol === "HEDGEUSDT"
+        ? [{ symbol, side: "long", positionIdx: 1, size: 3, avgPrice: 10, markPrice: 10, stopLoss: 9, takeProfit: null },
+           { symbol, side: "short", positionIdx: 2, size: 5, avgPrice: 11, markPrice: 10, stopLoss: 12, takeProfit: null }]
+        : [{ symbol: "SOLUSDT", side: "long", positionIdx: 0, size: 2, avgPrice: 100, markPrice: 101, stopLoss: null, takeProfit: 101 }];
+    },
+    async openOrders() { return [
+      { orderId: "1", orderLinkId: "tr-x-1-a1", side: "buy", price: 98, qty: 2, reduceOnly: false, stopOrderType: "" },
+      { orderId: "2", orderLinkId: "", side: "sell", price: null, qty: 2, reduceOnly: true, stopOrderType: "TakeProfit" },
+    ]; },
+    async createOrder(r) { calls.push(["order", r]); return { orderId: "9" }; },
+    async getOrderByClientId() { return { orderId: "9", state: { status: "partial", filledBase: 1, avgPrice: 99 } }; },
+    async cancelOrder(...a) { calls.push(["cancel", ...a]); },
+    async setTradingStop(r) { calls.push(["stop", r]); },
+    async symbolPositionMode(symbol) { return symbol === "HEDGEUSDT" ? "hedge" : "one-way"; },
+    async marginMode() { return "REGULAR_MARGIN"; },
+  };
+  const v = bybitDealVenue(fake, async () => null);
+  assert.deepEqual(await v.balance(), { equity: 1000, available: 800 });
+  assert.equal(await v.price("SOLUSDT"), 101);
+  assert.equal((await v.openOrders("SOLUSDT")).length, 1);
+  await v.place({ symbol: "SOLUSDT", leg: "long", side: "buy", type: "limit", qty: 2.04, price: 97.99999, clientId: "tr-x-1-a2" });
+  assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", side: "buy", type: "limit", qty: "2.0", price: "98.000", positionIdx: 0, orderLinkId: "tr-x-1-a2" });
+  await v.protect({ symbol: "SOLUSDT", leg: "long", stopLoss: null, takeProfit: 101.0004 });
+  assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", positionIdx: 0, stopLoss: "0", takeProfit: "101.000" });
+  assert.equal((await v.position("SOLUSDT", "long")).size, 2);
+  // Two-sided (hedge) mode: a short deal is the sell side, positionIdx 2.
+  assert.equal((await v.position("HEDGEUSDT", "short")).size, 5);
+  assert.equal((await v.position("HEDGEUSDT", "long")).size, 3);
+  await v.place({ symbol: "HEDGEUSDT", leg: "short", side: "buy", type: "market", qty: 5, clientId: "tr-x-1-x1", reduceOnly: true });
+  assert.equal(calls.at(-1)[1].positionIdx, 2);
+  await v.protect({ symbol: "HEDGEUSDT", leg: "long", stopLoss: 9 });
+  assert.deepEqual(calls.at(-1)[1], { symbol: "HEDGEUSDT", positionIdx: 1, stopLoss: "9.000" });
+  assert.equal((await v.lookup("SOLUSDT", "tr-x-1-e")).status, "partial");
+  assert.equal(await v.marginMode(), "cross");
+  // Isolated margin: Bybit leaves the account-wide available balance empty.
+  fake.wallet = async () => ({ equity: null, available: null, usdt: { equity: 1000, walletBalance: 950, positionIM: 100, orderIM: 50, locked: 0 } });
+  assert.deepEqual(await v.balance(), { equity: 1000, available: 800 });
+});
+
+test("the trade ends only once its resting orders are really gone", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 1);
+  const cancel = ex.cancel.bind(ex);
+  ex.cancel = async () => { throw new Error("exchange busy"); };
+  ex.setMark(120); // target fires; the averaging order is still resting
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.match(r.note, /could not be cancelled/);
+  ex.cancel = cancel;
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "cooldown");
+  assert.deepEqual(await ex.openOrders(), []);
+});
+
+test("a close that only partly fills is followed by a new close with its own id", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const place = ex.place.bind(ex);
+  let halve = true;
+  ex.place = async (order) => {
+    if (order.reduceOnly && halve) {
+      halve = false;
+      ex.sent.push(order);
+      const o = { ...order, orderId: `o${++ex.seq}`, status: "cancelled", filledQty: ex.pos.size / 2, avgPrice: ex.mark };
+      ex.orders.set(order.clientId, o);
+      ex.pos.size = ex.pos.size / 2;
+      return { orderId: o.orderId };
+    }
+    return place(order);
+  };
+  closeDeal("avg-1", store, 500);
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "closing");
+  assert.ok(ex.pos && ex.pos.size === 1);
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(ex.pos, null);
+  const closes = ex.sent.filter((o) => o.reduceOnly).map((o) => o.clientId);
+  assert.equal(closes.length, 2);
+  assert.notEqual(closes[0], closes[1]);
+  r = await tickAveraging(bot(), ex, store, 3000);
+  assert.equal(r.state, "cooldown");
+});
+
+test("changing the direction in settings does not flip an open trade", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal(ex.pos.side, "long");
+  let r = await tickAveraging(bot({ side: "short" }), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.equal(ex.pos.side, "long");
+  assert.equal(ex.pos.stopLoss, 90); // still below the entry, as for a long
+  assert.ok((await ex.openOrders()).every((o) => o.side === "buy"));
+  ex.setMark(120);
+  r = await tickAveraging(bot({ side: "short" }), ex, store, 2000);
+  assert.equal(r.state, "cooldown");
+  r = await tickAveraging(bot({ side: "short" }), ex, store, 70_000);
+  assert.equal(ex.pos.side, "short"); // the next trade follows the new setting
+});
+
+test("a second bot on the same pair waits while the first one's entry is still pending", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  const place = ex.place.bind(ex);
+  ex.place = async (order) => { // the entry is accepted but not filled yet
+    const o = { ...order, orderId: `o${++ex.seq}`, status: "resting", filledQty: 0, avgPrice: 0 };
+    ex.orders.set(order.clientId, o); ex.sent.push(order);
+    return { orderId: o.orderId };
+  };
+  let r = await tickAveraging(bot(), ex, store, 0);
+  assert.equal(r.state, "entering");
+  r = await tickAveraging({ ...bot(), id: "avg-2" }, ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Another bot/);
+  assert.equal(ex.sent.length, 1);
+  // A bot on another account is not held up.
+  ex.place = place;
+  r = await tickAveraging({ ...bot(), id: "avg-3", account: "other" }, ex, store, 0);
+  assert.notEqual(r.state, "flat");
+});
+
+test("a partly filled averaging order that is then cancelled counts as taken", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const [rest] = await ex.openOrders();
+  const o = ex.orders.get(rest.clientId);
+  o.status = "gone"; o.filledQty = 1; o.avgPrice = 98; // half filled, rest cancelled
+  ex.pos.avgPrice = (ex.pos.avgPrice * ex.pos.size + 98) / (ex.pos.size + 1); ex.pos.size += 1;
+  ex.mark = 98;
+  const r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").filled, 2);
+  assert.deepEqual((await ex.openOrders()).map((x) => x.price), [96]); // the next level, a fresh id
+});
+
+test("a pair changed during the rest is used for the next trade", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  ex.setMark(120);
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "cooldown");
+  r = await tickAveraging(bot({ symbol: "XRPUSDT" }), ex, store, 70_000);
+  assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").symbol, "XRPUSDT");
+  assert.equal(ex.sent.at(-2).symbol, "XRPUSDT");
+});
+
+test("a bot set to isolated margin does not trade on a cross-margin account", async () => {
+  const ex = new FakeExchange();
+  ex.marginMode = async () => "cross";
+  const store = memoryDealStore();
+  let r = await tickAveraging(bot(), ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /cross margin.*isolated/);
+  assert.equal(ex.sent.length, 0);
+  ex.marginMode = async () => null;
+  r = await tickAveraging(bot(), ex, store, 1000);
+  assert.match(r.note, /could not be read/);
+  ex.marginMode = async () => "isolated";
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "open");
+});
+
+test("a bot paused or deleted while a round waits on the exchange sends no entry", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let alive = true;
+  const rules = ex.rules.bind(ex);
+  ex.rules = async (s) => { alive = false; return rules(s); }; // deleted while this read was in flight
+  const r = await tickAveraging({ ...bot(), stillOpens: () => alive }, ex, store, 0);
+  assert.equal(r.state, "flat");
+  assert.equal(ex.sent.length, 0);
+  assert.equal(store.get("avg-1")?.seq ?? 0, 0);
+});
+
+test("an averaging order that fills while the trade's leftovers are cancelled keeps the trade going", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  ex.setMark(120); // target fires
+  const cancel = ex.cancel.bind(ex);
+  ex.cancel = async (sym, id) => { // the averaging order fills just before the cancel lands
+    for (const o of ex.orders.values()) if (o.orderId === id && o.status === "resting") ex.fill(o, o.price);
+    return cancel(sym, id);
+  };
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.notEqual(r.state, "cooldown");
+  assert.ok(ex.pos && ex.pos.size > 0);
+  ex.cancel = cancel;
+  ex.mark = 98; // back near the new entry, so the trade is protected rather than closed
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "open");
+  assert.ok(ex.pos.stopLoss !== null && ex.pos.takeProfit !== null);
+});
+
+test("an averaging order cancelled unfilled comes back under a new id", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const [first] = await ex.openOrders();
+  ex.orders.get(first.clientId).status = "gone"; // cancelled on the exchange, nothing filled
+  await tickAveraging(bot(), ex, store, 1000);
+  const [again] = await ex.openOrders();
+  assert.ok(again, "the level is placed again");
+  assert.equal(again.price, first.price);
+  assert.notEqual(again.clientId, first.clientId);
+  assert.ok(again.clientId.length <= 36);
+});
+
+test("a target the price already passed closes the trade instead of placing a refused trigger", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // in at 100, next order at 98
+  ex.setMark(97.9); // fills at 98: average ~99, new target ~99.99
+  ex.pos.takeProfit = 101; // the old target is still on the exchange
+  ex.mark = 100.5; // the price ran past the new target before the next round
+  ex.protect = async () => { throw new Error("TakeProfit price must be higher than the last price"); };
+  const r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(ex.pos, null);
+  assert.ok(ex.sent.some((o) => o.reduceOnly));
+  assert.ok(["closing", "cooldown"].includes(r.state), r.state);
+});
+
+test("a level we cancel stays pending until the exchange confirms it left the book", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot({ activeOrders: 2 }), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 2);
+  ex.cancel = async () => {}; // accepted, not yet done
+  await tickAveraging(bot({ activeOrders: 1 }), ex, store, 1000);
+  await tickAveraging(bot({ activeOrders: 2 }), ex, store, 2000);
+  const prices = (await ex.openOrders()).map((o) => o.price);
+  assert.deepEqual(prices, [98, 96]); // never two orders at one level
+});
+
+test("a stop-limit stop is not traded as a market stop", async () => {
+  const ex = new FakeExchange();
+  const r = await tickAveraging(bot({ stopType: "limit", stopLimitPct: 1 }), ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Stop-limit/);
+  assert.equal(ex.sent.length, 0);
+});
+
+test("an open deal is looked after only on the account it opened on", async () => {
+  const store = memoryDealStore();
+  const ex = new FakeExchange();
+  await tickAveraging({ ...bot(), account: "a:futures" }, ex, store, 0);
+  const settings = { contexts: {
+    "a:futures": { averagingBots: { "avg-1": { enabled: true, settings: base } } },
+    "b:futures": { averagingBots: { "avg-1": { enabled: true, settings: base } } },
+  } };
+  const runs = averagingRuns(settings, store);
+  assert.deepEqual([...runs.keys()], ["a:futures"]);
+});

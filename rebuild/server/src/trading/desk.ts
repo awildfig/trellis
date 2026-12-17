@@ -19,6 +19,8 @@
  * the path it took, and only the listed moves are allowed.
  */
 
+import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
+import type { DealVenue } from "../runtime/deal-manager.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -394,6 +396,8 @@ export class TradingDesk {
       const context: Settings = template ? structuredClone(template) : {};
       // A new account never inherits a running bot.
       for (const slot of Object.values(context.botSlots ?? {}) as Settings[]) slot.enabled = false;
+      // Averaging bots belong to the account they were made on (their ids key their deals).
+      delete context.averagingBots;
       settings.contexts[ctx] = context;
     }
     saveSettings(this.dataFile, settings);
@@ -485,6 +489,22 @@ export class TradingDesk {
     const venue = this.newVenue(kind, credentials.apiKey, credentials.apiSecret);
     this.venues.set(accountId, { binding, venue });
     return { row, kind, venue };
+  }
+
+  /**
+   * The deal manager's view of a market's Bybit account, or null when the
+   * market has no usable Bybit key. Orders go through the same `BybitVenue`
+   * as manual trading, so every one carries the broker id.
+   */
+  botVenue(ctx: string): DealVenue | null {
+    let found;
+    try {
+      found = this.account(ctx);
+    } catch {
+      return null;
+    }
+    const { kind, venue } = found;
+    return bybitDealVenue(venue, async (symbol) => (await this.market(kind).ticker(symbol))?.mark ?? null);
   }
 
   /* --------------------------------------------------------- live reads */

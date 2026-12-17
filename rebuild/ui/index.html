@@ -2806,8 +2806,15 @@ async function renderAveraging(root, g, id) {
   }, { kind: "danger", sm: true });
   const stateBadge = me.state === "running" ? badge("Running", "good") : me.state === "attention" ? badge("Waiting for you", "bad") : badge(me.stateWords.replace(/^./, (c) => c.toUpperCase()), "mute");
   const asBot = { id, name: me.name, type: "averaging", enabled: me.enabled, running: me.state === "running" };
+  // The trade the bot has on the exchange now, in words.
+  const deal = me.deal;
+  const dealLine = deal ? h("p.okline", null,
+    badge(deal.open ? "Trade open" : "No trade open", deal.open ? "good" : "mute"),
+    h("span", { text: `Trade ${deal.number}: ${deal.words}${deal.open ? `, ${deal.ordersFilled} of ${me.settings.orders} orders filled` : ""}. ${deal.trades} closed so far.` }),
+    deal.note ? h("span.k", { text: " " + deal.note }) : null) : null;
   const controls = card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("averaging"), "mute"), stateBadge) },
     W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
+    dealLine,
     h("div.actions", null,
       button(me.enabled ? "Pause" : "Switch on", toggle, { kind: me.enabled ? "ghost" : "primary", sm: true }),
       me.actions.includes("delete") ? del : null,
