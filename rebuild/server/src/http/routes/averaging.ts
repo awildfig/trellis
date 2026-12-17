@@ -99,7 +99,7 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
   const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
   list.push(!runnerActive
     ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
-        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when CURRENTS_BOTS=0)." }
+        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start Trellis normally (bots are only off when TRELLIS_BOTS=0)." }
     : account && keys && !venue
     ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
         detail: "Bots can trade on Bybit accounts so far. This account's exchange is not ready for bots yet." }

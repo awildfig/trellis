@@ -193,9 +193,9 @@ const tickSource = tickSignalFile
 /**
  * The bot runner: looks after averaging bots' deals on the exchange. On by
  * default so a bot that was switched on keeps trading after a restart, and an
- * open deal is always looked after. `CURRENTS_BOTS=0` turns it off.
+ * open deal is always looked after. `TRELLIS_BOTS=0` turns it off.
  */
-const stopBots = (process.env.CURRENTS_BOTS ?? "").trim() === "0"
+const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
   ? null
   : startBotRunner({
       settings: () => deps.settings,
