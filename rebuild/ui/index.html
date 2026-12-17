@@ -477,10 +477,13 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 /* After a read of the same screen (Reload, Read again, an action), a row that was not
    there before (a table row or a trade in a feed) eases down 6px with a sky tint, and rows that moved glide from where
    they were (changeCues). A first open never animates. */
-:is(tbody tr,.feed li).fresh{position:relative;isolation:isolate;animation:row-in var(--m-long) var(--ease-enter) backwards}
-:is(tbody tr,.feed li).fresh::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;pointer-events:none;background:var(--sky-pale);animation:tint var(--m-event) ease var(--m-long) backwards}
-tbody tr.fresh>td{background:transparent}
-@media (max-width:600px){tbody tr.fresh::before{content:""}}
+/* A table row gets its tint on its cells: a ::before on a <tr> becomes a phantom cell in
+   Chromium and pushes the row's cells one column right. */
+:is(tbody tr,.feed li).fresh{animation:row-in var(--m-long) var(--ease-enter) backwards}
+tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards}
+.feed li.fresh{position:relative;isolation:isolate}
+.feed li.fresh::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;pointer-events:none;background:var(--sky-pale);animation:tint var(--m-event) ease var(--m-long) backwards}
+@keyframes row-tint{0%,30%{background-color:var(--sky-pale)}100%{background-color:transparent}}
 @keyframes row-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 /* Working: a button that is waiting on the desk shows a sky line running along its foot,
@@ -1827,14 +1830,22 @@ async function route() {
   const before = again ? snapshotView(view) : null;
   const scrollY = window.scrollY;
   view.dataset.shown = location.hash;
-  view.replaceChildren(loading(`Opening ${item.title.toLowerCase().replace(/\bp&l\b/g, "P&L")}…`));
+  // A first open shows the loading line; a read again keeps the old screen up and
+  // draws the new one off the page, then swaps it in whole, so nothing flashes or draws empty.
+  const target = again ? document.createElement("div") : view;
+  if (!again) view.replaceChildren(loading(`Opening ${item.title.toLowerCase().replace(/\bp&l\b/g, "P&L")}…`));
   if (!available(item)) {
     view.replaceChildren(card({ title: item.title, sub: "This part of the desk is not finished yet, so it is switched off in this version. It will appear in the menu when it is ready." },
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/dashboard", text: "Back to the dashboard" }))));
     return;
   }
   try {
-    await item.render(view, gateway, parts);
+    await item.render(target, gateway, parts);
+    if (target !== view) {
+      // Another screen was opened while this one read: leave that one alone.
+      if (view.dataset.shown !== location.hash || parsedHash()[0] !== parts[0]) return;
+      view.replaceChildren(...target.childNodes);
+    }
     markFocalCard();
     if (before) {
       // The same screen read again keeps its place, and cues what changed instead of settling in.
