@@ -7,6 +7,7 @@
  * client.
  */
 
+import { ownerOf } from "./state/desk-book.ts";
 import { averagingPairTaken, botsHalted, otherBotsOwn } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -112,6 +113,7 @@ const trading = new TradingDesk({
   accounts,
   settings: loaded.settings,
   dataFile: config.dataFile,
+  ownerOf: (ctx, symbol, side) => ownerOf(config.dataFile, loaded.settings as any, ctx, symbol, side),
   ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}),
 });
 /**

@@ -116,9 +116,14 @@ test("opens, protects at once, rests the next order, averages and re-protects, t
   assert.equal(r.state, "cooldown");
   assert.deepEqual(await ex.openOrders(), []);
   assert.ok(ex.equity > 1000);
+  // The finished trade is kept on the record; its result arrives once the exchange has booked it.
+  let trades = store.get("avg-1").trades;
+  assert.deepEqual(trades.map((x) => [x.seq, x.symbol, x.side, x.orders, x.pnl]), [[1, "SOLUSDT", "long", 2, null]]);
+  ex.closedResult = async (symbol, side, since) => (symbol === "SOLUSDT" && side === "long" && since === trades[0].openedAt ? 6.1 : null);
 
   r = await tickAveraging(bot(), ex, store, (t += 1000));
   assert.equal(r.state, "cooldown");
+  assert.equal(store.get("avg-1").trades[0].pnl, 6.1);
   r = await tickAveraging(bot(), ex, store, (t += 60_000));
   assert.equal(r.state, "open");
   assert.equal(store.get("avg-1").seq, 2);

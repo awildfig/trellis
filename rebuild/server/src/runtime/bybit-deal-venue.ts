@@ -104,6 +104,11 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         .filter((p) => p.size > 0)
         .map((p) => ({ symbol: p.symbol, side: p.side, size: p.size }));
     },
+    async closedResult(symbol, side, since) {
+      const rows = (await venue.closedPnl({ symbol, startTime: Math.max(0, Math.floor(since) - 1000) }))
+        .filter((row) => row.side === side && row.pnl !== null);
+      return rows.length ? rows.reduce((sum, row) => sum + (row.pnl ?? 0), 0) : null;
+    },
     async marginMode() {
       const mode = await venue.marginMode();
       if (!mode) return null;
