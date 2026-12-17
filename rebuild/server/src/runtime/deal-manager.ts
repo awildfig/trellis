@@ -211,6 +211,8 @@ export interface AveragingBotRun {
    * deleted while this round was waiting on the exchange.
    */
   readonly stillOpens?: () => boolean;
+  /** True when another kind of bot (a grid, a hedge bot) owns this pair on this account. */
+  readonly pairTaken?: (symbol: string) => boolean;
 }
 
 /* ------------------------------------------------------------- the tick */
@@ -264,7 +266,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
     const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)
       && other.symbol === sym && (other.account ?? "") === (bot.account ?? ""));
-    if (holder) return done(`Another bot has a trade open on ${sym}, so this one waits for it to finish.`);
+    if (holder || bot.pairTaken?.(sym)) return done(`Another bot is trading ${sym} on this account, so this one waits for it to finish.`);
     const pos = await venue.position(sym, rec.side);
     if (pos && pos.size > 0) return done(`A ${pos.side} position on ${sym} is already open and was not opened by this bot, so it waits.`);
     const balance = await venue.balance();

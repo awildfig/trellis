@@ -24,13 +24,21 @@ export interface RunnerOptions {
   readonly venueFor: (ctx: string) => DealVenue | null;
   readonly store: DealStore;
   readonly now?: () => number;
+  /**
+   * True when something other than an averaging bot (a grid, a hedge bot) owns
+   * this pair on this account, so no averaging deal opens there.
+   */
+  readonly pairTaken?: (ctx: string, symbol: string) => boolean;
   /** How often to check every account against the deal book; the first check is at start. */
   readonly reconcileMs?: number;
   readonly log?: (line: string) => void;
 }
 
 /** The bots to tick this round, per market. */
-export function averagingRuns(settings: Record<string, any>, store: DealStore, current: () => Record<string, any> = () => settings): Map<string, AveragingBotRun[]> {
+export function averagingRuns(
+  settings: Record<string, any>, store: DealStore, current: () => Record<string, any> = () => settings,
+  pairTaken?: (ctx: string, symbol: string) => boolean,
+): Map<string, AveragingBotRun[]> {
   const opensNow = (ctx: string, id: string) => {
     const live = current();
     const bot = live.contexts?.[ctx]?.averagingBots?.[id];
@@ -48,7 +56,8 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore, c
       const opens = opensTrades(state) && !halted;
       if (!opens && !dealOpen) continue;
       const list = out.get(ctx) ?? [];
-      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opens, account: ctx, stillOpens: () => opensNow(ctx, id) });
+      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opens, account: ctx, stillOpens: () => opensNow(ctx, id),
+        ...(pairTaken ? { pairTaken: (symbol: string) => pairTaken(ctx, symbol) } : {}) });
       out.set(ctx, list);
     }
   }
@@ -59,7 +68,7 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore, c
 export async function runOnce(options: RunnerOptions): Promise<Map<string, TickReport | { error: string }>> {
   const now = options.now ?? Date.now;
   const results = new Map<string, TickReport | { error: string }>();
-  const runs = averagingRuns(options.settings(), options.store, options.settings);
+  const runs = averagingRuns(options.settings(), options.store, options.settings, options.pairTaken);
   await Promise.all([...runs].map(async ([ctx, bots]) => {
     const venue = options.venueFor(ctx);
     if (!venue) {

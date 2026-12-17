@@ -622,3 +622,11 @@ test("a close asked for while the entry is in flight closes the trade once it fi
   assert.equal(ex.pos, null);
   assert.ok(["closing", "cooldown"].includes(r.state), r.state);
 });
+
+test("a pair another kind of bot owns is left to it", async () => {
+  const ex = new FakeExchange();
+  const r = await tickAveraging({ ...bot(), pairTaken: (symbol) => symbol === "SOLUSDT" }, ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /Another bot/);
+  assert.equal(ex.sent.length, 0);
+});
