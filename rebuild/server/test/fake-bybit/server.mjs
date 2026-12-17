@@ -47,6 +47,8 @@ function freshState() {
     rejectNextCreate: null,
     failTradingStop: false,
     ignoreAttachedStop: false,
+    /** When true, the next market order is accepted, then cancelled without trading. */
+    cancelNextMarket: false,
     unified: true,
     nextOrderId: 1,
   };
@@ -233,7 +235,10 @@ export async function startFakeBybit(options = {}) {
       if (state.hedge && idx === 0) return err(10001, "position idx not match position mode");
       if (!state.hedge && idx !== 0) return err(10001, "position idx not match position mode");
       const order = { ...params, orderId: `fake-${state.nextOrderId++}`, orderStatus: "New", cumExecQty: "0", cumExecValue: "0", avgPrice: "", createdTime: String(Date.now()) };
-      if (params.orderType === "Market") {
+      if (params.orderType === "Market" && state.cancelNextMarket) {
+        state.cancelNextMarket = false;
+        order.orderStatus = "Cancelled";
+      } else if (params.orderType === "Market") {
         if (!fill(order)) return err(110017, "current position is zero, cannot fix reduce-only order qty");
       }
       state.orders.push(order);

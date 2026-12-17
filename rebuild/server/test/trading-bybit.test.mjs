@@ -314,3 +314,44 @@ describe("lifecycles", () => {
     assert.equal(desk.list().length, 0);
   });
 });
+
+describe("review fixes", () => {
+  test("a market order Bybit cancels without trading is not reported as filled", async () => {
+    const { desk, ctx } = await connected();
+    bybit.state.cancelNextMarket = true;
+    const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3 });
+    const refusal = await refusalOf(desk.place(preview.token));
+    assert.equal(refusal.code, "order-not-filled");
+    assert.equal(desk.journalFor(ctx)[0].outcome, "cancelled");
+  });
+
+  test("a close Bybit cancels leaves the position and says so", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3 })).token);
+    bybit.state.cancelNextMarket = true;
+    const refusal = await refusalOf(desk.close({ ctx, symbol: "BTCUSDT", side: "long" }));
+    assert.equal(refusal.code, "close-not-filled");
+    assert.equal((await desk.snapshot(ctx, true)).positions.length, 1);
+  });
+
+  test("an older stop on the position does not count as the new one", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3, stop: 99_000 })).token);
+    bybit.state.ignoreAttachedStop = true;
+    const placed = await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3, stop: 102_000 })).token);
+    assert.equal(placed.protection.ok, true);
+    assert.equal(placed.protection.stop, 102_000);
+  });
+
+  test("two connects at once both keep their keys", async () => {
+    const env = freshDesk();
+    const results = await Promise.allSettled([
+      env.desk.connect({ exchange: "bybit", kind: "demo", apiKey: bybit.key, apiSecret: bybit.secret, label: "One" }),
+      env.desk.connect({ exchange: "bybit", kind: "real", apiKey: bybit.key, apiSecret: bybit.secret, label: "Two" }),
+    ]);
+    const kept = env.accounts.read().accounts.length;
+    const fulfilled = results.filter((result) => result.status === "fulfilled").length;
+    assert.equal(kept, fulfilled);
+    assert.equal(env.settings.accounts.length, fulfilled);
+  });
+});

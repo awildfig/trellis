@@ -290,7 +290,20 @@ export class TradingDesk {
     return { permissionsChecked: info !== null, notes, equity: wallet.equity };
   }
 
-  async connect(request: ConnectRequest): Promise<{ account: Record<string, unknown>; check: KeyCheck }> {
+  /** Connects and disconnects run one at a time, so two never write the key file over each other. */
+  private accountQueue: Promise<unknown> = Promise.resolve();
+
+  private serial<T>(action: () => Promise<T>): Promise<T> {
+    const next = this.accountQueue.then(action, action);
+    this.accountQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  connect(request: ConnectRequest): Promise<{ account: Record<string, unknown>; check: KeyCheck }> {
+    return this.serial(() => this.connectNow(request));
+  }
+
+  private async connectNow(request: ConnectRequest): Promise<{ account: Record<string, unknown>; check: KeyCheck }> {
     const exchange = String(request.exchange ?? "").trim().toLowerCase();
     if (exchange !== "bybit") {
       throw new TradeRefusal(409, "exchange-not-ready", "Only Bybit can be connected in this version. Other exchanges follow once each one passes the same checks.");
@@ -381,7 +394,11 @@ export class TradingDesk {
     saveSettings(this.dataFile, settings);
   }
 
-  async remove(accountId: string): Promise<void> {
+  remove(accountId: string): Promise<void> {
+    return this.serial(() => this.removeNow(accountId));
+  }
+
+  private async removeNow(accountId: string): Promise<void> {
     const file = this.accounts.read();
     const row = this.accounts.find(accountId, file);
     const listed = Array.isArray(this.settings.accounts) && this.settings.accounts.some((item: any) => item?.id === accountId);
@@ -792,7 +809,13 @@ export class TradingDesk {
       const result: Record<string, unknown> = { orderId, clientId: entry.id, symbol: plan.symbol, side: plan.side, qty: plan.qty };
       if (plan.type === "market") {
         const filled = await this.readFill(venue, plan.symbol, orderId);
+        if (filled === "nothing") {
+          entry.message = "Bybit took the order, then cancelled it without trading. Nothing was bought or sold.";
+          this.advance(entry, "cancelled");
+          throw new TradeRefusal(409, "order-not-filled", entry.message);
+        }
         if (filled) {
+          if (filled.filledBase < Number(plan.qty)) entry.message = `Only ${filled.filledBase} of ${plan.qty} traded; Bybit cancelled the rest.`;
           entry.filledQty = filled.filledBase;
           entry.avgPrice = filled.avgPrice;
           this.advance(entry, "filled");
@@ -815,12 +838,17 @@ export class TradingDesk {
     });
   }
 
+  /**
+   * Read how a sent order ended. Returns the fill (whole or part), "nothing"
+   * when Bybit ended it without any trade, or null when it is not known yet.
+   */
   private async readFill(venue: BybitVenue, symbol: string, orderId: string) {
     for (const wait of [300, 1_000, 2_000]) {
       await this.sleep(wait);
       try {
         const state = await venue.getOrder(symbol, orderId);
-        if (state && (state.status === "filled" || state.status === "gone")) return state;
+        if (state && state.status === "filled") return state;
+        if (state && state.status === "gone") return state.filledBase > 0 ? state : "nothing" as const;
       } catch {
         // try again
       }
@@ -840,8 +868,11 @@ export class TradingDesk {
     } catch {
       position = null;
     }
+    // The levels on Bybit must be the ones previewed, not an older stop left on the position.
+    const differs = (want: string | undefined, have: number | null) =>
+      want !== undefined && (have === null || Math.abs(have - Number(want)) > Math.abs(Number(want)) * 1e-9);
     const missing = (row: BybitPosition | null) =>
-      !row || (plan.stop !== undefined && row.stopLoss === null) || (plan.target !== undefined && row.takeProfit === null);
+      !row || differs(plan.stop, row.stopLoss) || differs(plan.target, row.takeProfit);
     if (position && !missing(position)) return { ok: true, stop: position.stopLoss, target: position.takeProfit };
     try {
       await venue.setTradingStop({
@@ -938,7 +969,14 @@ export class TradingDesk {
         reduceOnly: true,
       }).then((placed) => placed.orderId));
       const filled = await this.readFill(venue, symbol, orderId);
+      if (filled === "nothing") {
+        entry.message = "Bybit took the close, then cancelled it without trading. The position is still open.";
+        this.advance(entry, "cancelled");
+        this.snapshots.delete(row.id);
+        throw new TradeRefusal(409, "close-not-filled", entry.message);
+      }
       if (filled) {
+        if (filled.filledBase < Number(qty)) entry.message = `Only ${filled.filledBase} of ${qty} was closed; Bybit cancelled the rest.`;
         entry.filledQty = filled.filledBase;
         entry.avgPrice = filled.avgPrice;
         this.advance(entry, "filled");
