@@ -10,9 +10,7 @@
   "enabled": true,
   "ready": false,
   "reason": "this build requires the compiled core but no worker binary was found at <cwd>/bin/currents-engine-linux-amd64 (or CURRENTS_NATIVE_CORE_BIN)",
-  "leaseReady": null,
   "workerChannel": null,
-  "leaseProofBound": null,
   "authorizationReady": null,
   "authorizationReason": null,
   "build": null,
@@ -50,15 +48,12 @@
  "version": "__VERSION__",
  "ts": "__NOW__",
  "mode": null,
- "chatAvailable": true,
  "flags": {
   "dcaStyles": true,
   "asterVenue": true,
   "terminal": true,
   "terminalTicket": true,
-  "marketCapAudit": false,
-  "marketplace": false,
-  "subscription": false
+  "marketCapAudit": false
  },
  "hedgeStubbed": true,
  "hedgeUnavailableReason": "Hedge Bot requires a live Bybit perpetual context; no executable hedge service is running here.",

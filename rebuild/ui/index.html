@@ -3425,7 +3425,7 @@ screen({
     const state = g.state;
     const [session, channel, routing, exportBundle] = await Promise.all([
       api("/api/auth/session"),
-      api("/api/support/release-channel"),
+      api("/api/health"),
       api(`/api/notify/routing?ctx=${encodeURIComponent(ctx)}`),
       api("/api/settings/export-bundle"),
     ]);
@@ -3463,7 +3463,7 @@ screen({
       ),
       h("div.tiles", { data: { count: 3 } },
         h("div.tile", null, h("div.k", { text: "Sign-in" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "This computer" : (session.data.authed ? "Signed in" : "Signed out")) : "Not read" }), h("div.d", { text: session.ok && session.data && session.data.localOnly ? "No password needed" : "" })),
-        h("div.tile", null, h("div.k", { text: "Version" }), h("div.v", { text: channel.ok && channel.data && channel.data.current ? channel.data.current : "Not read" }), h("div.d", { text: "New versions are on the project page" })),
+        h("div.tile", null, h("div.k", { text: "Version" }), h("div.v", { text: channel.ok && channel.data && channel.data.version ? channel.data.version : "Not read" }), h("div.d", { text: "New versions are on the project page" })),
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
@@ -3483,7 +3483,7 @@ screen({
         ),
         card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
           kv([
-            ["This version", channel.ok && channel.data ? channel.data.current : null],
+            ["This version", channel.ok && channel.data ? channel.data.version : null],
             ["Sign-in", session.ok && session.data && session.data.localOnly ? "None needed, this computer only" : "Not read"],
           ]),
           h("div.actions", null,
