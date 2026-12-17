@@ -51,15 +51,14 @@ export interface BuilderField {
   readonly when?: { readonly path: string; readonly is: readonly unknown[] };
 }
 
-export type GroupId = "where" | "size" | "enter" | "average" | "profit" | "stop";
+export type GroupId = "where" | "size" | "enter" | "average" | "exit";
 
 export const GROUPS: readonly { id: GroupId; title: string; intro: string }[] = [
   { id: "where", title: "Where it trades", intro: "Which pairs the bot watches and which way it may trade." },
   { id: "size", title: "How much", intro: "The size of each trade and the leverage it uses." },
   { id: "enter", title: "When it enters", intro: "What has to happen before the bot opens a trade." },
   { id: "average", title: "Averaging down", intro: "Extra orders that add to a trade if the price moves against it, so it needs a smaller bounce to reach the target." },
-  { id: "profit", title: "Taking profit", intro: "Where the bot takes its profit." },
-  { id: "stop", title: "Stop", intro: "Every trade has a stop. It closes the trade if the price keeps going the wrong way." },
+  { id: "exit", title: "Profit and stop", intro: "Where each trade takes its profit, and the stop that closes it if the price keeps going the wrong way. Every trade has a stop." },
 ];
 
 const SIDE_OPTIONS = [
@@ -137,12 +136,11 @@ export const FIELDS: readonly BuilderField[] = [
     help: "Each averaging order is this many times the one before it. 1 keeps them the same size.",
     unit: "x", min: 1, max: 5, step: 0.1, when: { path: "strategy.dcaNumOrders", is: [2, 3, 4, 5, 6, 7, 8, 9, 10] } },
 
-  // Taking profit
-  { path: "strategy.tpPct", group: "profit", kind: "number", label: "Take profit at",
+  // Profit and stop
+  { path: "strategy.tpPct", group: "exit", kind: "number", label: "Take profit at",
     help: "Profit target, measured from the average entry price.", unit: "%", min: 0.1, max: 100, step: 0.05 },
 
-  // Stop
-  { path: "strategy.slPct", group: "stop", kind: "number", label: "Stop at",
+  { path: "strategy.slPct", group: "exit", kind: "number", label: "Stop at",
     help: "Loss at which the trade is closed, measured from the average entry price. Required.",
     unit: "%", min: 0.2, max: 50, step: 0.1 },
 ];
