@@ -2181,13 +2181,23 @@ screen({
     const safe = safety.ok && safety.data ? safety.data : null;
     const safetyLog = log();
     const stopAll = button("Stop all bots", async () => {
-      const open = safe ? safe.openTrades.length : 0;
+      // Read the open trades now, not from when the screen was drawn.
+      const fresh = await api("/api/bots/safety");
+      const open = fresh.ok && fresh.data ? fresh.data.openTrades.length : (safe ? safe.openTrades.length : 0);
       const close = open > 0 && confirm(`Stop all bots now. Also close the ${open} open bot ${open === 1 ? "trade" : "trades"} at the market price?\n\nOK closes them. Cancel stops the bots but leaves the open ${open === 1 ? "trade" : "trades"} with ${open === 1 ? "its" : "their"} stop and target on the exchange.`);
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close } });
       const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
       safetyLog.show(res, "Stop all bots", close
         ? (left ? `no bot opens a new trade. ${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "no bot opens a new trade, and every open bot trade is being closed.")
         : "no bot opens a new trade. Open trades keep their stop and target.");
+      if (res.ok) setTimeout(() => W.route(), 400);
+    }, { kind: "danger", sm: true });
+    // Once stopped, open trades can still be closed without resuming.
+    const closeAll = button("Close bot trades", async () => {
+      if (!confirm("Close every open bot trade at the market price? The bots stay stopped.")) return;
+      const res = await api("/api/bots/stop-all", { method: "POST", body: { close: true } });
+      const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
+      safetyLog.show(res, "Close bot trades", left ? `${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "every open bot trade is being closed.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
     const resume = button("Resume bots", async () => {
@@ -2220,6 +2230,7 @@ screen({
           h("h1", { text: "My bots" }),
           h("p", { text: `Your bots on ${W.market()}, with what each has made.` })),
         h("div.spacer"),
+        safe && safe.halted && safe.openTrades.length ? closeAll : null,
         safe ? (safe.halted ? resume : stopAll) : null,
         h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
