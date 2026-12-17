@@ -539,6 +539,9 @@ ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-hei
 ol.firststeps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 ol.firststeps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
 ol.firststeps li.done span{color:var(--muted)}
+.bbform .formgrid>.field.span{grid-column:1/-1}
+.bbform .seg button{flex:1;white-space:nowrap}
+.cols.split-form{grid-template-columns:minmax(0,600px) minmax(0,1fr);align-items:start}
 .levelrows{display:grid;gap:8px}
 .levelrow{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr) auto;gap:8px 12px;align-items:center}
 .levelrow input{width:100%;min-width:0;min-height:var(--btn-h);background:var(--white);border:1px solid var(--line-input);border-radius:0;padding:8px 12px;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
@@ -552,6 +555,7 @@ ol.firststeps li.done span{color:var(--muted)}
 .replay .botfacts{margin:14px 0 6px;gap:10px 28px}
 .replay .bfact.lead .v{font-size:30px}
 .replay .bfact .v{font-size:18px}
+@media (max-width:1100px){.cols.split-form{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.levelrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.levelrow .k{grid-column:1/-1}}
 </style>
 </head>
@@ -869,9 +873,9 @@ function empty(title, sub) {
   );
 }
 
-function nil(title) {
+function nil(title, text) {
   return h("span.nil", {
-    text: "Not read",
+    text: text || "Not read",
     title: plain(title) || "Nothing has been read, measured or recorded yet.",
   });
 }
@@ -963,7 +967,7 @@ function table(spec) {
     const cell = h("td" + (col.num ? ".num" : "") + (col.wrap ? ".wrap" : ""));
     cell.dataset.label = col.label;
     const content = h("span.cellv");
-    if (value === null || value === undefined) content.append(nil(col.nilTitle));
+    if (value === null || value === undefined) content.append(nil(col.nilTitle, col.nilText));
     else if (value instanceof Node) content.append(value);
     else content.textContent = col.fmt ? col.fmt(value) : String(value);
     cell.append(content);
@@ -3975,7 +3979,7 @@ function hedgeRow(hedge, ctx, refresh) {
         { k: "state", label: "Now", get: (row) => badge(cap(row.words), LEG_TONE[row.state] || "mute") },
         { k: "qty", label: "Size", num: true, fmt: fmt.price },
         { k: "entry", label: "Opened at", num: true, fmt: fmt.price },
-        { k: "stop", label: "Stop", num: true, fmt: fmt.price, nilTitle: "No stop yet: it goes on once the step is in profit." },
+        { k: "stop", label: "Stop", num: true, fmt: fmt.price, nilText: "None yet", nilTitle: "No stop yet: it goes on once the step is in profit." },
       ],
       rows: steps,
     }) : null,
@@ -4125,7 +4129,7 @@ screen({
       (cfg.problems || []).length ? h("p.hint", { text: cfg.problems.join(" ") }) : null,
       saveLog.node);
 
-    root.replaceChildren(
+    root.replaceChildren(...[
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Hedge bot" }),
@@ -4136,10 +4140,10 @@ screen({
         h("p.hint", { text: plain(data.reason) }),
         h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }))) : null,
       status.ok ? null : globalThis.DESK.refusal(status, "Hedge bot"),
-      h("div.cols.split-wide", null,
+      h("div.cols.split-form", null,
         h("div.stack", null, start, settings),
         card({ title: "Hedged pairs", sub: "Each pair, the trade it protects and its steps. Updates every few seconds." }, listBody)),
-    );
+    ].filter(Boolean));
   },
 });
 </script>
@@ -4296,6 +4300,8 @@ screen({
     };
     const direction = segField("Direction", [["neutral", "Both ways"], ["long", "Long"], ["short", "Short"]], "neutral");
     const spacing = segField("Spacing", [["geometric", "Same %"], ["arithmetic", "Same price"]], defaults.spacing === "arithmetic" ? "arithmetic" : "geometric");
+    direction.node.classList.add("span");
+    spacing.node.classList.add("span");
     const summary = h("p.hint");
     const spec = () => ({
       symbol: symbolInput.value.trim().toUpperCase(), name: nameInput.value.trim(),
@@ -4364,7 +4370,7 @@ screen({
       formLog.node,
       result);
 
-    root.replaceChildren(
+    root.replaceChildren(...[
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Grids" }),
@@ -4376,10 +4382,10 @@ screen({
         h("p.hint", { text: plain(data.reason) }),
         h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }))) : null,
       stored.ok ? null : globalThis.DESK.refusal(stored, "Your grids"),
-      h("div.cols.split-wide", null,
+      h("div.cols.split-form", null,
         form,
         card({ title: "Your grids", sub: "Each grid with its range, its steps and what it has made. Updates every few seconds." }, listBody)),
-    );
+    ].filter(Boolean));
   },
 });
 </script>
