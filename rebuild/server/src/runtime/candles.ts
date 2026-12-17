@@ -32,10 +32,13 @@ export function bybitBars(fetchJson: FetchJson = defaultFetchJson, baseUrl = pro
       const list: string[][] = Array.isArray(result?.list) ? result.list : [];
       if (!list.length) break;
       let oldest = cursor;
+      // Volume is in the base coin: linear rows carry it in [5]; inverse rows
+      // carry USD contracts in [5] and the coin amount (turnover) in [6].
+      const volAt = category === "inverse" ? 6 : 5;
       for (const row of list) {
         const t = Number(row[0]);
         if (!(t >= from && t <= last)) continue;
-        rows.set(t, { t, o: Number(row[1]), h: Number(row[2]), l: Number(row[3]), c: Number(row[4]), v: Number(row[5]) || 0 });
+        rows.set(t, { t, o: Number(row[1]), h: Number(row[2]), l: Number(row[3]), c: Number(row[4]), v: Number(row[volAt]) || 0 });
         oldest = Math.min(oldest, t);
       }
       if (oldest >= cursor) break;

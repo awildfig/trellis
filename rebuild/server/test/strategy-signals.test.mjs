@@ -15,6 +15,7 @@ import { ALERT, parseAlert } from "../src/domain/signal.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
 import { step } from "../src/domain/lifecycle.ts";
 import { testStrategy } from "../src/runtime/strategy-test.ts";
+import { bybitBars } from "../src/runtime/candles.ts";
 import { createStartGate, memorySignalStore, receiveAlert } from "../src/runtime/start-gate.ts";
 import { runOnce } from "../src/runtime/bot-runner.ts";
 import { fileDealStore, memoryDealStore } from "../src/runtime/deal-manager.ts";
@@ -58,6 +59,15 @@ test("finer candles join into whole coarser ones only", () => {
   assert.equal(five.length, 6);
   assert.equal(five[0].o, b.find((x) => x.t === five[0].t).o);
   assert.equal(aggregate(aggregate(b, 1, 3), 3, 5).length, 0, "3m candles can't tile a 5m one");
+});
+
+test("Bybit candle volume is read in the coin on both markets", async () => {
+  const now = Date.UTC(2026, 11, 17, 12);
+  // [time, open, high, low, close, volume, turnover]: inverse volume is USD contracts, turnover is coin.
+  const fetchJson = async (url) => ({ list: [[String(Number(new URL(url).searchParams.get("end"))), "100", "101", "99", "100", "5000", "50"]] });
+  const read = (category) => bybitBars(fetchJson, "http://bybit.test")("BTCUSD", category, 1, now - 2 * MIN, now);
+  assert.equal((await read("inverse"))[0].v, 50);
+  assert.equal((await read("linear"))[0].v, 5000);
 });
 
 /** A source that builds any timeframe from one minute candles, recording each read. */
