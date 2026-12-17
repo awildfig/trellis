@@ -40,7 +40,9 @@ function normalise(value, key = "", root = "") {
     for (const name of Object.keys(value).sort()) out[name] = normalise(value[name], name, root);
     return out;
   }
-  if (typeof value === "string" && root) return value.split(root).join("<data>");
+  // A sentence that names a file in the throwaway data folder differs by
+  // platform (separators, spawn wording), so only its presence is compared.
+  if (typeof value === "string" && root && value.includes(root)) return "<mentions the data folder>";
   return value;
 }
 
@@ -95,7 +97,7 @@ try {
     const type = (res.headers.get("content-type") ?? "").split(";")[0].trim() || null;
     const text = await res.text();
     let body;
-    try { body = normalise(JSON.parse(text), "", dataDir); } catch { body = text.split(dataDir).join("<data>"); }
+    try { body = normalise(JSON.parse(text), "", dataDir); } catch { body = normalise(text, "", dataDir); }
     answers[name] = { status: res.status, type, body };
   }
 } catch (error) {

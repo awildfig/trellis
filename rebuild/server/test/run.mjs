@@ -52,7 +52,7 @@ for (const file of files) {
     const lines = `${run.stdout}\n${run.stderr}`.split("\n");
     const shown = [];
     lines.forEach((line, i) => {
-      if (/^\s*not ok|^\S*Error/.test(line)) shown.push(...lines.slice(i, i + 14), "");
+      if (/^\s*not ok|^\S*Error|^FAIL /.test(line)) shown.push(...lines.slice(i, i + 14), "");
     });
     process.stdout.write(shown.slice(0, 120).join("\n") + "\n");
   }
