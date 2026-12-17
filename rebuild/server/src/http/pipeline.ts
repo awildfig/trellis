@@ -20,12 +20,14 @@ export interface RequestContext {
   readonly url: URL;
   readonly method: string;
   /** The raw request body, already read. Empty for GET and HEAD. */
-  readonly body: string;
+  /** Text for every route; bytes only for the static assets (fonts). */
+  readonly body: string | Uint8Array;
 }
 
 export interface Response {
   readonly status: number;
-  readonly body: string;
+  /** Text for every route; bytes only for the static assets (fonts). */
+  readonly body: string | Uint8Array;
   readonly contentType: string;
   readonly headers?: Record<string, string>;
 }
@@ -85,10 +87,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   // The page is one file with inline script and style; it talks only to this
-  // server. Fonts are the one outside fetch until they are bundled.
+  // server, and the fonts are served from here too, so nothing loads from
+  // anywhere else.
   "content-security-policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; " +
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    "font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; " +
     "base-uri 'none'; form-action 'self'",
   "x-frame-options": "DENY",
 };

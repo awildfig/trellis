@@ -164,6 +164,11 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
   if (ctx.method === "POST" && ctx.url.pathname.startsWith("/api/tv/")) {
     return wildcards.tvWebhook(ctx, deps);
   }
+  // Fonts and the mark are served from this machine so the page makes no
+  // outside requests and the Content-Security-Policy can stay 'self'.
+  if ((ctx.method === "GET" || ctx.method === "HEAD") && ctx.url.pathname.startsWith("/assets/")) {
+    return general.uiAsset(ctx, deps);
+  }
   return tailNotFound();
 }
 

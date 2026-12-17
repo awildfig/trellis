@@ -70,6 +70,12 @@ async function waitForHealth(base, child) {
     page.on("console", (msg) => {
       if (msg.type() === "error") failures.push(`${screen}: console error: ${msg.text()}`);
     });
+    // The desk is local-only: the page must not fetch anything from anywhere
+    // else (fonts included), or it breaks offline and leaks that it is open.
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.protocol.startsWith("http") && url.origin !== base) failures.push(`${screen}: outside request to ${url.origin}`);
+    });
     page.on("response", (res) => {
       const url = new URL(res.url());
       if (url.origin !== base) return;
@@ -79,6 +85,11 @@ async function waitForHealth(base, child) {
       else if (status === 404 || status === 501 || status === 503) (strict ? failures : warnings).push(line);
     });
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    for (const family of ["Fraunces", "Bricolage Grotesque"]) {
+      const loaded = await page.evaluate((f) => [...document.fonts].some((x) => x.family.replace(/["']/g, "") === f && x.status === "loaded"), family);
+      if (!loaded) failures.push(`(boot): the ${family} font did not load from /assets/fonts`);
+    }
     for (const name of SCREENS) {
       screen = name;
       await page.goto(`${base}/#/${name}`, { waitUntil: "networkidle" });
