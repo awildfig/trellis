@@ -2765,7 +2765,7 @@ screen({
               await globalThis.DESK.refresh();
             }, { kind: "ghost", sm: true }) },
           { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
-            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions stay open on Bybit.`)) return;
+            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions and waiting orders stay open on Bybit.`)) return;
             const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
             listLog.show(result, "Disconnect", `${row.label} is disconnected and its key is deleted from this computer.`);
             if (result.ok) await globalThis.DESK.refresh();
@@ -3640,7 +3640,7 @@ screen({
     const sizeInput = h("input", { id: "tkSize", type: "number", min: "0", step: "any", value: "100", inputmode: "decimal" });
     const priceInput = h("input", { id: "tkPrice", type: "number", min: "0", step: "any", inputmode: "decimal" });
     const levInput = h("input", { id: "tkLev", type: "number", min: "1", max: "100", step: "1", value: localStorage.getItem("desk.lev") || "3", inputmode: "numeric" });
-    const stopInput = h("input", { id: "tkStop", type: "number", min: "0", step: "any", value: "5", inputmode: "decimal" });
+    const stopInput = h("input", { id: "tkStop", type: "number", min: "0", max: "99", step: "any", value: "5", inputmode: "decimal" });
     const targetInput = h("input", { id: "tkTarget", type: "number", min: "0", step: "any", value: "", inputmode: "decimal", placeholder: "None" });
     const priceField = h("div.field", { style: "display:none" }, h("label", { for: "tkPrice", text: "Limit price" }), priceInput);
     const sizeLabel = h("label", { for: "tkSize", text: "Size, USDT position value" });

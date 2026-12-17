@@ -760,6 +760,14 @@ export class TradingDesk {
       const down = (side === "long") === isStop;
       return reference * (down ? 1 - Number(pct) / 100 : 1 + Number(pct) / 100);
     };
+    // A percent stop of 100 or more has no price on the losing side; refuse it
+    // rather than send the order with no stop.
+    if (!(Number(input.stop) > 0) && Number(input.stopPct) >= 100) {
+      throw new TradeRefusal(400, "stop-too-far", "The stop is a percent away from the entry price, so it has to be under 100. For example, 5 means 5% away.");
+    }
+    if (!(Number(input.target) > 0) && side === "short" && Number(input.targetPct) >= 100) {
+      throw new TradeRefusal(400, "target-too-far", "For a short, the target is a percent below the entry price, so it has to be under 100.");
+    }
     const stopWanted = Number(input.stop) > 0 ? Number(input.stop) : fromPct(input.stopPct, true);
     const targetWanted = Number(input.target) > 0 ? Number(input.target) : fromPct(input.targetPct, false);
     const stopText = stopWanted && stopWanted > 0 ? onStep(stopWanted, tick, "nearest") : undefined;
