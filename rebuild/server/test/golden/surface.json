@@ -3258,7 +3258,7 @@
     "lastUnavailableReason": null,
     "protocolVersion": null,
     "ready": false,
-    "reason": "currents-engine could not be started (<data>/no-engine): spawn <data>/no-engine ENOENT",
+    "reason": "<mentions the data folder>",
     "restartCount": 0,
     "workerChannel": "native"
    },
