@@ -7,7 +7,7 @@
  * client.
  */
 
-import { botsHalted, otherBotsOwn, scalperPairTaken } from "./runtime/bot-safety.ts";
+import { averagingPairTaken, botsHalted, otherBotsOwn } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { readFileSync } from "node:fs";
@@ -220,7 +220,7 @@ const stopBots = botsOff
       venueFor: (ctx) => trading.botVenue(ctx),
       store: dealStoreFor(config.dataFile),
       gate: startGate,
-      pairTaken: scalperPairTaken(config.dataFile),
+      pairTaken: averagingPairTaken(config.dataFile),
       ownedElsewhere: otherBotsOwn(config.dataFile),
       log: (line) => console.log(`[bots] ${line}`),
     });
