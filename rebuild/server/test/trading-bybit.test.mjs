@@ -77,7 +77,8 @@ describe("connecting an account", () => {
     assert.equal(check.permissionsChecked, false, "Bybit Demo does not describe keys");
     const stored = readFileSync(accounts.path, "utf8");
     assert.ok(!stored.includes(bybit.key) && !stored.includes(bybit.secret), "the key is never written in plain text");
-    assert.equal(statSync(join(dir, "install.secret")).mode & 0o777, 0o600);
+    // Windows has no POSIX file modes; elsewhere only the owner may read the secret.
+    if (process.platform !== "win32") assert.equal(statSync(join(dir, "install.secret")).mode & 0o777, 0o600);
     assert.equal(settings.accounts[0].venue, "bybit");
     const context = settings.contexts[account.ctx];
     assert.ok(context, "the account gets its own market");
