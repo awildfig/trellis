@@ -5,6 +5,20 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Settings, Diagnostics and Help do what they say
+
+- **Discord alerts work.** Paste a Discord webhook address in Settings, press
+  Send a test alert, and from then on Trellis tells you when a bot opens or
+  closes a trade, when a trade is left without its stop, and when Stop all bots
+  is pressed. The address is stored sealed, like exchange keys, and only
+  official Discord webhook addresses are accepted.
+- **Diagnostics has a real Activity list**: what the bots and you did, newest
+  first, kept across restarts. "Save a problem report" downloads what the screen
+  shows as a file (no keys in it) to attach when asking for help.
+- **Help saves your note** on your own computer and answers the common questions.
+- Settings no longer shows controls that did nothing (the pair list editor and
+  the unused preview and run switches).
+
 ### One true picture of what the bots hold
 - Dashboard, My bots and Deals now show every bot's trades: averaging bots,
   grids and hedges, priced from the exchange. The Dashboard no longer says

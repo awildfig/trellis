@@ -21,6 +21,7 @@ import * as market from "./routes/market.ts";
 import * as pnl from "./routes/pnl.ts";
 import * as config from "./routes/config.ts";
 import * as opsExtra from "./routes/ops-extra.ts";
+import * as alerts from "./routes/alerts.ts";
 import * as hedgeGrids from "./routes/hedge-grids.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
@@ -76,6 +77,8 @@ export const routes: Route[] = [
   // Manual trading on Bybit. First, so connecting an account, the order book
   // and the ticket answer from the live exchange rather than the older refusals.
   ...trade.routes,
+  // Alerts, the activity list and problem notes, ahead of the older rows that only refuse.
+  ...alerts.routes,
   { method: "GET", path: "/api/features", handle: bind(general.features) },
   { method: "GET", path: "/api/auth/session", handle: bind(general.session) },
   { method: "GET", path: "/api/accounts", handle: bind(general.accounts) },

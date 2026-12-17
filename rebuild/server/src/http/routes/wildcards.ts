@@ -76,8 +76,6 @@ export function kline(rc: RequestContext): Response {
 export const routes: FamilyRoute[] = [
   { method: "GET", path: "/api/grids/fills", handle: (rc) => json(400, { error: "id required", ok: false }) },
 
-  { method: "GET", path: "/api/logs", handle: (rc, deps) => activity(rc, deps) },
-
   { method: "GET", path: "/api/terminal/book", handle: (rc) => (rc.url.searchParams.get("symbol") ? json(501, { error: "order book read not implemented", ok: false }) : json(400, { error: "Order book read refused: name a symbol.", ok: false })) },
   { method: "GET", path: "/api/terminal/deal", handle: (rc) => (rc.url.searchParams.get("dealId") ? json(501, { error: "deal lookup not implemented", ok: false }) : json(400, { error: "dealId required", ok: false })) },
   { method: "GET", path: "/api/terminal/exchange-position", handle: () => json(409, { error: "This exchange-only position is no longer available. Reload the page.", ok: false }) },
@@ -86,11 +84,3 @@ export const routes: FamilyRoute[] = [
 
 ];
 
-/** `GET /api/logs`: the activity read, refused before it needs a context. */
-function activity(rc: RequestContext, deps: FamilyDeps): Response {
-  const ctx = rc.url.searchParams.get("ctx");
-  if (!ctx || !ctx.trim()) {
-    return json(400, { ctx: null, error: "Activity read requires an exact ctx.", ok: false });
-  }
-  return json(501, { ctx, error: "activity read not implemented", ok: false });
-}

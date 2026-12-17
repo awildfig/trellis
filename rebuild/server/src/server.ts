@@ -7,6 +7,9 @@
  * client.
  */
 
+import { activityFor } from "./runtime/activity.ts";
+import { notifierFor } from "./runtime/notifier.ts";
+import { sentenceFor, watchedDealStore, type DealEvent } from "./runtime/deal-events.ts";
 import { ownerOf } from "./state/desk-book.ts";
 import { averagingPairTaken, botsHalted, otherBotsOwn } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -215,16 +218,36 @@ const tickSource = tickSignalFile
  * open deal is always looked after. `TRELLIS_BOTS=0` turns it off.
  */
 const botsOff = (process.env.TRELLIS_BOTS ?? "").trim() === "0";
+/**
+ * Every bot trade that opens, closes or gets its result goes to the activity
+ * list and, when a Discord webhook is saved, to Discord.
+ */
+const activity = activityFor(config.dataFile);
+function botNameOf(botId: string): string {
+  for (const context of Object.values((deps.settings.contexts ?? {}) as Record<string, any>)) {
+    const bot = context?.averagingBots?.[botId];
+    if (bot) return String(bot.name || "A bot");
+  }
+  return "A bot";
+}
+function tellDealEvent(event: DealEvent): void {
+  const sentence = sentenceFor(event, botNameOf(event.botId));
+  activity.record(event.kind === "unprotected" ? "warn" : "trade", sentence);
+  const notifier = notifierFor(config.dataFile);
+  if (notifier.status().configured) void notifier.send(sentence);
+}
+/** A runner's own line, kept in the activity list as well as the console. */
+const runnerLog = (tag: string) => (line: string) => { console.log(`[${tag}] ${line}`); activity.record(/fail|could not|refus|error/i.test(line) ? "warn" : "info", tag === "bots" ? line.replace(/^(avg-[a-z0-9]+)/, (id) => botNameOf(id)) : `${tag === "hedge" ? "Hedge" : "Grid"} ${line}`); };
 const stopBots = botsOff
   ? null
   : startBotRunner({
       settings: () => deps.settings,
       venueFor: (ctx) => trading.botVenue(ctx),
-      store: dealStoreFor(config.dataFile),
+      store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
       gate: startGate,
       pairTaken: averagingPairTaken(config.dataFile),
       ownedElsewhere: otherBotsOwn(config.dataFile),
-      log: (line) => console.log(`[bots] ${line}`),
+      log: runnerLog("bots"),
     });
 /**
  * The Hedge bot and grid runners: they look after hedged pairs and grids on
@@ -237,13 +260,13 @@ const stopHedges = botsOff ? null : startHedgeRunner({
   venueFor: (ctx) => trading.legVenue(ctx),
   store: hedgeStoreFor(config.dataFile),
   halted: () => botsHalted(deps.settings),
-  log: (line) => console.log(`[hedge] ${line}`),
+  log: runnerLog("hedge"),
 });
 const stopGrids = botsOff ? null : startGridRunner({
   venueFor: (ctx) => trading.legVenue(ctx),
   store: gridStoreFor(config.dataFile),
   halted: () => botsHalted(deps.settings),
-  log: (line) => console.log(`[grids] ${line}`),
+  log: runnerLog("grids"),
 });
 
 let scheduler: TickScheduler | null = null;
