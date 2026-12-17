@@ -10,6 +10,7 @@
  * market's `DealVenue`, or null when the market has no usable key.
  */
 
+import { accounts } from "../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
 import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
 import { botsHalted, reconcile } from "./bot-safety.ts";
@@ -102,7 +103,8 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
       await runOnce(options);
       if (now() - lastCheck >= (options.reconcileMs ?? 30_000)) {
         lastCheck = now();
-        const contexts = Object.keys(options.settings().contexts ?? {});
+        // Every saved exchange account, by the market it trades.
+        const contexts = [...new Set(accounts(options.settings()).map((row) => row.contextId).filter(Boolean))];
         await reconcile(contexts, (ctx) => {
           const venue = options.venueFor(ctx);
           return venue?.positions ? { positions: () => venue.positions!() } : null;

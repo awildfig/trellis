@@ -56,13 +56,22 @@ export async function reconcile(
   /** Pairs another kind of bot (a grid, a hedge bot) owns count as managed. */
   pairTaken?: (ctx: string, symbol: string) => boolean,
 ): Promise<Reconciliation> {
-  const checkedAt: Record<string, number> = { ...latest.checkedAt };
+  // Only the accounts asked about are reported; one that was removed drops out.
+  const checkedAt: Record<string, number> = Object.fromEntries(Object.entries(latest.checkedAt).filter(([ctx]) => contexts.includes(ctx)));
   const failed: Record<string, string> = {};
-  const unmanaged: Unmanaged[] = latest.unmanaged.filter((row) => !contexts.includes(row.ctx));
+  const unmanaged: Unmanaged[] = [];
   const deals = store.all().filter(dealIsOpen);
   for (const ctx of contexts) {
     const reader = readerFor(ctx);
-    if (!reader) continue;
+    if (!reader) {
+      // Never read: no account here. Read before: the account could not be
+      // opened this time, so keep what it showed and say it was not checked.
+      if (latest.checkedAt[ctx] !== undefined) {
+        failed[ctx] = "The account could not be opened.";
+        unmanaged.push(...latest.unmanaged.filter((row) => row.ctx === ctx));
+      }
+      continue;
+    }
     try {
       const positions = await reader.positions();
       checkedAt[ctx] = now;
