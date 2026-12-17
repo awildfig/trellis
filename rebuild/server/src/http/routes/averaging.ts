@@ -23,6 +23,10 @@ import { runnerActive } from "../../runtime/bot-runner.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
+import { strategiesOf, strategyById } from "../../domain/strategy.ts";
+import { forgetBotAlerts, startView } from "./strategy.ts";
+import { testStrategy } from "../../runtime/strategy-test.ts";
+import { bybitBars } from "../../runtime/candles.ts";
 
 type Body = Record<string, any>;
 type Deps = FamilyDeps & { readonly onSettingsPublished?: ContextSettingsPublished };
@@ -68,8 +72,11 @@ function publish(deps: Deps, next: Body): Response | null {
   return null;
 }
 
-function problems(settings: AveragingSettings): Response | null {
+function problems(settings: AveragingSettings, deps?: Deps): Response | null {
   const list = validateAveraging(settings);
+  if (deps && settings.startWhen === "rules" && settings.strategyId && !strategyById(deps.settings, settings.strategyId)) {
+    list.push({ path: "strategyId", message: "That strategy is not on this desk anymore. Choose another." });
+  }
   if (!list.length) return null;
   return json(400, { ok: false, error: list.length === 1 ? list[0].message : `${list.length} settings need a look: ${list[0].message}`, problems: list });
 }
@@ -92,6 +99,15 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
+  if (settings.startWhen === "rules") {
+    const strategy = strategyById(deps.settings, settings.strategyId);
+    const rules = strategy ? strategy.def[settings.side] ?? [] : [];
+    list.push(strategy && rules.length
+      ? { id: "start", ok: true, title: "Strategy ready", detail: `Opens a trade when "${strategy.name}" has a ${settings.side} rule met on ${settings.symbol}.` }
+      : { id: "start", ok: false, title: "Strategy ready",
+          detail: strategy ? `"${strategy.name}" has no ${settings.side} rules, so this bot would never open a trade.` : "Choose a saved strategy, or build one in the Strategy builder.",
+          fix: { label: "Open the Strategy builder", href: "#/strategies" } });
+  }
   list.push(runnerActive
     ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." }
     : { id: "orders", ok: false, title: "Orders are managed on the exchange",
@@ -107,6 +123,7 @@ function view(deps: Deps, ctx: string, id: string, bot: Body) {
     state, stateWords: BOT.words[state], actions: allowed(BOT, state), enabled: state === "running",
     settings, summary: summariseAveraging(settings), problems: validateAveraging(settings),
     checks: averagingChecks(deps, ctx, settings),
+    start: startView(deps, id, settings),
     deal: dealView(deps, id),
   };
 }
@@ -137,10 +154,17 @@ function read(rc: RequestContext, deps: Deps): Response {
   const bots = context ? Object.entries(botsIn(context)).map(([id, bot]) => view(deps, ctx, id, bot)) : [];
   return json(200, {
     ok: true, ctx: context ? ctx : null,
-    groups: AVERAGING_GROUPS, fields: AVERAGING_FIELDS, defaults: AVERAGING_DEFAULT,
+    groups: AVERAGING_GROUPS, fields: fieldsFor(deps), defaults: AVERAGING_DEFAULT,
     history: { days: BACKFILL_DAYS, candleMinutes: CANDLE_MINUTES, source: "Bybit" },
     starters, bots,
   });
+}
+
+/** The form's fields, with the saved strategies as the strategy choices. */
+function fieldsFor(deps: Deps) {
+  const saved = strategiesOf(deps.settings).map((s) => ({ value: s.id, label: s.name }));
+  const choices = [{ value: "", label: saved.length ? "Choose a strategy" : "No saved strategies yet" }, ...saved];
+  return AVERAGING_FIELDS.map((field) => (field.path === "strategyId" ? { ...field, options: choices } : field));
 }
 
 /** `POST /api/bots/averaging/test`: `{ settings }`, replayed over real prices. */
@@ -151,8 +175,24 @@ async function test(rc: RequestContext, deps: Deps): Promise<Response> {
   const settings = applyAveragingDraft(AVERAGING_DEFAULT, body.settings);
   const refused = problems(settings);
   if (refused) return refused;
+  if (settings.startWhen === "rules") {
+    // Trades open only where the strategy's rules were met, so the replay reads them too.
+    const strategy = strategyById(deps.settings, settings.strategyId);
+    const groups = strategy?.def[settings.side] ?? [];
+    if (!groups.length) return json(400, { ok: false, error: strategy ? `"${strategy.name}" has no ${settings.side} rules to test.` : "Choose a saved strategy to test." });
+    try {
+      const run = await testStrategy(settings, groups, deps.bars ?? bybitBars(), Date.now());
+      const backfillResult = { ok: true, at: Date.now(), result: run.result };
+      return json(200, { ok: true, backfill: backfillResult, summary: summariseAveraging(settings), signals: run.signals, base: run.base });
+    } catch (error) {
+      return json(502, { ok: false, error: (error as Error).message, summary: summariseAveraging(settings) });
+    }
+  }
   const result = await backfill(deps.config.dataFile, settings, { refresh: body.refresh === true });
-  return json(result.ok ? 200 : 502, { ok: result.ok, error: result.error, backfill: result, summary: summariseAveraging(settings) });
+  const note = settings.startWhen === "alert"
+    ? "Alerts can't be replayed on past prices, so this shows the bot opening a trade whenever it is free. Your alerts decide how often it really trades."
+    : undefined;
+  return json(result.ok ? 200 : 502, { ok: result.ok, error: result.error, backfill: result, summary: summariseAveraging(settings), note });
 }
 
 /** `POST /api/bots/averaging/check`: checks and figures for a draft, nothing saved. */
@@ -179,7 +219,7 @@ function create(rc: RequestContext, deps: Deps): Response {
   const starter = body.starter ? STARTERS.find((item) => item.id === body.starter) : null;
   if (body.starter && !starter) return json(400, { ok: false, error: "That starter bot is not on this desk." });
   const settings = applyAveragingDraft(starter ? starter.settings : AVERAGING_DEFAULT, body.settings);
-  const refused = problems(settings);
+  const refused = problems(settings, deps);
   if (refused) return refused;
   const next = structuredClone(deps.settings);
   const context = next.contexts[ctx];
@@ -211,7 +251,7 @@ function update(rc: RequestContext, deps: Deps): Response {
   let settings = applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
   if (body.settings !== undefined) {
     settings = applyAveragingDraft(settings, body.settings);
-    const refused = problems(settings);
+    const refused = problems(settings, deps);
     if (refused) return refused;
     bot.settings = settings;
   }
@@ -276,6 +316,7 @@ function remove(rc: RequestContext, deps: Deps): Response {
   delete next.contexts[ctx].averagingBots[id];
   const failed = publish(deps, next);
   if (failed) return failed;
+  forgetBotAlerts(deps.config.dataFile, id);
   return json(200, { ok: true, ctx, id, deleted: true });
 }
 

@@ -1,0 +1,227 @@
+/**
+ * The start gate: whether an averaging bot may open its next trade now.
+ *
+ * Every averaging bot has a "start when" setting:
+ *   - `now`: straight away, as soon as it is flat (the original behaviour).
+ *   - `rules`: when a saved Strategy builder strategy's rules for the bot's
+ *     direction are met on its pair.
+ *   - `alert`: when a TradingView alert arrives for it.
+ *
+ * The deal manager does everything after that. The gate only answers "may
+ * this flat bot open?", hears when a trade opened so an alert is used once,
+ * and hands over "close" alerts.
+ *
+ * Alerts and each bot's alert secret are kept in `signals.json` beside the
+ * data file, written atomically, never in the settings (so a settings export
+ * never carries a secret).
+ */
+
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
+import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, type Timeframe } from "../domain/strategy.ts";
+import type { Bar } from "../domain/indicator-math.ts";
+import type { AveragingSettings } from "../domain/averaging-bot.ts";
+import type { BarSource } from "./candles.ts";
+
+export type StartWhen = "now" | "rules" | "alert";
+
+export function startWhenOf(settings: Partial<AveragingSettings> & Record<string, any>): StartWhen {
+  return settings.startWhen === "rules" || settings.startWhen === "alert" ? settings.startWhen : "now";
+}
+
+/* ---------------------------------------------------------------- alerts */
+
+interface BotSignals {
+  secret: string;
+  alerts: AlertRecord[];
+}
+
+export interface SignalStore {
+  secret(botId: string): string;
+  rotate(botId: string): string;
+  check(botId: string, presented: string): boolean;
+  alerts(botId: string): AlertRecord[];
+  add(botId: string, alert: AlertRecord): void;
+  update(botId: string, alert: AlertRecord): void;
+  forget(botId: string): void;
+}
+
+const KEEP_ALERTS = 50;
+
+function sameSecret(a: string, b: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(a), digest(b));
+}
+
+function makeStore(load: () => Record<string, BotSignals>, save: (all: Record<string, BotSignals>) => void): SignalStore {
+  const all = load();
+  const of = (id: string): BotSignals => {
+    if (!all[id]) { all[id] = { secret: randomBytes(18).toString("base64url"), alerts: [] }; save(all); }
+    return all[id];
+  };
+  return {
+    secret: (id) => of(id).secret,
+    rotate: (id) => { of(id).secret = randomBytes(18).toString("base64url"); save(all); return all[id].secret; },
+    check: (id, presented) => !!all[id] && !!presented && sameSecret(presented, all[id].secret),
+    alerts: (id) => structuredClone(all[id]?.alerts ?? []),
+    add: (id, alert) => { const s = of(id); s.alerts = [...s.alerts, structuredClone(alert)].slice(-KEEP_ALERTS); save(all); },
+    update: (id, alert) => {
+      const s = of(id);
+      const i = s.alerts.findIndex((a) => a.id === alert.id);
+      if (i >= 0) { s.alerts[i] = structuredClone(alert); save(all); }
+    },
+    forget: (id) => { delete all[id]; save(all); },
+  };
+}
+
+export function fileSignalStore(dataFile: string): SignalStore {
+  const path = join(dirname(dataFile), "signals.json");
+  return makeStore(
+    () => { try { return JSON.parse(readFileSync(path, "utf8")) ?? {}; } catch { return {}; } },
+    (all) => { const temp = `${path}.${process.pid}.tmp`; writeFileSync(temp, JSON.stringify(all), { mode: 0o600 }); renameSync(temp, path); },
+  );
+}
+
+export function memorySignalStore(): SignalStore {
+  return makeStore(() => ({}), () => {});
+}
+
+const stores = new Map<string, SignalStore>();
+/** The one alert store for a data file in this process, shared by the webhook, the routes and the runner. */
+export function signalStoreFor(dataFile: string): SignalStore {
+  let store = stores.get(dataFile);
+  if (!store) { store = fileSignalStore(dataFile); stores.set(dataFile, store); }
+  return store;
+}
+
+export interface AlertBot {
+  readonly id: string;
+  readonly running: boolean;
+  /** The bot has a trade open on the exchange. */
+  readonly hasTrade: boolean;
+  readonly settings: AveragingSettings & Record<string, any>;
+}
+
+export type Received = { status: number; body: Record<string, unknown> };
+
+/**
+ * An alert at the door. The secret is checked first; a wrong one says nothing
+ * about the bot. Everything else is stored, so the bot page shows why an alert
+ * was or was not used.
+ */
+export function receiveAlert(store: SignalStore, bot: AlertBot | null, botId: string, body: Record<string, unknown>, now: number): Received {
+  if (!store.check(botId, String(body.secret ?? "")) || !bot) return { status: 401, body: { ok: false, error: "unauthorized" } };
+  const recent = store.alerts(botId).filter((a) => now - a.at < 60_000).length;
+  if (recent >= 20) return { status: 429, body: { ok: false, error: "Too many alerts in the last minute." } };
+  const alert: AlertRecord = { id: `${now.toString(36)}-${randomBytes(3).toString("hex")}`, at: now, action: null, state: "received", note: "", history: [{ state: "received", at: now }] };
+  const parsed = parseAlert(body, bot.settings.side, bot.settings.symbol);
+  if (!parsed.ok) moveAlert(alert, "ignore", now, parsed.reason);
+  else {
+    alert.action = parsed.action;
+    if (startWhenOf(bot.settings) !== "alert") moveAlert(alert, "ignore", now, "This bot doesn't start trades from alerts. Set it to start on a TradingView alert.");
+    else if (parsed.action === "open" && !bot.running) moveAlert(alert, "ignore", now, "The bot is switched off or paused, so it doesn't open trades.");
+    else if (parsed.action === "open" && bot.hasTrade) moveAlert(alert, "ignore", now, "The bot already has a trade open.");
+    else if (parsed.action === "close" && !bot.hasTrade) moveAlert(alert, "ignore", now, "No trade was open to close.");
+    else alert.note = parsed.action === "open" ? "Waiting for the bot's next round." : "The bot will close its trade.";
+  }
+  store.add(botId, alert);
+  return { status: 200, body: { ok: true, state: alert.state, note: alert.note } };
+}
+
+/* ----------------------------------------------------------------- rules */
+
+export interface RulesReading {
+  readonly at: number;
+  readonly met: boolean;
+  readonly error: string | null;
+  readonly conditions: { group: number; text: string; value: number | null; met: boolean }[];
+}
+
+export interface StartGate {
+  /** May this flat bot open a trade now? */
+  allows(bot: { id: string; settings: AveragingSettings & Record<string, any> }, now: number): Promise<boolean>;
+  /** A trade opened for this bot. */
+  opened(botId: string, now: number): void;
+  /** A waiting close alert for this bot: taken when it has a trade to close, let go when it has none. */
+  takeClose(botId: string, now: number, hasTrade: boolean): boolean;
+  /** The last rules check for a bot, for its page. */
+  reading(botId: string): RulesReading | null;
+}
+
+export interface GateOptions {
+  readonly settings: () => Record<string, any>;
+  readonly signals: SignalStore;
+  readonly bars: BarSource;
+}
+
+/** The newest waiting alert of an action, expiring older open ones on the way. */
+function waiting(store: SignalStore, botId: string, action: "open" | "close", now: number): AlertRecord | null {
+  let found: AlertRecord | null = null;
+  for (const alert of store.alerts(botId)) {
+    if (alert.state !== "received" || alert.action !== action) continue;
+    if (action === "open" && now - alert.at > ALERT_FRESH_MS) {
+      store.update(botId, moveAlert(alert, "expire", now, "Not used within two minutes, so it was let go."));
+      continue;
+    }
+    if (found) store.update(botId, moveAlert(found, "ignore", now, "A newer alert replaced it."));
+    found = alert;
+  }
+  return found;
+}
+
+export function createStartGate(options: GateOptions): StartGate {
+  const readings = new Map<string, RulesReading>();
+  const cache = new Map<string, { at: number; bars: Bar[] }>();
+
+  const barsFor = async (symbol: string, category: "linear" | "inverse", tf: Timeframe, count: number, now: number) => {
+    const minutes = TF_MINUTES[tf];
+    const key = `${category}:${symbol}:${tf}`;
+    const bucket = Math.floor(now / (minutes * 60_000));
+    const hit = cache.get(key);
+    if (hit && hit.at === bucket && hit.bars.length >= count) return hit.bars;
+    const bars = await options.bars(symbol, category, minutes, now - (count + 2) * minutes * 60_000, now);
+    cache.set(key, { at: bucket, bars });
+    return bars;
+  };
+
+  return {
+    async allows(bot, now) {
+      const mode = startWhenOf(bot.settings);
+      if (mode === "now") return true;
+      if (mode === "alert") return waiting(options.signals, bot.id, "open", now) !== null;
+      const strategy = strategyById(options.settings(), bot.settings.strategyId);
+      const groups = strategy ? strategy.def[bot.settings.side] ?? [] : [];
+      if (!strategy || !groups.length) {
+        readings.set(bot.id, { at: now, met: false, conditions: [], error: strategy ? `The strategy has no ${bot.settings.side} rules.` : "Choose a saved strategy for this bot." });
+        return false;
+      }
+      try {
+        const frames: Partial<Record<Timeframe, Bar[]>> = {};
+        for (const tf of timeframesOf(groups)) frames[tf] = await barsFor(bot.settings.symbol, bot.settings.category, tf, barsNeeded(groups, tf), now);
+        const prepared = prepare(groups, frames);
+        const met = sideMet(groups, prepared, now);
+        readings.set(bot.id, {
+          at: now, met, error: null,
+          conditions: groups.flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, ...readCondition(c, prepared, now) }))),
+        });
+        return met;
+      } catch (error) {
+        readings.set(bot.id, { at: now, met: false, conditions: [], error: `Prices could not be read: ${(error as Error).message}` });
+        return false;
+      }
+    },
+    opened(botId, now) {
+      const alert = waiting(options.signals, botId, "open", now);
+      if (alert) options.signals.update(botId, moveAlert(alert, "take", now, "Opened a trade."));
+    },
+    takeClose(botId, now, hasTrade) {
+      const alert = waiting(options.signals, botId, "close", now);
+      if (!alert) return false;
+      options.signals.update(botId, hasTrade ? moveAlert(alert, "take", now, "Closing the trade.") : moveAlert(alert, "ignore", now, "No trade was open to close."));
+      return hasTrade;
+    },
+    reading: (botId) => readings.get(botId) ?? null,
+  };
+}

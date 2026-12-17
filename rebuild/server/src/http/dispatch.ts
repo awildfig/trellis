@@ -30,6 +30,8 @@ import * as averaging from "./routes/averaging.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
 import * as trade from "./routes/trade.ts";
+import * as strategy from "./routes/strategy.ts";
+import * as settingsBundle from "./routes/settings-bundle.ts";
 
 export interface Deps extends FamilyDeps {
   readonly onSettingsPublished?: ContextSettingsPublished;
@@ -81,7 +83,6 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/strategy/indicators", handle: bind(general.indicators) },
 
   { method: "GET", path: "/api/state", handle: (ctx, deps) => market.state(ctx, deps.settings, deps.config.version, deps.config.dataFile, coreFacts(deps)) },
-  { method: "GET", path: "/api/strategy", handle: (ctx, deps) => market.strategyLoad(ctx, deps.settings) },
   { method: "GET", path: "/api/liq/sources", handle: market.liqSources },
   { method: "GET", path: "/api/liq/screener", handle: market.liqScreener },
   { method: "GET", path: "/api/liq/percentiles", handle: market.liqPercentiles },
@@ -111,6 +112,8 @@ export const routes: Route[] = [
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.
   ...opsExtra.routes,
+  ...strategy.routes,
+  ...settingsBundle.routes,
   ...terminalStrategy.routes,
   ...accountsAuth.routes,
   ...botBuilder.routes,
@@ -156,7 +159,7 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
     return market.diagnoseEpisode(ctx, deps);
   }
   if (ctx.method === "POST" && ctx.url.pathname.startsWith("/api/tv/")) {
-    return wildcards.tvWebhook(ctx, deps);
+    return strategy.tvWebhook(ctx, deps);
   }
   // Fonts and the mark are served from this machine so the page makes no
   // outside requests and the Content-Security-Policy can stay 'self'.

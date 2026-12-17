@@ -1,6 +1,6 @@
 /**
  * The credential plane, the login plane and the settings bundle:
- * `accounts/*`, `auth/password` and `settings/*`. Currents Desk is free and
+ * `accounts/*` and `auth/password`. Currents Desk is free and
  * open source, so there is no licence route: `/api/license` is not served.
  *
  * Four families that share one property: on a credential-free install there is
@@ -317,110 +317,6 @@ function accountsUpdate(rc: RequestContext, settings: Settings): Response {
   return json(501, { error: "account edit not implemented", ok: false });
 }
 
-/** The slot ids the default seed carries. */
-const SLOT_IDS = new Set(["bot1", "bot2", "bot3", "bot4", "bot5", "bot6", "bot90"]);
-
-/** Semver comparison, left to right: true only when `candidate` is newer. */
-function versionNewer(candidate: string, mine: string): boolean {
-  if (!/^\d+(\.\d+){1,3}$/.test(candidate.trim())) return true;
-  const left = candidate.trim().split(".").map(Number);
-  const right = mine.split(".").map(Number);
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    const a = left[index] ?? 0;
-    const b = right[index] ?? 0;
-    if (a !== b) return a > b;
-  }
-  return false;
-}
-
-function hasNonDefaultBots(settings: Settings): boolean {
-  const bots = Array.isArray(settings.bots) ? settings.bots : [];
-  return bots.some((bot: any) => {
-    if (!bot || typeof bot.id !== "string") return false;
-    // A registered slot that is not the default set, or a slot the operator
-    // created or enabled. bot1 ships created, so it is not "configured" on its
-    // own — it is the default slot.
-    return !SLOT_IDS.has(bot.id) || (bot.id !== "bot1" && Boolean(bot.created || bot.enabled));
-  });
-}
-
-/**
- * `POST /api/settings/import-bundle`.
- *
- * The import gates run before anything is written, and they run in one order, so
- * a user with a configured install is told what to remove rather than learning
- * it halfway through an import. A body with no bundle is the first gate: the
- * install is untouched and the answer is the sentence the UI shows.
- *
- * (`GET /api/settings/export-bundle` is the counterpart and is not part of this
- * slice; a POST to it gets the dispatcher's plain `not found` tail.)
- */
-function settingsImportBundle(rc: RequestContext, settings: Settings, version: string): Response {
-  const read = readBody(rc, true);
-  if (read.kind === "refused") return read.response;
-  const body = read.value;
-  const bundle = body.bundle as Body | null | undefined;
-  const replace = rc.url.searchParams.get("replace") === "1";
-
-  if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) {
-    return json(409, { error: "no settings bundle was supplied", ok: false });
-  }
-  if (bundle.kind !== "currents-settings") {
-    return json(409, {
-      error: `this file is not a Currents Desk settings bundle (kind ${JSON.stringify(bundle.kind)})`,
-      ok: false,
-    });
-  }
-  const schema = bundle.schemaVersion;
-  if (typeof schema !== "number" || !Number.isInteger(schema) || schema < 1) {
-    return json(409, { error: "the bundle carries no readable schema version", ok: false });
-  }
-  if (schema > 2) {
-    return json(409, {
-      error: `this bundle is schema v${schema}; this install reads up to v2 \u2014 update the app on this box first`,
-      ok: false,
-    });
-  }
-  const appVersion = String(bundle.app);
-  if (versionNewer(appVersion, version)) {
-    return json(409, {
-      error: `this bundle was exported from Currents Desk v${appVersion}, which is newer than this install's v${version} \u2014 update this box first`,
-      ok: false,
-    });
-  }
-  // Nothing is holding anything on an install with no accounts and no runtime,
-  // so `holds` is empty; the gate is kept because it is what protects a flat
-  // install from being overwritten mid-deal.
-  const holds: string[] = [];
-  if (replace && holds.length > 0) {
-    return json(409, {
-      error: `this install is not flat and cannot be overwritten: ${holds.join("; ")}`,
-      ok: false,
-    });
-  }
-  if (storedAccounts(settings).length > 0) {
-    return json(409, {
-      error:
-        "this install already has a configured account \u2014 pass replace to import anyway, or remove the existing account(s) first",
-      ok: false,
-    });
-  }
-  if (hasNonDefaultBots(settings)) {
-    return json(409, {
-      error:
-        "this install already has a configured bot \u2014 pass replace to import anyway, or reset the bots first",
-      ok: false,
-    });
-  }
-
-  // Applying a bundle replaces the settings document, rewrites contexts and
-  // re-registers bots with their secrets stripped. None of that is written yet,
-  // and a partial import is worse than none: it would leave the install with
-  // another machine's contexts and its own bots.
-  return json(501, { error: "settings import not implemented", ok: false });
-}
-
 export const routes: FamilyRoute[] = [
   { method: "PATCH", path: "/api/accounts/active", handle: (rc, deps) => accountsActive(rc, deps.settings) },
   { method: "POST", path: "/api/accounts/adopt", handle: (rc, deps) => accountsAdopt(rc, deps) },
@@ -436,10 +332,5 @@ export const routes: FamilyRoute[] = [
   { method: "POST", path: "/api/auth/password", handle: (rc, deps) => changePassword(rc, deps.config, rc.remote ?? "") },
 
 
-  {
-    method: "POST",
-    path: "/api/settings/import-bundle",
-    handle: (rc, deps) => settingsImportBundle(rc, deps.settings, deps.config.version),
-  },
 ];
 

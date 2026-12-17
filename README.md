@@ -19,6 +19,7 @@ Currents Desk while it is trading. These use made-up sample data, so none of the
 | **Deals** [![Deals](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | **Positions and P&L** [![Positions and P&L](docs/screenshots/positions-desktop.png)](docs/screenshots/positions-desktop.png) |
 | **Accounts** [![Accounts](docs/screenshots/accounts-desktop.png)](docs/screenshots/accounts-desktop.png) | **Your first trade** [![Your first trade](docs/screenshots/first-trade-desktop.png)](docs/screenshots/first-trade-desktop.png) |
 | **One bot** [![One bot](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
+| **Strategy builder** [![Strategy builder](docs/screenshots/strategies-desktop.png)](docs/screenshots/strategies-desktop.png) | **TradingView signal bot** [![TradingView signal bot](docs/screenshots/signal-bot-desktop.png)](docs/screenshots/signal-bot-desktop.png) |
 
 On a phone:
 
@@ -118,6 +119,17 @@ How a server desk protects you:
 - Writes are accepted only from the desk's own page.
 
 See [SECURITY.md](SECURITY.md).
+
+## Strategies and TradingView alerts
+
+Any averaging bot can wait for a signal before each trade instead of opening straight away:
+
+- **Strategy bot**: build indicator rules in the Strategy builder (95 indicators, 1-minute to 1-day candles), check them on the pair right now, and test them on past prices. The bot opens a trade when one of its rules is met on a finished candle.
+- **TradingView signal bot**: the bot's page gives a webhook address and an alert message with the bot's own secret. An "open" alert opens a trade (once, within two minutes, only while the bot is on and free); a "close" alert closes it. A TradingView strategy's own buy and sell alerts work too.
+
+TradingView can only reach a desk that has a web address, so run Trellis on a server (above) for alerts, or put a secure tunnel in front of a desk on your computer. "Send a test alert" on the bot's page works either way.
+
+Settings, strategies and bots move between desks with Settings, "Save settings to a file" and "Import settings". Keys, passwords and alert secrets are never in the file.
 
 ## Running from source
 

@@ -45,7 +45,7 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
       manualTrading: true,
       hedge: false,
       grids: false,
-      strategyBuilder: false,
+      strategyBuilder: true,
       updater: false,
     },
   });

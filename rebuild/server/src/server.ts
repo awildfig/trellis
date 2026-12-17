@@ -22,6 +22,8 @@ import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
 import { dealStoreFor } from "./runtime/deal-manager.ts";
+import { bybitBars } from "./runtime/candles.ts";
+import { createStartGate, signalStoreFor } from "./runtime/start-gate.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import {
   contextWatchList,
@@ -108,8 +110,19 @@ const trading = new TradingDesk({
   dataFile: config.dataFile,
   ...((process.env.CURRENTS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.CURRENTS_BYBIT_REST ?? "").trim() } : {}),
 });
+/**
+ * The start gate: a bot set to start on its strategy's rules or on a
+ * TradingView alert opens a trade only when the gate says so.
+ */
+const bars = bybitBars();
+const startGate = createStartGate({
+  settings: () => deps.settings,
+  signals: signalStoreFor(config.dataFile),
+  bars,
+});
+
 const deps: Deps = {
-  config, ...loaded, accountStore: accounts, execution, engine, trading,
+  config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate,
   onSettingsPublished: (previous, current) => ringSource?.settingsPublished(previous, current),
 };
 
@@ -201,6 +214,7 @@ const stopBots = (process.env.CURRENTS_BOTS ?? "").trim() === "0"
       settings: () => deps.settings,
       venueFor: (ctx) => trading.botVenue(ctx),
       store: dealStoreFor(config.dataFile),
+      gate: startGate,
       log: (line) => console.log(`[bots] ${line}`),
     });
 
