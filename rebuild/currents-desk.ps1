@@ -114,6 +114,7 @@ switch ($Command) {
     # Run the uninstaller from a temporary copy: it removes the folder this script is in.
     $copy = Join-Path ([IO.Path]::GetTempPath()) "currents-desk-uninstall.ps1"
     Copy-Item -Force (Join-Path $PSScriptRoot "install.ps1") $copy
+    $env:CURRENTS_DESK_SELF_UNINSTALL = "1"
     & $copy -Uninstall -Prefix $Prefix
   }
   "password" {

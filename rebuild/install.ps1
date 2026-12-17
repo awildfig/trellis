@@ -165,8 +165,13 @@ if ($Uninstall) {
   $ok = $true
   foreach ($path in @($App, $AppPrev, (Join-Path $Prefix "node"))) { if (-not (Remove-Tree $path)) { $ok = $false } }
   Remove-Item $EnvFile -ErrorAction SilentlyContinue
-  # The command may be running this very uninstall; remove its folder last and quietly.
-  Remove-Tree $Bin | Out-Null
+  if ($env:CURRENTS_DESK_SELF_UNINSTALL) {
+    # Started by `currents-desk uninstall`: cmd.exe is still reading
+    # currents-desk.cmd from that folder, so remove it a moment after it exits.
+    Start-Process cmd.exe -WindowStyle Hidden -ArgumentList "/c ping -n 4 127.0.0.1 >nul & rmdir /s /q `"$Bin`""
+  } else {
+    Remove-Tree $Bin | Out-Null
+  }
   if ($ok) { Say "removed the program" } else { Say "some files are still in use; close anything using $Prefix and run this again" }
   Say "kept your data in $Data (it holds your settings and encrypted keys)"
   Say "to delete that too: Remove-Item -Recurse '$Data'"

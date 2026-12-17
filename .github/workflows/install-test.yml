@@ -129,3 +129,5 @@ jobs:
           $root = Join-Path $env:LOCALAPPDATA "currents-desk"
           if (Test-Path (Join-Path $root "app")) { throw "app folder left behind" }
           if (-not (Test-Path (Join-Path $root "data"))) { throw "data folder was removed" }
+          Start-Sleep -Seconds 6
+          if (Test-Path (Join-Path $root "bin")) { throw "the command folder was left behind" }
