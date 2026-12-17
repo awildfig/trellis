@@ -14,7 +14,7 @@ import type { DealLookup, DealOrder, DealPosition, DealRules, DealVenue } from "
 /** The parts of `BybitVenue` the deal manager uses. */
 export interface BybitLike {
   marketRules(symbol: string): Promise<{ qtyStep: number; priceStep: number; minQty: number; minNotional: number | null; qtyStepText?: string; priceStepText?: string } | null>;
-  wallet(): Promise<{ equity: number | null; available: number | null; usdt: { equity: number | null; walletBalance: number | null } | null }>;
+  wallet(): Promise<{ equity: number | null; available: number | null; usdt: { equity: number | null; walletBalance: number | null; positionIM?: number | null; orderIM?: number | null; locked?: number | null } | null }>;
   setLeverage(symbol: string, leverage: number): Promise<void>;
   openPositions(symbol?: string): Promise<{ symbol: string; side: "long" | "short"; positionIdx: 0 | 1 | 2; size: number; avgPrice: number; markPrice: number | null; stopLoss: number | null; takeProfit: number | null }[]>;
   openOrders(symbol?: string): Promise<{ orderId: string; orderLinkId: string; side: "buy" | "sell"; price: number | null; qty: number; reduceOnly: boolean; stopOrderType: string }[]>;
@@ -57,7 +57,14 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
     },
     async balance() {
       const w = await venue.wallet();
-      return { equity: w.usdt?.equity ?? w.equity ?? 0, available: w.available ?? 0 };
+      const equity = w.usdt?.equity ?? w.equity ?? 0;
+      // In isolated margin Bybit leaves the account-wide available balance empty:
+      // work it out from the USDT row instead.
+      if (w.available === null && w.usdt?.walletBalance != null) {
+        const held = (w.usdt.positionIM ?? 0) + (w.usdt.orderIM ?? 0) + (w.usdt.locked ?? 0);
+        return { equity, available: Math.max(0, w.usdt.walletBalance - held) };
+      }
+      return { equity, available: w.available ?? 0 };
     },
     setLeverage: (symbol, leverage) => venue.setLeverage(symbol, leverage),
     async position(symbol, leg): Promise<DealPosition | null> {

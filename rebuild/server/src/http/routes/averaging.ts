@@ -92,10 +92,14 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
-  list.push(runnerActive
-    ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." }
-    : { id: "orders", ok: false, title: "Orders are managed on the exchange",
-        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when CURRENTS_BOTS=0)." });
+  const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
+  list.push(!runnerActive
+    ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
+        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when CURRENTS_BOTS=0)." }
+    : account && keys && !venue
+    ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
+        detail: "Bots can trade on Bybit accounts so far. This account's exchange is not ready for bots yet." }
+    : { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." });
   return list;
 }
 

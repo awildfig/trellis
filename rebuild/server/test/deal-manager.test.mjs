@@ -285,6 +285,9 @@ test("the Bybit view sends plain decimal text, books each deal on its side, and 
   assert.deepEqual(calls.at(-1)[1], { symbol: "HEDGEUSDT", positionIdx: 1, stopLoss: "9.000" });
   assert.equal((await v.lookup("SOLUSDT", "tr-x-1-e")).status, "partial");
   assert.equal(await v.marginMode(), "cross");
+  // Isolated margin: Bybit leaves the account-wide available balance empty.
+  fake.wallet = async () => ({ equity: null, available: null, usdt: { equity: 1000, walletBalance: 950, positionIM: 100, orderIM: 50, locked: 0 } });
+  assert.deepEqual(await v.balance(), { equity: 1000, available: 800 });
 });
 
 test("the trade ends only once its resting orders are really gone", async () => {
@@ -442,6 +445,7 @@ test("an averaging order that fills while the trade's leftovers are cancelled ke
   assert.notEqual(r.state, "cooldown");
   assert.ok(ex.pos && ex.pos.size > 0);
   ex.cancel = cancel;
+  ex.mark = 98; // back near the new entry, so the trade is protected rather than closed
   r = await tickAveraging(bot(), ex, store, 2000);
   assert.equal(r.state, "open");
   assert.ok(ex.pos.stopLoss !== null && ex.pos.takeProfit !== null);
@@ -459,4 +463,30 @@ test("an averaging order cancelled unfilled comes back under a new id", async ()
   assert.equal(again.price, first.price);
   assert.notEqual(again.clientId, first.clientId);
   assert.ok(again.clientId.length <= 36);
+});
+
+test("a target the price already passed closes the trade instead of placing a refused trigger", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // in at 100, next order at 98
+  ex.setMark(97.9); // fills at 98: average ~99, new target ~99.99
+  ex.pos.takeProfit = 101; // the old target is still on the exchange
+  ex.mark = 100.5; // the price ran past the new target before the next round
+  ex.protect = async () => { throw new Error("TakeProfit price must be higher than the last price"); };
+  const r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(ex.pos, null);
+  assert.ok(ex.sent.some((o) => o.reduceOnly));
+  assert.ok(["closing", "cooldown"].includes(r.state), r.state);
+});
+
+test("a level we cancel stays pending until the exchange confirms it left the book", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot({ activeOrders: 2 }), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 2);
+  ex.cancel = async () => {}; // accepted, not yet done
+  await tickAveraging(bot({ activeOrders: 1 }), ex, store, 1000);
+  await tickAveraging(bot({ activeOrders: 2 }), ex, store, 2000);
+  const prices = (await ex.openOrders()).map((o) => o.price);
+  assert.deepEqual(prices, [98, 96]); // never two orders at one level
 });

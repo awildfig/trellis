@@ -389,6 +389,17 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     // Stop and target on the position, from the exchange's own average.
     const wantStop = s.stopPct > 0 ? onStep(toward(pos.avgPrice, s.stopPct), rules.priceStep, "nearest") : null;
     const wantTarget = s.trailingTpPct > 0 ? null : onStep(away(pos.avgPrice, s.tpPct), rules.priceStep, "nearest");
+    // The price may already be past where the stop or target belongs (an
+    // averaging fill moved the average, then the price ran). The exchange
+    // refuses a trigger on the wrong side, so close at the market instead.
+    const markNow = await venue.price(sym);
+    const pastTarget = wantTarget !== null && (long ? markNow >= wantTarget : markNow <= wantTarget);
+    const pastStop = wantStop !== null && (long ? markNow <= wantStop : markNow >= wantStop);
+    if (pastTarget || pastStop) {
+      move("close");
+      actions.push(`${pastTarget ? "target" : "stop"} already reached at ${markNow}, closing`);
+      return tickAveraging(bot, venue, (save(), store), now).then((r) => ({ ...r, actions: [...actions, ...r.actions] }));
+    }
     if (!near(pos.stopLoss, wantStop, rules.priceStep) || !near(pos.takeProfit, wantTarget, rules.priceStep)) {
       try {
         await venue.protect({ symbol: sym, leg: rec.side, stopLoss: wantStop, takeProfit: wantTarget });
@@ -464,15 +475,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       // Cancel this deal's resting averaging orders that are no longer wanted.
       for (const order of mine) {
         if (order.reduceOnly || wanted.has(order.clientId)) continue;
-        try { await venue.cancel(sym, order.orderId); } catch { continue; } // still resting: next round tries again
-        const info = rec.pending[order.clientId];
-        delete rec.pending[order.clientId];
-        if (info) {
-          // Cancelled: if any of it filled the level is taken, otherwise it may come back under a new id.
-          const found = await venue.lookup(sym, order.clientId);
-          if (found && found.filledQty > 0) { rec.filled = Math.max(rec.filled, info.index + 1); if (rec.state === "open") move("averaged"); }
-          else retired(info.index);
-        }
+        // Cancelling is only asked for here; the order stays pending until a
+        // lookup shows it left the book (settled above on a later round).
+        await venue.cancel(sym, order.orderId).catch(() => {});
         actions.push(`cancel ${order.clientId}`);
       }
       for (const [id, want] of wanted) {
