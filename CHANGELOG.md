@@ -5,6 +5,15 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Bots
+- Averaging bots trade on Bybit: the stop and target go on the exchange as soon
+  as a trade opens, the next averaging orders rest there, and Trellis picks up
+  where it left off after a restart without sending anything twice.
+- Stop all bots, on My bots, halts every bot at once, with the choice to close
+  every open bot trade too. Resume bots undoes it.
+- Trellis checks each connected account at start and every half minute, and
+  shows positions on the exchange that no bot opened. It leaves them alone.
+
 ### Trading on Bybit
 - Accounts lists all seven exchanges with what connecting each one needs and
   whether it has demo money. Bybit is ready; the others show "Coming later"
