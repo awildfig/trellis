@@ -357,3 +357,50 @@ describe("grids on the practice Bybit", () => {
     assert.ok(bybit.state.positions["BTCUSDT|1"].size > 0);
   });
 });
+
+describe("Stop all bots reaches grids and the Hedge bot", () => {
+  const spec = { symbol: "BTCUSDT", lower: 95_000, upper: 105_000, levels: 5, spacing: "arithmetic", direction: "neutral", orderQuote: 100, leverage: 3, stopPct: 3 };
+
+  test("a new grid places nothing while bots are stopped", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    bybit.state.marks.BTCUSDT = 101_000;
+    const record = newGridRecord(ctx, { ...spec, direction: "long" }, "", now());
+    await tickGrid(record, venue, store, later(), true);
+    assert.equal(record.state, "starting");
+    assert.equal(bybit.state.orders.length, 0);
+    assert.equal(bybit.state.positions["BTCUSDT|1"], undefined);
+    assert.match(record.note, /resume/);
+  });
+
+  test("a running grid takes down its entries, keeps its exits and places no new entry", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    bybit.state.marks.BTCUSDT = 101_000;
+    const record = newGridRecord(ctx, spec, "", now());
+    await tickGrid(record, venue, store, later());
+    await tickGrid(record, venue, store, later());
+    bybit.setMark("BTCUSDT", 97_000); // the 97.5k buy fills; its exit goes up at 100k
+    await tickGrid(record, venue, store, later());
+    await tickGrid(record, venue, store, later(), true);
+    await tickGrid(record, venue, store, later(), true);
+    const resting = bybit.state.orders.filter((o) => o.orderStatus === "New");
+    assert.deepEqual(resting.map((o) => `${o.side}@${o.price}`), ["Sell@100000.0"]);
+    assert.equal(resting[0].reduceOnly, true);
+  });
+
+  test("the Hedge bot opens no new step while bots are stopped", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    const record = await attachHedge(ctx, "BTCUSDT", venue, store, now());
+    openMain("BTCUSDT", "long", 0.1, 100_000);
+    await tickHedge(record, CFG, venue, store, later(), true);
+    bybit.setMark("BTCUSDT", 97_500);
+    await tickHedge(record, CFG, venue, store, later(), true);
+    assert.equal(record.legs.length, 0);
+    assert.equal(bybit.state.positions["BTCUSDT|2"], undefined);
+    assert.match(record.note, /resume/);
+    await tickHedge(record, CFG, venue, store, later());
+    assert.equal(record.legs.length, 1, "after resuming it hedges again");
+  });
+});

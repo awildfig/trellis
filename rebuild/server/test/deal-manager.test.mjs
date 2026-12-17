@@ -674,6 +674,40 @@ test("Stop all bots names scalper trades it cannot close, and the account check 
   assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.closable]), [["liq-scalper", "BTCUSDT", false]]);
 });
 
+test("Stop all bots closes grids' and hedges' holdings, and the account check counts them as a bot's", async (t) => {
+  const { otherBotsOwn } = await import("../src/runtime/bot-safety.ts");
+  const { gridStoreFor, newGridRecord } = await import("../src/runtime/grid-runner.ts");
+  const { hedgeStoreFor, hedgeId } = await import("../src/runtime/hedge-runner.ts");
+  const { newHedgeRecord } = await import("../src/domain/hedge-engine.ts");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-legbots-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const ctx = "env:futures";
+  const grid = newGridRecord(ctx, { symbol: "ETHUSDT", lower: 1, upper: 2, levels: 3, spacing: "arithmetic", direction: "neutral", orderQuote: 10, leverage: 3, stopPct: 0 }, "", 0);
+  grid.state = "running";
+  grid.cells = [{ index: 0, kind: "long", entry: 1, exit: 1.5, qty: 3, state: "holding", clientId: null, orderId: null, sentAt: null, held: 1, trips: 0, profit: 0, failures: 0 }];
+  gridStoreFor(dataFile).put(grid.id, grid);
+  const hedge = { ...newHedgeRecord(ctx, "XRPUSDT", hedgeId(ctx, "XRPUSDT"), 0), state: "hedging", mainSide: "long" };
+  hedge.legs.push({ id: 1, state: "open", qty: 5, entry: 1, level: 1, history: [] });
+  hedgeStoreFor(dataFile).put(hedge.key, hedge);
+
+  const owns = otherBotsOwn(dataFile);
+  assert.equal(owns(ctx, "ETHUSDT", "short"), true, "a running grid owns both sides of its pair");
+  assert.equal(owns(ctx, "XRPUSDT", "short"), true, "the hedge's steps");
+  assert.equal(owns(ctx, "XRPUSDT", "long"), false, "the trade the hedge protects is not the hedge's");
+  assert.equal(owns("env:other", "ETHUSDT", "long"), false);
+
+  const deps = { settings: { contexts: { [ctx]: {} } }, config: { dataFile } };
+  const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
+  const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);
+  assert.equal(res.closing, 2);
+  assert.equal(res.notClosed, 0);
+  assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.side, row.closable]).sort(),
+    [["grid", "ETHUSDT", "long", true], ["hedge-attach", "XRPUSDT", "short", true]]);
+  assert.equal(gridStoreFor(dataFile).get(grid.id).state, "stopping");
+  assert.equal(hedgeStoreFor(dataFile).get(hedge.key).state, "unwinding");
+});
+
 test("a slow account check never holds up the next round", async (t) => {
   const { startBotRunner } = await import("../src/runtime/bot-runner.ts");
   let rounds = 0;

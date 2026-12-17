@@ -9,8 +9,10 @@ Everything a user would notice, newest first. Versions follow
 - Averaging bots trade on Bybit: the stop and target go on the exchange as soon
   as a trade opens, the next averaging orders rest there, and Trellis picks up
   where it left off after a restart without sending anything twice.
-- Stop all bots, on My bots, halts every bot at once, with the choice to close
-  every open bot trade too. Resume bots undoes it.
+- Stop all bots, on My bots, halts every bot at once (averaging bots, grids and
+  the Hedge bot), with the choice to close every open bot trade too. Grids take
+  down their resting buys and sells; a hedge closes only its own steps, never the
+  trade it protects. Resume bots undoes it.
 - Trellis checks each connected account at start and every half minute, and
   shows positions on the exchange that no bot opened. It leaves them alone.
 

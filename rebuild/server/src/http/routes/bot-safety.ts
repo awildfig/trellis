@@ -10,7 +10,9 @@
 
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
-import { botsHalted, lastReconciliation, scalperTrades } from "../../runtime/bot-safety.ts";
+import { botsHalted, lastReconciliation, legBotTrades, scalperTrades } from "../../runtime/bot-safety.ts";
+import { gridStoreFor, stopGrid } from "../../runtime/grid-runner.ts";
+import { closeHedgeSteps, hedgeStoreFor } from "../../runtime/hedge-runner.ts";
 import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -51,6 +53,8 @@ function view(deps: Deps) {
     haltedAt: botsHalted(deps.settings) ? (deps.settings.botsHaltedAt ?? null) : null,
     openTrades: [
       ...open.map((deal) => ({ botId: deal.botId, ctx: deal.account ?? null, symbol: deal.symbol, side: deal.side, state: deal.state, kind: "averaging", closable: true })),
+      // Grids' filled steps and the Hedge bot's open steps.
+      ...legBotTrades(deps.config.dataFile).map((row) => ({ ...row, closable: true })),
       // The liquidation scalper's trades live in its own books; Stop all bots
       // halts it but cannot close them from here yet.
       ...Object.keys(deps.settings.contexts ?? {}).flatMap((ctx) => scalperTrades(deps.config.dataFile, ctx)
@@ -75,6 +79,22 @@ async function stopAll(rc: RequestContext, deps: Deps): Promise<Response> {
   if (body.close === true) {
     const store = dealStoreFor(deps.config.dataFile);
     for (const deal of store.all()) if (await closeDeal(deal.botId, store, now)) closing += 1;
+    // A grid that holds anything stops and closes it; a hedge closes its steps
+    // (never the trade it protects).
+    const held = legBotTrades(deps.config.dataFile);
+    const grids = gridStoreFor(deps.config.dataFile);
+    for (const grid of grids.all()) {
+      if (!["starting", "running", "attention"].includes(grid.state)) continue;
+      if (!held.some((row) => row.kind === "grid" && row.botId === grid.id)) continue;
+      stopGrid(grid, grids, now, "Stop all bots closed it.");
+      closing += 1;
+    }
+    const hedges = hedgeStoreFor(deps.config.dataFile);
+    for (const hedge of hedges.all()) {
+      if (hedge.state !== "hedging") continue;
+      closeHedgeSteps(hedge, hedges, now);
+      closing += 1;
+    }
   }
   const state = view(deps);
   // Trades this button cannot close are named, never counted as closed.

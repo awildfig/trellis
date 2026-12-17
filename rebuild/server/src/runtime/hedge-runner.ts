@@ -132,7 +132,7 @@ async function settle(venue: LegVenue, symbol: string, clientId: string, sentAt:
  * runner logs it and tries again next round); an exchange refusal is written
  * on the record as a note.
  */
-export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number): Promise<HedgeReport> {
+export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted = false): Promise<HedgeReport> {
   const actions: string[] = [];
   const save = () => { record.updatedAt = now; store.put(record.key, record); };
   if (record.state === "off") return { key: record.key, state: record.state, actions };
@@ -238,6 +238,12 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       await unwind(record, venue, rules, price, main, mainSide, hedgeSide, actions, now, save);
       break;
     } else if (intent.do === "open") {
+      // Stop all bots: no new hedge step. Steps already open keep their stops.
+      if (halted) {
+        record.note = "All bots are stopped, so no new hedge step opens until you resume bots.";
+        save();
+        continue;
+      }
       const leg: HedgeLeg = {
         id: record.nextLegId++, state: "opening", qty: floorTo(intent.qty, rules.qtyStep), entry: price, level: intent.level,
         stop: null, openClientId: nextClientId(record), stopClientId: null, stopOrderId: null, closeClientId: null,
@@ -453,6 +459,8 @@ export interface HedgeRunnerOptions {
   readonly configFor: (ctx: string) => HedgeConfig;
   readonly venueFor: (ctx: string) => LegVenue | null;
   readonly store: HedgeStore;
+  /** Stop all bots: no new hedge steps while true. */
+  readonly halted?: () => boolean;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -473,7 +481,7 @@ export async function runHedgesOnce(options: HedgeRunnerOptions): Promise<Map<st
         continue;
       }
       try {
-        const report = await tickHedge(record, options.configFor(ctx), venue, options.store, now());
+        const report = await tickHedge(record, options.configFor(ctx), venue, options.store, now(), options.halted?.() ?? false);
         results.set(record.key, report);
         if (report.actions.length) options.log?.(`${record.key}: ${report.actions.join("; ")}`);
       } catch (error) {

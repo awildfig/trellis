@@ -16,6 +16,9 @@
 import type { DealStore } from "./deal-manager.ts";
 import { openDeals } from "../state/deals.ts";
 import { dealIsOpen } from "./deal-manager.ts";
+import { gridStoreFor, heldBySide } from "./grid-runner.ts";
+import { hedgeStoreFor } from "./hedge-runner.ts";
+import { liveLegs } from "../domain/hedge-engine.ts";
 
 export function botsHalted(settings: Record<string, any> | null | undefined): boolean {
   return settings?.botsHalted === true;
@@ -113,6 +116,62 @@ export function scalperTrades(dataFile: string, ctx: string): { botId: string; s
  */
 export function scalperPairTaken(dataFile: string): (ctx: string, symbol: string, side?: "long" | "short") => boolean {
   return (ctx, symbol, side) => scalperTrades(dataFile, ctx).some((row) => row.symbol === symbol && (!side || row.side === side));
+}
+
+export interface LegBotTrade {
+  botId: string;
+  ctx: string;
+  symbol: string;
+  side: "long" | "short";
+  kind: "grid" | "hedge-attach";
+  state: string;
+}
+
+/** A grid that has not stopped owns its pair, on both sides. */
+const gridActive = (state: string) => state !== "stopped" && state !== "deleted";
+
+/**
+ * What grids and the Hedge bot hold right now: a grid's filled steps on each
+ * side, and a hedge's open steps on the side opposite the trade it protects.
+ */
+export function legBotTrades(dataFile: string): LegBotTrade[] {
+  const rows: LegBotTrade[] = [];
+  try {
+    for (const grid of gridStoreFor(dataFile).all()) {
+      if (!gridActive(grid.state)) continue;
+      const held = heldBySide(grid);
+      for (const side of ["long", "short"] as const) {
+        if (held[side] > 0) rows.push({ botId: grid.id, ctx: grid.ctx, symbol: grid.symbol, side, kind: "grid", state: grid.state });
+      }
+    }
+    for (const hedge of hedgeStoreFor(dataFile).all()) {
+      if (hedge.state === "off" || !hedge.mainSide || !liveLegs(hedge).length) continue;
+      const side = hedge.mainSide === "long" ? "short" as const : "long" as const;
+      rows.push({ botId: hedge.key, ctx: hedge.ctx, symbol: hedge.symbol, side, kind: "hedge-attach", state: hedge.state });
+    }
+  } catch {
+    // An unreadable store shows nothing rather than stopping the safety view.
+  }
+  return rows;
+}
+
+/**
+ * Who owns a position, for the account check: the scalper's books, any grid
+ * still running on the pair (either side, since its orders can fill at any
+ * moment), and the side a Hedge bot's steps are on.
+ */
+export function otherBotsOwn(dataFile: string): (ctx: string, symbol: string, side?: "long" | "short") => boolean {
+  const scalper = scalperPairTaken(dataFile);
+  return (ctx, symbol, side) => {
+    if (scalper(ctx, symbol, side)) return true;
+    try {
+      if (gridStoreFor(dataFile).all().some((g) => g.ctx === ctx && g.symbol === symbol && gridActive(g.state))) return true;
+      return hedgeStoreFor(dataFile).all().some((h) => h.ctx === ctx && h.symbol === symbol && h.state !== "off" && !!h.mainSide
+        && liveLegs(h).length > 0 && (!side || side !== h.mainSide));
+    } catch {
+      return false;
+    }
+  };
 }
 
 /** Tests only. */

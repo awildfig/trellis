@@ -32,6 +32,8 @@ export interface RunnerOptions {
   readonly pairTaken?: (ctx: string, symbol: string, side?: "long" | "short") => boolean;
   /** How often to check every account against the deal book; the first check is at start. */
   readonly reconcileMs?: number;
+  /** Positions other kinds of bot hold, for the account check. Defaults to `pairTaken`. */
+  readonly ownedElsewhere?: (ctx: string, symbol: string, side?: "long" | "short") => boolean;
   readonly log?: (line: string) => void;
 }
 
@@ -112,7 +114,7 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
         void reconcile(contexts, (ctx) => {
           const venue = options.venueFor(ctx);
           return venue?.positions ? { positions: () => venue.positions!() } : null;
-        }, options.store, now(), options.pairTaken)
+        }, options.store, now(), options.ownedElsewhere ?? options.pairTaken)
           .catch((error) => options.log?.(`account check: ${(error as Error).message}`))
           .finally(() => { checking = false; });
       }

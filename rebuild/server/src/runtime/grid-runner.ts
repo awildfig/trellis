@@ -163,7 +163,7 @@ export function planGrid(record: GridRecord, rules: LegRules, price: number): st
  * One safe step for one grid. Throws only for a read failure; an exchange
  * refusal is written on the record as a note.
  */
-export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridStore, now: number): Promise<GridReport> {
+export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridStore, now: number, halted = false): Promise<GridReport> {
   const actions: string[] = [];
   const save = () => { record.updatedAt = now; store.put(record.id, record); };
   const symbol = record.symbol;
@@ -175,6 +175,13 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
 
   if (record.state === "stopping") {
     await stopNow(record, venue, rules, legs, open, actions, now, save);
+    return { id: record.id, state: record.state, actions };
+  }
+
+  // Stop all bots: a grid that has not placed anything yet waits; nothing new is bought or sold.
+  if (record.state === "starting" && halted && !record.seed?.clientId) {
+    record.note = "All bots are stopped. The grid starts when you resume bots.";
+    save();
     return { id: record.id, state: record.state, actions };
   }
 
@@ -300,11 +307,25 @@ export async function tickGrid(record: GridRecord, venue: LegVenue, store: GridS
     }
   }
 
+  // Stop all bots: take down resting entry orders so nothing new fills; exits stay.
+  if (halted) {
+    for (const cell of record.cells) {
+      if (cell.state !== "entering" || !cell.clientId) continue;
+      const order = open.get(cell.clientId);
+      if (order) {
+        await venue.cancel(symbol, order.orderId).catch(() => undefined);
+        actions.push(`took down step ${cell.index}'s entry while bots are stopped`);
+      }
+    }
+    record.note = "All bots are stopped: the grid only closes what it holds until you resume bots.";
+  }
+
   // 3. Place what each step is missing: an entry when ready, an exit when holding.
   let sent = 0;
   for (const cell of record.cells) {
     if (sent >= ORDERS_PER_TICK) break;
     if (cell.state !== "ready" && cell.state !== "holding") continue;
+    if (halted && cell.state === "ready") continue;
     const entering = cell.state === "ready";
     cell.clientId = nextClientId(record);
     cell.sentAt = now;
@@ -431,6 +452,8 @@ export let gridRunnerActive = false;
 export interface GridRunnerOptions {
   readonly venueFor: (ctx: string) => LegVenue | null;
   readonly store: GridStore;
+  /** Stop all bots: no new entries while true. */
+  readonly halted?: () => boolean;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -451,7 +474,7 @@ export async function runGridsOnce(options: GridRunnerOptions): Promise<Map<stri
         continue;
       }
       try {
-        const report = await tickGrid(record, venue, options.store, now());
+        const report = await tickGrid(record, venue, options.store, now(), options.halted?.() ?? false);
         results.set(record.id, report);
         if (report.actions.length) options.log?.(`${record.id}: ${report.actions.join("; ")}`);
       } catch (error) {
