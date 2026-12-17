@@ -34,17 +34,25 @@ import {
   type AccountPositionMode,
   type AccountUsage,
   type ClientIdLookup,
+  type CredentialCheck,
   type Instrument,
+  type MarginMode,
+  type OpenOrder,
   type MarketRules,
   type OrderRequest,
   type OrderState,
   type PlacedOrder,
   type Position,
   type PositionSide,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
   type VenueAdapter,
+  type VenueProtection,
+  type VenueSetup,
 } from "./types.ts";
 
 export const BYBIT_MAINNET = "https://api.bybit.com";
@@ -214,6 +222,21 @@ export class BybitVenue implements VenueAdapter {
   readonly venue = "bybit" as const;
   readonly label = "Bybit";
   readonly demo: boolean;
+  /** Bybit keeps the stop and target on the position (`/v5/position/trading-stop`). */
+  readonly protectionStyle = "position" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: async (symbol) => (await this.openOrders(symbol)).map(BybitVenue.asOpenOrder),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -571,19 +594,43 @@ export class BybitVenue implements VenueAdapter {
     return { orderId };
   }
 
-  /** The `VenueAdapter` entry point, for the bot path. Hedge legs only. */
+  /**
+   * The `VenueAdapter` entry point, for the bot path. Hedge legs only, and the
+   * caller rounds first: an off-grid size or price is refused, never re-rounded,
+   * so what the bot planned is exactly what Bybit is sent.
+   */
   async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
-    const rules = await this.marketRules(request.symbol);
-    if (!rules) throw VenueSubmitError.beforeOrderDispatch(`bybit: ${request.symbol} is not a Bybit USDT perpetual`);
-    const mode = await this.symbolPositionMode(request.symbol);
-    const qty = onStep(request.qty, rules.qtyStepText ?? String(rules.qtyStep));
-    if (!qty || Number(qty) <= 0) throw VenueSubmitError.beforeOrderDispatch("bybit: the size rounds to zero");
+    let rules: BybitRules | null;
+    let mode: "one-way" | "hedge";
+    try {
+      rules = await this.marketRules(request.symbol);
+      if (!rules) throw new VenueRefusal(`bybit: ${request.symbol} is not a Bybit USDT perpetual`);
+      mode = await this.symbolPositionMode(request.symbol);
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch((error as Error).message, error);
+    }
+    if (mode !== "hedge") {
+      throw VenueSubmitError.beforeOrderDispatch(`bybit: ${request.symbol} is in one-way mode; bots trade Bybit in hedge mode`);
+    }
+    const qtyStep = rules.qtyStepText ?? String(rules.qtyStep);
+    const qty = onStep(request.qty, qtyStep, "nearest");
+    if (!qty || Number(qty) <= 0 || Math.abs(Number(qty) - request.qty) > rules.qtyStep * 1e-6) {
+      throw VenueSubmitError.beforeOrderDispatch(`bybit: size ${request.qty} is not on the ${qtyStep} step for ${request.symbol}`);
+    }
+    let price: string | undefined;
+    if (request.type === "limit" && request.price) {
+      const priceStep = rules.priceStepText ?? String(rules.priceStep);
+      price = onStep(request.price, priceStep, "nearest");
+      if (Math.abs(Number(price) - request.price) > rules.priceStep * 1e-6) {
+        throw VenueSubmitError.beforeOrderDispatch(`bybit: price ${request.price} is not on the ${priceStep} tick for ${request.symbol}`);
+      }
+    }
     return this.createOrder({
       symbol: request.symbol,
       side: request.side,
       type: request.type,
       qty,
-      ...(request.type === "limit" && request.price ? { price: onStep(request.price, rules.priceStepText ?? String(rules.priceStep), "nearest") } : {}),
+      ...(price ? { price } : {}),
       positionIdx: BybitVenue.positionIdx(mode, request.positionSide),
       orderLinkId: request.clientId ?? `cd-${Date.now().toString(36)}`,
       reduceOnly: request.closing === true || request.reduceOnly === true,
@@ -601,7 +648,7 @@ export class BybitVenue implements VenueAdapter {
     positionIdx: 0 | 1 | 2;
     stopLoss?: string;
     takeProfit?: string;
-  }): Promise<void> {
+  }, beforeSend?: () => void): Promise<void> {
     await this.call("POST", "/v5/position/trading-stop", {
       category: "linear",
       symbol: input.symbol,
@@ -609,7 +656,7 @@ export class BybitVenue implements VenueAdapter {
       positionIdx: input.positionIdx,
       ...(input.takeProfit !== undefined ? { takeProfit: input.takeProfit, tpTriggerBy: "MarkPrice" } : {}),
       ...(input.stopLoss !== undefined ? { stopLoss: input.stopLoss, slTriggerBy: "MarkPrice" } : {}),
-    });
+    }, { beforeSend });
   }
 
   /** Cancel every open USDT perpetual order, or every order on one pair. */
@@ -736,6 +783,125 @@ export class BybitVenue implements VenueAdapter {
     const row = await this.findOrder(symbol, { orderLinkId: clientId });
     if (!row) return null;
     return { orderId: asText(row.orderId), state: this.orderState(row) };
+  }
+
+  /* ------------------------------------------------------- account setup */
+
+  /**
+   * Bybit's unified account sets margin mode for the whole account, not per
+   * pair, so this switches the account. "Already set" counts as done.
+   */
+  async setMarginMode(_symbol: string, mode: MarginMode): Promise<void> {
+    await this.call("POST", "/v5/account/set-margin-mode", {
+      setMarginMode: mode === "isolated" ? "ISOLATED_MARGIN" : "REGULAR_MARGIN",
+    });
+    const now = await this.marginMode();
+    const want = mode === "isolated" ? "ISOLATED_MARGIN" : "REGULAR_MARGIN";
+    if (now !== null && now !== want) throw new Error(`bybit: margin mode is still ${now} after asking for ${want}`);
+  }
+
+  /** Hedge (both sides) or one-way, for every USDT perpetual. Then read back. */
+  async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    await this.call("POST", "/v5/position/switch-mode", { category: "linear", coin: "USDT", mode: mode === "hedge" ? 3 : 0 });
+    const now = await this.accountPositionMode();
+    if (now !== "unknown" && now !== mode) throw new Error(`bybit: the account is still in ${now} mode`);
+  }
+
+  /** What the key may do. Bybit Demo does not show permissions, so a wallet read proves it works. */
+  async verifyCredentials(): Promise<CredentialCheck> {
+    const info = await this.keyInfo();
+    if (!info) {
+      await this.wallet();
+      return { canRead: true, canTrade: null, canWithdraw: false, notes: ["Demo key: Bybit Demo does not list key permissions"] };
+    }
+    const notes: string[] = [];
+    if (info.ipBound) notes.push("IP restricted");
+    if (!info.unified) notes.push("Not a unified trading account");
+    if (info.expiresAt) notes.push(`Expires ${info.expiresAt}`);
+    return { canRead: true, canTrade: info.canTrade, canWithdraw: info.canWithdraw, notes };
+  }
+
+  static asOpenOrder(row: BybitOpenOrder): OpenOrder {
+    return {
+      symbol: row.symbol,
+      orderId: row.orderId,
+      clientId: row.orderLinkId,
+      side: row.side,
+      positionSide: row.positionIdx === 1 ? "long" : row.positionIdx === 2 ? "short" : null,
+      type: row.orderType,
+      qty: row.qty,
+      price: row.price,
+      triggerPrice: row.triggerPrice,
+      reduceOnly: row.reduceOnly,
+      conditional: row.status === "Untriggered" || Boolean(row.stopOrderType),
+    };
+  }
+
+  /* ------------------------------------------------- stops on the position */
+
+  private static protectionId(symbol: string, positionIdx: number, kind: ProtectionIntent["kind"]): string {
+    return `${symbol}:${positionIdx}:${kind}`;
+  }
+
+  private async protectionLeg(intent: ProtectionIntent): Promise<{ row: BybitPosition | null; positionIdx: 0 | 1 | 2 }> {
+    const mode = await this.symbolPositionMode(intent.symbol);
+    const positionIdx = BybitVenue.positionIdx(mode, intent.positionSide);
+    const row = (await this.openPositions(intent.symbol)).find((item) => item.positionIdx === positionIdx && item.size > 0) ?? null;
+    return { row, positionIdx };
+  }
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let trigger: string;
+    let positionIdx: 0 | 1 | 2;
+    try {
+      const rules = await this.marketRules(intent.symbol);
+      if (!rules) throw new VenueRefusal(`no trading rules for ${intent.symbol}`);
+      const tick = rules.priceStepText ?? String(rules.priceStep);
+      trigger = onStep(intent.triggerPrice, tick, "nearest");
+      if (Math.abs(Number(trigger) - intent.triggerPrice) > rules.priceStep * 1e-6) {
+        throw new VenueRefusal(`trigger ${intent.triggerPrice} is not on the ${tick} tick`);
+      }
+      const leg = await this.protectionLeg(intent);
+      if (!leg.row) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      positionIdx = leg.positionIdx;
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`bybit: stop refused before sending — ${(error as Error).message}`, error);
+    }
+    await this.setTradingStop({
+      symbol: intent.symbol,
+      positionIdx,
+      ...(intent.kind === "stop-loss" ? { stopLoss: trigger } : { takeProfit: trigger }),
+    }, beforeSend);
+    return BybitVenue.protectionId(intent.symbol, positionIdx, intent.kind);
+  }
+
+  /**
+   * The stop or target as the position holds it. Resting when the position
+   * carries this exact trigger; with a known identity, anything else reads as
+   * gone (removed, replaced, or the position closed).
+   */
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    const [rules, leg] = await Promise.all([this.marketRules(intent.symbol), this.protectionLeg(intent)]);
+    const tolerance = (rules?.priceStep ?? 0) / 2 || Math.abs(intent.triggerPrice) * 1e-9;
+    const held = leg.row ? (intent.kind === "stop-loss" ? leg.row.stopLoss : leg.row.takeProfit) : null;
+    const algoId = expected?.algoId ?? BybitVenue.protectionId(intent.symbol, leg.positionIdx, intent.kind);
+    if (held !== null && Math.abs(held - intent.triggerPrice) <= tolerance) {
+      return { algoId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: true };
+    }
+    if (!expected) return null;
+    return { algoId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: false };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    const leg = await this.protectionLeg(intent);
+    if (!leg.row) return;
+    await this.setTradingStop({
+      symbol: intent.symbol,
+      positionIdx: leg.positionIdx,
+      ...(intent.kind === "stop-loss" ? { stopLoss: "0" } : { takeProfit: "0" }),
+    });
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`bybit: the ${intent.kind} on ${intent.symbol} is still set after removing it`);
   }
 }
 
