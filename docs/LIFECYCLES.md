@@ -65,3 +65,38 @@ open ──correct password──► open(0)
 locked ──15 minutes pass──► open(0)
 locked ──anything else──► locked   (the password is not even checked)
 ```
+
+## Hedge bot
+
+One machine per hedged pair (`HEDGE` in `rebuild/server/src/domain/hedge-engine.ts`),
+recorded in `hedges.json` beside the data file. The exchange is the truth: each
+round reads the pair's two sides and moves the machine to match.
+
+```
+off ──attach──► waiting ──trade opens──► watching ──first step──► hedging
+ ▲                 ▲                        ▲ │                      │
+ │                 └──── trade closed ──────┘ └── steps all closed ◄─┤
+ │                                                                   │ trade closed, shared target or stop hedging
+ └──────────── unwinding (closes every step, never your trade) ◄────┘
+```
+
+Each step (`HEDGE_LEG`): `opening ──► open ──in profit──► protected ──► closed`,
+with `closing` when the bot closes it and `failed` when Bybit refuses the order.
+A step's order id (`th-<pair>-<n>`) is written down before it is sent, so an
+answer lost on the way is looked up rather than sent twice.
+
+## Grids
+
+One machine per grid (`GRID` in `rebuild/server/src/domain/grid-engine.ts`),
+recorded in `grids.json`.
+
+```
+starting ──orders placed──► running ──stop, or price past a stop line──► stopping ──flat──► stopped ──► deleted
+   │                          │  ▲                                                             │
+   └──── problem ──► attention ◄─┘ (carry on)                                       start again ┘
+```
+
+Each step between two price lines (`GRID_CELL`): `ready ──► entering ──filled──► holding ──► exiting ──filled──► ready`,
+one round trip each time it comes back to `ready`. A grid needs its pair to
+itself: it will not start on a pair with a trade, orders, a hedge or a bot deal,
+and it goes to `attention` if what Bybit holds stops matching its steps.

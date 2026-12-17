@@ -113,7 +113,7 @@ async function capture(browser, { sample, screens, prefix }) {
 
 (async () => {
   const browser = await chromium.launch();
-  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'deals', 'liquidity', 'bands', 'hedge', 'grids', 'strategies', 'indicators', 'settings', 'diagnostics', 'support'] });
+  await capture(browser, { sample: true, prefix: '', screens: ['dashboard', 'bots', 'bots/bot1', 'create', 'deals', 'liquidity', 'bands', 'strategies', 'indicators', 'settings', 'diagnostics', 'support'] });
   await capture(browser, { sample: false, prefix: 'fresh-', screens: ['dashboard', 'accounts', 'login'] });
   await browser.close();
 })();

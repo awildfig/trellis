@@ -19,6 +19,8 @@ import { venues } from "../../domain/venues.ts";
 import { indicatorCatalogue } from "../../domain/indicators.ts";
 import { bandsEnabled } from "../../runtime/bands.ts";
 import { botTradingReady } from "./bot-builder.ts";
+import { hedgeRunnerActive } from "../../runtime/hedge-runner.ts";
+import { gridRunnerActive } from "../../runtime/grid-runner.ts";
 
 export interface RouteDeps {
   readonly config: Config;
@@ -43,8 +45,8 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
       bands: bandsEnabled(),
       botTrading: botTradingReady,
       manualTrading: true,
-      hedge: false,
-      grids: false,
+      hedge: hedgeRunnerActive,
+      grids: gridRunnerActive,
       strategyBuilder: false,
       updater: false,
     },

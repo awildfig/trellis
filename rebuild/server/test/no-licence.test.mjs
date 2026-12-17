@@ -18,7 +18,7 @@ import { seedSettings } from "../src/state/store.ts";
 const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-no-licence-")));
 const config = {
   dataFile: join(dir, "trellis.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
-  mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false, gridCreateEnabled: false,
+  mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false,
 };
 const deps = { settings: seedSettings(), config };
 

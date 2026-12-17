@@ -22,6 +22,9 @@ import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
 import { dealStoreFor } from "./runtime/deal-manager.ts";
+import { hedgeStoreFor, startHedgeRunner } from "./runtime/hedge-runner.ts";
+import { gridStoreFor, startGridRunner } from "./runtime/grid-runner.ts";
+import { hedgeConfigOf } from "./domain/hedge-engine.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import {
   contextWatchList,
@@ -195,7 +198,8 @@ const tickSource = tickSignalFile
  * default so a bot that was switched on keeps trading after a restart, and an
  * open deal is always looked after. `TRELLIS_BOTS=0` turns it off.
  */
-const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
+const botsOff = (process.env.TRELLIS_BOTS ?? "").trim() === "0";
+const stopBots = botsOff
   ? null
   : startBotRunner({
       settings: () => deps.settings,
@@ -203,6 +207,23 @@ const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
       store: dealStoreFor(config.dataFile),
       log: (line) => console.log(`[bots] ${line}`),
     });
+/**
+ * The Hedge bot and grid runners: they look after hedged pairs and grids on
+ * the exchange every few seconds. On by default, so a hedge or grid keeps
+ * running after a restart; `TRELLIS_BOTS=0` turns them off.
+ */
+const stopHedges = botsOff ? null : startHedgeRunner({
+  settings: () => deps.settings,
+  configFor: (ctx) => hedgeConfigOf((deps.settings as any).contexts?.[ctx]?.hedge ?? (deps.settings as any).hedge),
+  venueFor: (ctx) => trading.legVenue(ctx),
+  store: hedgeStoreFor(config.dataFile),
+  log: (line) => console.log(`[hedge] ${line}`),
+});
+const stopGrids = botsOff ? null : startGridRunner({
+  venueFor: (ctx) => trading.legVenue(ctx),
+  store: gridStoreFor(config.dataFile),
+  log: (line) => console.log(`[grids] ${line}`),
+});
 
 let scheduler: TickScheduler | null = null;
 if (tickMsRaw) {
@@ -354,6 +375,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       // let it drain, and only then exit.
       scheduler?.stop();
       stopBots?.();
+      stopHedges?.();
+      stopGrids?.();
       clearInterval(homeTopicTimer);
       stopLiqFeed();
       void engine.stop().finally(() => process.exit(0));
