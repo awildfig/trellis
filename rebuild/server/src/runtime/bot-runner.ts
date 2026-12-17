@@ -70,6 +70,8 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
       try {
         let run = bot;
         const before = options.store.get(bot.id);
+        // The store may hand back the live record, which the tick changes: keep the number.
+        const seqBefore = before?.seq ?? 0;
         if (options.gate) {
           const at = now();
           // A "close" alert moves an open trade to closing; this tick sends the close.
@@ -81,7 +83,7 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
         }
         const report = await tickAveraging(run, venue, options.store, now());
         const after = options.store.get(bot.id);
-        if (options.gate && after && after.seq > (before?.seq ?? 0)) options.gate.opened(bot.id, now());
+        if (options.gate && after && after.seq > seqBefore) options.gate.opened(bot.id, now());
         results.set(bot.id, report);
         if (report.actions.length) options.log?.(`${bot.id}: ${report.actions.join("; ")}`);
       } catch (error) {

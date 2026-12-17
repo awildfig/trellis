@@ -24,7 +24,7 @@ import { indicators, timeframes } from "../../domain/indicators.ts";
 import { computable } from "../../domain/indicator-math.ts";
 import {
   MAX_STRATEGIES, OPERATORS, prepare, readCondition, sideMet, strategiesOf, strategyById, strategyId, TF_MINUTES,
-  timeframesOf, barsNeeded, validateStrategy, firesOn, type Timeframe,
+  timeframesOf, barsNeeded, validateStrategy, type Timeframe,
 } from "../../domain/strategy.ts";
 import { ALERT } from "../../domain/signal.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, validateAveraging } from "../../domain/averaging-bot.ts";
@@ -175,7 +175,8 @@ async function check(rc: RequestContext, deps: Deps): Promise<Response> {
     const prepared = prepare(rules.groups, frames);
     const base = timeframesOf(rules.groups)[0];
     const baseBars = frames[base] ?? [];
-    const fires = firesOn(rules.groups, baseBars, TF_MINUTES[base]);
+    // Judged at each close of the finest timeframe, on each timeframe's own candles.
+    const fires = baseBars.map((bar) => sideMet(rules.groups, prepared, bar.t + TF_MINUTES[base] * 60_000));
     const recent = baseBars.slice(-200);
     return json(200, {
       ok: true, symbol: where.symbol, side: rules.side, at: now, base,

@@ -14,9 +14,10 @@ import { aggregate, firesOn, validateStrategy } from "../src/domain/strategy.ts"
 import { ALERT, parseAlert } from "../src/domain/signal.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
 import { step } from "../src/domain/lifecycle.ts";
+import { testStrategy } from "../src/runtime/strategy-test.ts";
 import { createStartGate, memorySignalStore, receiveAlert } from "../src/runtime/start-gate.ts";
 import { runOnce } from "../src/runtime/bot-runner.ts";
-import { memoryDealStore } from "../src/runtime/deal-manager.ts";
+import { fileDealStore, memoryDealStore } from "../src/runtime/deal-manager.ts";
 import { routes as strategyRoutes, tvWebhook } from "../src/http/routes/strategy.ts";
 import { routes as bundleRoutes } from "../src/http/routes/settings-bundle.ts";
 import { seedSettings } from "../src/state/store.ts";
@@ -56,6 +57,34 @@ test("finer candles join into whole coarser ones only", () => {
   assert.ok(five.every((x) => x.t % (5 * MIN) === 0));
   assert.equal(five.length, 6);
   assert.equal(five[0].o, b.find((x) => x.t === five[0].t).o);
+  assert.equal(aggregate(aggregate(b, 1, 3), 3, 5).length, 0, "3m candles can't tile a 5m one");
+});
+
+/** A source that builds any timeframe from one minute candles, recording each read. */
+function source(minuteBars, reads = []) {
+  return async (_s, _c, minutes, from, to) => {
+    reads.push({ minutes, from, to });
+    return aggregate(minuteBars.filter((b) => b.t >= from - minutes * MIN && b.t < to), 1, minutes).filter((b) => b.t >= from);
+  };
+}
+
+test("a strategy test reads each timeframe on its own candles, with warm-up history", async () => {
+  const now = Date.UTC(2026, 11, 17, 12);
+  const minute = bars(60 * 24 * 40, { now, down: 60 * 24 * 40 });
+  const settings = applyAveragingDraft(AVERAGING_DEFAULT, { symbol: "BTCUSDT", stopPct: 5, stopType: "market", leverage: 3, orders: 1 });
+  // 3m and 5m together: 5m can't be built from 3m, so each is read on its own.
+  const mixed = [{ conditions: [{ ind: "rsi", tf: "3m", op: "lt", value: 30, params: {} }, { ind: "rsi", tf: "5m", op: "lt", value: 30, params: {} }] }];
+  const a = await testStrategy(settings, mixed, source(minute), now);
+  assert.equal(a.base, "3m");
+  assert.ok(a.signals > 0, "the 5m rule is read, not left empty");
+  // A daily RSI next to a 1m rule: the daily candles start early enough to settle.
+  const reads = [];
+  const daily = [{ conditions: [{ ind: "rsi", tf: "1m", op: "lt", value: 30, params: {} }, { ind: "rsi", tf: "1d", op: "lt", value: 30, params: {} }] }];
+  const b = await testStrategy(settings, daily, source(minute, reads), now);
+  const day = reads.find((r) => r.minutes === 1440);
+  assert.ok(now - day.from >= (14 + 15) * 86_400_000, "daily candles reach back past the 14 test days");
+  assert.ok(b.signals > 0);
+  assert.equal(b.days, 14);
 });
 
 test("a strategy is checked in plain sentences", () => {
@@ -123,11 +152,14 @@ function desk(startWhen, extra = {}) {
   return { contexts: { [CTX]: { averagingBots: { b1: { name: "Bot", state: "running", enabled: true, settings } } } } };
 }
 
-test("a signal bot opens only on a fresh alert, uses it once, and closes on a close alert", async () => {
+test("a signal bot opens only on a fresh alert, uses it once, and closes on a close alert", async (t) => {
   let now = Date.UTC(2026, 11, 17, 12);
   const doc = desk("alert");
   const signals = memorySignalStore();
-  const store = memoryDealStore();
+  // The file store, as the desk runs it: it hands back its live records.
+  const dir = mkdtempSync(join(tmpdir(), "trellis-deals-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = fileDealStore(join(dir, "trellis.json"));
   const venue = new Venue();
   const gate = createStartGate({ settings: () => doc, signals, bars: async () => [] });
   const round = () => runOnce({ settings: () => doc, venueFor: () => venue, store, gate, now: () => now });

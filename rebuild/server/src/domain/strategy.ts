@@ -136,12 +136,14 @@ export function barsNeeded(groups: readonly Group[], tf: Timeframe): number {
 /** Join finer candles into a coarser timeframe. Only whole candles are kept. */
 export function aggregate(bars: readonly Bar[], fromMinutes: number, toMinutes: number): Bar[] {
   if (toMinutes === fromMinutes) return [...bars];
-  const span = toMinutes * 60_000, per = toMinutes / fromMinutes;
+  const span = toMinutes * 60_000, step = fromMinutes * 60_000;
   const out: Bar[] = [];
   let bucket: Bar[] = [];
   let key = -1;
   const flush = () => {
-    if (bucket.length === per) {
+    // Whole only when the finer candles tile the coarser one exactly (3m can't make 5m).
+    const whole = bucket.length > 0 && bucket[0].t === key && bucket.every((b, i) => b.t === key + i * step) && bucket.length * step === span;
+    if (whole) {
       out.push({ t: key, o: bucket[0].o, h: Math.max(...bucket.map((b) => b.h)), l: Math.min(...bucket.map((b) => b.l)), c: bucket[bucket.length - 1].c, v: bucket.reduce((a, b) => a + (b.v ?? 0), 0) });
     }
     bucket = [];

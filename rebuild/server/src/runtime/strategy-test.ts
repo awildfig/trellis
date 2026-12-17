@@ -1,8 +1,10 @@
 /**
  * Testing a strategy on real past prices.
  *
- * The rules are read on the finest timeframe they use; coarser timeframes are
- * built from it. The averaging bot's own replay (`backtest` in
+ * Every timeframe the rules use is read on its own candles, with enough
+ * earlier history for its indicators to settle, exactly as the live bot reads
+ * them. The rules are judged at each close of the finest one. The averaging
+ * bot's own replay (`backtest` in
  * `domain/averaging-bot.ts`) then runs over the same candles, opening a trade
  * only at the open of the candle after the rules were met, which is the
  * earliest the live bot could act.
@@ -11,7 +13,7 @@
  */
 
 import { backtest, type AveragingSettings, type BacktestResult } from "../domain/averaging-bot.ts";
-import { firesOn, TF_MINUTES, timeframesOf, type Group, type Timeframe } from "../domain/strategy.ts";
+import { barsNeeded, prepare, sideMet, TF_MINUTES, timeframesOf, type Bar, type Group, type Timeframe } from "../domain/strategy.ts";
 import type { BarSource } from "./candles.ts";
 
 /** Days of history read for a base timeframe. */
@@ -40,9 +42,17 @@ export async function testStrategy(
   const base = tfs[0];
   const minutes = TF_MINUTES[base];
   const days = testDays(base);
-  const candles = await bars(settings.symbol, settings.category, minutes, now - days * 86_400_000, now);
+  const start = now - days * 86_400_000;
+  const frames: Partial<Record<Timeframe, Bar[]>> = {};
+  for (const tf of tfs) {
+    const warm = barsNeeded(groups, tf) * TF_MINUTES[tf] * 60_000;
+    frames[tf] = await bars(settings.symbol, settings.category, TF_MINUTES[tf], start - warm, now);
+  }
+  // The replay runs over the test window only; earlier candles just warm the indicators up.
+  const candles = (frames[base] ?? []).filter((c) => c.t >= start);
   if (candles.length < 50) throw new Error(`Not enough price history for ${settings.symbol} to test on.`);
-  const fires = firesOn(groups, candles, minutes);
+  const prepared = prepare(groups, frames);
+  const fires = candles.map((c) => sideMet(groups, prepared, c.t + minutes * 60_000));
   // A rule met when candle i closed can open a trade at the open of candle i + 1.
   const result = backtest(settings, candles, minutes, (i) => i > 0 && fires[i - 1]);
   const times = candles.filter((_, i) => fires[i]).map((c) => c.t + minutes * 60_000);
