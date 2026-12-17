@@ -9,6 +9,12 @@
  * read them, so change them only together with the code that reads them. The
  * per-venue notes and the credential help are explanation for the operator.
  *
+ * `comingLater: true` marks an exchange whose adapter passes the shared
+ * conformance suite (test/conformance/) against its fake but has not yet been
+ * checked against the real exchange (a demo account where one exists, else a
+ * small real-money test). The account screen lists it under "Coming later"
+ * with no form. Remove the flag only after that check.
+ *
  * Configuration, not logic.
  */
 
@@ -42,6 +48,7 @@ export const venues = [
     "tickerPollSharedPerHost": true,
     "hedgeStopsOnExchange": true,
     "label": "Bitunix",
+    "comingLater": true,
     "live": true,
     "hasLiqFeed": false,
     "hasHedgeMode": true,
@@ -61,6 +68,7 @@ export const venues = [
     "tickerReadIsWholeBook": true,
     "hedgeStopsOnExchange": true,
     "label": "Bitget",
+    "comingLater": true,
     "live": true,
     "hasLiqFeed": false,
     "hasHedgeMode": true,
@@ -81,10 +89,11 @@ export const venues = [
     "tickerReadIsWholeBook": true,
     "hedgeStopsOnExchange": true,
     "label": "Binance",
+    "comingLater": true,
     "live": true,
     "hasLiqFeed": true,
     "hasHedgeMode": true,
-    "hasDemo": false,
+    "hasDemo": true,
     "requiresHedgeMode": true,
     "markets": [
       "futures"
@@ -102,6 +111,7 @@ export const venues = [
     "tickerReadIsWholeBook": true,
     "hedgeStopsOnExchange": true,
     "label": "Aster",
+    "comingLater": true,
     "live": true,
     "hasLiqFeed": false,
     "hasHedgeMode": true,
@@ -142,6 +152,7 @@ export const venues = [
   {
     "id": "weex",
     "label": "WEEX",
+    "comingLater": true,
     "needsPassphrase": true,
     "requiresHedgeMode": true,
     "live": true,
@@ -169,6 +180,7 @@ export const venues = [
     "tickerReadIsWholeBook": true,
     "hedgeStopsOnExchange": false,
     "label": "BloFin",
+    "comingLater": true,
     "live": false,
     "hasLiqFeed": false,
     "hasHedgeMode": true,
