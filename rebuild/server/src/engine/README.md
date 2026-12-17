@@ -118,13 +118,9 @@ exercised without timing luck.
 
 ## What is not done here
 
-* The core's licence gate is not active: the rebuild ships no vendor keyring, so
-  no `lease.install` can succeed and an active gate would refuse every decision
-  op forever. The port of the gate's refusal lives in
-  `rebuild/engine/licence.go` (`licenceSession.decisionRefusal`); wiring it is one
-  call in `main.go`'s `handle()`, which is outside this client and outside the
-  file set this work was scoped to. See `spec/protocol.md`, "Measured: the
-  licence ops".
+* There is no licence gate. Currents Desk is free and open source, so the
+  engine has no lease or attestation ops: `lease.install` and
+  `attest.install` answer `unknown_op` like any other op it does not know.
 * The client does not retry a failed *request*: a deadline miss or a crash
   rejects. Retrying a decision is a policy call for the caller, which knows
   whether the request is idempotent.

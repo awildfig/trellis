@@ -1,6 +1,6 @@
 /**
  * Routes that answer without a trading context: health, session, accounts,
- * the venue registry, static catalogue reads, and the licence gate on Earn.
+ * the venue registry, static catalogue reads, and the Earn refusal.
  *
  * Each handler carries the section of the spec it was written from. Where the
  * shipped product answers with an empty list on a fresh install, this answers
@@ -98,9 +98,9 @@ export function strategiesGallery(_ctx: RequestContext, _deps: RouteDeps): Respo
 }
 
 export function earn(_ctx: RequestContext, _deps: RouteDeps): Response {
-  // Spec/earn.md: Earn is gated on an active Hub licence, and the refusal is a
-  // 503 with the sentence the UI shows verbatim.
-  return json(503, { error: "An active Hub license is required for Earn with WH", ok: false });
+  // Earn was a paid hub feature. Currents Desk is free and open source with no
+  // licence or hub account, so Earn is not part of it.
+  return json(404, { error: "Earn is not part of Currents Desk.", ok: false });
 }
 
 export function indicators(_ctx: RequestContext, _deps: RouteDeps): Response {

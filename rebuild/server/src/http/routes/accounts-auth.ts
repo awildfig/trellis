@@ -1,11 +1,12 @@
 /**
- * The credential plane, the login plane, the licence gate and the settings
- * bundle: `accounts/*`, `auth/password`, `license` and `settings/*`.
+ * The credential plane, the login plane and the settings bundle:
+ * `accounts/*`, `auth/password` and `settings/*`. Currents Desk is free and
+ * open source, so there is no licence route: `/api/license` is not served.
  *
  * Four families that share one property: on a credential-free install there is
  * nothing for any of them to change. No account exists until a first-boot
- * adoption offer is accepted, loopback mode has no login to change, no licence
- * token has been pasted, and no settings bundle has been supplied. So the
+ * adoption offer is accepted, loopback mode has no login to change, and no
+ * settings bundle has been supplied. So the
  * recorded corpus for this family is a table of refusals — and the refusal
  * sentence, not the happy path, is what a rebuild has to reproduce word for
  * word, because it is what the UI shows next to the control that failed.
@@ -335,83 +336,6 @@ function authPassword(_rc: RequestContext, mode: string): Response {
   return json(501, { error: "password change not implemented", ok: false });
 }
 
-/**
- * `GET /api/license` (spec/licensing.md, "Status computation").
- *
- * With no stored token the status is the default — invalid, `present: false` —
- * and the route still reports the whole picture: enforcement is compiled on, so
- * the install is in exit-only mode, and the banner says what that means for the
- * operator in one sentence. Exit-only is not a stop: closings and protection
- * keep running and only new entries are refused.
- */
-function licenseStatus(): Response {
-  return json(200, {
-    banner: "License expired \u2014 exit-only mode: closing and protection continue, nothing new opens.",
-    checkout: {
-      available: false,
-      disabledReason: "A licence is needed before you can subscribe from the app.",
-      hub: { at: null, state: "unconfigured" },
-      intent: null,
-      label: null,
-      plans: [],
-      reason: "A licence is needed before you can subscribe from the app.",
-    },
-    daysLeft: null,
-    enforced: true,
-    exitOnly: true,
-    expiresAt: null,
-    id: null,
-    lastUpdate: null,
-    name: null,
-    ok: true,
-    plan: null,
-    present: false,
-    revoked: false,
-    subscription: null,
-    trial: {
-      daysLeft: null,
-      demoOnly: false,
-      issues: [],
-      sentence: null,
-      trial: false,
-      trialEndsAtMs: null,
-    },
-    updateAvailable: null,
-    updateRunning: false,
-    valid: false,
-  });
-}
-
-/**
- * `POST /api/license` (spec/licensing.md: accept a pasted token, `400` with the
- * parser's message).
- *
- * The parser has two refusals. This build has no keyring, so a well-formed token
- * cannot be verified and gets the signature sentence, and anything else is not a
- * key at all. Both sentences are the product's own.
- */
-function licenseAccept(rc: RequestContext): Response {
-  const read = readBody(rc, true);
-  if (read.kind === "refused") return read.response;
-  const token = String(read.value.token ?? "").trim();
-  // LHK1.<payload>.<signature>, the only key shape this product issues.
-  const shaped = /^LHK1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
-  return json(400, {
-    error: shaped
-      ? "that key's signature does not verify \u2014 it was not issued for this build"
-      : "that is not a Wick Hunter license key (LHK1.\u2026)",
-    ok: false,
-  });
-}
-
-/** `POST /api/license/portal` (spec/licensing.md, "The rest of the surface"). */
-function licensePortal(): Response {
-  // Billing rides on the subscription feature, which is compiled off in this
-  // build exactly like the release channels. The refusal says so instead of
-  // 404ing bare, because the UI has a button that lands here.
-  return json(404, { error: "subscription management is not enabled on this install", ok: false });
-}
-
 /** The slot ids the shipped seed ships (spec/server.md 6: slot identity is fixed). */
 const SLOT_IDS = new Set(["bot1", "bot2", "bot3", "bot4", "bot5", "bot6", "bot90"]);
 
@@ -531,9 +455,6 @@ export const routes: FamilyRoute[] = [
 
   { method: "POST", path: "/api/auth/password", handle: (rc, deps) => authPassword(rc, deps.config.mode) },
 
-  { method: "POST", path: "/api/license/portal", handle: () => licensePortal() },
-  { method: "GET", path: "/api/license", handle: () => licenseStatus() },
-  { method: "POST", path: "/api/license", handle: (rc) => licenseAccept(rc) },
 
   {
     method: "POST",

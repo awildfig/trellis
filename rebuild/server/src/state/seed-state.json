@@ -117,19 +117,9 @@
  },
  "entryGate": {
   "ctx": "env:futures",
-  "state": "blocked",
-  "reasons": [
-   {
-    "code": "license-exit-only",
-    "reason": "The licence has expired, so the app is in exit-only mode: nothing new opens and DCA adds stop. Closing and protection continue.",
-    "nextStep": "Next step: renew your subscription; entries resume as soon as the licence is valid again.",
-    "sentence": "The licence has expired, so the app is in exit-only mode: nothing new opens and DCA adds stop. Closing and protection continue. Next step: renew your subscription; entries resume as soon as the licence is valid again.",
-    "since": null,
-    "checkedAt": null,
-    "accountLabel": "env keys"
-   }
-  ],
-  "managingExisting": false,
+  "state": "open",
+  "reasons": [],
+  "managingExisting": true,
   "checkedAt": null,
   "accountLabel": "env keys"
  },
@@ -308,7 +298,7 @@
    "status": "active",
    "running": false,
    "stats": null,
-   "note": "Liquidation-cascade reversal scalper — the migrated original install.",
+   "note": "Trades the bounce after a wave of liquidations.",
    "side": {
     "label": "both",
     "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
@@ -352,7 +342,7 @@
      "feeUnknownTrades": 0
     }
    },
-   "note": "Liquidation-cascade reversal scalper — the migrated original install.",
+   "note": "Trades the bounce after a wave of liquidations.",
    "side": {
     "label": "both",
     "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
@@ -384,7 +374,7 @@
     "winRate": 0,
     "watchedCount": 0
    },
-   "note": "TradingView alerts fire the entries; the DCA/TP/SL engine manages the deal.",
+   "note": "Opens trades when your TradingView alerts fire, then averages in, takes profit and stops out for you.",
    "side": {
     "label": "both",
     "title": "“TV Signal” opens both directions. This is that bot's own setting, not any other bot's."
@@ -410,7 +400,7 @@
    "status": "active",
    "running": false,
    "stats": null,
-   "note": "The hedge engine on any exchange position — manual trades included. Configured on its own page.",
+   "note": "Hedges any position on the exchange, manual trades included. Set up on its own page.",
    "side": {
     "label": "",
     "title": "The Hedge Bot has no direction of its own — it hedges whichever way the position it is attached to runs."
@@ -439,7 +429,7 @@
     "winRate": 0,
     "watchedCount": 0
    },
-   "note": "Classic grid bot on the frame's shared order/attribution rails.",
+   "note": "Buys and sells across a price range you choose.",
    "side": {
     "label": "",
     "title": "A grid's direction belongs to each grid — every grid card names its own."
@@ -463,7 +453,7 @@
    "status": "active",
    "running": false,
    "stats": null,
-   "note": "Stack indicator conditions into an entry strategy — the deal engine does the rest.",
+   "note": "Build entry rules from indicators. The desk handles each trade after it opens.",
    "side": {
     "label": "both",
     "title": "The Strategy Builder opens both directions. This is that bot's own setting, not any other bot's."
@@ -484,7 +474,7 @@
    "status": "active",
    "running": false,
    "stats": null,
-   "note": "Manages positions you opened yourself on the exchange — DCA, TP and SL on the shared deal engine. While it is off, no bot touches a position it did not open.",
+   "note": "Looks after positions you opened yourself on the exchange: averaging in, take profit and stop loss. While it is off, no bot touches a position it did not open.",
    "side": {
     "label": "picks up both",
     "title": "The Manual Bot picks up positions you opened yourself: long or short, on any pair, including ones listed after you set this. This decides what it TAKES ON. Anything it already manages keeps its ladder and its exits until it closes, whatever you change here."
@@ -565,13 +555,5 @@
  "ctx": "env:futures",
  "heldPrimaryCustody": [],
  "frozenHistoricalCustody": [],
- "gridListCount": 0,
- "license": {
-  "lease": {
-   "present": false,
-   "activationId": null,
-   "expiresAt": null,
-   "verdict": null
-  }
- }
+ "gridListCount": 0
 }
