@@ -475,4 +475,20 @@ describe("review fixes", () => {
     const snapshot = await desk.snapshot(ctx, true);
     assert.equal(snapshot.positions[0].stopLoss, 2900);
   });
+
+  test("orders Bybit cannot find do not keep older ones from being brought up to date", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3 })).token);
+    for (let i = 0; i < 5; i++) {
+      bybit.state.swallowCreates = 1;
+      const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "usdt", size: 300, leverage: 3 });
+      await desk.place(preview.token).catch(() => {});
+    }
+    assert.equal(desk.journalFor(ctx).filter((e) => e.outcome === "unknown").length, 5);
+    bybit.fillResting();
+    await desk.snapshot(ctx, true);
+    await desk.snapshot(ctx, true);
+    const entry = desk.journalFor(ctx).find((e) => e.kind === "open" && e.symbol === "ETHUSDT");
+    assert.equal(entry.outcome, "filled");
+  });
 });

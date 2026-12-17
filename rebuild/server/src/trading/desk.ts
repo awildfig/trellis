@@ -539,6 +539,10 @@ export class TradingDesk {
    * order whose answer was lost) up to date with what Bybit says happened.
    * A few per read, newest first, so a refresh stays quick.
    */
+  /** When each waiting journal entry was last looked up on Bybit, by turn. */
+  private readonly lookedAt = new Map<string, number>();
+  private lookTurn = 0;
+
   private async reconcile(venue: BybitVenue, accountId: string, open: BybitOpenOrder[]): Promise<boolean> {
     let filledAny = false;
     const protectedNow = new Set<string>();
@@ -548,8 +552,14 @@ export class TradingDesk {
       .filter((entry) => entry.accountId === accountId && (entry.kind === "open" || entry.kind === "close"))
       .filter((entry) => (entry.outcome === "placed" || entry.outcome === "unknown") && entry.at >= since)
       .filter((entry) => !entry.orderId || !resting.has(entry.orderId))
-      .slice(0, 5);
+      // Least recently looked at first (newest first among equals), so orders
+      // Bybit cannot find never keep older ones from being brought up to date.
+      .map((entry, index) => ({ entry, index, last: this.lookedAt.get(entry.id) ?? 0 }))
+      .sort((a, b) => a.last - b.last || a.index - b.index)
+      .slice(0, 5)
+      .map((item) => item.entry);
     for (const entry of waiting) {
+      this.lookedAt.set(entry.id, ++this.lookTurn);
       try {
         let state;
         if (entry.orderId) {

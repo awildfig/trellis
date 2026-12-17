@@ -44,6 +44,8 @@ function freshState() {
     keyRevoked: false,
     ips: ["*"],
     dropNextCreate: false,
+    /** Requests to drop before any order is made, so Bybit never knows them. */
+    swallowCreates: 0,
     rejectNextCreate: null,
     failTradingStop: false,
     ignoreAttachedStop: false,
@@ -233,6 +235,10 @@ export async function startFakeBybit(options = {}) {
       return ok({});
     }
     if (path === "/v5/order/create") {
+      if (state.swallowCreates > 0) {
+        state.swallowCreates -= 1;
+        return "DROP";
+      }
       if (state.rejectNextCreate) {
         const [code, msg] = state.rejectNextCreate;
         state.rejectNextCreate = null;
