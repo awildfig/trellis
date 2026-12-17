@@ -67,6 +67,7 @@ function bind(handler: Handler): Handler {
 
 export const routes: Route[] = [
   { method: "GET", path: "/api/health", handle: bind(general.health) },
+  { method: "GET", path: "/api/features", handle: bind(general.features) },
   { method: "GET", path: "/api/auth/session", handle: bind(general.session) },
   { method: "GET", path: "/api/accounts", handle: bind(general.accounts) },
   { method: "GET", path: "/api/accounts/connect-info", handle: bind(general.connectInfo) },

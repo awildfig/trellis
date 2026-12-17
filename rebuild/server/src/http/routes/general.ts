@@ -15,6 +15,7 @@ import { accounts as accountsOf, primaryContext, type Settings } from "../../sta
 import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
 import { indicatorCatalogue } from "../../domain/indicators.ts";
+import { bandsEnabled } from "../../runtime/bands.ts";
 
 export interface RouteDeps {
   readonly config: Config;
@@ -25,6 +26,24 @@ export function health(_ctx: RequestContext, deps: RouteDeps): Response {
   // Spec/server.md 3: health short-circuits before every gate but URL parsing,
   // and answers to GET and HEAD only.
   return json(200, { ok: true, version: deps.config.version });
+}
+
+/**
+ * `GET /api/features`: which parts of the desk work on this install. The page
+ * builds its navigation from this, so a screen that cannot work yet is not
+ * offered. Each flag turns true when its part is finished, not before.
+ */
+export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
+  return json(200, {
+    ok: true,
+    features: {
+      bands: bandsEnabled(),
+      hedge: false,
+      grids: false,
+      strategyBuilder: false,
+      updater: false,
+    },
+  });
 }
 
 export function session(_ctx: RequestContext, deps: RouteDeps): Response {

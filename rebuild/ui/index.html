@@ -1401,10 +1401,25 @@ function needContext(root, what) {
 }
 
 /* --------------------------------------------------------------- chrome - */
+// Which parts work on this install, from GET /api/features. A screen whose
+// part is not finished is left out of the navigation, and opening it directly
+// says so instead of showing controls that cannot work.
+let features = {};
+async function loadFeatures() {
+  try {
+    const res = await fetch("/api/features", { headers: { accept: "application/json" } });
+    const body = res.ok ? await res.json() : null;
+    features = body && body.features ? body.features : {};
+  } catch {
+    features = {};
+  }
+}
+const available = (item) => !item.feature || features[item.feature] === true;
+
 function buildNav() {
   const nav = document.getElementById("nav");
   for (const item of screens) {
-    if (item.hidden) continue;
+    if (item.hidden || !available(item)) continue;
     const link = h("a.tab", { href: `#/${item.id}` },
       h("span.tabmark", { "aria-hidden": "true" }),
       h("span", { text: item.title }),
@@ -1595,6 +1610,11 @@ async function route() {
   setActiveNav(item.navId || item.id);
   document.title = `${item.title} | Currents Desk`;
   view.replaceChildren(loading(`Opening ${item.title.toLowerCase()}…`));
+  if (!available(item)) {
+    view.replaceChildren(card({ title: item.title, sub: "This part of the desk is not finished yet, so it is switched off in this version. It will appear in the menu when it is ready." },
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/dashboard", text: "Back to the dashboard" }))));
+    return;
+  }
   try {
     await item.render(view, gateway, parts);
     markFocalCard();
@@ -1625,6 +1645,7 @@ async function refresh() {
 }
 
 async function start() {
+  await loadFeatures();
   buildNav();
   document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("tab-hidden", document.hidden));
   if (!location.hash) history.replaceState(null, "", "#/dashboard");
@@ -2927,7 +2948,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.WH;
 
 screen({
-  id: "bands", title: "Optimized bands", group: "Tools",
+  id: "bands", title: "Optimized bands", group: "Tools", feature: "bands",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -2998,7 +3019,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, button, log, fmt, kv, screen, needContext, plain } = globalThis.WH;
 
 screen({
-  id: "hedge", title: "Hedge bot", group: "Tools",
+  id: "hedge", title: "Hedge bot", group: "Tools", feature: "hedge",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3085,7 +3106,7 @@ screen({
 const { h, api, card, table, refusal, show, button, log, fmt, kv, screen, needContext, plain } = globalThis.WH;
 
 screen({
-  id: "grids", title: "Grids", group: "Tools",
+  id: "grids", title: "Grids", group: "Tools", feature: "grids",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3178,7 +3199,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.WH;
 
 screen({
-  id: "strategies", title: "Strategy builder", group: "Tools",
+  id: "strategies", title: "Strategy builder", group: "Tools", feature: "strategyBuilder",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -3410,8 +3431,6 @@ screen({
 
     const saveLog = log();
     const notifyLog = log();
-    const sessionLog = log();
-    const channelLog = log();
     const bundleLog = log();
     const contextLog = log();
 
@@ -3429,25 +3448,19 @@ screen({
       if (result.ok) setTimeout(() => globalThis.WH.refresh(), 600);
     };
 
-    const passwordInput = h("input", { id: "newPassword", type: "password", autocomplete: "new-password", placeholder: "new password" });
     const webhookInput = h("input", { id: "notifyUrl", type: "url", placeholder: "https://discord.com/api/webhooks/…", spellcheck: "false" });
-    const channelSelect = h("select", { id: "channelSelect" },
-      h("option", { value: "production", text: "Stable" }),
-      h("option", { value: "beta", text: "Early access" }),
-    );
-    if (channel.ok && channel.data && channel.data.channel) channelSelect.value = channel.data.channel;
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Settings" }),
-          h("p", { text: `Your trading defaults for ${globalThis.WH.market()}, where alerts go, how you sign in and which updates you follow.` })),
+          h("p", { text: `Your trading defaults for ${globalThis.WH.market()}, where alerts go, and which version you run.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
       h("div.tiles", { data: { count: 3 } },
         h("div.tile", null, h("div.k", { text: "Sign-in" }), h("div.v", { text: session.ok && session.data ? (session.data.localOnly ? "This computer" : (session.data.authed ? "Signed in" : "Signed out")) : "Not read" }), h("div.d", { text: session.ok && session.data && session.data.localOnly ? "No password needed" : "" })),
-        h("div.tile", null, h("div.k", { text: "Updates" }), h("div.v", { text: channel.ok && channel.data ? (channel.data.channel === "beta" ? "Early access" : "Stable") : "Not read" }), h("div.d", { text: channel.ok && channel.data ? (channel.data.explicit ? "Chosen by you" : "As installed") : "Did not load" })),
+        h("div.tile", null, h("div.k", { text: "Version" }), h("div.v", { text: channel.ok && channel.data && channel.data.current ? channel.data.current : "Not read" }), h("div.d", { text: "New versions are on the project page" })),
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
@@ -3465,45 +3478,14 @@ screen({
           ),
           notifyLog.node,
         ),
-        card({ title: "Sign-in and password", sub: "When the desk only answers on this computer there is no sign-in, so there is no password to change." },
-          session.ok && session.data
-            ? kv([
-                ["Signed in", session.data.authed ? "Yes" : "No"],
-                ["Password sign-in", session.data.enabled === false ? "No, this computer only" : "Yes"],
-                ["This computer only", session.data.localOnly ? "Yes" : "No"],
-              ])
-            : refusal(session, "Sign-in"),
-          h("div.sectionhead", null, h("h3", { text: "Change the password" })),
-          h("div.field", null, h("label", { for: "newPassword", text: "New password" }), passwordInput),
+        card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
+          kv([
+            ["This version", channel.ok && channel.data ? channel.data.current : null],
+            ["Sign-in", session.ok && session.data && session.data.localOnly ? "None needed, this computer only" : "Not read"],
+          ]),
           h("div.actions", null,
-            button("Change password", async () => {
-              sessionLog.show(await api("/api/auth/password", { method: "POST", body: { newPassword: passwordInput.value } }), "Password", "changed.");
-            }, { kind: "ghost", sm: true }),
+            h("a.btn.quiet.sm", { href: "https://github.com/awildfig/trellis/releases", target: "_blank", rel: "noopener", text: "See new versions" }),
           ),
-          sessionLog.node,
-        ),
-        card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project's releases page, and the desk never installs one by itself." },
-          channel.ok && channel.data
-            ? kv([
-                ["You follow", channel.data.channel === "beta" ? "Early access" : "Stable"],
-                ["Chosen by you", channel.data.explicit ? "Yes" : "No, as installed"],
-                ["This version", channel.data.current],
-                ["Changed", fmt.when(channel.data.updatedAt)],
-              ])
-            : refusal(channel, "Updates"),
-          h("div.formgrid", null,
-            h("div.field", null, h("label", { for: "channelSelect", text: "Follow" }), channelSelect),
-          ),
-          h("div.actions", null,
-            button("Save choice", async () => {
-              const value = channelSelect.value;
-              channelLog.show(await api("/api/support/release-channel", { method: "POST", body: { channel: value, betaOptIn: value === "beta" } }), "Updates", "your choice is saved. Nothing was installed.");
-            }, { kind: "ghost", sm: true }),
-            button("Check for an update", async () => {
-              channelLog.show(await api("/api/support/release-channel/refresh", { method: "POST", body: {} }), "Update check");
-            }, { kind: "quiet", sm: true }),
-          ),
-          channelLog.node,
         ),
       ),
       card({ title: "Trading defaults", focal: true, sub: "Entry, exit and pair-filter values a new bot starts from. Each bot keeps its own copy, so saving here does not change a bot you already have." },
@@ -3689,12 +3671,8 @@ const { h, api, card, table, refusal, nil, button, log, kv, screen, plain } = gl
 screen({
   id: "support", title: "Help", group: "Help",
   async render(root) {
-    const [faq, revert] = await Promise.all([
-      api("/api/support/faq"),
-      api("/api/support/revert"),
-    ]);
+    const faq = await api("/api/support/faq");
     const reportLog = log();
-    const revertLog = log();
     const report = h("textarea", { id: "feedbackText", placeholder: "What you did, what you saw, and what you expected." });
     const faqs = faq.ok && faq.data && Array.isArray(faq.data.faqs) ? faq.data.faqs : [];
 
@@ -3728,27 +3706,6 @@ screen({
           }),
         ),
       ),
-      card({ title: "Go back a version", sub: "If an update caused trouble, the desk can return to the version before it, once there is one to return to." },
-        revert.ok && revert.data
-          ? h("div", null,
-              kv([
-                ["This version", revert.data.current],
-                ["Updates you follow", revert.data.installedChannel === "beta" ? "Early access" : "Stable"],
-                ["Busy updating", revert.data.busy ? "Yes" : "No"],
-                ["Version to go back to", revert.data.target === null ? nil("There is no earlier version to go back to.") : revert.data.target],
-                ["Held back", revert.data.pin === null ? "Nothing" : JSON.stringify(revert.data.pin)],
-                ["Note", revert.data.reason ? plain(revert.data.reason) : null],
-              ]),
-              h("div.actions", null,
-                button("Go back a version", async () => {
-                  revertLog.show(await api("/api/support/revert", { method: "POST", body: {} }), "Go back", "started.");
-                }, { kind: "ghost", sm: true }),
-                button("Allow the held-back version", async () => {
-                  revertLog.show(await api("/api/support/revert/unpin", { method: "POST", body: {} }), "Held-back version", "allowed again.");
-                }, { kind: "quiet", sm: true }),
-              ),
-              revertLog.node)
-          : refusal(revert, "Versions")),
     );
   },
 });
