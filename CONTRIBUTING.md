@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Currents Desk is free and open source, and every
+Thank you for helping. Trellis is free and open source, and every
 feature is for everyone: there is no paid tier and no licence check, and changes
 that add one will not be accepted.
 
@@ -13,7 +13,7 @@ stripping and uses only Node's standard library; the engine uses only Go's.
 ```sh
 git clone https://github.com/awildfig/trellis.git
 cd trellis/rebuild
-(cd engine && go build -o currents-engine .)
+(cd engine && go build -o trellis-engine .)
 node --experimental-strip-types server/src/server.ts     # then open http://127.0.0.1:8790
 ```
 
@@ -42,7 +42,7 @@ exchange's own demo or testnet, never with real funds.
 ## Writing for the desk
 
 Everything a person reads (screens, errors, installer messages, docs) follows
-the Currents Desk voice:
+the Trellis voice:
 
 - Plain words and full sentences. Say what happened and what to do next.
 - Be honest about state: if something is not wired, say so; never show a number

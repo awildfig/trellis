@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# currents-desk: run and look after an installed Currents Desk (Linux and macOS).
+# trellis: run and look after an installed Trellis (Linux and macOS).
 #
-#   currents-desk status      is it running, on which address, which version
-#   currents-desk open        open the desk in your browser
-#   currents-desk start       start it
-#   currents-desk stop        stop it
-#   currents-desk restart     stop, then start
-#   currents-desk logs        show the latest log lines and follow new ones
-#   currents-desk update      download the latest release, check it, swap it in,
+#   trellis status      is it running, on which address, which version
+#   trellis open        open the desk in your browser
+#   trellis start       start it
+#   trellis stop        stop it
+#   trellis restart     stop, then start
+#   trellis logs        show the latest log lines and follow new ones
+#   trellis update      download the latest release, check it, swap it in,
 #                             and go back to this version if the new one fails
-#   currents-desk backup      save your data folder to a .tar.gz in this folder
-#   currents-desk uninstall   remove the program; your data folder is kept
-#   currents-desk password    set the sign-in password (server installs), then restart
-#   currents-desk version     print the installed version
-#   currents-desk run         run in the foreground (what the login service calls)
+#   trellis backup      save your data folder to a .tar.gz in this folder
+#   trellis uninstall   remove the program; your data folder is kept
+#   trellis password    set the sign-in password (server installs), then restart
+#   trellis version     print the installed version
+#   trellis run         run in the foreground (what the login service calls)
 #
-# The installer writes the settings this reads to ../desk.env beside this file.
+# The installer writes the settings this reads to ../trellis.env beside this file.
 set -euo pipefail
 
 self="${BASH_SOURCE[0]}"
@@ -24,32 +24,32 @@ while [ -L "$self" ]; do
   case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
 done
 PREFIX="$(cd "$(dirname "$self")/.." && pwd)"
-ENV_FILE="$PREFIX/desk.env"
-[ -f "$ENV_FILE" ] || { echo "Currents Desk is not installed here ($ENV_FILE is missing). Run the installer again." >&2; exit 1; }
+ENV_FILE="$PREFIX/trellis.env"
+[ -f "$ENV_FILE" ] || { echo "Trellis is not installed here ($ENV_FILE is missing). Run the installer again." >&2; exit 1; }
 
 # Read KEY=value lines without executing the file.
 while IFS='=' read -r key value; do
   case "$key" in ''|\#*) continue ;; esac
   printf -v "$key" '%s' "$value"
 done < "$ENV_FILE"
-export PORT HOST CURRENTS_DATA CURRENTS_ENGINE_BIN CURRENTS_VERSION
+export PORT HOST TRELLIS_DATA TRELLIS_ENGINE_BIN TRELLIS_VERSION
 # Server mode, when the installer was given --server.
-for name in CURRENTS_PUBLIC_ORIGIN CURRENTS_ALLOW_INSECURE_HTTP CURRENTS_TLS_CERT CURRENTS_TLS_KEY; do
+for name in TRELLIS_PUBLIC_ORIGIN TRELLIS_ALLOW_INSECURE_HTTP TRELLIS_TLS_CERT TRELLIS_TLS_KEY; do
   if [ -n "${!name:-}" ]; then export "${name?}"; fi
 done
 
-# The key-sealing secret lives with the data, not in desk.env, so the settings
+# The key-sealing secret lives with the data, not in trellis.env, so the settings
 # file can be read or shared without exposing it.
-SECRET_FILE="$(dirname "$CURRENTS_DATA")/install.secret"
-if [ -z "${CURRENTS_SECRET:-}" ] && [ -s "$SECRET_FILE" ]; then CURRENTS_SECRET="$(cat "$SECRET_FILE")"; export CURRENTS_SECRET; fi
+SECRET_FILE="$(dirname "$TRELLIS_DATA")/install.secret"
+if [ -z "${TRELLIS_SECRET:-}" ] && [ -s "$SECRET_FILE" ]; then TRELLIS_SECRET="$(cat "$SECRET_FILE")"; export TRELLIS_SECRET; fi
 
 probe_host="$HOST"
 case "$probe_host" in 0.0.0.0|::|"[::]") probe_host=127.0.0.1 ;; esac
-URL="$([ -n "${CURRENTS_TLS_CERT:-}" ] && echo https || echo http)://$probe_host:$PORT"
-PID_FILE="$PREFIX/desk.pid"
-LOG_FILE="$LOGS/desk.log"
-UNIT_NAME="currents-desk.service"
-AGENT_LABEL="com.currents.desk"
+URL="$([ -n "${TRELLIS_TLS_CERT:-}" ] && echo https || echo http)://$probe_host:$PORT"
+PID_FILE="$PREFIX/trellis.pid"
+LOG_FILE="$LOGS/trellis.log"
+UNIT_NAME="trellis.service"
+AGENT_LABEL="com.currents.trellis"
 AGENT_FILE="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 quiet=0
 for arg in "$@"; do [ "$arg" = "--quiet" ] && quiet=1; done
@@ -91,7 +91,7 @@ do_start() {
       echo $! > "$PID_FILE"
       ;;
   esac
-  if wait_until up; then say "Running at $URL"; else say "Started, but it is not answering yet. See: currents-desk logs"; return 1; fi
+  if wait_until up; then say "Running at $URL"; else say "Started, but it is not answering yet. See: trellis logs"; return 1; fi
 }
 
 do_stop() {
@@ -124,16 +124,16 @@ case "$cmd" in
     install_state="$(cat "$PREFIX/install.state" 2>/dev/null || echo installed)"
     case "$install_state" in
       installed) ;;
-      rolled-back) echo "The last update did not start, so this is the earlier version. See: currents-desk logs" ;;
-      *) echo "The last install did not finish ($install_state). Run it again to repair: currents-desk update" ;;
+      rolled-back) echo "The last update did not start, so this is the earlier version. See: trellis logs" ;;
+      *) echo "The last install did not finish ($install_state). Run it again to repair: trellis update" ;;
     esac
-    if answering; then echo "Currents Desk $version is running at $URL${CURRENTS_PUBLIC_ORIGIN:+, opened at $CURRENTS_PUBLIC_ORIGIN with a password}"
-    else echo "Currents Desk $version is installed but not running. Start it with: currents-desk start"; exit 3; fi
-    echo "Data: $(dirname "$CURRENTS_DATA")"
+    if answering; then echo "Trellis $version is running at $URL${TRELLIS_PUBLIC_ORIGIN:+, opened at $TRELLIS_PUBLIC_ORIGIN with a password}"
+    else echo "Trellis $version is installed but not running. Start it with: trellis start"; exit 3; fi
+    echo "Data: $(dirname "$TRELLIS_DATA")"
     ;;
   open)
     answering || do_start
-    target="${CURRENTS_PUBLIC_ORIGIN:-$URL}"
+    target="${TRELLIS_PUBLIC_ORIGIN:-$URL}"
     if [ "$(uname -s)" = Darwin ]; then open "$target"
     elif command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then xdg-open "$target" >/dev/null 2>&1
     else echo "Open $target in your browser"; fi
@@ -148,8 +148,8 @@ case "$cmd" in
       $( [ "$SERVICE" = none ] && echo --no-service ) "$@"
     ;;
   backup)
-    data_dir="$(dirname "$CURRENTS_DATA")"
-    out="$PWD/currents-desk-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    data_dir="$(dirname "$TRELLIS_DATA")"
+    out="$PWD/trellis-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
     tar -czf "$out" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
     chmod 600 "$out"
     echo "Saved $out"
@@ -159,19 +159,19 @@ case "$cmd" in
     exec bash "$PREFIX/bin/install.sh" --uninstall --prefix "$PREFIX"
     ;;
   password)
-    if [ -z "${CURRENTS_PUBLIC_ORIGIN:-}" ]; then
+    if [ -z "${TRELLIS_PUBLIC_ORIGIN:-}" ]; then
       echo "This desk only answers this computer, so it has no password. To use it from other computers, reinstall with: install.sh --server https://your.address"
       exit 1
     fi
     if [ "${2:-}" = "--random" ]; then
-      new="$(CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
+      new="$(TRELLIS_DATA="$TRELLIS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
       echo "New sign-in password: $new"
     else
-      [ -r /dev/tty ] || { echo "Run this in a terminal, or use: currents-desk password --random" >&2; exit 1; }
+      [ -r /dev/tty ] || { echo "Run this in a terminal, or use: trellis password --random" >&2; exit 1; }
       printf 'New password (at least 12 characters): ' >/dev/tty; IFS= read -rs first </dev/tty; echo >/dev/tty
       printf 'The same again: ' >/dev/tty; IFS= read -rs second </dev/tty; echo >/dev/tty
       [ "$first" = "$second" ] || { echo "Those did not match. Nothing changed." >&2; exit 1; }
-      printf '%s' "$first" | CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" || exit 1
+      printf '%s' "$first" | TRELLIS_DATA="$TRELLIS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" || exit 1
       echo "Password changed."
     fi
     do_stop >/dev/null; do_start >/dev/null || true
@@ -179,5 +179,5 @@ case "$cmd" in
     ;;
   version) cat "$APP/VERSION" 2>/dev/null || echo unknown ;;
   -h|--help|help) sed -n '2,17p' "$self" | sed 's/^# \{0,1\}//' ;;
-  *) echo "Unknown command: $cmd (try: currents-desk help)" >&2; exit 2 ;;
+  *) echo "Unknown command: $cmd (try: trellis help)" >&2; exit 2 ;;
 esac

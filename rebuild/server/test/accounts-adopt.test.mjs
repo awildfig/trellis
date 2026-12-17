@@ -22,7 +22,7 @@ import { routes } from "../src/http/routes/accounts-auth.ts";import { clearOffer
 import { seedSettings } from "../src/state/store.ts";
 
 const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-adopt-")));
-const config = { dataFile: join(dir, "data", "desk.json") };
+const config = { dataFile: join(dir, "data", "trellis.json") };
 const settings = seedSettings();
 
 /** The route row, so the test drives the same handler dispatch would. */

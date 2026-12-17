@@ -3,11 +3,11 @@
  *
  * This module is the key file and its cipher, and nothing else:
  *
- *   - `data/accounts.json`, overridable with `CURRENTS_ACCOUNTS`, roots at
+ *   - `data/accounts.json`, overridable with `TRELLIS_ACCOUNTS`, roots at
  *     `{salt, activeId, accounts: [...]}`;
  *   - each row stores `apiKeyEnc`, `apiSecretEnc`, `apiPassphraseEnc`, never the
  *     plaintext;
- *   - `key = scryptSync(CURRENTS_SECRET, salt, 32)`, `iv` is 12 random bytes,
+ *   - `key = scryptSync(TRELLIS_SECRET, salt, 32)`, `iv` is 12 random bytes,
  *     the cipher is `aes-256-gcm` and a sealed value is `{iv, tag, data}` in hex.
  *
  * Why this lives beside `store.ts` rather than inside it: the settings document
@@ -18,8 +18,8 @@
  * The refusal sentences are fixed, because they are what the Accounts screen
  * prints:
  *
- *   - no secret: `CURRENTS_SECRET not set - cannot encrypt/decrypt account keys`
- *   - a key that will not open: `stored key unreadable (CURRENTS_SECRET changed?)`
+ *   - no secret: `TRELLIS_SECRET not set - cannot encrypt/decrypt account keys`
+ *   - a key that will not open: `stored key unreadable (TRELLIS_SECRET changed?)`
  *   - an id with no row: the loud `unknown account id …` sentence, which exists
  *     because a context asking for one account and receiving another would trade
  *     the wrong book.
@@ -69,8 +69,8 @@ export interface AccountCredentials {
 export const DEFAULT_ACCOUNTS_FILE = join("data", "accounts.json");
 
 /** The two sentences an operator will recognise from the UI. */
-export const NO_SECRET = "CURRENTS_SECRET not set - cannot encrypt/decrypt account keys";
-export const UNREADABLE_KEY = "stored key unreadable (CURRENTS_SECRET changed?)";
+export const NO_SECRET = "TRELLIS_SECRET not set - cannot encrypt/decrypt account keys";
+export const UNREADABLE_KEY = "stored key unreadable (TRELLIS_SECRET changed?)";
 
 /** A refusal raised while reading a key, carrying the sentence the UI shows. */
 export class AccountKeyError extends Error {
@@ -275,14 +275,14 @@ export function loadAccountStore(options: {
   env?: NodeJS.ProcessEnv;
 } = {}): AccountStore {
   const env = options.env ?? process.env;
-  const configured = (env.CURRENTS_ACCOUNTS ?? "").trim();
+  const configured = (env.TRELLIS_ACCOUNTS ?? "").trim();
   // Beside the data file when nothing names a path, which is where the installer
   // puts both (`rebuild/install.ps1`).
   const beside = options.dataFile ? join(dirname(options.dataFile), basename(DEFAULT_ACCOUNTS_FILE)) : DEFAULT_ACCOUNTS_FILE;
   const path = configured || beside;
   return new AccountStore({
     path,
-    secret: (env.CURRENTS_SECRET ?? "").trim(),
+    secret: (env.TRELLIS_SECRET ?? "").trim(),
     secretFile: (create) => installSecret(dirname(path), create),
   });
 }
@@ -290,10 +290,10 @@ export function loadAccountStore(options: {
 export const SECRET_FILE = "install.secret";
 
 /**
- * The install's own key-store secret, so nobody has to set `CURRENTS_SECRET`.
+ * The install's own key-store secret, so nobody has to set `TRELLIS_SECRET`.
  *
  * Made once, when the first key is stored, as 32 random bytes in `install.secret` beside the key
- * store, readable by the owner only. `CURRENTS_SECRET` still wins when set. If
+ * store, readable by the owner only. `TRELLIS_SECRET` still wins when set. If
  * the file cannot be read or written the answer is "", and the store refuses
  * with its own sentence instead of guessing.
  */

@@ -1,6 +1,6 @@
 # Lifecycles
 
-Currents Desk is built as explicit state machines: every long-lived thing has a
+Trellis is built as explicit state machines: every long-lived thing has a
 small set of named states, and only the transitions drawn here move between
 them. This page covers installing, running and signing in. Bots, deals, orders
 and accounts have their own machines in the server code.
@@ -24,19 +24,19 @@ installed | none ──► staging ──► swapped ──► installed
 
 When a run starts and finds `swapped` with a previous copy still present, it puts
 the previous copy back first. When it finds `staging`, it deletes the half-made
-stage. `currents-desk status` reports any state other than `installed`.
-`currents-desk update` is the same machine started from the download.
+stage. `trellis status` reports any state other than `installed`.
+`trellis update` is the same machine started from the download.
 
 ## The running desk
 
 ```
 stopped ──start──► starting ──health answers──► running
-   ▲                  └── no answer in 30 s ──► failed (see: currents-desk logs)
+   ▲                  └── no answer in 30 s ──► failed (see: trellis logs)
    └──────── stop ◄──────────────────────────────┘
 ```
 
 The login service (launchd, systemd or the Windows task) restarts `running` after
-a crash. `currents-desk status` answers from the health check, not from the
+a crash. `trellis status` answers from the health check, not from the
 service manager, so "running" always means "answering".
 
 ## A sign-in session (server desks)

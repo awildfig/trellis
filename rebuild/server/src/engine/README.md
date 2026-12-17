@@ -1,6 +1,6 @@
 # `src/engine`: the client for the Go decision core
 
-The core (`rebuild/engine/currents-engine`) is a separate process that answers one
+The core (`rebuild/engine/trellis-engine`) is a separate process that answers one
 request per frame on stdin and writes one reply per frame on stdout.
 This directory is the only code in
 the control plane that knows that. Everything above it asks a question and gets
@@ -79,12 +79,12 @@ the engine is unlicensed without replaying a request.
 wrong*, while `state` answers *is it healthy now*. A successful restart still
 shows why it was needed.
 
-## Running it against `rebuild/engine/currents-engine`
+## Running it against `rebuild/engine/trellis-engine`
 
 Build the core first:
 
 ```sh
-cd rebuild/engine && go build -o currents-engine .
+cd rebuild/engine && go build -o trellis-engine .
 ```
 
 Then, from `rebuild/server`:
@@ -94,11 +94,11 @@ node --test test/engine.test.mjs          # the whole client, against the real b
 node --experimental-strip-types src/server.ts   # boots and starts the core
 ```
 
-The client defaults to `rebuild/engine/currents-engine.exe` on Windows when that build
-exists, and `rebuild/engine/currents-engine` otherwise. The path is resolved from the source.
+The client defaults to `rebuild/engine/trellis-engine.exe` on Windows when that build
+exists, and `rebuild/engine/trellis-engine` otherwise. The path is resolved from the source.
 
 **Linux core on Windows.** The client detects the ELF header and runs the same
-file through WSL — `wsl -e /mnt/c/.../rebuild/engine/currents-engine` — and reports
+file through WSL — `wsl -e /mnt/c/.../rebuild/engine/trellis-engine` — and reports
 `transport: "wsl"` in the status. That is a translation of *how* the binary is
 reached, not a substitute for it: the frames, the binary and the replies are the
 real ones. Nothing is wrapped when the host is Linux or when the binary is native
@@ -106,19 +106,19 @@ to the host.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CURRENTS_ENGINE_BIN` | `rebuild/engine/currents-engine.exe` on Windows if present, otherwise `rebuild/engine/currents-engine` | path to the core |
-| `CURRENTS_ENGINE_ARGS` | none | whitespace-separated flags, e.g. `-workers 1` |
-| `CURRENTS_ENGINE_DEADLINE_MS` | `5000` | per-request budget (sent as `expiresAtMs`) |
-| `CURRENTS_ENGINE_HANDSHAKE_MS` | `10000` | how long the handshake may take |
-| `CURRENTS_ENGINE_RESTART_BACKOFF_MS` | `250` | first restart delay, then doubled |
-| `CURRENTS_ENGINE_MAX_RESTARTS` | `5` | restarts before the state settles at `degraded` |
+| `TRELLIS_ENGINE_BIN` | `rebuild/engine/trellis-engine.exe` on Windows if present, otherwise `rebuild/engine/trellis-engine` | path to the core |
+| `TRELLIS_ENGINE_ARGS` | none | whitespace-separated flags, e.g. `-workers 1` |
+| `TRELLIS_ENGINE_DEADLINE_MS` | `5000` | per-request budget (sent as `expiresAtMs`) |
+| `TRELLIS_ENGINE_HANDSHAKE_MS` | `10000` | how long the handshake may take |
+| `TRELLIS_ENGINE_RESTART_BACKOFF_MS` | `250` | first restart delay, then doubled |
+| `TRELLIS_ENGINE_MAX_RESTARTS` | `5` | restarts before the state settles at `degraded` |
 
 `-work-delay-ms` on the core is test-only and is how the deadline path is
 exercised without timing luck.
 
 ## What is not done here
 
-* There is no licence gate. Currents Desk is free and open source, so the
+* There is no licence gate. Trellis is free and open source, so the
   engine has no lease or attestation ops: `lease.install` and
   `attest.install` answer `unknown_op` like any other op it does not know.
 * The client does not retry a failed *request*: a deadline miss or a crash

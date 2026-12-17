@@ -1,4 +1,4 @@
-// Command currents-engine is the Currents Desk decision engine's
+// Command trellis-engine is the Trellis decision engine's
 // stdio transport. Transport, gates and the op router live here; each op's
 // decision logic lives in its own file (bands.go, trigger.go, liqentry.go,
 // hedge.go, lifecycle.go).
@@ -36,7 +36,7 @@ const (
 	maxFrameBytes = 0x1000000
 
 	// buildString is this engine's build id.
-	buildString = "currents-engine/0.1.0"
+	buildString = "trellis-engine/0.1.0"
 
 	// channelName is echoed in the handshake.
 	channelName = "production"
@@ -105,7 +105,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("currents-engine %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
+		fmt.Printf("trellis-engine %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
 		return
 	}
 	if opts.workers < 1 {
@@ -406,7 +406,7 @@ func (w *worker) handle(j job) {
 		return
 	}
 
-	// Currents Desk is free and open source: there is no licence, lease or
+	// Trellis is free and open source: there is no licence, lease or
 	// attestation gate, so every decision op runs once the version gates pass.
 
 	switch env.Op {

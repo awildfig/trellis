@@ -35,7 +35,7 @@ function fixtureAccount(id, fields = {}) {
 
 test("Binance position mode through a booted server and signed loopback venue", { timeout: 30_000 }, async (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-position-mode-")));
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const accountFile = join(root, "accounts.json");
   const selected = fixtureAccount("selected");
   const active = fixtureAccount("active", { env: "demo", markets: undefined });
@@ -91,10 +91,10 @@ test("Binance position mode through a booted server and signed loopback venue", 
   `], {
     cwd: serverDir,
     env: {
-      HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile,
-      CURRENTS_ACCOUNTS: accountFile, CURRENTS_SECRET: STORE_SECRET,
+      HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile,
+      TRELLIS_ACCOUNTS: accountFile, TRELLIS_SECRET: STORE_SECRET,
       ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, host])),
-      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
+      TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });

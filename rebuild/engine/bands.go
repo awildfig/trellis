@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"currentsengine/protocol"
+	"trellisengine/protocol"
 )
 
 // Circle-free aliases keep the math readable while the wire types live in the
