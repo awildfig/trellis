@@ -371,10 +371,18 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           : avg() * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE))
         : null;
       let closed = false;
+      // An averaging order that cannot be placed this candle (no money left,
+      // or no bounce for a trailing entry) drops out; the exits still count.
+      let levelsDone = false;
+      // A trailing exit armed on an earlier candle waits above the price.
+      const trailExit = trailActive
+        ? trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100)
+        : null;
       for (;;) {
-        const canAverage = filled < settings.orders && filled < steps.length && steps[filled] < 100;
+        const canAverage = !levelsDone && filled < settings.orders && filled < steps.length && steps[filled] < 100;
         const level = canAverage ? levelPrice(filled) : null;
-        const barriers: { price: number; kind: "level" | "stop" | "liq" }[] = [];
+        const barriers: { price: number; kind: "level" | "stop" | "liq" | "trail" }[] = [];
+        if (trailExit !== null) barriers.push({ price: trailExit, kind: "trail" });
         if (level !== null) barriers.push({ price: level, kind: "level" });
         const sp = stopPrice();
         if (sp !== null) barriers.push({ price: sp, kind: "stop" });
@@ -385,6 +393,12 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           .sort((x, y) => (better(x.price, y.price) ? -1 : better(y.price, x.price) ? 1 : (x.kind === "level" ? 1 : -1)));
         const first = reached[0];
         if (!first) break;
+        if (first.kind === "trail") {
+          measure(first.price);
+          close(first.price, MAKER, "target");
+          closed = true;
+          break;
+        }
         if (first.kind === "stop") {
           // The worst point before the exit counts towards the deepest dip.
           measure(first.price);
@@ -405,8 +419,8 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           ? first.price * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100)
           : first.price;
         // A trailing entry needs the bounce to happen inside the candle.
-        if (settings.trailingEntryPct && !(long ? candle.h >= price : candle.l <= price)) break;
-        if (!fill(price, shares[filled], MAKER)) break;
+        if (settings.trailingEntryPct && !(long ? candle.h >= price : candle.l <= price)) { levelsDone = true; continue; }
+        if (!fill(price, shares[filled], MAKER)) { levelsDone = true; continue; }
         if (deal === "open") { move("averaged"); move("protected"); }
       }
       // Still open: the candle's worst point is reached before any target.
@@ -419,9 +433,8 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
             trailPeak = favourable;
             move("targetReached");
           } else if (trailActive) {
-            const exit = trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100);
-            if (worse(adverse, exit)) { close(exit, MAKER, "target"); closed = true; }
-            else trailPeak = long ? Math.max(trailPeak, favourable) : Math.min(trailPeak, favourable);
+            // The armed exit was met in the walk above if the price reached it.
+            trailPeak = long ? Math.max(trailPeak, favourable) : Math.min(trailPeak, favourable);
           }
         } else if (long ? favourable >= target : favourable <= target) {
           close(target, MAKER, "target");

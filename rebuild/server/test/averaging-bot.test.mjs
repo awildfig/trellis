@@ -99,6 +99,23 @@ test("the dip inside a candle that ends at the target still counts", () => {
   assert.ok(r.maxMarginUsedPct > 9, String(r.maxMarginUsedPct));
 });
 
+test("an averaging order with no money left drops out and the forced close still counts", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 60, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 10, priceStepScale: 1, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.wins, 0);
+  assert.equal(r.mostOrdersUsed, 1);
+  assert.ok(r.returnPct < -50, String(r.returnPct));
+});
+
+test("an armed trailing exit is met before a forced close further down", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const r = backtest(s, [candle(0, 100, 110, 100, 110), candle(1, 110, 110, 60, 100)], 15);
+  assert.equal(r.liquidations, 0);
+  assert.equal(r.wins, 1);
+  assert.ok(r.returnPct > 2.5, String(r.returnPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
