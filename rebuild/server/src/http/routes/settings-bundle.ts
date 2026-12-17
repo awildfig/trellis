@@ -1,0 +1,162 @@
+/**
+ * Moving a desk's settings to another computer.
+ *
+ *   GET  /api/settings/export-bundle            a settings file to download
+ *   POST /api/settings/import-bundle[?replace=1] { bundle }
+ *
+ * A bundle carries the trading defaults, saved strategies and averaging bots.
+ * It never carries exchange keys, the install secret, the sign-in password,
+ * TradingView secrets or the Discord address: those stay on the computer they
+ * were made on. Imported bots always arrive switched off.
+ *
+ * Without `replace`, imported strategies and bots are added beside what is
+ * here. With `replace`, the strategies and averaging bots here are replaced,
+ * which is refused while any bot has a trade open.
+ */
+
+import { randomBytes } from "node:crypto";
+import { json, type RequestContext, type Response } from "../pipeline.ts";
+import { saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
+import { applyAveragingDraft, AVERAGING_DEFAULT, validateAveraging } from "../../domain/averaging-bot.ts";
+import { strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
+import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
+import type { FamilyDeps, FamilyRoute } from "./family.ts";
+
+type Body = Record<string, any>;
+type Deps = FamilyDeps & { readonly onSettingsPublished?: ContextSettingsPublished };
+
+export const BUNDLE_KIND = "trellis-settings";
+const KINDS = new Set([BUNDLE_KIND, "currents-settings"]);
+export const BUNDLE_SCHEMA = 3;
+/** Trading defaults a new bot starts from; the only root blocks a bundle carries. */
+const DEFAULT_BLOCKS = ["entry", "strategy", "filters"] as const;
+
+function versionNewer(candidate: string, mine: string): boolean {
+  const parts = (v: string) => v.split(/[.-]/).slice(0, 3).map((n) => Number.parseInt(n, 10) || 0);
+  const [a, b] = [parts(candidate), parts(mine)];
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+}
+
+function exportBundle(_rc: RequestContext, deps: Deps): Response {
+  const settings = deps.settings as Body;
+  const defaults: Body = {};
+  for (const key of DEFAULT_BLOCKS) if (settings[key] && typeof settings[key] === "object") defaults[key] = structuredClone(settings[key]);
+  const bots: Body[] = [];
+  for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, Body>)) {
+    for (const bot of Object.values((context?.averagingBots ?? {}) as Record<string, Body>)) {
+      const strategy = strategiesOf(settings).find((x) => x.id === bot.settings?.strategyId);
+      bots.push({ market: ctx.slice(ctx.lastIndexOf(":") + 1), name: bot.name, starter: bot.starter ?? null, settings: bot.settings, strategyKey: strategy?.id ?? null, strategyName: strategy?.name ?? null });
+    }
+  }
+  return json(200, {
+    ok: true,
+    bundle: {
+      kind: BUNDLE_KIND, schemaVersion: BUNDLE_SCHEMA, app: deps.config.version, exportedAt: new Date().toISOString(),
+      defaults,
+      strategies: strategiesOf(settings).map((s) => ({ key: s.id, name: s.name, def: s.def })),
+      bots,
+    },
+  });
+}
+
+function parse(rc: RequestContext): Body | null {
+  try {
+    const value = JSON.parse(rc.body.trim() || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function importBundle(rc: RequestContext, deps: Deps): Response {
+  const body = parse(rc);
+  if (!body) return json(400, { ok: false, error: "The request was not readable. Reload the page and try again." });
+  const bundle = body.bundle as Body | undefined;
+  const replace = rc.url.searchParams.get("replace") === "1";
+  if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) return json(400, { ok: false, error: "Choose a settings file to import." });
+  if (!KINDS.has(bundle.kind)) return json(400, { ok: false, error: "This file is not a Trellis settings file." });
+  const schema = bundle.schemaVersion;
+  if (!Number.isInteger(schema) || schema < 1) return json(400, { ok: false, error: "This settings file has no readable version." });
+  if (schema > BUNDLE_SCHEMA || versionNewer(String(bundle.app ?? "0"), deps.config.version)) {
+    return json(409, { ok: false, error: `This file comes from a newer Trellis (${bundle.app}). Update this desk first, then import it.` });
+  }
+
+  const settings = deps.settings as Body;
+  const contexts = Object.keys(settings.contexts ?? {});
+  if (replace) {
+    const store = dealStoreFor(deps.config.dataFile);
+    const busy = contexts.flatMap((ctx) => Object.entries((settings.contexts[ctx]?.averagingBots ?? {}) as Record<string, Body>))
+      .filter(([id]) => dealIsOpen(store.get(id)));
+    if (busy.length) return json(409, { ok: false, error: `${busy.map(([, b]) => b.name).join(", ")} still ${busy.length === 1 ? "has a trade" : "have trades"} open. Wait for ${busy.length === 1 ? "it" : "them"} to close before replacing everything.` });
+  }
+
+  const next = structuredClone(settings);
+  const problems: string[] = [];
+
+  // Trading defaults.
+  const defaults = bundle.defaults && typeof bundle.defaults === "object" ? bundle.defaults : {};
+  for (const key of DEFAULT_BLOCKS) if (defaults[key] && typeof defaults[key] === "object" && !Array.isArray(defaults[key])) next[key] = { ...(next[key] ?? {}), ...defaults[key] };
+
+  // Strategies, with maps from the file's keys (and, for older files, names) to the ids here.
+  if (replace) next.strategies = {};
+  next.strategies = next.strategies ?? {};
+  const strategyIds = new Map<string, string>();
+  const strategyKeys = new Map<string, string>();
+  let strategies = 0;
+  for (const raw of Array.isArray(bundle.strategies) ? bundle.strategies : []) {
+    const name = String(raw?.name ?? "").trim().slice(0, 48);
+    const checked = validateStrategy(raw?.def);
+    if (!name || !checked.ok) { problems.push(`Strategy "${name || "unnamed"}" was skipped: ${checked.ok ? "it has no name." : checked.errors[0]}`); continue; }
+    if (Object.keys(next.strategies).length >= MAX_STRATEGIES) { problems.push(`Strategy "${name}" was skipped: the desk keeps up to ${MAX_STRATEGIES}.`); continue; }
+    const id = strategyId(name, Object.keys(next.strategies));
+    next.strategies[id] = { name, def: checked.def, updatedAt: Date.now() };
+    strategies += 1;
+    if (!strategyIds.has(name)) strategyIds.set(name, id);
+    if (typeof raw?.key === "string" && raw.key) strategyKeys.set(raw.key, id);
+  }
+  const oldNames = new Map<string, string>();
+  for (const [id, s] of Object.entries((settings.strategies ?? {}) as Record<string, Body>)) oldNames.set(String(s.name), id);
+
+  // Averaging bots, onto a market of the same kind, switched off.
+  if (replace) for (const ctx of contexts) next.contexts[ctx].averagingBots = {};
+  let bots = 0;
+  for (const raw of Array.isArray(bundle.bots) ? bundle.bots : []) {
+    const market = String(raw?.market ?? "futures");
+    const ctx = contexts.find((c) => c.endsWith(`:${market}`)) ?? contexts.find((c) => c.endsWith(":futures"));
+    const name = String(raw?.name ?? "").trim().slice(0, 48) || "Imported bot";
+    if (!ctx) { problems.push(`"${name}" was skipped: this desk has no ${market} market yet. Connect an account first.`); continue; }
+    const fromFile = raw?.settings ?? {};
+    // A strategy follows its bot by its key in the file (two strategies may share a
+    // name); files without keys fall back to the name: the one imported with it,
+    // else one already here.
+    const key = typeof raw?.strategyKey === "string" ? raw.strategyKey : "";
+    const wanted = typeof raw?.strategyName === "string" ? raw.strategyName : "";
+    const byKey = key ? strategyKeys.get(key) : undefined;
+    const draft = { ...fromFile, strategyId: byKey ?? (wanted ? strategyIds.get(wanted) ?? oldNames.get(wanted) ?? "" : "") };
+    const botSettings = applyAveragingDraft(AVERAGING_DEFAULT, draft);
+    if (botSettings.startWhen === "rules" && !next.strategies[botSettings.strategyId]) botSettings.strategyId = "";
+    const issues = validateAveraging(botSettings).filter((p) => p.path !== "strategyId");
+    if (issues.length) { problems.push(`"${name}" was skipped: ${issues[0].message}`); continue; }
+    const bots0 = next.contexts[ctx].averagingBots ?? {};
+    bots0[`avg-${randomBytes(4).toString("hex")}`] = { name, state: "off", enabled: false, starter: raw?.starter ?? null, settings: botSettings, createdAt: Date.now() };
+    next.contexts[ctx].averagingBots = bots0;
+    bots++;
+  }
+
+  try {
+    saveSettings(deps.config.dataFile, next);
+  } catch (error) {
+    return json(500, { ok: false, error: `The settings could not be written: ${(error as Error).message}` });
+  }
+  const previous = deps.settings.contexts;
+  for (const key of Object.keys(deps.settings)) delete (deps.settings as Body)[key];
+  Object.assign(deps.settings, next);
+  deps.onSettingsPublished?.(previous, deps.settings.contexts);
+  return json(200, { ok: true, imported: { strategies, bots }, replaced: replace, problems });
+}
+
+export const routes: FamilyRoute[] = [
+  { method: "GET", path: "/api/settings/export-bundle", handle: (rc, deps) => exportBundle(rc, deps as Deps) },
+  { method: "POST", path: "/api/settings/import-bundle", handle: (rc, deps) => importBundle(rc, deps as Deps) },
+];

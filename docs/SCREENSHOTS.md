@@ -92,6 +92,20 @@ The Dashboard walks a new user from connecting Bybit Demo to a first order.
 
 [![Strategy builder, phone](screenshots/strategies-phone.png)](screenshots/strategies-phone.png)
 
+### Strategy bot
+
+[![Strategy bot, desktop](screenshots/strategy-bot-desktop.png)](screenshots/strategy-bot-desktop.png)
+
+[![Strategy bot, phone](screenshots/strategy-bot-phone.png)](screenshots/strategy-bot-phone.png)
+
+[![Making a strategy bot](screenshots/create-strategy-bot-desktop.png)](screenshots/create-strategy-bot-desktop.png)
+
+### TradingView signal bot
+
+[![TradingView signal bot, desktop](screenshots/signal-bot-desktop.png)](screenshots/signal-bot-desktop.png)
+
+[![TradingView signal bot, phone](screenshots/signal-bot-phone.png)](screenshots/signal-bot-phone.png)
+
 ### Indicators
 
 [![Indicators, desktop](screenshots/indicators-desktop.png)](screenshots/indicators-desktop.png)

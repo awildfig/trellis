@@ -6,7 +6,6 @@
  * `dispatch.ts` tests those two prefixes instead of listing paths.
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { soleContext } from "../../state/store.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -72,35 +71,6 @@ export function kline(rc: RequestContext): Response {
   // Past the ctx gate the route needs a venue feed, which a credential-free
   // install has none of.
   return json(501, { ctx, error: "candle read not implemented", ok: false });
-}
-
-/**
- * `POST /api/tv/<bot>`: the TradingView webhook.
- *
- * Authentication is the per-bot secret in the body, not a header. The secret
- * survives a bot delete for the fixed `tvSignal` namespace, which is why the
- * lookup is by namespace and not by bot registration. The sendable path needs
- * the bot runtime, so a correct secret answers an explicit 501 rather than a
- * receipt this build cannot honour.
- */
-/** Compares secrets in constant time, so response timing does not leak them. */
-function sameSecret(a: string, b: string): boolean {
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(a), digest(b));
-}
-
-export function tvWebhook(rc: RequestContext, deps: FamilyDeps): Response {
-  const configured = deps.settings.botConfigs?.tvSignal?.secret;
-  let presented = "";
-  try {
-    presented = String((JSON.parse(rc.body || "{}") as Record<string, unknown>).secret ?? "");
-  } catch {
-    presented = "";
-  }
-  if (!configured || !presented || !sameSecret(presented, configured)) {
-    return json(401, { error: "unauthorized", ok: false });
-  }
-  return json(501, { error: "signal engine not implemented", ok: false });
 }
 
 export const routes: FamilyRoute[] = [

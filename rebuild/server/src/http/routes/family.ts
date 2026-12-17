@@ -16,6 +16,8 @@ import type { AccountStore } from "../../state/account-store.ts";
 import type { ExecutionService } from "../../execution/service.ts";
 import type { TradingDesk } from "../../trading/desk.ts";
 import type { RequestContext, Response } from "../pipeline.ts";
+import type { BarSource } from "../../runtime/candles.ts";
+import type { StartGate } from "../../runtime/start-gate.ts";
 
 export interface FamilyDeps {
   readonly settings: Settings;
@@ -32,6 +34,10 @@ export interface FamilyDeps {
   readonly execution?: ExecutionService;
   /** Manual trading on Bybit: accounts, live reads and the order ticket. */
   readonly trading?: TradingDesk;
+  /** Candles for the Strategy builder; Bybit's public market data unless a test gives its own. */
+  readonly bars?: BarSource;
+  /** The bot runner's start gate, for a bot page's latest rules check. */
+  readonly startGate?: StartGate;
 }
 
 export interface FamilyRoute {

@@ -25,7 +25,6 @@ import { accountForContext } from "../../state/account-view.ts";
 import { closedDeals } from "../../state/deals.ts";
 import { dailyRows, perPairRows } from "../../state/deal-view.ts";
 import { venueOrNull } from "../../domain/venues.ts";
-import { strategySeed } from "../../domain/strategy-seed.ts";
 import { recordedEpisode } from "../../state/episodes.ts";
 import { contextSlug, readJsonObject } from "../../state/files.ts";
 import type { FamilyDeps } from "./family.ts";
@@ -333,15 +332,6 @@ export function pairInfo(rc: RequestContext, settings: Settings): Response {
     });
   }
   return json(404, { error: `no universe entry for ${symbol}`, ok: false });
-}
-
-export function strategyLoad(rc: RequestContext, settings: Settings): Response {
-  const gated = gate(rc, settings, "Strategy Builder load requires an exact ctx.");
-  if (!answered(gated)) return gated;
-  // The slot answers its stored configuration, or the seed
-  // while nothing has been saved. The double underscore is the
-  // marker for "never saved", and the UI tests it literally.
-  return json(200, { ...strategySeed, ctx: gated.ctx.id, ok: true });
 }
 
 export function state(

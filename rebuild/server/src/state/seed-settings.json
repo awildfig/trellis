@@ -28,39 +28,6 @@
  "__unconfigured": true,
  "__v": 8,
  "botConfigs": {
-  "aiStrategy": {
-   "model": "claude-opus-4-8"
-  },
-  "credits": {
-   "dailyUsdCap": 5,
-   "enforce": true,
-   "markup": 3,
-   "mode": "owner",
-   "monthlyUsdCap": 50,
-   "packages": [
-    {
-     "credits": 500,
-     "usd": 5
-    },
-    {
-     "credits": 1100,
-     "usd": 10
-    },
-    {
-     "credits": 3000,
-     "usd": 25
-    },
-    {
-     "credits": 6500,
-     "usd": 50
-    }
-   ],
-   "rewards": {
-    "discord": 100,
-    "referral": 500,
-    "tweet": 250
-   }
-  },
   "grid": {
    "defaults": {
     "levels": 12,
@@ -243,17 +210,6 @@
     "kind": "none"
    },
    "type": "hedge-attach"
-  },
-  {
-   "configNamespace": "aiStrategy",
-   "created": false,
-   "enabled": false,
-   "id": "bot4",
-   "name": "AI Strategy",
-   "symbolScope": {
-    "kind": "none"
-   },
-   "type": "ai-strategy"
   },
   {
    "configNamespace": "grid",

@@ -1,28 +1,18 @@
 /**
- * The Terminal's two plan routes, the Strategy Builder's engine calls, the
- * community gallery's three write routes, and the two scanner chart reads.
+ * The Terminal's plan and order routes, and the two scanner chart reads.
  *
  * What ties them together is that none of them can be answered from a stored
- * document alone: an order preview needs a live venue, a backtest needs candles
- * and the replay engine, and a gallery write needs the hub. On a credential-free
- * install they are therefore refusals, and the refusal is the behaviour: it is
- * the sentence the UI prints next to the button that failed.
+ * document alone: an order preview needs a live venue. On a credential-free
+ * install they are refusals, and the refusal is the sentence the UI prints
+ * next to the button that failed.
  *
- * Two things here are easy to get wrong:
- *
- *  - The QFL and Resistance Fade branches match their prefix *including the
- *    question mark*, so a request with no query string
- *    never reaches them. `/status?` is implemented in `general.ts`; `/chart?`
- *    is the pair that lives here, and it obeys the same rule.
- *  - The gallery write routes are only ever reached with no local store: this
- *    build has none, so all three fall through to the hub and answer "no hub is
- *    set up" rather than validating their bodies first.
+ * The QFL and Resistance Fade branches match their prefix *including the
+ * question mark*, so a request with no query string never reaches them.
  */
 
 import { createHmac, randomBytes } from "node:crypto";
 import { json, type Response, type RequestContext } from "../pipeline.ts";
-import { resolveContext, soleContext, type Settings } from "../../state/store.ts";
-import { indicators, timeframes } from "../../domain/indicators.ts";
+import { resolveContext, type Settings } from "../../state/store.ts";
 import {
   ExecutionRefusal,
   ExecutionService,
@@ -56,26 +46,6 @@ function bodyOf(rc: RequestContext): Record<string, any> {
   }
 }
 
-/**
- * The soft context resolver. A request that names no
- * context falls back to the single live one, which is why a strategy body with
- * no `ctx` still reaches the document validator instead of refusing.
- */
-function looseContext(settings: Settings, raw: unknown) {
-  const named = typeof raw === "string" ? raw.trim() : "";
-  if (!named) return soleContext(settings);
-  return resolveContext(settings, named);
-}
-
-/** The two refusal sentences the context gate produces, and the label each route passes. */
-function contextRefusal(label: string, raw: unknown): string {
-  const named = typeof raw === "string" ? raw.trim() : "";
-  if (!named) {
-    return `${label} refused: this request did not name a context and there was not exactly one live context when it began. Reload the page before trying again.`;
-  }
-  return `${label} refused: context ${named} is not available anymore.`;
-}
-
 /* ------------------------------------------------- the scanner chart reads */
 
 function scannerChart(rc: RequestContext, path: string, label: string): Response {
@@ -87,273 +57,6 @@ function scannerChart(rc: RequestContext, path: string, label: string): Response
   // found (unknown id, wrong bot type, missing ctx, wrong owner, two claimants),
   // and a fresh install has no scanner at all.
   return json(404, { error: `${label} bot not found on this account and market`, ok: false });
-}
-
-/* ------------------------------------------- the Strategy Builder document */
-
-const OPERATORS = ["lt", "gt", "cross_up", "cross_down"];
-
-const indicatorById = new Map(indicators.map((indicator) => [indicator.id as string, indicator]));
-
-interface Condition {
-  readonly ind: string;
-  readonly tf: string;
-  readonly op: string;
-  readonly value: number;
-}
-
-interface Group {
-  readonly conditions: readonly Condition[];
-}
-
-interface StrategyDef {
-  readonly long: readonly Group[];
-  readonly short: readonly Group[];
-}
-
-interface DefRefusal {
-  readonly ok: false;
-  readonly errors: readonly string[];
-}
-
-interface DefAccepted {
-  readonly ok: true;
-  readonly def: StrategyDef;
-}
-
-/**
- * The strategy document validator. The whole validator is long; this keeps the
- * parts whose sentences the UI shows and that a fresh install can
- * reach: the unknown keys, the group and condition limits, the vocabulary, and
- * the empty-document refusal a bare `save` answers with.
- */
-function validateDef(raw: unknown): DefAccepted | DefRefusal {
-  const errors: string[] = [];
-  const document =
-    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-
-  for (const key of Object.keys(document)) {
-    if (key !== "long" && key !== "short") errors.push(`unknown key: ${key}`);
-  }
-
-  const side = (name: "long" | "short"): Group[] => {
-    const rawGroups = document[name];
-    if (rawGroups === undefined) return [];
-    if (!Array.isArray(rawGroups)) {
-      errors.push(`${name} must be an array of groups`);
-      return [];
-    }
-    if (rawGroups.length > 4) {
-      errors.push(`${name}: at most 4 groups`);
-      return [];
-    }
-    return rawGroups.map((rawGroup, index) => {
-      const conditions = (rawGroup as Record<string, unknown> | null)?.conditions;
-      const where = `${name} group ${index + 1}`;
-      if (!Array.isArray(conditions) || conditions.length === 0) {
-        errors.push(`${where}: needs conditions`);
-        return { conditions: [] };
-      }
-      if (conditions.length > 8) {
-        errors.push(`${where}: at most 8 conditions`);
-        return { conditions: [] };
-      }
-      const validated: Condition[] = [];
-      for (const condition of conditions) {
-        const parsed = validateCondition(condition, errors);
-        if (parsed) validated.push(parsed);
-      }
-      return { conditions: validated };
-    });
-  };
-
-  const def: StrategyDef = { long: side("long"), short: side("short") };
-  // The last refusal, and the first one a request with no body can reach: an
-  // empty document is not a valid one.
-  if (!errors.length && !def.long.length && !def.short.length) {
-    errors.push("strategy needs at least one condition group");
-  }
-  return errors.length ? { ok: false, errors } : { ok: true, def };
-}
-
-function validateCondition(raw: unknown, errors: string[]): Condition | null {
-  const condition = (raw ?? {}) as Record<string, any>;
-  const ind = String(condition.ind ?? "");
-  const indicator = indicatorById.get(ind);
-  if (!indicator) {
-    errors.push(`unknown indicator: ${ind || "(empty)"}`);
-    return null;
-  }
-  const tf = String(condition.tf ?? "15m");
-  if (!(timeframes as readonly string[]).includes(tf)) {
-    errors.push(`${ind}: bad timeframe ${tf}`);
-    return null;
-  }
-  const op = condition.op;
-  if (typeof op !== "string" || !OPERATORS.includes(op)) {
-    errors.push(`${ind}: op must be lt|gt|cross_up|cross_down`);
-    return null;
-  }
-  const value = condition.value;
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    errors.push(`${ind}: threshold must be a number`);
-    return null;
-  }
-  const params = condition.params ?? {};
-  for (const key of Object.keys(params)) {
-    if (!(indicator.params as readonly any[]).some((param) => param.key === key)) {
-      errors.push(`${ind}: unknown param ${key}`);
-    }
-  }
-  return { ind, tf, op, value: Math.min(1e9, Math.max(-1e9, value)) };
-}
-
-/** The stored document the two engine routes fall back to when no `def` is posted. */
-function storedDef(settings: Settings): unknown {
-  return settings.botConfigs?.strategyBuilder?.def;
-}
-
-/* ------------------------------------------------ the Strategy Builder verbs */
-
-function strategyEval(rc: RequestContext, settings: Settings): Response {
-  // The strict resolver here, and the refusal carries
-  // the ctx the request named so the UI can say which one went missing.
-  const raw = rc.url.searchParams.get("ctx");
-  const named = raw ?? null;
-  if (!raw || !raw.trim()) {
-    return json(400, {
-      ok: false,
-      error: "Strategy Builder evaluation requires an exact ctx.",
-      ctx: named,
-    });
-  }
-  const ctx = resolveContext(settings, raw);
-  if (!ctx) {
-    return json(409, {
-      ok: false,
-      error: `Strategy Builder evaluation refused: context ${raw} is not available anymore.`,
-      ctx: named,
-    });
-  }
-  // `sbService` exists for every live context (bot6 is in the default seed), so
-  // the dashboard is attached and the service reports itself as evaluating. No
-  // candle has been read yet, so it holds no rows: nulls, not a guess.
-  return json(200, { ok: true, ctx: ctx.id, rows: [], evaluating: true });
-}
-
-function strategySave(rc: RequestContext, settings: Settings): Response {
-  const body = bodyOf(rc);
-  // The context gate answers 409 with the sentence inside `errors`,
-  // because this route's envelope reports validation failures the same way.
-  const ctx = looseContext(settings, body.ctx);
-  if (!ctx) {
-    return json(409, { ok: false, errors: [contextRefusal("Strategy Builder save", body.ctx)] });
-  }
-  const validated = validateDef(body.def);
-  if (!validated.ok) return json(400, { ok: false, errors: validated.errors });
-
-  // Pairs are trimmed, upper-cased, empty-dropped and capped at 30; the list is
-  // what the running service watches, not the entry block's `manualPairs`.
-  const pairs = (Array.isArray(body.pairs) ? body.pairs : [])
-    .map((value: unknown) => String(value).trim().toUpperCase())
-    .filter(Boolean)
-    .slice(0, 30);
-  if (!pairs.length) {
-    return json(400, {
-      ok: false,
-      errors: ["add at least one pair to watch"],
-      fieldKey: "builder.pairs",
-      configKey: "strategyBuilder",
-    });
-  }
-  // Beyond this the route validates the whole bot, persists the block and
-  // restarts bot6. None of that exists in this slice, and answering 200 would
-  // claim a save that did not happen.
-  return json(501, { ok: false, error: "strategy save not implemented" });
-}
-
-function strategyVisualize(rc: RequestContext, settings: Settings): Response {
-  const body = bodyOf(rc);
-  // The symbol gate precedes the context gate here, and
-  // a blank symbol is refused before anything else is looked at.
-  const symbol = String(body.symbol ?? "").toUpperCase();
-  if (!symbol) return json(400, { ok: false, error: "symbol required" });
-
-  const ctx = looseContext(settings, body.ctx);
-  if (!ctx) return json(409, { ok: false, error: contextRefusal("Strategy visualizer", body.ctx) });
-
-  const validated = validateDef(body.def ?? storedDef(settings));
-  if (!validated.ok) return json(400, { ok: false, errors: validated.errors });
-  if (!validated.def.long.length && !validated.def.short.length) {
-    return json(400, { ok: false, error: "no conditions in the strategy yet — add a group first" });
-  }
-  return json(501, { ok: false, error: "strategy visualizer not implemented" });
-}
-
-function strategyBacktest(rc: RequestContext, settings: Settings): Response {
-  const body = bodyOf(rc);
-  // `symbols` wins over `symbol`, upper-cased, trimmed,
-  // de-duplicated and sorted, and the gate answers before the context is asked
-  // for.
-  const symbols = [
-    ...new Set(
-      (Array.isArray(body.symbols) && body.symbols.length ? body.symbols : [body.symbol])
-        .map((value: unknown) => String(value ?? "").toUpperCase().trim())
-        .filter(Boolean),
-    ),
-  ]
-    .slice(0, 10)
-    .sort();
-  if (!symbols.length) return json(400, { ok: false, error: "symbol required" });
-
-  const ctx = looseContext(settings, body.ctx);
-  if (!ctx) return json(409, { ok: false, error: contextRefusal("Strategy backtest", body.ctx) });
-
-  const validated = validateDef(body.def ?? storedDef(settings));
-  if (!validated.ok) return json(400, { ok: false, errors: validated.errors });
-
-  const sides =
-    body.side === "short" ? ["short"] : body.side === "both" ? ["long", "short"] : ["long"];
-  const groups = validated.def as unknown as Record<string, readonly Group[]>;
-  const traded = sides.filter((name) => (groups[name] ?? []).length > 0);
-  if (!traded.length) {
-    return json(400, { ok: false, error: `no ${sides.join("/")} conditions in the strategy` });
-  }
-  return json(501, { ok: false, error: "strategy backtest not implemented" });
-}
-
-/* -------------------------------------------------- the community gallery */
-
-const HUB_NO_KEY =
-  "Publishing needs a community hub, and none is set up on this desk.";
-const HUB_UNREACHABLE = "the community hub could not be reached";
-
-/**
- * Gallery writes. With no local store every
- * write route forwards to the hub, and an install with no hub key never even
- * tries: it answers 400 and says no hub is set up.
- *
- * A keyed install would take the forwarding branch. There is no hub client in
- * this slice, so it reports the hub as unreachable (502) with the sentence the
- * client prints when its 10-second forward fails, rather than a 501.
- */
-function hubWrite(settings: Settings): Response {
-  const key = [settings.hubKey, settings.hub?.key]
-    .find((candidate) => typeof candidate === "string" && candidate.trim());
-  if (!key) return json(400, { ok: false, error: HUB_NO_KEY });
-  return json(502, { ok: false, error: HUB_UNREACHABLE });
-}
-
-function strategiesPublish(_rc: RequestContext, settings: Settings): Response {
-  return hubWrite(settings);
-}
-
-function strategiesDelete(_rc: RequestContext, settings: Settings): Response {
-  return hubWrite(settings);
-}
-
-function strategiesVote(_rc: RequestContext, settings: Settings): Response {
-  return hubWrite(settings);
 }
 
 /* -------------------------------------------------------- the Terminal */
@@ -675,24 +378,6 @@ export const routes: FamilyRoute[] = [
     handle: (rc) => scannerChart(rc, "/api/resistance-fade/chart", "Resistance Fade"),
   },
 
-  { method: "GET", path: "/api/strategy/eval", handle: (rc, deps) => strategyEval(rc, deps.settings) },
-  { method: "POST", path: "/api/strategy/save", handle: (rc, deps) => strategySave(rc, deps.settings) },
-  {
-    method: "POST",
-    path: "/api/strategy/visualize",
-    handle: (rc, deps) => strategyVisualize(rc, deps.settings),
-  },
-  {
-    method: "POST",
-    path: "/api/strategy/backtest",
-    handle: (rc, deps) => strategyBacktest(rc, deps.settings),
-  },
-
-  // No local store exists in the client build, so all three take the hub branch.
-  { method: "POST", path: "/api/strategies/publish", handle: (rc, deps) => strategiesPublish(rc, deps.settings) },
-  { method: "POST", path: "/api/strategies/delete", handle: (rc, deps) => strategiesDelete(rc, deps.settings) },
-  { method: "POST", path: "/api/strategies/vote", handle: (rc, deps) => strategiesVote(rc, deps.settings) },
-
   { method: "POST", path: "/api/terminal/order/plan", handle: (rc, deps) => terminalOrderPlan(rc, deps) },
   { method: "POST", path: "/api/terminal/order", handle: (rc, deps) => terminalOrderSend(rc, deps) },
   { method: "GET", path: "/api/terminal/order/protection", handle: terminalProtection },
@@ -700,8 +385,7 @@ export const routes: FamilyRoute[] = [
   { method: "POST", path: "/api/terminal/plan", handle: (rc, deps) => terminalPlan(rc, deps.settings) },
 
   // Not here, on purpose:
-  //   GET  /api/strategies/gallery      `general.ts` (source: "hub", empty list)
-  //   GET  /api/strategy                `market.ts`  (the stored document + seed)
+  //   The Strategy builder's routes      `strategy.ts`
   //   GET  /api/strategy/indicators     `general.ts` (the catalogue)
   //   GET  /api/qfl/status, /api/resistance-fade/status
   //                                     `general.ts`, same question-mark rule

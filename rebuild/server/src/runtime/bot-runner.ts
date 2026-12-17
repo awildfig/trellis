@@ -13,8 +13,9 @@
 import { accounts } from "../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
 import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
+import type { StartGate } from "./start-gate.ts";
 import { botsHalted, reconcile } from "./bot-safety.ts";
-import { dealIsOpen, tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
+import { closeDeal, dealCanClose, dealIsOpen, tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
 
 /** True while a runner is going in this process: averaging bots can trade. */
 export let runnerActive = false;
@@ -35,6 +36,11 @@ export interface RunnerOptions {
   /** Positions other kinds of bot hold, for the account check. Defaults to `pairTaken`. */
   readonly ownedElsewhere?: (ctx: string, symbol: string, side?: "long" | "short") => boolean;
   readonly log?: (line: string) => void;
+  /**
+   * Whether a flat bot may open its next trade now (a strategy's rules, a
+   * TradingView alert). Without one, a running bot opens straight away.
+   */
+  readonly gate?: StartGate;
 }
 
 /** The bots to tick this round, per market. */
@@ -79,13 +85,32 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
       return;
     }
     for (const bot of bots) {
+      let seqBefore: number | null = null;
       try {
-        const report = await tickAveraging(bot, venue, options.store, now());
+        let run = bot;
+        const before = options.store.get(bot.id);
+        // The store may hand back the live record, which the tick changes: keep the number.
+        seqBefore = before?.seq ?? 0;
+        if (options.gate) {
+          const at = now();
+          // A "close" alert moves an open trade to closing; this tick sends the close.
+          const trade = !dealIsOpen(before) ? "none" : dealCanClose(before) ? "closable" : "settling";
+          if (options.gate.takeClose(bot.id, at, trade) && (await closeDeal(bot.id, options.store, at))) {
+            options.log?.(`${bot.id}: closing on a TradingView alert`);
+          }
+          const flat = !before || before.state === "flat" || before.state === "cooldown";
+          if (bot.opensTrades && flat && !(await options.gate.allows(bot, at))) run = { ...bot, opensTrades: false };
+        }
+        const report = await tickAveraging(run, venue, options.store, now());
         results.set(bot.id, report);
         if (report.actions.length) options.log?.(`${bot.id}: ${report.actions.join("; ")}`);
       } catch (error) {
         results.set(bot.id, { error: (error as Error).message });
         options.log?.(`${bot.id}: ${(error as Error).message}`);
+      } finally {
+        // An entry was started (even if the exchange then failed): the alert that opened it is used.
+        const after = seqBefore === null ? null : options.store.get(bot.id);
+        if (options.gate && after && seqBefore !== null && after.seq > seqBefore) options.gate.opened(bot.id, now());
       }
     }
   }));

@@ -118,6 +118,26 @@ svg{display:block}
 .spark-zero{stroke:var(--line-quiet);stroke-width:1}
 .spark-up{fill:none;stroke:var(--sky-deep);stroke-width:1.75}
 .spark-down{fill:none;stroke:var(--gold);stroke-width:1.75}
+.firechart{display:block;width:100%;height:120px;margin:8px 0;background:var(--paper-inset);border:1px solid var(--line-quiet)}
+.firedot{fill:var(--gold);stroke:var(--ink);stroke-width:1}
+.copyrow{display:flex;gap:8px;align-items:center}
+.copyrow input{flex:1;min-width:0}
+.copyrow button{flex:none;white-space:nowrap}
+.copygrid{display:grid;gap:8px 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.field.bb[data-path="startWhen"]{grid-column:1/-1}
+.copyrow input{font-family:var(--font-code);font-size:13px}
+.rules .rule{margin:8px 0}
+.rulehead{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line-row)}
+.rulehead h3{margin:0}
+.rulehead .spacer{flex:1}
+.cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0;border-top:1px solid var(--line-row)}
+.cond:first-child{border-top:0}
+.cond select,.cond input{min-height:var(--btn-h);border:1px solid var(--line-input);background:var(--white);padding:4px 8px;font:inherit;font-size:14px;color:var(--ink)}
+.cond input[type=number]{width:96px;font-variant-numeric:tabular-nums}
+.cond .params{display:flex;flex-wrap:wrap;gap:6px}
+.cond .param{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink-soft)}
+.cond .param input{width:72px}
+.cond .what{flex-basis:100%;margin:0}
 details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .seg{display:inline-flex;border:1px solid var(--line-control);background:var(--white)}
 .seg button{min-height:var(--btn-h);min-width:40px;padding:0 10px;background:transparent;border:0;border-left:1px solid var(--line-quiet);font:inherit;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;font-variant-numeric:tabular-nums}
@@ -2336,7 +2356,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "liq-scalper", start 
     errors.set(field.path, err);
     let input;
     const value = getPath(settings, field.path);
-    if (field.kind === "select" && field.options.length <= 3) {
+    if (field.kind === "select" && field.options.length <= 3 && field.path !== "strategyId") {
       input = h("div.seg", { role: "group", "aria-label": field.label, id });
       for (const option of field.options) {
         const b = h("button", { type: "button", text: option.label, "aria-pressed": String(option.value === value), data: { value: option.value } });
@@ -2506,7 +2526,10 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "liq-scalper", start 
       tested.replaceChildren(h("p.hint", { text: "Reading price history and replaying every candle..." }));
       const res = await api("/api/bots/averaging/test", { method: "POST", body: { settings } });
       tested.replaceChildren(res.ok && res.data && res.data.backfill && res.data.backfill.result
-        ? backfillFigures(res.data.backfill.result)
+        ? h("div", null,
+            backfillFigures(res.data.backfill.result),
+            res.data.signals !== undefined ? h("p.hint", { text: `The rules were met on ${fmt.int(res.data.signals)} ${res.data.base} candles; a trade opened only where the bot was free.` }) : null,
+            res.data.note ? h("p.hint", { text: res.data.note }) : null)
         : refusal(res, "Test on real prices"));
     }, { kind: "ghost", sm: true }))) : null;
 
@@ -2635,6 +2658,8 @@ screen({
     const kindBar = h("div.seg", { role: "group", "aria-label": "Kind of bot" });
     const kinds = [
       { id: "averaging", label: "Averaging bot", note: "Always trading: opens straight away, adds as the price moves against it, takes profit, starts again." },
+      { id: "rules", label: "Strategy bot", note: "An averaging bot that waits for your Strategy builder rules before each trade. Build and test the rules first under Strategy builder." },
+      { id: "alert", label: "TradingView signal bot", note: "An averaging bot that opens a trade when your TradingView alert arrives, and can close on one too." },
       { id: "liq-scalper", label: "Liquidation scalper", note: "Waits for a burst of forced closes, trades the bounce, takes a small profit. Every trade has a stop." },
     ];
     const kindNote = h("p.hint");
@@ -2653,7 +2678,12 @@ screen({
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc, mode: "create", kind,
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       } else {
-        holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind, start,
+        const first = (avg.fields.find((f) => f.path === "strategyId") || { options: [] }).options.find((o) => o.value);
+        // Signal-led bots start from the desk's new-bot defaults: a 5% stop and 3x.
+        const safe = { ...avg.defaults, stopPct: 5, stopType: "market", leverage: 3, ...(start || {}) };
+        const preset = kind === "rules" ? { ...safe, startWhen: "rules", strategyId: (start && start.strategyId) || (first ? first.value : "") }
+          : kind === "alert" ? { ...safe, startWhen: "alert" } : start;
+        holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       }
       if (start) holder.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2663,7 +2693,11 @@ screen({
       b.addEventListener("click", () => drawBuilder(k.id));
       kindBar.append(b);
     }
-    drawBuilder("averaging");
+    // "#/create/strategy/<id>" comes from the Strategy builder's "Make a bot with it".
+    const hashParts = location.hash.replace(/^#\/?/, "").split("/").map((part) => decodeURIComponent(part));
+    const wanted = hashParts[1] === "strategy" ? hashParts[2] : null;
+    if (wanted) drawBuilder("rules", { strategyId: wanted });
+    else drawBuilder("averaging");
 
     root.replaceChildren(hero, botJourney(1), gallery,
       h("section", null,
@@ -2843,6 +2877,79 @@ const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, 
  * bot" in edit mode, and its trades. Switching on runs the server's checks and
  * shows exactly which one is in the way.
  */
+/**
+ * How the bot decides to open a trade, on its own page. A strategy bot shows
+ * each rule's latest reading; a TradingView bot shows where alerts go, the
+ * message to paste, a test button and the alerts it has had.
+ */
+async function startCard(ctx, me) {
+  const W = globalThis.DESK;
+  const start = me.start || { mode: "now" };
+  if (start.mode === "now") return null;
+  if (start.mode === "rules") {
+    const r = start.reading;
+    const rows = r && r.conditions ? r.conditions : [];
+    return card({ title: "When it opens a trade", sub: start.strategy ? `When "${start.strategy.name}" has a ${me.settings.side} rule met on ${me.settings.symbol}. Checked on every finished candle while the bot is on and free.` : "The strategy this bot used is gone. Choose another below." },
+      W.strip([
+        { k: "Rules now", v: !r ? "Not checked yet" : r.error ? "Can't check" : r.met ? "Met" : "Not met", tone: r && r.met ? "up" : "", lead: true },
+        { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "while it is on and free" : "switch it on to check" },
+      ]),
+      r && r.error ? h("p.hint", { text: r.error }) : null,
+      rows.length ? table({
+        cols: [
+          { k: "group", label: "Rule", num: true },
+          { k: "text", label: "Condition" },
+          { k: "value", label: "Now", num: true, get: (row) => (row.value === null ? null : fmt.num(row.value)) },
+          { k: "met", label: "", get: (row) => badge(row.met ? "True" : "Not yet", row.met ? "good" : "mute") },
+        ],
+        rows,
+      }) : null,
+      h("div.actions", null, start.strategy ? h("a.btn.quiet.sm", { href: `#/strategies/${encodeURIComponent(start.strategy.id)}`, text: "Edit the strategy" }) : null));
+  }
+  const alertLog = log();
+  const res = await api(`/api/bots/averaging/alerts?ctx=${encodeURIComponent(ctx)}&id=${encodeURIComponent(me.id)}`);
+  if (!res.ok || !res.data) return card({ title: "TradingView alerts" }, refusal(res, "Alerts"));
+  const a = res.data;
+  const copyRow = (label, value) => {
+    const field = h("input", { type: "text", readonly: "readonly", value, spellcheck: "false", "aria-label": label });
+    const b = button("Copy", async () => {
+      try { await navigator.clipboard.writeText(value); b.textContent = "Copied"; } catch { field.select(); b.textContent = "Press Ctrl+C"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1600);
+    }, { kind: "quiet", sm: true });
+    return h("div.field", null, h("label", { text: label }), h("div.copyrow", null, field, b));
+  };
+  const send = (action) => button(action === "open" ? "Send a test open alert" : "Send a test close alert", async () => {
+    alertLog.show(await api("/api/bots/averaging/alerts/test", { method: "POST", body: { ctx, id: me.id, action } }), "Test alert", "received.");
+    setTimeout(() => W.route(), 900);
+  }, { kind: action === "open" ? "ghost" : "quiet", sm: true });
+  let armed = false;
+  const rotate = button("Make a new secret", async () => {
+    if (!armed) { armed = true; rotate.textContent = "Press again: old alerts stop working"; setTimeout(() => { armed = false; rotate.textContent = "Make a new secret"; }, 4000); return; }
+    alertLog.show(await api("/api/bots/averaging/alerts/rotate", { method: "POST", body: { ctx, id: me.id } }), "New secret", "made. Paste the new message into your TradingView alerts.");
+    setTimeout(() => W.route(), 900);
+  }, { kind: "quiet", sm: true });
+  return card({ title: "TradingView alerts", sub: "In TradingView, create an alert, turn on Webhook URL, paste the address, and paste a message below as the alert's message." },
+    h("p.okline", null, badge(a.reachable ? "Reachable" : "This computer only", a.reachable ? "good" : "warn"), h("span", { text: a.reach })),
+    h("div.copygrid", null,
+      copyRow("Webhook URL", a.url),
+      copyRow("Message to open a trade", a.messages.open),
+      copyRow("Message to close the trade", a.messages.close),
+      copyRow("Or, from a TradingView strategy (buy and sell)", a.messages.strategy)),
+    h("p.hint", { text: "The message carries this bot's secret, so keep it to your own alerts. An open alert is used once, within two minutes, and only while the bot is on and has no trade open." }),
+    h("div.actions", null, send("open"), send("close"), rotate),
+    alertLog.node,
+    table({
+      cols: [
+        { k: "at", label: "Arrived", get: (row) => fmt.short(row.at) },
+        { k: "action", label: "Asked to", get: (row) => (row.action === "open" ? "Open" : row.action === "close" ? "Close" : null) },
+        { k: "words", label: "What happened", get: (row) => badge(row.words.replace(/^./, (c) => c.toUpperCase()), row.state === "taken" ? "good" : row.state === "received" ? "warn" : "mute") },
+        { k: "note", label: "Why" },
+      ],
+      rows: a.alerts.slice(0, 12),
+      empty: { title: "No alerts yet.", sub: "Send a test alert, or wait for TradingView." },
+    }));
+}
+
 /** An averaging bot's page: controls, its result on real prices, the builder in edit mode, trades. */
 async function renderAveraging(root, g, id) {
   const W = globalThis.DESK;
@@ -2898,6 +3005,7 @@ async function renderAveraging(root, g, id) {
     W.botJourney(me.enabled ? 5 : me.checks.every((c) => c.ok) ? 4 : 3),
     W.botNextStep(me.checks, me.enabled),
     controls,
+    await startCard(ctx, me),
     W.botBuilder({ ctx, doc: result.data, mode: "edit", kind: "averaging", bot: me, onSaved: () => setTimeout(() => W.route(), 400) }),
   );
 }
@@ -4444,140 +4552,212 @@ screen({
 </script>
 
 <script type="module" data-screen="strategies">
-const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, configForm, screen, needContext } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, strip } = globalThis.DESK;
+
+const SVG = "http://www.w3.org/2000/svg";
+const OP_WORDS = { lt: "is below", gt: "is above", cross_up: "crosses above", cross_down: "crosses below" };
+const CAT_WORDS = { momentum: "Momentum", trend: "Trend", volatility: "Volatility", volume: "Volume", pattern: "Candle patterns" };
+
+/** Closing prices with a dot wherever the rules were met: sky line, gold dots. */
+function firedChart(points) {
+  const node = document.createElementNS(SVG, "svg");
+  node.setAttribute("viewBox", "0 0 600 120");
+  node.setAttribute("preserveAspectRatio", "none");
+  node.setAttribute("class", "firechart");
+  node.setAttribute("role", "img");
+  const fired = points.filter((p) => p.fired).length;
+  node.setAttribute("aria-label", `Price over ${points.length} candles, rules met on ${fired}`);
+  if (points.length < 2) return node;
+  const lo = Math.min(...points.map((p) => p.c)), hi = Math.max(...points.map((p) => p.c)), span = hi - lo || 1;
+  const x = (i) => 4 + (i / (points.length - 1)) * 592;
+  const y = (v) => 112 - ((v - lo) / span) * 104;
+  const line = document.createElementNS(SVG, "polyline");
+  line.setAttribute("points", points.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" "));
+  line.setAttribute("class", "spark-up");
+  line.setAttribute("vector-effect", "non-scaling-stroke");
+  node.append(line);
+  points.forEach((p, i) => {
+    if (!p.fired) return;
+    const dot = document.createElementNS(SVG, "circle");
+    dot.setAttribute("cx", x(i).toFixed(1)); dot.setAttribute("cy", y(p.c).toFixed(1)); dot.setAttribute("r", "3.5");
+    dot.setAttribute("class", "firedot");
+    node.append(dot);
+  });
+  return node;
+}
+
+function blankCondition(ind) {
+  return { ind: ind.id, tf: "15m", op: "lt", value: ind.defThreshold ?? 0, params: {} };
+}
 
 screen({
   id: "strategies", title: "Strategy builder", group: "Tools", feature: "strategyBuilder",
-  async render(root, g) {
-    if (!needContext(root)) return;
-    const ctx = g.ctx;
-    const [strategy, catalogue, evaluation] = await Promise.all([
-      api(`/api/strategy?ctx=${encodeURIComponent(ctx)}`),
-      api("/api/strategy/indicators"),
-      api(`/api/strategy/eval?ctx=${encodeURIComponent(ctx)}`),
-    ]);
-    const doc = strategy.ok && strategy.data ? strategy.data : null;
+  async render(root, g, parts) {
+    const W = globalThis.DESK;
+    const res = await api("/api/strategy");
+    if (!res.ok || !res.data) {
+      root.replaceChildren(card({ title: "The Strategy builder did not load", focal: true }, refusal(res, "Strategies")));
+      return;
+    }
+    const doc = res.data;
+    const inds = doc.indicators;
+    const byId = new Map(inds.map((i) => [i.id, i]));
+    const chosenId = parts && parts[1] ? parts[1] : null;
+    const chosen = doc.strategies.find((s) => s.id === chosenId) || null;
+    let draft = chosen ? structuredClone(chosen.def) : { long: [{ conditions: [blankCondition(byId.get("rsi") || inds[0])] }], short: [] };
+    let name = chosen ? chosen.name : "";
+    let side = draft.long.length || !draft.short.length ? "long" : "short";
     const saveLog = log();
-    const actionLog = log();
+    const tryLog = log();
 
-    // The rule set is a document of groups, so it is edited as JSON rather than
-    // as a comma list: a list would let the form send a shape the server's
-    // validator rejects for the wrong reason.
-    const pairsInput = h("input", {
-      id: "strategyPairs",
-      type: "text",
-      value: doc && Array.isArray(doc.pairs) ? doc.pairs.join(", ") : "",
-      placeholder: "BTCUSDT, ETHUSDT",
-      spellcheck: "false",
-    });
-    const defInput = h("textarea", { id: "strategyDef", spellcheck: "false" });
-    defInput.value = JSON.stringify((doc && doc.def) || { long: [], short: [] }, null, 1);
-    const local = h("p.hint");
+    /* ---------------- the saved list */
+    const listCard = card({ title: "Your strategies", sub: `${fmt.int(doc.strategies.length)} saved. A strategy bot opens a trade when one of its rules for the bot's direction is met.` },
+      table({
+        cols: [
+          { k: "name", label: "Name", get: (row) => h("a", { href: `#/strategies/${encodeURIComponent(row.id)}`, text: row.name, "aria-current": row.id === chosenId ? "true" : null }) },
+          { k: "long", label: "Long rules", num: true, get: (row) => fmt.int(row.def.long.length) },
+          { k: "short", label: "Short rules", num: true, get: (row) => fmt.int(row.def.short.length) },
+          { k: "usedBy", label: "Bots using it", get: (row) => (row.usedBy.length ? row.usedBy.map((u) => u.name).join(", ") : "None") },
+          { k: "updatedAt", label: "Saved", get: (row) => fmt.short(row.updatedAt) },
+        ],
+        rows: doc.strategies,
+        empty: { title: "No strategies yet.", sub: "Build one on the right, test it, then save it." },
+      }),
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/strategies", text: "New strategy" })));
 
-    const form = doc
-      ? h("div", null,
-          h("div.field", null, h("label", { for: "strategyPairs", text: "Pairs to watch" }), pairsInput, h("span.help", { text: "Up to 30, separated by commas" })),
-          h("div.field", null, h("label", { for: "strategyDef", text: "Rules" }), defInput, h("span.help", { text: "Long and short groups, each a list of conditions. A trade opens when every condition in one group is true." })),
-          local)
-      : null;
+    /* ---------------- the editor */
+    const nameInput = h("input", { id: "strategyName", type: "text", maxlength: "48", value: name, placeholder: "RSI dip buyer", spellcheck: "false" });
+    nameInput.addEventListener("input", () => { name = nameInput.value; });
+    const sideBar = h("div.seg", { role: "group", "aria-label": "Direction" });
+    const rulesHolder = h("div.rules");
 
-    const save = async () => {
-      if (!doc) return;
-      let def;
-      try {
-        def = JSON.parse(defInput.value);
-      } catch (error) {
-        local.textContent = `The rules could not be read, so nothing was saved. Check for a missing comma or bracket. (${String((error && error.message) || error)})`;
-        defInput.setAttribute("aria-invalid", "true");
-        return;
-      }
-      defInput.removeAttribute("aria-invalid");
-      local.textContent = "";
-      const pairs = pairsInput.value.split(",").map((part) => part.trim().toUpperCase()).filter(Boolean);
-      const result = await api("/api/strategy/save", { method: "POST", body: { ctx, def, pairs } });
-      saveLog.show(result, "Strategy", "saved. The bot restarted with the new rules.");
+    const indSelect = (value, onChange) => {
+      const sel = h("select", { "aria-label": "Indicator" },
+        Object.entries(CAT_WORDS).map(([cat, label]) => h("optgroup", { label },
+          inds.filter((i) => i.cat === cat).map((i) => h("option", { value: i.id, text: i.name })))));
+      sel.value = value;
+      sel.addEventListener("change", () => onChange(sel.value));
+      return sel;
     };
 
-    const groups = (side) => {
-      const list = (doc && doc.def && Array.isArray(doc.def[side])) ? doc.def[side] : [];
-      if (!list.length) return empty(`No ${side} rules yet.`, `Without one, this bot never opens a ${side} trade.`);
-      const OP = { lt: "is below", gt: "is above", cross_up: "crosses above", cross_down: "crosses below" };
-      return h("div", null, list.map((group, index) => h("div.card.inset", null,
-        h("div.cardlink", null, h("h2", { text: `${side === "long" ? "Long" : "Short"} rule ${index + 1}` }), badge(`${(group.conditions || []).length} ${(group.conditions || []).length === 1 ? "condition" : "conditions"}`, "mute")),
-        h("div.cardbody", null,
-          table({
-            cols: [
-              { k: "ind", label: "Indicator" },
-              { k: "tf", label: "Timeframe" },
-              { k: "op", label: "Condition", get: (row) => OP[row.op] || row.op || null },
-              { k: "value", label: "Value", num: true },
-            ],
-            rows: group.conditions || [],
-            empty: { title: "No conditions in this rule.", sub: "Add at least one, or the rule never fires." },
-          })),
-      )));
+    const conditionRow = (group, c, k) => {
+      const ind = byId.get(c.ind) || inds[0];
+      const tf = h("select", { "aria-label": "Timeframe" }, doc.timeframes.map((t) => h("option", { value: t, text: t })));
+      tf.value = c.tf;
+      tf.addEventListener("change", () => { c.tf = tf.value; });
+      const op = h("select", { "aria-label": "Condition" }, doc.operators.map((o) => h("option", { value: o, text: OP_WORDS[o] })));
+      op.value = c.op;
+      op.addEventListener("change", () => { c.op = op.value; });
+      const value = h("input", { type: "number", step: "any", inputmode: "decimal", value: c.value, "aria-label": "Value" });
+      value.addEventListener("input", () => { c.value = value.value === "" ? "" : Number(value.value); });
+      const params = ind.params.map((p) => {
+        const input = h("input", { type: "number", step: p.int ? "1" : "any", min: p.min, max: p.max, value: c.params[p.key] ?? p.def, "aria-label": p.label, title: p.label });
+        input.addEventListener("input", () => { c.params[p.key] = Number(input.value); });
+        return h("label.param", null, h("span", { text: p.label }), input);
+      });
+      const remove = button("Remove", () => { group.conditions.splice(k, 1); drawRules(); }, { kind: "quiet", sm: true });
+      return h("div.cond", null,
+        indSelect(c.ind, (id) => { group.conditions[k] = blankCondition(byId.get(id)); group.conditions[k].tf = c.tf; drawRules(); }),
+        h("span.k", { text: "on" }), tf, op, value,
+        params.length ? h("div.params", null, params) : null,
+        group.conditions.length > 1 ? remove : null,
+        h("p.hint.what", { text: ind.what }));
     };
 
+    function drawRules() {
+      for (const b of sideBar.children) b.setAttribute("aria-pressed", String(b.dataset.side === side));
+      const groups = draft[side];
+      rulesHolder.replaceChildren(...[
+        ...groups.map((group, i) => h("div.card.inset.rule", null,
+          h("div.rulehead", null,
+            h("h3", { text: `${side === "long" ? "Long" : "Short"} rule ${i + 1}` }),
+            badge(group.conditions.length === 1 ? "1 condition" : `${group.conditions.length} conditions, all true`, "mute"),
+            h("div.spacer"),
+            button("Remove rule", () => { groups.splice(i, 1); drawRules(); }, { kind: "quiet", sm: true })),
+          h("div.cardbody", null,
+            group.conditions.map((c, k) => conditionRow(group, c, k)),
+            group.conditions.length < 8 ? h("div.actions.flush", null, button("Add a condition", () => { group.conditions.push(blankCondition(byId.get("ema_dist") || inds[0])); drawRules(); }, { kind: "ghost", sm: true })) : null))),
+        groups.length ? null : empty(`No ${side} rules.`, `Without one, a ${side} bot using this strategy never opens a trade.`),
+        groups.length < 4 ? h("div.actions.flush", null, button(groups.length ? "Add another rule (either can open a trade)" : `Add a ${side} rule`, () => { groups.push({ conditions: [blankCondition(byId.get("rsi") || inds[0])] }); drawRules(); }, { kind: "ghost", sm: true })) : null,
+      ].filter(Boolean));
+    }
+    for (const [value, label] of [["long", "Long rules"], ["short", "Short rules"]]) {
+      const b = h("button", { type: "button", text: label, data: { side: value } });
+      b.addEventListener("click", () => { side = value; drawRules(); });
+      sideBar.append(b);
+    }
+    drawRules();
+
+    const save = button(chosen ? "Save changes" : "Save strategy", async () => {
+      const result = await api("/api/strategy/save", { method: "POST", body: { id: chosen ? chosen.id : undefined, name: nameInput.value, def: draft } });
+      saveLog.show(result, "Strategy", chosen ? "saved. Bots using it follow the new rules from their next check." : "saved.");
+      if (result.ok && result.data && result.data.strategy) setTimeout(() => { location.hash = `#/strategies/${encodeURIComponent(result.data.strategy.id)}`; }, 400);
+    }, { kind: "primary" });
+    let armed = false;
+    const del = chosen ? button("Delete", async () => {
+      if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete"; }, 4000); return; }
+      const result = await api("/api/strategy/delete", { method: "POST", body: { id: chosen.id } });
+      saveLog.show(result, "Delete", "the strategy is deleted.");
+      if (result.ok) setTimeout(() => { location.hash = "#/strategies"; }, 400);
+    }, { kind: "danger", sm: true }) : null;
+
+    const editor = card({ title: chosen ? `Edit "${chosen.name}"` : "New strategy", focal: true, sub: "A rule opens a trade when all its conditions are true. Add more rules for other ways in. Only finished candles count." },
+      h("div.formgrid", null,
+        h("div.field", null, h("label", { for: "strategyName", text: "Name" }), nameInput),
+        h("div.field", null, h("span.lbl", { text: "Editing" }), sideBar)),
+      rulesHolder,
+      h("div.actions", null, save,
+        chosen ? h("a.btn.ghost.sm", { href: `#/create/strategy/${encodeURIComponent(chosen.id)}`, text: "Make a bot with it" }) : null,
+        del),
+      saveLog.node);
+
+    /* ---------------- try it */
+    const pairInput = h("input", { id: "tryPair", type: "text", value: "BTCUSDT", spellcheck: "false", placeholder: "BTCUSDT" });
+    const tried = h("div", { "aria-live": "polite" });
+    const tryCard = card({ title: "Try it on real prices", sub: "Check reads the rules on the pair right now. Test replays a 3x averaging bot (the default one) that opens only where the rules were met." },
+      h("div.formgrid", null, h("div.field", null, h("label", { for: "tryPair", text: "Pair" }), pairInput)),
+      h("div.actions", null,
+        button("Check now", async () => {
+          tried.replaceChildren(h("p.hint", { text: "Reading the latest candles..." }));
+          const r = await api("/api/strategy/check", { method: "POST", body: { def: draft, side, symbol: pairInput.value } });
+          if (!r.ok || !r.data) { tried.replaceChildren(refusal(r, "Check")); return; }
+          const d = r.data;
+          tried.replaceChildren(
+            strip([
+              { k: `${side === "long" ? "Long" : "Short"} rules on ${d.symbol} now`, v: d.met ? "Met" : "Not met", tone: d.met ? "up" : "", lead: true },
+              { k: `Met in the last ${fmt.int(d.chart.length)} ${d.base} candles`, v: fmt.int(d.chart.filter((p) => p.fired).length) },
+            ]),
+            firedChart(d.chart),
+            table({
+              cols: [
+                { k: "group", label: "Rule", num: true },
+                { k: "text", label: "Condition" },
+                { k: "value", label: "Now", num: true, get: (row) => (row.value === null ? null : fmt.num(row.value)) },
+                { k: "met", label: "", get: (row) => badge(row.met ? "True" : "Not yet", row.met ? "good" : "mute") },
+              ],
+              rows: d.conditions,
+            }));
+        }, { kind: "ghost", sm: true }),
+        button("Test on past prices", async () => {
+          tried.replaceChildren(h("p.hint", { text: "Reading price history and replaying every candle. Fine timeframes take a little longer..." }));
+          const r = await api("/api/strategy/backtest", { method: "POST", body: { def: draft, side, symbol: pairInput.value, settings: { leverage: 3, stopPct: 5, firstOrderPct: 10, orders: 4, activeOrders: 2, priceStepPct: 1.5, priceStepScale: 1.3, amountScale: 1.5, tpPct: 1.2 } } });
+          if (!r.ok || !r.data) { tried.replaceChildren(refusal(r, "Test")); return; }
+          const d = r.data;
+          tried.replaceChildren(
+            W.backfillFigures(d.result),
+            h("p.hint", { text: `${fmt.int(d.signals)} ${d.base} candles met the rules over ${fmt.int(d.days)} days. The test bot: ${d.settings.side}, 3x, 10% first order, up to 3 averaging orders, 1.2% target, 5% stop. Build your own bot to test your own settings.` }),
+            firedChart(d.path.map((p) => ({ ...p, fired: false }))));
+        }, { kind: "quiet", sm: true })),
+      tried, tryLog.node);
 
     root.replaceChildren(
-      h("div.hero", null,
+      h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "Strategy builder" }),
-          h("p", { text: `Build the indicator rules your strategy builder bot trades on ${globalThis.DESK.market()}. A trade opens when every condition in one rule is true.` })),
+          h("p", { text: `Indicator rules a bot waits for before each trade. ${fmt.int(inds.length)} indicators on any of ${doc.timeframes.length} timeframes.` })),
         h("div.spacer"),
-        h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }),
-      ),
-      h("div.tiles", { data: { count: 4 } },
-        h("div.tile", null, h("div.k", { text: "Long rules" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.long || []).length) })),
-        h("div.tile", null, h("div.k", { text: "Short rules" }), h("div.v", { text: fmt.int((doc && doc.def && doc.def.short || []).length) })),
-        h("div.tile", null, h("div.k", { text: "Pairs" }), h("div.v", { text: fmt.int((doc && doc.pairs || []).length) })),
-        h("div.tile", null, h("div.k", { text: "Checking now" }), h("div.v", null, evaluation.ok && evaluation.data ? (evaluation.data.evaluating ? "Yes" : "Paused") : nil()), h("div.d", { text: evaluation.ok ? `${fmt.int((evaluation.data.rows || []).length)} pairs checked` : "Did not load" })),
-      ),
-      h("div.cols", null,
-        card({ title: "Your rules", focal: true, sub: doc && doc.__unconfigured ? "Not saved yet. These are the starting rules." : "As saved." },
-          !doc ? refusal(strategy, "Strategy") : h("div", null,
-            h("div.sectionhead", null, h("h3", { text: "Long" })),
-            groups("long"),
-            h("div.sectionhead", null, h("h3", { text: "Short" })),
-            groups("short"),
-            kv([
-              ["Wait between trades", `${fmt.int(doc.cooldownSec)} s`],
-              ["Checks every", `${fmt.int(doc.evalSec)} s`],
-              ["Entry size", doc.entry ? fmt.usdt(doc.entry.entrySizeUsd) : null],
-              ["Leverage", doc.entry ? `${doc.entry.leverage}x` : null],
-              ["Most pairs open at once", doc.entry ? doc.entry.maxOpenPairs : null],
-              ["Take profit", doc.strategy ? `${fmt.num(doc.strategy.tpPct)}%${doc.strategy.tpType ? `, ${String(doc.strategy.tpType).toLowerCase()}` : ""}` : null],
-            ])),
-        ),
-        card({ title: "Edit", sub: "The desk checks the rules and pairs before it saves anything. Wait time and check interval are in the bot's settings." },
-          form || empty("Nothing to edit yet.", "The strategy did not load. Press Reload to try again."),
-          h("div.actions", null, button("Save strategy", save, { kind: "primary" })),
-          saveLog.node,
-        ),
-      ),
-      h("div.cols", null,
-        card({ title: "Try it", sub: "See where the rules would have fired, or test them on past prices, before the bot trades them." },
-          h("div.actions.flush", null,
-            button("Show on BTCUSDT", async () => {
-              actionLog.show(await api("/api/strategy/visualize", { method: "POST", body: { ctx, symbol: "BTCUSDT", def: doc ? doc.def : undefined } }), "Chart", "ready.");
-            }, { kind: "ghost", sm: true }),
-            button("Test on past prices", async () => {
-              actionLog.show(await api("/api/strategy/backtest", { method: "POST", body: { ctx, symbol: "BTCUSDT", def: doc ? doc.def : undefined, side: "both" } }), "Backtest", "done.");
-            }, { kind: "quiet", sm: true }),
-            h("a.btn.quiet.sm", { href: "#/bots/bot6", text: "Bot settings" }),
-          ),
-          actionLog.node,
-          evaluation.ok ? null : refusal(evaluation, "Checking"),
-        ),
-      ),
-      card({ title: "What a condition can use", sub: "Every indicator works on any of these timeframes." },
-        catalogue.ok && catalogue.data
-          ? h("div", null,
-              h("div.actions.flush", null, (catalogue.data.timeframes || []).map((tf) => badge(tf, "mute"))),
-              h("p.hint", { text: `A condition is above, below, crosses above or crosses below. ${(catalogue.data.indicators || []).length} indicators are available, in ${new Set((catalogue.data.indicators || []).map((item) => item.cat)).size} groups.` }),
-              h("a.btn.quiet.sm", { href: "#/indicators", text: "See the indicators" }))
-          : refusal(catalogue, "Indicators")),
-    );
+        h("a.btn.quiet.sm", { href: "#/indicators", text: "What each indicator means" })),
+      h("div.cols", null, editor, h("div", null, tryCard, listCard)));
   },
 });
 </script>
@@ -4745,16 +4925,42 @@ screen({
         saveLog.node,
       ),
       h("div.cols", null,
-        card({ title: "Move to another computer", sub: "Export your settings here and import them on the other desk. Keys and passwords are never included." },
-          show(exportBundle, "Export", (data) => kv([["Export", JSON.stringify(data)]])),
-          h("div.actions", null,
-            button("Import settings", async () => {
-              bundleLog.show(await api("/api/settings/import-bundle", { method: "POST", body: {} }), "Import", "imported.");
-            }, { kind: "quiet", sm: true }),
-            button("Import and replace everything", async () => {
-              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "trellis-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import and replace", "imported. Your old settings were replaced.");
-            }, { kind: "quiet", sm: true }),
-          ),
+        card({ title: "Move to another computer", sub: "Save your trading defaults, strategies and averaging bots to a file, then import it on the other desk. Keys, passwords and alert secrets are never included, and imported bots arrive switched off." },
+          (() => {
+            const fileInput = h("input", { id: "bundleFile", type: "file", accept: "application/json,.json" });
+            const replaceBox = h("input", { id: "bundleReplace", type: "checkbox" });
+            const read = async () => {
+              const file = fileInput.files && fileInput.files[0];
+              if (!file) { bundleLog.notice("Choose a settings file first."); return null; }
+              try { const parsed = JSON.parse(await file.text()); return parsed && parsed.bundle ? parsed.bundle : parsed; }
+              catch { bundleLog.notice("That file could not be read as a Trellis settings file."); return null; }
+            };
+            return h("div", null,
+              kv([
+                ["Strategies", exportBundle.ok && exportBundle.data ? fmt.int(exportBundle.data.bundle.strategies.length) : null],
+                ["Averaging bots", exportBundle.ok && exportBundle.data ? fmt.int(exportBundle.data.bundle.bots.length) : null],
+              ]),
+              h("div.actions", null,
+                button("Save settings to a file", async () => {
+                  const res = await api("/api/settings/export-bundle");
+                  if (!res.ok || !res.data) { bundleLog.show(res, "Export", "saved."); return; }
+                  const blob = new Blob([JSON.stringify(res.data.bundle, null, 1)], { type: "application/json" });
+                  const a = h("a", { href: URL.createObjectURL(blob), download: `trellis-settings-${new Date().toISOString().slice(0, 10)}.json` });
+                  document.body.append(a); a.click(); a.remove();
+                  bundleLog.show(res, "Export", "saved to your downloads.");
+                }, { kind: "ghost", sm: true })),
+              h("div.field", null, h("label", { for: "bundleFile", text: "Settings file to import" }), fileInput),
+              h("label.field.check", null, replaceBox, h("span", { text: "Replace my strategies and averaging bots instead of adding to them" })),
+              h("div.actions", null,
+                button("Import settings", async () => {
+                  const bundle = await read();
+                  if (!bundle) return;
+                  const res = await api(`/api/settings/import-bundle${replaceBox.checked ? "?replace=1" : ""}`, { method: "POST", body: { bundle } });
+                  const got = res.ok && res.data ? res.data.imported : null;
+                  bundleLog.show(res, "Import", got ? `done: ${got.strategies} ${got.strategies === 1 ? "strategy" : "strategies"} and ${got.bots} ${got.bots === 1 ? "bot" : "bots"}, switched off.${res.data.problems.length ? " " + res.data.problems.join(" ") : ""}` : "done.");
+                  if (res.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
+                }, { kind: "quiet", sm: true })));
+          })(),
           bundleLog.node,
         ),
         card({ title: "Markets and pairs", sub: "Which markets the desk runs, and the list of pairs the exchange offers." },

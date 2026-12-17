@@ -45,12 +45,21 @@ export interface AveragingSettings {
   stopLimitPct: number;
   cooldownSec: number;
   maxTrades: number;
+  /**
+   * When a new trade may open: straight away, when a saved strategy's rules
+   * for this direction are met (`strategyId`), or when a TradingView alert
+   * arrives. The start gate (`runtime/start-gate.ts`) decides; everything after
+   * the first order is the same.
+   */
+  startWhen: "now" | "rules" | "alert";
+  strategyId: string;
 }
 
-export type AveragingGroup = "where" | "size" | "average" | "exit";
+export type AveragingGroup = "where" | "start" | "size" | "average" | "exit";
 
 export const AVERAGING_GROUPS: readonly { id: AveragingGroup; title: string; intro: string }[] = [
   { id: "where", title: "What it trades", intro: "One pair, one direction." },
+  { id: "start", title: "When it opens a trade", intro: "Straight away, when your strategy's rules are met, or when a TradingView alert arrives." },
   { id: "size", title: "How much", intro: "The first order and the leverage. Later orders grow from the first." },
   { id: "average", title: "Averaging", intro: "Orders that add to the trade as the price moves against it, so a smaller bounce reaches the target." },
   { id: "exit", title: "Profit and stop", intro: "Where each trade takes profit. A stop of 0 means no stop: the trade waits for the price to come back." },
@@ -67,6 +76,10 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
     options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }] },
   { path: "marginMode", group: "where", kind: "select", label: "Margin", help: "Isolated keeps a trade's loss to the margin put into it.",
     options: [{ value: "isolated", label: "Isolated" }, { value: "cross", label: "Cross" }] },
+  { path: "startWhen", group: "start", kind: "select", label: "Opens a trade", help: "What has to happen before each new trade. Averaging, profit and stop work the same way after that.",
+    options: [{ value: "now", label: "Straight away" }, { value: "rules", label: "When my strategy's rules are met" }, { value: "alert", label: "When a TradingView alert arrives" }] },
+  { path: "strategyId", group: "start", kind: "select", label: "Strategy", help: "A strategy saved in the Strategy builder. The bot uses its rules for this direction.",
+    options: [], when: { path: "startWhen", is: ["rules"] } },
   { path: "leverage", group: "size", kind: "number", label: "Leverage", help: "Low leverage keeps the exchange's forced close far away.", unit: "x", min: 1, max: 10, step: 0.1 },
   { path: "firstOrderPct", group: "size", kind: "number", label: "First order", help: "The first order's margin, as a percent of your balance.", unit: "%", min: 0.1, max: 100, step: 0.1 },
   { path: "amountScale", group: "size", kind: "number", label: "Each next order", help: "Each order is this many times the one before. 1 keeps them the same.", unit: "x", min: 1, max: 3, step: 0.005 },
@@ -87,7 +100,7 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
 ];
 
 const BASE: Omit<AveragingSettings, "symbol" | "category" | "leverage" | "firstOrderPct" | "amountScale" | "orders" | "activeOrders" | "priceStepPct" | "priceStepScale" | "trailingEntryPct" | "tpPct" | "trailingTpPct" | "stopType" | "stopLimitPct"> = {
-  side: "long", marginMode: "isolated", stopPct: 0, cooldownSec: 0, maxTrades: 0,
+  side: "long", marginMode: "isolated", stopPct: 0, cooldownSec: 0, maxTrades: 0, startWhen: "now", strategyId: "",
 };
 
 /**
@@ -178,6 +191,8 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
     if (field.max !== undefined && value > field.max) problems.push({ path: field.path, message: `${field.label} can be at most ${field.max}.` });
   }
   if (!/^[A-Z0-9]{2,20}(USDT|USD)$/.test(settings.symbol)) problems.push({ path: "symbol", message: "Choose a pair." });
+  if (!["now", "rules", "alert"].includes(settings.startWhen)) problems.push({ path: "startWhen", message: "Choose when the bot opens a trade." });
+  if (settings.startWhen === "rules" && !settings.strategyId) problems.push({ path: "strategyId", message: "Choose a strategy, or save one in the Strategy builder first." });
   if (settings.activeOrders > Math.max(1, settings.orders - 1) && settings.orders > 1) {
     problems.push({ path: "activeOrders", message: "Orders waiting at once cannot be more than the averaging orders in a trade." });
   }
@@ -211,7 +226,7 @@ export function summariseAveraging(settings: AveragingSettings) {
   const past = long ? "below" : "above";
   const fall = long ? "falling" : "rising";
   const sentences = [
-    `${verb} ${settings.symbol} straight away, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
+    `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : "straight away"}, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
     `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
     reachable < settings.orders ? `Orders beyond ${reachable} would sit below a price of zero and are never placed.` : null,
     `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,
@@ -282,7 +297,11 @@ const MAINTENANCE = 0.5 / 100;
  *     highest price after the target was reached.
  *   - An order is skipped when the free balance cannot pay its margin.
  */
-export function backtest(settings: AveragingSettings, candles: readonly Candle[], candleMinutes: number): BacktestResult {
+export function backtest(
+  settings: AveragingSettings, candles: readonly Candle[], candleMinutes: number,
+  /** For a bot that waits for a signal: may a trade open at the open of candle `i`? */
+  canEnter?: (i: number) => boolean,
+): BacktestResult {
   const long = settings.side === "long";
   const inverse = settings.category === "inverse";
   const L = settings.leverage;
@@ -505,11 +524,12 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
   };
 
   let lastClose: number | null = null;
-  for (const candle of candles) {
+  for (let index = 0; index < candles.length; index++) {
+    const candle = candles[index];
     if (deal === "cooldown" && candle.t >= nextAllowed) move("rest");
     // A jump between candles: anything passed is met at the open.
     let closed = lastClose !== null && walk(lastClose, candle.o, true);
-    if (!closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0) {
+    if (!closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0 && (!canEnter || canEnter(index))) {
       move("enter");
       open = true;
       firstPrice = candle.o;
