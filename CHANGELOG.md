@@ -5,6 +5,15 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Fixes from the 17 December audit
+- A bot no longer sits idle when its margin setting differs from the Bybit
+  account's. Bybit sets margin for the whole account, so the bot trades with
+  the account's mode and its page says so.
+- The Terminal refuses a percent stop of 100 or more instead of sending the
+  order with no stop.
+- An account cannot be disconnected while a bot, grid or hedge is running on it.
+- The BTC ready-made bot trades the USDT contract (BTCUSDT).
+
 ### Strategies and TradingView alerts
 - Strategy builder: build indicator rules (95 indicators, 1 minute to 1 day),
   check them on a pair now, test them on past prices, save them by name.

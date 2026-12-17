@@ -15,7 +15,7 @@
 
 import type { DealStore } from "./deal-manager.ts";
 import { openDeals } from "../state/deals.ts";
-import { dealIsOpen } from "./deal-manager.ts";
+import { dealIsOpen, dealStoreFor } from "./deal-manager.ts";
 import { gridStoreFor, heldBySide } from "./grid-runner.ts";
 import { hedgeStoreFor } from "./hedge-runner.ts";
 import { liveLegs } from "../domain/hedge-engine.ts";
@@ -194,4 +194,33 @@ export function otherBotsOwn(dataFile: string): (ctx: string, symbol: string, si
 /** Tests only. */
 export function resetReconciliation(): void {
   latest = { checkedAt: {}, unmanaged: [], failed: {} };
+}
+
+/**
+ * What the desk is running on one account, in words, so an account is not
+ * disconnected from under a bot: averaging bots that are switched on or still
+ * hold a trade, grids that have not stopped, and pairs the Hedge bot watches.
+ */
+export function runningOnAccount(dataFile: string, settings: Record<string, any> | null | undefined, accountId: string): string[] {
+  const mine = (ctx: string | undefined) => String(ctx ?? "").startsWith(`${accountId}:`);
+  const out: string[] = [];
+  try {
+    const deals = dealStoreFor(dataFile);
+    for (const [ctx, context] of Object.entries((settings?.contexts ?? {}) as Record<string, any>)) {
+      if (!mine(ctx)) continue;
+      for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
+        const open = dealIsOpen(deals.get(id));
+        if (bot?.enabled || open) out.push(`${bot?.name || "a bot"}${open ? " (trade open)" : ""}`);
+      }
+    }
+    for (const grid of gridStoreFor(dataFile).all()) {
+      if (mine(grid.ctx) && gridActive(grid.state)) out.push(grid.name || `${grid.symbol} grid`);
+    }
+    for (const hedge of hedgeStoreFor(dataFile).all()) {
+      if (mine(hedge.ctx) && hedge.state !== "off") out.push(`the hedge on ${hedge.symbol}`);
+    }
+  } catch {
+    // An unreadable store cannot prove the account is free; say nothing extra.
+  }
+  return out;
 }

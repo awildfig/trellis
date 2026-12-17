@@ -10,6 +10,7 @@ import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { TradeRefusal, bybitSentence, cleanSymbol, type TradingDesk } from "../../trading/desk.ts";
 import { BybitPublicError, INTERVALS } from "../../execution/bybit-public.ts";
 import { venues } from "../../domain/venues.ts";
+import { runningOnAccount } from "../../runtime/bot-safety.ts";
 
 type Body = Record<string, any>;
 
@@ -110,6 +111,10 @@ const accountsRemove = async (rc: RequestContext, deps: FamilyDeps): Promise<Res
     const body = bodyOf(rc);
     const id = String(body.id ?? body.accountId ?? "").trim();
     if (!id) throw new TradeRefusal(400, "no-account", "Name the account to disconnect.");
+    const busy = runningOnAccount(deps.config.dataFile, deps.settings, id);
+    if (busy.length) {
+      throw new TradeRefusal(409, "account-in-use", `This account still has ${busy.length === 1 ? "something" : `${busy.length} things`} running: ${busy.join(", ")}. Switch ${busy.length === 1 ? "it" : "them"} off first, so nothing is left on Bybit with no one looking after it.`);
+    }
     await desk(deps).remove(id);
     return json(200, { ok: true, removed: id });
   } catch (error) {

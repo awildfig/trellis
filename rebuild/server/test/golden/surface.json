@@ -7730,7 +7730,7 @@
    "fields": [
     {
      "group": "where",
-     "help": "The pair this bot trades, such as SOLUSDT. BTCUSD is the coin-margined contract.",
+     "help": "The pair this bot trades, such as SOLUSDT. Trellis trades USDT perpetual contracts.",
      "kind": "pair",
      "label": "Pair",
      "path": "<volatile>"
@@ -8081,11 +8081,11 @@
      },
      "id": "btc-long",
      "name": "BTC trailing averager",
-     "note": "Long BTC on the coin-margined contract at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
+     "note": "Long BTC at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1.3,
-      "category": "inverse",
+      "category": "linear",
       "cooldownSec": 0,
       "firstOrderPct": 10,
       "leverage": 2,
@@ -8100,7 +8100,7 @@
       "stopPct": 0,
       "stopType": "market",
       "strategyId": "<volatile>",
-      "symbol": "BTCUSD",
+      "symbol": "BTCUSDT",
       "tpPct": 1,
       "trailingEntryPct": 0.4,
       "trailingTpPct": 0.4
@@ -8111,7 +8111,7 @@
       "marginAllPct": 90.4,
       "ordersAffordable": 5,
       "sentences": [
-       "Buys BTCUSD straight away, then adds up to 6 more orders, the first 2.5% lower.",
+       "Buys BTCUSDT straight away, then adds up to 6 more orders, the first 2.5% lower.",
        "Your balance pays for the first 5 of 7 orders, reaching 20.3% below the first entry and using 90% of it.",
        "Takes profit at 1% from the average, then trails by 0.4%, and starts again.",
        "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."

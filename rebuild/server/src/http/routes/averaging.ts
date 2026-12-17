@@ -100,6 +100,8 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
+  list.push({ id: "margin", ok: true, title: "Margin follows your account",
+    detail: `Bybit sets margin mode for the whole account, so the bot trades with whatever the account uses. This bot is set up for ${settings.marginMode} margin; if the account differs, the bot's page says so.` });
   if (settings.startWhen === "rules") {
     const strategy = strategyById(deps.settings, settings.strategyId);
     const rules = strategy ? strategy.def[settings.side] ?? [] : [];
@@ -136,18 +138,27 @@ function view(deps: Deps, ctx: string, id: string, bot: Body) {
     settings, summary: summariseAveraging(settings), problems: validateAveraging(settings),
     checks: averagingChecks(deps, ctx, settings),
     start: startView(deps, id, settings),
-    deal: dealView(deps, id),
+    deal: dealView(deps, id, settings),
   };
 }
 
 /** Where the bot's current deal is, in words, from the deal store. */
-function dealView(deps: Deps, id: string) {
+/** Said when the account's margin mode is not the one the bot was set up with. */
+function marginNote(account: "isolated" | "cross" | undefined, wanted: "isolated" | "cross"): string | null {
+  if (!account || account === wanted) return null;
+  return account === "cross"
+    ? "Your Bybit account uses cross margin, so this bot trades with cross margin too: a losing trade can draw on the whole balance. Margin mode is set for the whole account on Bybit."
+    : "Your Bybit account uses isolated margin, so this bot trades with isolated margin too. Margin mode is set for the whole account on Bybit.";
+}
+
+function dealView(deps: Deps, id: string, settings: AveragingSettings) {
   const record = dealStoreFor(deps.config.dataFile).get(id);
   if (!record) return null;
   return {
     state: record.state, words: DEAL.words[record.state], open: dealIsOpen(record),
     number: record.seq, ordersFilled: record.filled, trades: record.doneTrades,
-    note: record.note, since: record.history.at(-1)?.at ?? record.updatedAt,
+    note: [record.note, marginNote(record.marginMode, settings.marginMode)].filter(Boolean).join(" ") || null,
+    since: record.history.at(-1)?.at ?? record.updatedAt,
   };
 }
 
