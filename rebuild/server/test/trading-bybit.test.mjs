@@ -491,4 +491,16 @@ describe("review fixes", () => {
     const entry = desk.journalFor(ctx).find((e) => e.kind === "open" && e.symbol === "ETHUSDT");
     assert.equal(entry.outcome, "filled");
   });
+
+  test("a limit order that fills while being cancelled still gets its stop", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3, stop: 2900 })).token);
+    const orderId = (await desk.snapshot(ctx, true)).orders[0].orderId;
+    bybit.state.ignoreAttachedStop = true;
+    bybit.state.fillOnCancel = true;
+    const result = await desk.cancel({ ctx, symbol: "ETHUSDT", orderId });
+    assert.equal(result.filledQty, 0.1);
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions[0].stopLoss, 2900);
+  });
 });

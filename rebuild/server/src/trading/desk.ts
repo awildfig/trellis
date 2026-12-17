@@ -539,6 +539,35 @@ export class TradingDesk {
    * order whose answer was lost) up to date with what Bybit says happened.
    * A few per read, newest first, so a refresh stays quick.
    */
+  /**
+   * A limit order's stop and target start once it fills: check they are on the
+   * position, and mark the entry unprotected when they could not be set.
+   * Only the newest stop or target asked for on this position counts: an older
+   * order must not loosen a newer one, or one set from Positions.
+   */
+  private async protectFill(venue: BybitVenue, accountId: string, entry: JournalEntry, protectedNow: Set<string>): Promise<{ ok: boolean; message?: string } | null> {
+    if (entry.kind !== "open" || !entry.side || !(entry.stop || entry.target)) return null;
+    const key = `${entry.symbol}|${entry.side}`;
+    const newer = this.readJournal().some((other) => other.accountId === accountId && other.id !== entry.id
+      && `${other.symbol}|${other.side}` === key && other.at > entry.at
+      && (other.kind === "protect" || (other.kind === "open" && (other.stop || other.target) && other.outcome !== "refused" && other.outcome !== "cancelled")));
+    if (newer || protectedNow.has(key)) return null;
+    protectedNow.add(key);
+    const mode = await venue.symbolPositionMode(entry.symbol);
+    const protection = await this.ensureProtection(venue, {
+      symbol: entry.symbol,
+      positionIdx: BybitVenue.positionIdx(mode, entry.side),
+      ...(entry.stop ? { stop: entry.stop } : {}),
+      ...(entry.target ? { target: entry.target } : {}),
+    });
+    if (!protection.ok) {
+      entry.unprotected = true;
+      entry.message = protection.message;
+      this.journal(entry);
+    }
+    return protection;
+  }
+
   /** When each waiting journal entry was last looked up on Bybit, by turn. */
   private readonly lookedAt = new Map<string, number>();
   private lookTurn = 0;
@@ -577,28 +606,7 @@ export class TradingDesk {
           entry.avgPrice = state.avgPrice;
           this.advance(entry, "filled");
           filledAny = true;
-          // A limit order's stop and target start once it fills: check they are on the position.
-          // Only the newest stop or target asked for on this position counts: an
-          // older order must not loosen a newer one, or one set from Positions.
-          const key = `${entry.symbol}|${entry.side}`;
-          const newer = this.readJournal().some((other) => other.accountId === accountId && other.id !== entry.id
-            && `${other.symbol}|${other.side}` === key && other.at > entry.at
-            && (other.kind === "protect" || (other.kind === "open" && (other.stop || other.target) && other.outcome !== "refused" && other.outcome !== "cancelled")));
-          if (entry.kind === "open" && entry.side && (entry.stop || entry.target) && !newer && !protectedNow.has(key)) {
-            protectedNow.add(key);
-            const mode = await venue.symbolPositionMode(entry.symbol);
-            const protection = await this.ensureProtection(venue, {
-              symbol: entry.symbol,
-              positionIdx: BybitVenue.positionIdx(mode, entry.side),
-              ...(entry.stop ? { stop: entry.stop } : {}),
-              ...(entry.target ? { target: entry.target } : {}),
-            });
-            if (!protection.ok) {
-              entry.unprotected = true;
-              entry.message = protection.message;
-              this.journal(entry);
-            }
-          }
+          await this.protectFill(venue, accountId, entry, protectedNow);
         } else if (state.status === "gone") {
           this.advance(entry, "cancelled");
         } else if (entry.outcome === "unknown") {
@@ -1122,6 +1130,21 @@ export class TradingDesk {
         original.filledQty = ended.filledBase;
         original.avgPrice = ended.avgPrice;
         this.advance(original, "filled");
+        // It traded before the cancel landed, so its stop and target now apply.
+        let protection: { ok: boolean; message?: string } | null = null;
+        try {
+          protection = await this.protectFill(venue, row.id, original, new Set());
+        } catch (error) {
+          protection = { ok: false, message: `Could not check the stop and target: ${bybitSentence(error)}` };
+          original.unprotected = true;
+          original.message = protection.message;
+          this.journal(original);
+        }
+        if (protection && !protection.ok) {
+          entry.message += ` ${protection.message}`;
+          this.journal(entry);
+          return { cancelled: ended.status !== "filled", filledQty: ended.filledBase, orderId, unprotected: true, message: entry.message };
+        }
       }
       return { cancelled: ended.status !== "filled", filledQty: ended.filledBase, orderId, message: entry.message };
     }
