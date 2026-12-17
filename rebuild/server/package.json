@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Own-code control plane for Currents Desk. No dependencies and no vendor imports; built from the documented HTTP contract.",
+  "description": "The Currents Desk server: HTTP API, state, exchange adapters and bot runtime. No dependencies.",
   "engines": {
     "node": ">=22"
   },

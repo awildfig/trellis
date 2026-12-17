@@ -81,8 +81,8 @@
     "side": "both"
    },
    "entry": {
-    "entrySizeUsd": 0,
-    "leverage": 10,
+    "entrySizeUsd": 20,
+    "leverage": 3,
     "longBandPct": 0,
     "manualPairs": [],
     "maxOpenPairs": 50,
@@ -112,7 +112,7 @@
      24,
      56
     ],
-    "slPct": 0,
+    "slPct": 5,
     "takerFeePct": 0,
     "tpPct": 0.7,
     "tpType": "fixed"
@@ -126,8 +126,8 @@
     "short": []
    },
    "entry": {
-    "entrySizeUsd": 15,
-    "leverage": 10,
+    "entrySizeUsd": 20,
+    "leverage": 3,
     "longBandPct": 2,
     "manualPairs": [],
     "maxOpenPairs": 2,
@@ -159,7 +159,7 @@
      24,
      56
     ],
-    "slPct": 0,
+    "slPct": 5,
     "takerFeePct": 0,
     "tpPct": 0.7,
     "tpType": "fixed"
@@ -169,8 +169,8 @@
    "__unconfigured": true,
    "cooldownSec": 300,
    "entry": {
-    "entrySizeUsd": 15,
-    "leverage": 10,
+    "entrySizeUsd": 20,
+    "leverage": 3,
     "longBandPct": 2,
     "manualPairs": [],
     "maxOpenPairs": 2,
@@ -202,7 +202,7 @@
      24,
      56
     ],
-    "slPct": 0,
+    "slPct": 5,
     "takerFeePct": 0,
     "tpPct": 0.7,
     "tpType": "fixed"
@@ -214,7 +214,7 @@
    "configNamespace": "root",
    "created": true,
    "ctx": "env:futures",
-   "enabled": true,
+   "enabled": false,
    "id": "bot1",
    "name": "Liq Scalper",
    "symbolScope": {
@@ -304,8 +304,8 @@
       "side": "both"
      },
      "entry": {
-      "entrySizeUsd": 0,
-      "leverage": 10,
+      "entrySizeUsd": 20,
+      "leverage": 3,
       "longBandPct": 0,
       "manualPairs": [],
       "maxOpenPairs": 50,
@@ -335,7 +335,7 @@
        24,
        56
       ],
-      "slPct": 0,
+      "slPct": 5,
       "takerFeePct": 0,
       "tpPct": 0.7,
       "tpType": "fixed"
@@ -349,8 +349,8 @@
       "short": []
      },
      "entry": {
-      "entrySizeUsd": 15,
-      "leverage": 10,
+      "entrySizeUsd": 20,
+      "leverage": 3,
       "longBandPct": 2,
       "manualPairs": [],
       "maxOpenPairs": 2,
@@ -382,7 +382,7 @@
        24,
        56
       ],
-      "slPct": 0,
+      "slPct": 5,
       "takerFeePct": 0,
       "tpPct": 0.7,
       "tpType": "fixed"
@@ -390,8 +390,8 @@
     },
     "tvSignal": {
      "entry": {
-      "entrySizeUsd": 15,
-      "leverage": 10,
+      "entrySizeUsd": 20,
+      "leverage": 3,
       "longBandPct": 2,
       "manualPairs": [],
       "maxOpenPairs": 2,
@@ -421,7 +421,7 @@
        24,
        56
       ],
-      "slPct": 0,
+      "slPct": 5,
       "takerFeePct": 0,
       "tpPct": 0.7,
       "tpType": "fixed"
@@ -431,13 +431,13 @@
    "botSlots": {
     "bot1": {
      "created": true,
-     "enabled": true,
+     "enabled": false,
      "name": "Liq Scalper"
     }
    },
    "entry": {
-    "entrySizeUsd": 1,
-    "leverage": 12,
+    "entrySizeUsd": 20,
+    "leverage": 3,
     "liqSources": [
      "bybit-usdt"
     ],
@@ -447,7 +447,7 @@
     "minLiqUsd": 300,
     "shortBandPct": 2,
     "side": "both",
-    "sizeType": "percent",
+    "sizeType": "dollar",
     "vwmaIncludeForming": false,
     "vwmaPeriod": 5,
     "vwmaTimeframe": "1m"
@@ -486,7 +486,7 @@
      45,
      70
     ],
-    "slPct": 0,
+    "slPct": 5,
     "takerFeePct": 0,
     "tpPct": 0.5,
     "tpType": "fixed"
@@ -495,8 +495,8 @@
  },
  "dealOverrides": {},
  "entry": {
-  "entrySizeUsd": 1,
-  "leverage": 12,
+  "entrySizeUsd": 20,
+  "leverage": 3,
   "liqSources": [
    "bybit-usdt"
   ],
@@ -506,7 +506,7 @@
   "minLiqUsd": 300,
   "shortBandPct": 2,
   "side": "both",
-  "sizeType": "percent",
+  "sizeType": "dollar",
   "vwmaIncludeForming": false,
   "vwmaPeriod": 5,
   "vwmaTimeframe": "1m"
@@ -523,14 +523,14 @@
   "max4hCandles": 1,
   "max4hMovePct": 30,
   "maxFundingAbs": 0.1,
-  "minLeverage": 12,
+  "minLeverage": 3,
   "minMarketOrderSizeUsd": 5000,
   "minPositionSizeUsd": 15000,
   "minRolling24hVolumeUsdt": 0,
   "refreshMin": 60
  },
  "hedge": {
-  "enabled": true,
+  "enabled": false,
   "hedgeTrailAdvancePct": 2,
   "hedgeTrailCooldownMs": 3600000,
   "hedgeTrailEnabled": true,
@@ -616,7 +616,7 @@
    45,
    70
   ],
-  "slPct": 0,
+  "slPct": 5,
   "takerFeePct": 0,
   "tpPct": 0.5,
   "tpType": "fixed"

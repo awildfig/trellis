@@ -1,16 +1,15 @@
 /**
  * `PATCH /api/config`: the single write path for trading settings.
  *
- * Written from spec/config.md. The pipeline is: resolve the context, drop the
+ * The pipeline is: resolve the context, drop the
  * scope key, refuse the two shapes that are not settings at all (bot
  * registrations and credentials), merge into a deep copy, validate what this
  * slice can validate, commit, and answer with the full document plus its scope.
  *
  * What this slice does not do, and says so in the README rather than pretending:
  * the validators that need a live engine (VWMA rebind, universe refilter, hedge
- * engine rebind) and the per-field ladders in `spec/bot-config.md`. A value that
- * those would refuse is stored here; the differential corpus does not yet send
- * one, and the refusal messages are in the spec for when it does.
+ * engine rebind) and the per-field validator ladders. A value that those would
+ * refuse is stored here for now.
  */
 
 import type { Config } from "../../env.ts";
@@ -20,7 +19,7 @@ import {
   settingsForApi, soleContext, type ContextSettingsPublished, type Settings,
 } from "../../state/store.ts";
 
-/** Credentials are refused by name, not silently ignored (spec/config.md). */
+/** Credentials are refused by name, not silently ignored. */
 const CREDENTIAL_KEYS = new Set(["botCommandWebhooks", "webhookUrl", "secret", "apiKey", "apiSecret"]);
 
 const EXPORT_TYPES = new Map([
@@ -111,9 +110,9 @@ function findKey(node: unknown, wanted: string, path: string[] = []): string[] |
 }
 
 /**
- * A patch is merged, not replaced. In `hedgeOverrides` the original gives two
- * deletion spellings: a `null` deletes one key, and an empty object deletes the
- * whole override (spec/config.md).
+ * A patch is merged, not replaced. In `hedgeOverrides` there are two deletion
+ * spellings: a `null` deletes one key, and an empty object deletes the
+ * whole override.
  */
 function merge(target: Record<string, any>, patch: Record<string, any>, path: string[]): void {
   for (const [key, value] of Object.entries(patch)) {
@@ -159,8 +158,7 @@ function replaceContents(target: Record<string, any>, next: Record<string, any>)
 /**
  * `GET /api/config`.
  *
- * Measured against the reference on 10 December 2026, because the route is not
- * in the route inventory (only the `PATCH` is): a read without `ctx` answers
+ * A read without `ctx` answers
  * `400 {"ok":false,"error":"Configuration load requires an exact ctx.","ctx":null}`,
  * an unknown context answers `409` with the same "not available anymore"
  * sentence every scope read uses, and a real one answers the settings document

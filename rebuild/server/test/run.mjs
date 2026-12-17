@@ -1,7 +1,7 @@
 // Runs every server test file, one process each, and exits non-zero if any fails.
 //
-// Some files replay recorded answers (`corpus/`) or drive a fake exchange
-// (`harness/fake-venue/`) that are not published yet. Those files run when the
+// Some files need fixture directories (an HTTP baseline, a fake exchange) that
+// are not published yet; the paths are listed below. Those files run when the
 // files they need exist and are reported as "needs ..." otherwise, so a fresh
 // clone gets a clear picture instead of a wall of ENOENT. They are being
 // replaced with public fixtures.

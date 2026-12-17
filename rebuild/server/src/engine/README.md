@@ -1,8 +1,8 @@
 # `src/engine`: the client for the Go decision core
 
 The core (`rebuild/engine/currents-engine`) is a separate process that answers one
-request per frame on stdin and writes one reply per frame on stdout
-(`spec/protocol.md`, `spec/workerloop.md`). This directory is the only code in
+request per frame on stdin and writes one reply per frame on stdout.
+This directory is the only code in
 the control plane that knows that. Everything above it asks a question and gets
 an answer, or gets a refusal that says why there is none.
 
@@ -29,8 +29,8 @@ const bands = await engine.call("bands", { period: 3, candles });
    JSON. The envelope is written in the order the core's routing and
    queue-deadline peeks require — `op`, `expiresAtMs`, `requestId`,
    `protocolVersion`, `algorithmVersion`, then the body — because a key the core
-   does not recognise before `requestId` costs the request its id
-   (`spec/workerloop.md` §5). A body may not contain an envelope key; that is a
+   does not recognise before `requestId` costs the request its id.
+   A body may not contain an envelope key; that is a
    `TypeError`, not a silent override.
 4. **Reply.** `requestId` is the only way to match a reply: the core runs
    several workers and writes in completion order, so frames can overtake each

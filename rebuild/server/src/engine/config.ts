@@ -1,8 +1,7 @@
 /**
  * Where the decision core is, and how to start it.
  *
- * The core is a separate process spoken to over stdio (spec/protocol.md,
- * spec/workerloop.md). Two facts shape this module:
+ * The core is a separate process spoken to over stdio. Two facts shape this module:
  *
  *   1. The Windows release build is native. A Linux build on Windows runs
  *      through WSL, and the status reports the transport used.

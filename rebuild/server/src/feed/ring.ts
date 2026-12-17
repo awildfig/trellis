@@ -2,22 +2,20 @@
  * The liquidation print ring: one install-wide tape of accepted prints, and the
  * claim ledger that makes a print unique.
  *
- * The rules are recovered from the shipped bundle and written down in
- * `spec/liq-feeds.md`. The offsets below are the reference's own:
+ * The rules:
  *
- *   - the tape `JY` (`:243640`), capped at 600 (`:243657`), fed by `VM0`
- *     (`:243660`);
- *   - the accept rule (`:243662`): a print is taken only when `source` is a
+ *   - the tape, capped at 600 rows;
+ *   - the accept rule: a print is taken only when `source` is a
  *     string and `ts`, `price` and `sizeUsd` are finite — and, because the
  *     stored row is keyed on it and `/api/liq` prints it, only when `side` is a
  *     usable side;
- *   - the claim ledger `H9t` / `Pk` (`:14247`, `:14447`, `:243642`): a 60 s
- *     window, a 20,000 entry cap, keyed by `pEe`;
- *   - the stored row (`:243647`): `ts, symbol, native, base, side, price,
- *     sizeUsd, src`, then `...oc(r)` (`:243656`);
- *   - the symbol normaliser `QJ`/`my` (`:14256`, `:14273`);
- *   - the per-source receipt map `N9t` (`:243643`, `:243662`);
- *   - the screener read (`:263273`): the ring filtered by the source set, then
+ *   - the claim ledger: a 60 s window, a 20,000 entry cap, keyed by the
+ *     exact print key;
+ *   - the stored row: `ts, symbol, native, base, side, price,
+ *     sizeUsd, src`, then the print's timing fields;
+ *   - the symbol normaliser;
+ *   - the per-source receipt map;
+ *   - the screener read: the ring filtered by the source set, then
  *     `slice(-250).reverse()`, so newest first.
  *
  * The module is pure and injectable: the clock is an argument with a default,
@@ -25,16 +23,15 @@
  * is the producer that fills it.
  */
 
-/** The tape cap (`:243657`): `JY.length > 600 && JY.splice(0, length - 600)`. */
 import { ENTRY_EXPIRY, printExpiry } from "./freshness.ts";
 
 export const RING_CAP = 600;
 
-/** The claim window and its ceiling (`Pk`, `:14447`, built at `:243642`). */
+/** The claim window and its ceiling. */
 export const CLAIM_WINDOW_MS = 60_000;
 export const CLAIM_CAP = 20_000;
 
-/** How many rows `/api/liq/screener` shows (`slice(-250)`, `:263273`). */
+/** How many rows `/api/liq/screener` shows (the newest 250). */
 export const SCREENER_ROWS = 250;
 
 export type LiqSide = "long" | "short";
@@ -44,7 +41,7 @@ export type LiqSide = "long" | "short";
  *
  * `nativeSymbol` and `base` are the venue's own spellings; the ring stores both
  * plus the normalised `symbol`, which is what the UI and the bots match on
- * (`:14273`).
+ *.
  */
 export interface LiqPrintInput {
   readonly source?: unknown;
@@ -57,7 +54,7 @@ export interface LiqPrintInput {
   readonly triggers?: boolean;
   /**
    * `"venue"` when `ts` is the venue's own timestamp, `"observation"` when the
-   * print was stamped on arrival (`BS`, `:243000`-ish; see `spec/liq-feeds.md`).
+   * print was stamped on arrival.
    */
   readonly timestampOrigin?: unknown;
   readonly venueTimestamp?: unknown;
@@ -65,7 +62,7 @@ export interface LiqPrintInput {
   readonly sizeEstimated?: true;
 }
 
-/** One stored row. The key order is the reference's (`:243647`). */
+/** One stored row. The key order is part of the wire shape. */
 export interface RingPrint {
   readonly ts: number;
   readonly symbol: string;
@@ -91,7 +88,7 @@ export interface EntryCandidate {
   readonly expiresAt: number;
 }
 
-/** What one source has produced: `N9t` in the reference (`:243643`). */
+/** What one source has produced. */
 export interface SourceReceipt {
   readonly events: number;
   readonly lastAt: number | null;
@@ -99,7 +96,7 @@ export interface SourceReceipt {
 
 type Row = Record<string, any>;
 
-/** `/api/liq/screener?ctx=...` answers these, newest first (`:263273`). */
+/** `/api/liq/screener?ctx=...` answers these, newest first. */
 export interface LiqAggregate {
   readonly count: number;
   readonly longUsd: number;
@@ -115,7 +112,7 @@ function isRecord(value: unknown): value is Row {
 /* Symbols                                                             */
 /* ------------------------------------------------------------------ */
 
-/** `ia` (`:14263`): the two venue base aliases the reference knows. */
+/** The two venue base aliases that need mapping. */
 const BASE_ALIASES: Readonly<Record<string, string>> = { XBT: "BTC", XDG: "DOGE" };
 
 export function normaliseBase(base: string): string {
@@ -124,11 +121,11 @@ export function normaliseBase(base: string): string {
 }
 
 /**
- * `my` (`:14256`): a venue symbol to `{base, quote}`.
+ * A venue symbol to `{base, quote}`.
  *
  * `_PERP`, `-SWAP` and every dash are stripped, then the quote is read off the
- * tail: `USDT`, `USDC` (or a bare `PERP`, which the reference treats as USDC),
- * `USD`. Anything else is not a pair this product covers and answers null.
+ * tail: `USDT`, `USDC` (or a bare `PERP`, which is treated as USDC),
+ * `USD`. Anything else is not a pair the desk covers and answers null.
  */
 export function splitVenueSymbol(nativeSymbol: unknown): { base: string; quote: string } | null {
   const text = String(nativeSymbol ?? "")
@@ -145,10 +142,10 @@ export function splitVenueSymbol(nativeSymbol: unknown): { base: string; quote: 
 }
 
 /**
- * `QJ` (`:14273`): `base + quote`, upper case as the fallback.
+ * `base + quote`, upper case as the fallback.
  *
- * The fallback is not a pair the product trades; it is the reference keeping an
- * unrecognised venue symbol visible on the tape instead of dropping it.
+ * The fallback is not a pair the desk trades; it keeps an unrecognised venue
+ * symbol visible on the tape instead of dropping it.
  */
 export function ringSymbol(nativeSymbol: unknown): string {
   const split = splitVenueSymbol(nativeSymbol);
@@ -160,11 +157,11 @@ export function ringSymbol(nativeSymbol: unknown): string {
 /* ------------------------------------------------------------------ */
 
 /**
- * `VM0` (`:243662`): which field refuses a print, or null when it is accepted.
+ * Which field refuses a print, or null when it is accepted.
  *
- * The order is the reference's, field by field, so a print that is wrong twice
- * still names the first thing wrong with it. `side` is checked last because
- * `VM0` itself does not check it: it trusts the producer's normaliser, and the
+ * The order is fixed, field by field, so a print that is wrong twice still names
+ * the first thing wrong with it. `side` is checked last because the accept rule
+ * proper does not check it: it trusts the producer's normaliser, and the
  * producer here is `feed/liq.ts`, which only ever emits the two sides.
  */
 export function refusedBy(print: unknown): string | null {
@@ -182,7 +179,7 @@ export function refusedBy(print: unknown): string | null {
 /* ------------------------------------------------------------------ */
 
 /**
- * `pEe` (`:14247`): the dedupe key.
+ * The dedupe key.
  *
  * A producer that stamps its own arrival time supplies an `observationId`, and
  * the key is `source|observation:<id>`: two prints of the same size at the same
@@ -198,16 +195,15 @@ export function claimKey(print: LiqPrintInput): string {
 }
 
 /**
- * `Pk` (`:14447`): the claim ledger behind `H9t`.
+ * The claim ledger.
  *
- * A key claimed inside the window is a duplicate. The window is the reference's
- * 60 s, measured from the claim; the cap is a memory ceiling, oldest first, so a
+ * A key claimed inside the window is a duplicate. The window is 60 s, measured
+ * from the claim; the cap is a memory ceiling, oldest first, so a
  * busy install keeps the window it can afford instead of growing forever.
  *
- * The reference also prunes at most once a second, which can keep a key a
- * fraction of a second past the window; this prunes on every claim, so the window
- * is exactly the 60 s the spec states and never shorter. The cap is applied after
- * the age sweep, in insertion order, exactly as `Pk` does it.
+ * This prunes on every claim rather than on a timer, so the window is exactly
+ * 60 s and never shorter. The cap is applied after the age sweep, in insertion
+ * order.
  */
 export class ClaimLedger {
   private readonly seen = new Map<string, number>();
@@ -252,7 +248,7 @@ export class ClaimLedger {
 /* ------------------------------------------------------------------ */
 
 export interface LiqRingOptions {
-  /** The tape cap, 600 in the reference. Injectable so a test can prove it. */
+  /** The tape cap, 600 by default. Injectable so a test can prove it. */
   readonly cap?: number;
   readonly claimWindowMs?: number;
   readonly claimCap?: number;
@@ -287,8 +283,8 @@ export class LiqRing {
    * One print in. `now` is the clock the claim and the receipt are measured on.
    *
    * A refused print is not a print at all; a duplicate is still a receipt, which
-   * is why `prints` can exceed `size` — that is exactly how the reference's
-   * `liqPrints` and its 600-row tape relate (`:246661`, `:243657`).
+   * is why `prints` can exceed `size`: the receipt counts every print a source
+   * sent, the tape holds the last 600 accepted ones.
    */
   ingest(print: LiqPrintInput | null | undefined, now = Date.now(), decodedBy?: string): RingPrint | null {
     if (refusedBy(print)) return null;
@@ -315,7 +311,7 @@ export class LiqRing {
       price: Number(accepted.price),
       sizeUsd: Number(accepted.sizeUsd),
       src: source,
-      // `...oc(r)` (`:243656`): only the keys the producer supplied, in order.
+      // `...oc(r)`: only the keys the producer supplied, in order.
       ...(accepted.timestampOrigin === undefined ? {} : { timestampOrigin: String(accepted.timestampOrigin) }),
       ...(accepted.venueTimestamp === undefined ? {} : { venueTimestamp: toNumberOrNull(accepted.venueTimestamp) }),
       ...(accepted.observationId === undefined ? {} : { observationId: String(accepted.observationId) }),
@@ -357,7 +353,7 @@ export class LiqRing {
     return this.received;
   }
 
-  /** What one source last produced (`N9t`, `:243662`). */
+  /** What one source last produced. */
   receipt(source: string): SourceReceipt {
     const receipt = this.receipts.get(source);
     return receipt ? { events: receipt.events, lastAt: receipt.lastAt } : { events: 0, lastAt: null };
@@ -368,14 +364,14 @@ export class LiqRing {
     return [...this.tape];
   }
 
-  /** The ring filtered by a source set, oldest first (`A`, `:263251`). */
+  /** The ring filtered by a source set, oldest first. */
   bySource(sources: Iterable<string>): RingPrint[] {
     const wanted = sources instanceof Set ? (sources as Set<string>) : new Set(sources);
     return this.tape.filter((row) => wanted.has(row.src));
   }
 
   /**
-   * `/api/liq/screener` rows (`:263273`): filtered, then `slice(-250).reverse()`.
+   * `/api/liq/screener` rows: filtered, then `slice(-250).reverse()`.
    *
    * The filter runs before the row limit, over the shared tape.
    */
@@ -396,7 +392,7 @@ export class LiqRing {
   }
 
   /**
-   * `agg5m` (`:263252`-`:263256`): the fixed five minutes before `now`.
+   * `agg5m`: the fixed five minutes before `now`.
    *
    * `biggest` compares with a strict `>`, so a tie keeps the earlier print — the
    * row the tape already held, not the last one read.

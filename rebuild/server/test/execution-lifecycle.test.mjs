@@ -1,13 +1,12 @@
 /**
- * G3: an order placed, acknowledged and reconciled through the rebuilt server.
+ * G3: an order placed, acknowledged and reconciled through the server.
  *
  * What makes this different from `execution.test.mjs`: that file constructs an
  * adapter by hand and hands it a base URL, which proves the wire and nothing
- * about the product. This file boots `src/server.ts` as its own process, points
+ * more. This file boots `src/server.ts` as its own process, points
  * it at the fake venue through the host overrides an operator actually uses
- * (`CURRENTS_<VENUE>_REST`, spec/execution.md 4.1), gives it an account through
- * the key store at `CURRENTS_ACCOUNTS` sealed with `CURRENTS_SECRET`
- * (spec/accounts.md), and then drives `POST /api/terminal/order/plan` and
+ * (`CURRENTS_<VENUE>_REST`), gives it an account through the key store at
+ * `CURRENTS_ACCOUNTS` sealed with `CURRENTS_SECRET`, and then drives `POST /api/terminal/order/plan` and
  * `POST /api/terminal/order` over HTTP. Nothing here calls an adapter.
  *
  * Five things are proven, in the order the ticket meets them:
@@ -65,7 +64,7 @@ test("a late response cannot clear a newer hold even when the client order ID is
 const here = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(here, "..", "src", "server.ts");
 const SECRET = "g3-harness-secret";
-const TIMEOUT_MS = 1_000; // the caller's budget; the adapter gets +5000 (spec 8.7)
+const TIMEOUT_MS = 1_000; // the caller's budget; the adapter gets +5000
 
 let venue;
 let venueUrl;
@@ -109,7 +108,7 @@ function writeAccountStore(path, { id, venueId, secret = SECRET }) {
     ],
   };
   // Written through the store's own primitive, so the test seals and writes the
-  // same way the product will.
+  // same way the server will.
   new AccountStore({ path, secret }).write(file);
   return file;
 }
@@ -132,7 +131,7 @@ async function waitForHealth(base, child, logs) {
 }
 
 /**
- * Boot the rebuilt server against the fake venue.
+ * Boot the server against the fake venue.
  *
  * Every venue host is overridden, not just the one this boot trades, so a route
  * that reached a real exchange by accident would show up as a fake-venue request
@@ -1136,7 +1135,7 @@ describe("the rebuilt server, booted against the fake venue", () => {
   test("an acknowledgement that never arrives is resolved by the client id, and no second order is sent", async () => {
     const before = venue.state.orders.size;
     // The venue books the order and holds the answer past the caller's deadline,
-    // which is the one case a client id exists for (spec 8.3-8.4).
+    // which is the one case a client id exists for.
     await armHold({ delayMs: TIMEOUT_MS + 5_000 + 1_000, record: true });
 
     const sent = await post(server, "/api/terminal/order", {

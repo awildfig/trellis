@@ -4,23 +4,23 @@
  * Four things here are not like the other venues, and each one costs money if
  * it is "tidied":
  *
- *  - **The signature is a double hash over an unseparated parameter block**
- *    (194010-194016): `sha256(sha256(nonce+timestamp+apiKey+Σkey+value+body).hex
+ *  - **The signature is a double hash over an unseparated parameter block**:
+ *    `sha256(sha256(nonce+timestamp+apiKey+Σkey+value+body).hex
  *    + secret).hex`. The inner digest is hashed as its own **hex text**.
- *  - **A close is addressed by `positionId`, not by symbol** (194405-194468), so
+ *  - **A close is addressed by `positionId`, not by symbol**, so
  *    a close cannot be sent without a venue read. `positionIdFor` retries three
- *    times with 250 ms × attempt and separates `absent` from `unreadable`
- *    (5.4): a failed read is never "no position".
- *  - **`qty` goes out as `As(qty)`** — the plain-decimal stringifier, no step
- *    applied at submit even though steps are cached (7.3). The venue rejects
+ *    times with 250 ms × attempt and separates `absent` from `unreadable`:
+ *    a failed read is never "no position".
+ *  - **`qty` goes out as a plain decimal** — no rounding, no step
+ *    applied at submit even though steps are cached. The venue rejects
  *    off-grid sizes; this build does not snap them.
- *  - **Order lookup is a ladder**, not a GET (195663-195734): detail, pending,
+ *  - **Order lookup is a ladder**, not a GET: detail, pending,
  *    history in both `queryCanceled` values, then the **unfiltered** pending book
  *    — because a venue that silently ignores the id filter would otherwise look
  *    like absence.
  *
  * Not ported in this slice: `exactTradeFill`, the per-trade fee reconciliation
- * that walks `get_history_trades` for a `MARKET`/`LIMIT` order (195541). Fills
+ * that walks `get_history_trades` for a `MARKET`/`LIMIT` order. Fills
  * here come from the order row's own cumulative fields, which is what the row
  * states; the trade-history proof is a separate pass.
  */
@@ -54,10 +54,10 @@ import {
   type VenueAdapter,
 } from "./types.ts";
 
-/** `10005` / `10006` are "slow down" (194049). */
+/** `10005` / `10006` are "slow down". */
 const RATE_LIMIT_CODES = new Set([10005, 10006]);
 
-/** `166` bytes of nonce, hex-encoded (`Gmt(16)`, 194010). */
+/** `166` bytes of nonce, hex-encoded. */
 function nonce(): string {
   const bytes = new Uint8Array(16);
   for (let index = 0; index < bytes.length; index += 1) {
@@ -71,7 +71,7 @@ export interface BitunixOptions {
   fetch?: FetchLike;
   now?: () => number;
   timeoutMs?: number;
-  /** `positionIdFor` retry count; the original is 3 (194411). */
+  /** `positionIdFor` retry count; 3 by default. */
   positionReadAttempts?: number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -125,8 +125,8 @@ export class BitunixVenue implements VenueAdapter {
   /* ---------------------------------------------------------------- wire */
 
   /**
-   * `call` (193977-194061). Market GETs with no body are unsigned and send only
-   * `Content-Type` (193979, 194023-194024); everything else carries
+   * `call`. Market GETs with no body are unsigned and send only
+   * `Content-Type`; everything else carries
    * `api-key`, `nonce`, `timestamp`, `sign`.
    */
   private async call(
@@ -202,9 +202,9 @@ export class BitunixVenue implements VenueAdapter {
   /* ------------------------------------------------------------- census */
 
   /**
-   * `instruments` (194062-194123): 500-row pages, deduped by symbol, a repeated
+   * `instruments`: 500-row pages, deduped by symbol, a repeated
    * full page refuses the whole table, and the three hardcoded fallbacks are
-   * `0.001` minQty, `1e-4` priceStep and `0.001` qtyStep (194100-194107).
+   * `0.001` minQty, `1e-4` priceStep and `0.001` qtyStep.
    */
   private async ensureInstruments(): Promise<void> {
     if (this.instrumentsBySymbol.size) return;
@@ -327,9 +327,8 @@ export class BitunixVenue implements VenueAdapter {
   /* -------------------------------------------------------- hedge mode */
 
   /**
-   * `ensureHedgeMode` (194257-194286). The `why` fragments are the three exact
-   * strings at 194260/194267; the outer sentence is built by `zne`, whose exact
-   * template this file does not claim to reproduce.
+   * Hedge mode check. The `why` fragments are three fixed strings; the outer
+   * sentence wraps them.
    */
   async ensureHedgeMode(): Promise<void> {
     if (this.hedgeConfirmed) return;
@@ -383,7 +382,7 @@ export class BitunixVenue implements VenueAdapter {
   }
 
   /**
-   * `positionIdLookup` (194331-194403) and `positionIdFor` (194405-194430).
+   * `positionIdLookup` and `positionIdFor`.
    * Duplicate `positionId` across rows is `unreadable`, never one position.
    */
   private async positionIdLookup(symbol: string, side: PositionSide, qty: number): Promise<PositionLookup> {
@@ -522,7 +521,7 @@ export class BitunixVenue implements VenueAdapter {
     }
   }
 
-  /** `cancelOrder` (194469-194481): `successList` must name the id; `failureList` throws. */
+  /** `cancelOrder`: `successList` must name the id; `failureList` throws. */
   async cancelOrder(symbol: string, orderId: string): Promise<void> {
     const data = await this.call("POST", "/api/v1/futures/trade/cancel_orders", {}, {
       symbol,
@@ -544,7 +543,7 @@ export class BitunixVenue implements VenueAdapter {
     }
   }
 
-  /** `parseFuturesOrder` (195599-195660), fills taken from the row's own totals. */
+  /** `parseFuturesOrder`, fills taken from the row's own totals. */
   private parseOrder(symbol: string, orderId: string, row: unknown): OrderState {
     const record = (row ?? {}) as Record<string, unknown>;
     if (record.symbol !== undefined && record.symbol !== symbol) {
@@ -610,7 +609,7 @@ export class BitunixVenue implements VenueAdapter {
   }
 
   /**
-   * `getOrder` (195663-195734): four stages in order, and absence is only
+   * `getOrder`: four stages in order, and absence is only
    * concluded when the id-filtered reads succeeded and none matched.
    */
   async getOrder(symbol: string, orderId: string): Promise<OrderState | null> {
@@ -687,7 +686,7 @@ export class BitunixVenue implements VenueAdapter {
 
     if (pendingReadSucceeded && historyStages === 2 && !contradiction) {
       // One last look at the UNFILTERED book: a venue that silently ignores the
-      // filter would otherwise look like absence (195786).
+      // filter would otherwise look like absence.
       const rows = await this.call("GET", "/api/v1/futures/trade/get_pending_orders", {
         skip: "0",
         limit: "100",
@@ -709,7 +708,7 @@ export class BitunixVenue implements VenueAdapter {
   }
 
   /**
-   * The order carrying this client id (`getOrderByClientId`, 195736-195797).
+   * The order carrying this client id.
    *
    * Three id-filtered books, in this order — open, filled history, cancelled
    * history — and absence only when all three were read and none matched. Each
@@ -717,15 +716,15 @@ export class BitunixVenue implements VenueAdapter {
    * orders is a contradiction, not a miss, because a venue that silently ignores
    * the filter would otherwise look exactly like an order that was never placed.
    *
-   * The unfiltered book is the last check (195786): an order the filtered reads
+   * The unfiltered book is the last check: an order the filtered reads
    * could not see but the open book still holds is live, and a caller that read
    * the empty pages as absence would duplicate it.
    *
-   * What is not transcribed: `walkCloseHistoryByClientId` (195799), the paged
+   * Not implemented: a paged
    * cancelled-history walk a *close* order needs because duplicating one flips a
    * position. It requires the order's durable mint time, which the adapter
    * interface does not pass, so a contradiction here is raised rather than
-   * proved absent — the posture spec 8.4 asks for when the read cannot conclude.
+   * proved absent, which is the safe answer when the read cannot conclude.
    */
   async getOrderByClientId(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
     const stages = [
@@ -831,7 +830,7 @@ export class BitunixVenue implements VenueAdapter {
     return positions;
   }
 
-  /** `accountUsage` (194209-194237). */
+  /** `accountUsage`. */
   async balances(): Promise<AccountUsage> {
     const data = await this.call("GET", "/api/v1/futures/account", { marginCoin: "USDT" });
     const row = Array.isArray(data) ? data[0] : data;
@@ -882,7 +881,7 @@ function firstPricedDecimals(record: Record<string, unknown>): number {
   return Number.NaN;
 }
 
-/** `F3e` + `zXt` (125039-125052): the account row's own position-mode words. */
+/** The account row's own position-mode words. */
 function positionModeOf(row: unknown): "hedge" | "one-way" | "unknown" {
   const record = Array.isArray(row) ? row[0] : row;
   if (!record || typeof record !== "object") return "unknown";

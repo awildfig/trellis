@@ -1,11 +1,9 @@
 /**
  * Boot configuration.
  *
- * The shipped product reads the environment before it binds, and refuses to
- * start on a bad combination rather than half-working (spec/server.md 2). This
- * module keeps that property: every value is resolved once, and a contradiction
- * throws with the same wording the original uses, because an operator who
- * migrates and reads a log should recognise the sentence.
+ * The environment is read before the server binds, and a bad combination stops
+ * it from starting rather than half-working: every value is resolved once, and a
+ * contradiction throws with a sentence an operator can act on.
  *
  * Every variable is prefixed `CURRENTS_`.
  */

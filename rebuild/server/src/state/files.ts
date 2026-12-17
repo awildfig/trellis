@@ -14,8 +14,7 @@
  *     wrong with it.
  *
  * Writes go through a temporary file and a rename, which is the only way a
- * half-written document cannot replace a good one. The product does the same for
- * its equity-week store (spec/state.md, "Caching and per-request effects").
+ * half-written document cannot replace a good one.
  */
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -34,15 +33,14 @@ export interface FileRead {
 
 /**
  * A UTF-8 byte-order mark is legal in a text file and fatal to `JSON.parse`.
- * The shipped reader treats a BOM-prefixed store as corrupt and resets it
- * (`harness/state_fixture.py` records that as a fixture trap), so stripping it
- * is not a nicety: it is the difference between reading a store and losing one.
+ * A reader that treats a BOM-prefixed store as corrupt would reset it, so
+ * stripping it is not a nicety: it is the difference between reading a store and losing one.
  */
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
-/** `env:futures` -> `env_futures`: the directory name the product uses per context. */
+/** `env:futures` -> `env_futures`: the directory name used per context. */
 export function contextSlug(context: string): string {
   return context.replace(/:/g, "_");
 }

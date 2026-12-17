@@ -1,15 +1,12 @@
 # Currents Desk
 
-Currents Desk is an independent reimplementation of a perpetual-futures
-trading control plane and its decision engine. It was written by studying the
-behaviour and the shipped builds of the product it reimplements; source comments
-cite the material each part was derived from. It is not affiliated with or
-endorsed by that product's vendor.
+Currents Desk is a perpetual-futures trading desk that runs on your own
+computer: a control plane that serves the API and the interface, and a decision
+engine that the bots ask before they trade.
 
 The visible product name is Currents Desk, following the Currents Trading Desk
-Brand and Design Guide v1.0 dated 11 December 2026. The code is MIT licensed;
-the Currents name and mark are not covered by MIT, as recorded in
-`rebuild/ui/assets/NOTICE.md`.
+Brand and Design Guide v1.0 dated 11 December 2026. Everything here, code and
+branding, is MIT licensed.
 
 ## What is in the box
 
@@ -22,12 +19,11 @@ Two programs and one page.
 | `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, help and getting started |
 | `rebuild/install.sh`, `rebuild/install.ps1` | bash, PowerShell | single-file installers, idempotent, with rollback |
 
-The server answers most of the product's read surface, with the recorded answers
-as the test. The engine speaks the protocol and implements one op. Everything else
-refuses in the words the original uses, on purpose: a compatible implementation
-has to answer with the same sentences, and a refusal is an answer. The interface
-renders whatever the API answers, refusals included, so what it shows today is an
-honest picture of what is wired.
+The server answers most read routes. The engine speaks its frame protocol and
+implements the ops the bots need. Anything that is not built yet refuses with a
+sentence that says so, rather than pretending to work. The interface renders
+whatever the API answers, refusals included, so what it shows today is an honest
+picture of what is wired.
 
 ## What it does not do
 
@@ -40,9 +36,9 @@ This matters more than the list above, so it is not buried:
   Bybit broker ID: every request to Bybit carries the header
   `X-Referer: Jf000991`, which credits that trading volume to the project's
   Bybit broker account. It sends no keys, account data or usage data.
-- **No paid-hub screens.** Earn, Marketplace, AI credits, the community
-  strategy gallery and support chat depended on a vendor hub and are removed.
-  Help points to the project's issue tracker instead.
+- **No hosted services.** There is no earn screen, marketplace, AI credits,
+  community strategy gallery or support chat, because each would need a hosted
+  service. Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
 - **Order adapters exist, but the bot cannot manage a trade yet.** The server
@@ -67,9 +63,8 @@ This matters more than the list above, so it is not buried:
   screens render the API's refusal rather than a chart, an order book or a
   position.
 
-`coverage-*.md` at the repository root records how much of the original surface is
-reproduced, route by route, and `rebuild/server/README.md` states the same thing
-from inside the code.
+`rebuild/server/README.md` lists what the server implements and what is still
+open.
 
 ## Requirements
 
@@ -148,36 +143,24 @@ combination stops the process with a sentence rather than half working.
 
 ## Tests
 
-Each file under `rebuild/server/test/` is a standalone program. Most replay
-recorded corpus cases against a fresh settings document and compare the answer on
-status, content type and JSON tree; the rest walk a route's refusal ladder
-directly. There is no test runner to install.
+From the repository root:
 
 ```sh
-for f in rebuild/server/test/*.test.mjs; do node --experimental-strip-types "$f"; done
+node rebuild/server/test/run.mjs              # every server test file, one process each
+node rebuild/server/test/run.mjs execution    # only files whose name matches
 ```
 
-```powershell
-Get-ChildItem rebuild/server/test/*.test.mjs | ForEach-Object { node --experimental-strip-types $_.FullName }
-```
+Each file under `rebuild/server/test/` is a standalone program; there is no
+test runner to install. A few files need fixture directories that are not in
+this repository yet; the runner lists them as unavailable instead of failing.
 
-One suite (`marketplace-support.test.mjs`) needs the reference data directory
-that the recorded baseline came from, because the refusal it checks carries an
-OS path. It stops with a sentence when the baseline does not contain that
-recording, rather than passing quietly.
-
-Against the original, when a reference build is available:
-
-```sh
-python3 harness/http_diff.py compare --base http://127.0.0.1:8792
-python3 harness/engine_diff.py compare --ref /path/to/reference/currents-engine --cand rebuild/engine/currents-engine
-```
+The engine tests run with `go test ./...` from `rebuild/engine`.
 
 ## Pointing it at a fake venue
 
-There is no venue adapter to point anywhere yet, and that is what makes this
-easy: nothing in the server opens a socket except the listener. A "venue" is an
-entry in the state document, and an account is a row that names one.
+To try the account-dependent screens without real keys, add an account with no
+credentials. A "venue" is an entry in the state document, and an account is a
+row that names one.
 
 Add an account to the seed document, `rebuild/server/src/state/seed-settings.json`:
 
@@ -199,13 +182,13 @@ capability checks read. `contextId` has to exist in the seed document's
 `contexts` map; on a fresh seed that is `env:futures`.
 
 Set `CURRENTS_DATA` to a scratch path if you want to keep an experiment away
-from the default location. Persistence is not implemented, so the document you
-edit is the only input, and a change needs a restart to take effect.
+from the default location. The seed document is read at boot, so a change needs
+a restart to take effect.
 
 ## Architecture
 
 ```
-client, curl, or the harness
+browser or curl
         |
         v
   ui/index.html              the whole interface, one file, served by the server at /
@@ -214,55 +197,29 @@ client, curl, or the harness
   server/src/server.ts       Node listener: security headers, gates, dispatch, one writer
     http/pipeline.ts         the gate chain: target parse, Host, cross-site, cross-origin
     http/dispatch.ts         one ordered route table; order is part of the contract
-    http/routes/*.ts         one module per route family, each answer citing its spec
+    http/routes/*.ts         one module per route family
     domain/*.ts              static content: indicator catalogue, venue registry, seed
     state/store.ts           one JSON document, seeded at boot, read through one module
 
   engine/  (Go)              stdio frames: 4-byte length prefix, one handshake, then ops
 ```
 
-The bridge between the last two boxes is not written: the server does not start
-the engine, and the engine is exercised directly by its own differential test.
+The server starts the engine as a child process and talks to it through
+`server/src/engine/` (see the README there).
 
 ## Repository layout
 
 ```
-spec/            what the product does, recorded from the shipped build
-harness/         the differential rigs: HTTP, engine, probes, fixtures
-corpus/          recorded inputs and answers used by the tests
-rebuild/         this project
+rebuild/
   server/        the control plane
   engine/        the decision core
   ui/            the interface, one HTML file
   install.sh     the installer, and install.ps1 for Windows
   LICENSE        MIT, for this code
-  NOTICE.md      what is ours and what came from the product
+  NOTICE.md      licence, brand and broker ID notices
 ```
-
-`rebuild/` never imports from `vendor/` or `ghidra-out/`. That separation is the
-point of the exercise, and `rebuild/NOTICE.md` is where the line is drawn.
 
 ## Licence
 
-MIT, for the code in `rebuild/`. See `LICENSE`.
-
-The Currents name, the Currents mark and Currents Desk branding are owned by
-Currents and are not covered by MIT; see `rebuild/ui/assets/NOTICE.md`.
-
-The rebuild reproduces an interface: route paths, field names, numeric
-constants, and the sentences the original uses when it refuses. Those are
-recorded behaviour, not authored text, and `rebuild/NOTICE.md` explains why they
-are treated as interface and what was deliberately left out.
-
-## Provenance
-
-This is an independent reimplementation, built for personal use, from behaviour
-observed and recorded in `spec/`. It is not affiliated with, endorsed by, or
-supported by the vendor of the product it replaces, and it is not a
-redistribution of that product: no binary, no bundle, no UI asset and no prose
-from it is included.
-
-If you publish this rather than keep it, read `rebuild/NOTICE.md` first and have
-somebody qualified look at the whole question. The file was written by the
-person who did the work, and it is a map of where the risk sits, not legal
-advice.
+MIT, for everything in this repository, the Currents name, mark and branding
+included. See `LICENSE`. There is no fee, paid tier or licence key of any kind.

@@ -1,11 +1,9 @@
-# Rebuild: operator console
+# Currents Desk: operator console
 
-The shipped front end is 26 assets and 2.2 MB, with a 1.6 MB `index.html` at its
-centre. This directory is the replacement: vanilla ES modules, no
-build step, no package, no CDN, and no request for anything the rebuilt control
-plane does not serve.
+The Currents Desk interface: vanilla ES modules, no build step, no package, no
+CDN, and no request for anything the control plane does not serve.
 
-It renders what the rebuilt API actually answers, including refusals. Where a
+It renders what the API actually answers, including refusals. Where a
 route is unimplemented the panel says so in the server's own sentence; where a
 list is genuinely empty it says that instead. Nothing here invents a number.
 
@@ -43,19 +41,10 @@ request to another origin.
 
 ### `login.html`
 
-A standalone sign-in / first-run page with the same wording and the same three
-routes. It is written to be served by whatever static host the installer uses
-beside the server. The rebuilt control plane does not serve it (only `/` is a
-document route), so on this machine the same panel is at `#/login`; the page
-below says so.
-
-To load `login.html` against the rebuilt API during development, serve the
-directory from any static host that proxies `/api/*` to the control plane:
-
-```powershell
-# any static host on 127.0.0.1:8813 that proxies /api/* to 127.0.0.1:8792
-# (a 40-line node script is enough; it is not part of this directory)
-```
+The sign-in page, served at `/login`. On a desk installed for one computer it
+says there is no password and links to the desk. On a server desk, a signed-out
+visitor to `/` is sent here; it shows only the password box, and after sign-in it
+opens the dashboard.
 
 ## Screens, routes and the API behind them
 
@@ -82,8 +71,6 @@ the list. An unknown hash falls back to the dashboard rather than a blank page.
 | Diagnostics | `#/diagnostics` | `GET /api/health`, `/api/diag/ws?ctx=`, `/api/diag/export?ctx=`, `/api/diag/rate-limits?ctx=`, `/api/logs?ctx=`, `/api/state?ctx=` | socket ring buffer and core counters live; log and exports refuse |
 | Help | `#/support` | `GET /api/support/faq`, `/support/revert`, `/support/release-channel`; `POST /api/support/revert`, `/revert/unpin`, `/api/feedback` | FAQ, problem notes and going back a version; questions go to the project's issue tracker |
 | Getting started | `#/login` | `GET /api/auth/session`, `/api/health`; `POST /api/auth/login`, `/password`, `/logout`; `/api/accounts`, `/api/state?ctx=` | loopback install: no login exists, and the page says that instead of showing a fake form |
-
-Screen-level status is also recorded in `spec/ui-inventory.md`.
 
 ## How the render states work
 
@@ -124,8 +111,7 @@ separately from the HTTP statuses.
 
 ## Gaps this console names rather than hides
 
-- `GET /api/grids` (the grid list) is in the inventory and not in the rebuilt
-  dispatcher. The Grids screen renders that tail answer instead of "no grids".
+- `GET /api/grids` (the grid list) is not served by the dispatcher yet. The Grids screen renders that tail answer instead of "no grids".
 - `POST /api/accounts/create` does not exist in this control plane. The
   add-account form is kept and its submit shows the tail answer, because hiding
   the feature would look like a design choice instead of a missing route.
@@ -133,7 +119,7 @@ separately from the HTTP statuses.
   and password routes answer.
 - `GET /api/config` does not exist: the settings document is read from
   `state.settings` and written with `PATCH /api/config`.
-- The per-field config validators from `spec/bot-config.md` are still open
+- The per-field config validators are still open
   server-side, so the editor can store a value a live install would refuse. The
   screen says so where it matters (the save hint).
 - `POST /api/support/release-channel` answers 500 when the process's data
@@ -146,6 +132,6 @@ separately from the HTTP statuses.
 
 The screens were smoke-tested against the running control plane with headless
 Edge over the DevTools protocol: each hash route was loaded, the rendered
-structure and text recorded, every button on fifteen screens clicked, and the
+structure and text saved, every button on fifteen screens clicked, and the
 console, exceptions and failed requests captured separately. The harness lives
 outside this repository; it needs no dependency, only `msedge.exe`.

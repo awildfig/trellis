@@ -3,8 +3,7 @@
  *
  * This is what a fresh install holds before anybody saves anything: the
  * `__unconfigured` marker, an empty rule set, and the default entry, ladder and
- * take-profit numbers. Generated from the reference server by
- * tools/gen_domain_ts.py; the field-by-field meaning is spec/bot-config.md.
+ * take-profit numbers.
  */
 
 export const strategySeed = {

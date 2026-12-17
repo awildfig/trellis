@@ -1,26 +1,25 @@
 /**
  * The number-formatting policies, kept apart because collapsing them is how a
- * rebuild loses money (spec/execution.md 7).
+ * trading bot loses money.
  *
- * Four policies ship in the reference build. They are not spellings of one
+ * There are four policies. They are not spellings of one
  * rule; they disagree about what to do when the number does not fit the venue's
  * grid, and two of them move the order **silently**:
  *
- *   PLAIN_DECIMAL     `As` (191756) and WEEX's `YK` (187351). No rounding at
+ *   PLAIN_DECIMAL     Bitunix, Bitget, WEEX and BloFin. No rounding at
  *                     all: expand exponent notation and send the number the
  *                     caller sized, even when that is `0.30000000000000004`.
- *   GRID_ASSERT       Binance `Zle` (184075). Exact BigInt grid test; refuses
+ *   GRID_ASSERT       Binance. Exact BigInt grid test; refuses
  *                     off-grid, and the only tolerated correction is an
  *                     ulp-sized float artefact — which it applies silently.
- *   PRECISION_RENDER  Aster `wGe` (186713). `toFixed(dp)` then a tolerance test
+ *   PRECISION_RENDER  Aster. `toFixed(dp)` then a tolerance test
  *                     of half a step; refuses when the render moved the number
  *                     to a different notch, and refuses when it renders a zero.
- *   NEAREST_LOT       BloFin `toContracts` (198428). Rounds to the nearest lot,
+ *   NEAREST_LOT       BloFin contract sizing. Rounds to the nearest lot,
  *                     half **up**, and clamps up to one lot — so a dust close
  *                     becomes a full contract with no error anywhere.
  *
- * The three step primitives underneath (`$r` floor, `Ws` ceil, `dc` nearest,
- * 57448-57471) are shared and each carries the deliberate `1e-9` epsilon:
+ * The three step primitives underneath (floor, ceil, nearest) are shared and each carries the deliberate `1e-9` epsilon:
  * without it `0.3 / 0.1 === 2.9999999999999996` floors to two steps instead of
  * three and every third rung of a DCA ladder loses a lot.
  */
@@ -53,12 +52,11 @@ export class FormatRefusal extends Error {
 /* -------------------------------------------------------------------------- */
 
 /**
- * `As(r)` (191756-191763) and `YK` (187351-187358): the plain-decimal
- * stringifier used by Bitunix, Bitget, WEEX and BloFin.
+ * The plain-decimal stringifier used by Bitunix, Bitget, WEEX and BloFin.
  *
- * It does no rounding. `As(1e-7)` is `"0.0000001"` (good: venues reject
- * `1e-7`), and `As(0.30000000000000004)` is `"0.30000000000000004"` (bad, and
- * faithful). Tidy it and you are no longer sending the number that was sized.
+ * It does no rounding. `1e-7` becomes `"0.0000001"` (good: venues reject
+ * `1e-7`), and `0.30000000000000004` stays `"0.30000000000000004"` (ugly, but
+ * exact). Tidy it and you are no longer sending the number that was sized.
  */
 export function plainDecimal(value: number): string {
   if (!Number.isFinite(value)) {
@@ -69,7 +67,7 @@ export function plainDecimal(value: number): string {
   const text = String(value);
   if (!/[eE]/.test(text)) return text;
 
-  // Exponent expansion, exactly as `As` does it: sign, mantissa, shift.
+  // Exponent expansion: sign, mantissa, shift.
   const [mantissa, exponentText] = text.toLowerCase().split("e");
   const exponent = Number(exponentText);
   const negative = mantissa.startsWith("-");
@@ -95,7 +93,7 @@ interface Decimal {
   readonly scale: number;
 }
 
-/** `Xwt` (184029-184038): a decimal as coefficient + scale, trailing zeros dropped. */
+/** A decimal as coefficient + scale, trailing zeros dropped. */
 function parseDecimal(text: string): Decimal | null {
   const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!match) return null;
@@ -106,7 +104,7 @@ function parseDecimal(text: string): Decimal | null {
   };
 }
 
-/** `Hh0` (184061-184065): align two decimals to one scale before comparing. */
+/** Align two decimals to one scale before comparing. */
 function alignScales(a: Decimal, b: Decimal): [bigint, bigint] {
   const scale = Math.max(a.scale, b.scale);
   const TEN = 10n;
@@ -146,7 +144,7 @@ export function sumNonnegativeDecimals(values: Iterable<string>): string | null 
   return renderDecimal(total);
 }
 
-/** `Nh0` (184067-184073): render a coefficient + scale back to plain text. */
+/** Render a coefficient + scale back to plain text. */
 function renderDecimal(value: Decimal): string {
   const negative = value.coefficient < 0n;
   const digits = (negative ? -value.coefficient : value.coefficient)
@@ -161,9 +159,9 @@ function renderDecimal(value: Decimal): string {
 }
 
 /**
- * Binance's `Zle(r, t, e, x)` (184075-184098) — value, step, label, symbol.
+ * Binance's grid assertion — value, step, label, symbol.
  *
- * Two properties the rebuild must keep:
+ * Two properties that must hold:
  *  - the grid test runs on BigInt coefficients after a scale alignment, so it
  *    is exact and not subject to float error;
  *  - the only tolerated correction is a float artefact smaller than
@@ -229,12 +227,12 @@ export interface RenderResult {
 }
 
 /**
- * Aster's `wGe(r, t, e)` (186713-186751) — value, decimal precision, options.
+ * Aster's precision render — value, decimal precision, options.
  *
  * Four refusals, each naming a distinct money bug: not a number, no published
  * precision (it will not guess), a render that is a ZERO, and a render that
  * moved more than half the venue's own increment. The tolerance is `step / 2`
- * when the step is known, else `max(|v| * 1e-9, 1e-12)` (186739).
+ * when the step is known, else `max(|v| * 1e-9, 1e-12)`.
  *
  * The distinction is the point: a render may snap to the grid, it may not move
  * the order to a different notch of it.
@@ -307,7 +305,7 @@ export function precisionRender(
 /* -------------------------------------------------------------------------- */
 
 /**
- * BloFin's `toContracts` (198428-198437): base quantity -> contract count.
+ * BloFin: base quantity -> contract count.
  *
  * Four decisions, each of which changes the position size:
  *  1. `Math.round`, not floor: half a lot rounds **up**.
@@ -333,25 +331,25 @@ export function nearestLot(
 }
 
 /* -------------------------------------------------------------------------- */
-/* The shared step primitives (`$r`, `Ws`, `dc`, 57448-57471)                  */
+/* The shared step primitives                                                 */
 /* -------------------------------------------------------------------------- */
 
-/** `$r(step, dp, value)`: floor to the step, epsilon before flooring. */
+/** Floor to the step, epsilon before flooring. */
 export function stepFloor(step: number, dp: number, value: number): number {
   return step > 0 ? Number((Math.floor(value / step + 1e-9) * step).toFixed(dp)) : value;
 }
 
-/** `Ws(step, dp, value)`: ceil to the step, epsilon before ceiling. */
+/** Ceil to the step, epsilon before ceiling. */
 export function stepCeil(step: number, dp: number, value: number): number {
   return step > 0 ? Number((Math.ceil(value / step - 1e-9) * step).toFixed(dp)) : value;
 }
 
-/** `dc(step, dp, value)`: nearest step. No epsilon; `Math.round` is already safe. */
+/** Nearest step. No epsilon; `Math.round` is already safe. */
 export function stepNearest(step: number, dp: number, value: number): number {
   return step > 0 ? Number((Math.round(value / step) * step).toFixed(dp)) : value;
 }
 
-/** `oa(step)` (57459-57467): the decimal count a step implies, exponent notation included. */
+/** The decimal count a step implies, exponent notation included. */
 export function decimalCountOfStep(step: number): number {
   if (!(step > 0)) return 0;
   const text = String(step).toLowerCase();
@@ -361,13 +359,13 @@ export function decimalCountOfStep(step: number): number {
   return Math.max(0, fractionLength - exponent);
 }
 
-/** `I4(decimals)` (193704): a decimal count back to a step, valid for 0..12. */
+/** A decimal count back to a step, valid for 0..12. */
 export function stepFromDecimals(decimals: number): number {
   return Number(`1e-${Math.round(decimals)}`);
 }
 
 /**
- * `tE(step, dp, value, side)` (57452-57457): the only side-aware rounder, used
+ * The only side-aware rounder, used
  * for quantity limits rather than pricing. `"Buy"` floors, anything else ceils.
  */
 export function sideAwareStep(
@@ -385,8 +383,7 @@ export function sideAwareStep(
 }
 
 /**
- * `bu(step, dp, minQty, minNotional, value, price)` (57518-57523): the ladder
- * rung snapper. Floor first, ceil if the floor breaches a minimum, and **zero**
+ * The ladder rung snapper. Floor first, ceil if the floor breaches a minimum, and **zero**
  * if neither fits — which is how a DCA ladder loses a rung without an error.
  */
 export function ladderRung(

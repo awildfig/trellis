@@ -5,13 +5,13 @@
  * and the scheduler hands it whatever its source says. Before this module the
  * answer was always "nothing", so the bot was correct and inert. This module is
  * the missing producer: candles from the venue, one `bands` request per pair,
- * one record per pair, and the ready/stale arithmetic the product applies to it.
+ * one record per pair, and the ready/stale arithmetic applied to it.
  *
- *   1. the settings sanitiser and its eight-part key   spec/bot-liq-scalper.md §2.2
- *   2. the candle window and the refresh schedule     spec/bot-liq-scalper.md §2.3
- *   3. the `bands` request and its reply              spec/bands.md §2.1, §3
- *   4. the rolling VWAP the band is measured against  spec/bands.md §4.1
- *   5. ready, stale, and the refusal sentences        spec/bot-liq-scalper.md §2.3
+ *   1. the settings sanitiser and its eight-part key
+ *   2. the candle window and the refresh schedule
+ *   3. the `bands` request and its reply
+ *   4. the rolling VWAP the band is measured against
+ *   5. ready, stale, and the refusal sentences
  *
  * The cache is per context, and it owns no socket and no timer of its own: the
  * worker in `runtime/bands.ts` calls `warmDue` on a clock and the scheduler reads
@@ -21,7 +21,7 @@
  * One rule is load-bearing and easy to lose: a band is never trusted because it
  * was stored. `ready` is recomputed against the clock and the key on every read,
  * and a key change un-readies every record, which is what stops a settings edit
- * from trading on bands computed for the previous settings (spec §2.3).
+ * from trading on bands computed for the previous settings.
  */
 
 import type { EngineClient } from "../index.ts";
@@ -40,9 +40,9 @@ export interface BandTimeframe {
 }
 
 /**
- * `EHt` (`:9345`): the closed list of accepted spans. Anything else is replaced
+ * The closed list of accepted spans. Anything else is replaced
  * by 5m plus the fail-closed sentence, and the raw value stays in the key so the
- * replacement cannot pass for a supported setting (spec §2.2).
+ * replacement cannot pass for a supported setting.
  */
 export const BAND_TIMEFRAMES: Readonly<Record<string, BandTimeframe>> = {
   "1m": { id: "1m", ms: 60_000, venue: "1" },
@@ -62,23 +62,23 @@ export const BAND_TIMEFRAMES: Readonly<Record<string, BandTimeframe>> = {
 export const FALLBACK_TIMEFRAME = "5m";
 export const DAY_MS = 86_400_000;
 
-/** `kA` clamps the read path to 1..500 and then to `windowCap-1` (`:9076`). */
+/** The period is clamped to 1..500 and then to `windowCap-1`. */
 export const PERIOD_MIN = 1;
 export const PERIOD_MAX = 500;
 
-/** The risk levels are clamped 1..100 (`:9077`, `:9078`). */
+/** The risk levels are clamped 1..100. */
 export const RISK_MIN = 1;
 export const RISK_MAX = 100;
 
-/** The lookback is clamped 1..90 days (`:9079`). */
+/** The lookback is clamped 1..90 days. */
 export const LOOKBACK_MIN_DAYS = 1;
 export const LOOKBACK_MAX_DAYS = 90;
 
-/** `WHt = 3` and the 15-minute floor (`spec/bot-liq-scalper.md` §2.3). */
+/** `WHt = 3` and the 15-minute floor. */
 export const BAND_STALE_CANDLES = 3;
 export const BAND_STALE_FLOOR_MS = 15 * 60 * 1000;
 
-/** `W(tfMs) = max(tfMs, 5 min)`, plus 2 s slack and 0..29 s of jitter (`JHt`). */
+/** Refresh interval: `max(tfMs, 5 min)`, plus 2 s slack and 0..29 s of jitter. */
 export const REFRESH_FLOOR_MS = 5 * 60 * 1000;
 export const REFRESH_SLACK_MS = 2_000;
 export const REFRESH_JITTER_STEPS = 30;
@@ -87,11 +87,10 @@ export const REFRESH_JITTER_MS = 1_000;
 /**
  * The most candles this build will fetch for one pair.
  *
- * The product refuses an over-budget install at save time, sizing the budget
- * from the machine's RAM (`LHt`); a rebuild that warms lazily has to make the
- * same choice somewhere, and it makes it here, per pair, with a sentence rather
+ * An over-budget window has to be refused somewhere; a cache that warms lazily
+ * makes that choice here, per pair, with a sentence rather
  * than by quietly computing a band over a short window. 12,000 covers the
- * shipped default (7 days at 1m is 10,080) and 41 days at 5m; `CURRENTS_BANDS_MAX_CANDLES`
+ * default (7 days at 1m is 10,080) and 41 days at 5m; `CURRENTS_BANDS_MAX_CANDLES`
  * raises it on a big machine, and the 90-day 1m case stays refused with its
  * sentence rather than fetched 129,600 rows at a time.
  */
@@ -101,7 +100,7 @@ export const DEFAULT_MAX_CANDLES = 12_000;
 /* The settings block                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** `sy(entry)`: every value the key and the request read, already sanitised. */
+/** Every value the key and the request read, already sanitised. */
 export interface BandSettings {
   /** `vwmaTimeframe` as configured, before the fail-closed replacement. */
   readonly rawTimeframe: string;
@@ -122,7 +121,7 @@ export interface BandSettings {
   readonly minShort: number;
   /** Candles the window needs: `max(period + 1, lookback days at this span)`. */
   readonly target: number;
-  /** The eight-part `configRevision` (`spec/bot-liq-scalper.md` §2.2). */
+  /** The eight-part `configRevision`. */
   readonly cfgKey: string;
   /** A refusal other than the timeframe one, when the window cannot be served. */
   readonly targetRefusal: string | null;
@@ -140,9 +139,9 @@ function clamp(value: number, low: number, high: number): number {
 /**
  * Read the band block a context's liq-scalper runs with.
  *
- * Defaults are the read-path defaults in spec/bot-config.md §4: period 5,
- * risks 2, lookback 7 days, floors 0, timeframe 1m as stored, 5m when the stored
- * span is not one the product serves.
+ * Defaults are the settings read-path defaults: period 5, risks 2, lookback
+ * 7 days, floors 0, timeframe 1m as stored, 5m when the stored span is not a
+ * supported one.
  */
 export function bandSettings(
   document: Record<string, any> | undefined,
@@ -162,7 +161,7 @@ export function bandSettings(
   const minShort = clamp(numberOf(entry.olbMinShortVwapPct, 0), 0, 100) / 100;
 
   // `max(period + 1, lookback days at this span)`: the stored lookback is raised
-  // so the period always has candles to look at (spec/bot-config.md §4).
+  // so the period always has candles to look at.
   const target = Math.max(period + 1, Math.ceil((lookback * DAY_MS) / frame.ms));
 
   const cap = options.maxCandles ?? DEFAULT_MAX_CANDLES;
@@ -191,24 +190,24 @@ export function bandSettings(
   };
 }
 
-/** `RX(refreshMs) = max(3 x tfMs, 15 min)` (spec §2.3). */
+/** Band staleness window: `max(3 x tfMs, 15 min)`. */
 export function bandStaleWindowMs(settings: BandSettings): number {
   return Math.max(BAND_STALE_CANDLES * settings.timeframeMs, BAND_STALE_FLOOR_MS);
 }
 
-/** `W(tfMs) = max(tfMs, 5 min)`. */
+/** Refresh interval: `max(tfMs, 5 min)`. */
 export function refreshWindowMs(settings: BandSettings): number {
   return Math.max(settings.timeframeMs, REFRESH_FLOOR_MS);
 }
 
-/** `qGt`: the epsilon every band carries (`0x617fe8`). */
+/** The epsilon every band carries. */
 export const BAND_EPSILON = 1e-4;
 
 /* -------------------------------------------------------------------------- */
 /* Candles and the rolling VWAP                                                */
 /* -------------------------------------------------------------------------- */
 
-/** `WireCandle` (spec/bands.md §2.1): five fields, and no `open` on the wire. */
+/** `WireCandle`: five fields, and no `open` on the wire. */
 export interface BandCandle {
   readonly openTime: number;
   readonly high: number;
@@ -230,7 +229,7 @@ export interface CandleRequest {
 export type CandleFetcher = (request: CandleRequest) => Promise<readonly BandCandle[]>;
 
 /**
- * `CalculateRollingVWAP` (spec/bands.md §4.1), transcribed rather than improved.
+ * The rolling VWAP, kept exact rather than tidied.
  *
  * The two clamps are strict `<`, `0.01 / close` is allowed to be `Infinity`, and
  * the fallback is the candle's own close. A "cleaner" version changes answers on
@@ -273,11 +272,11 @@ export interface BandRequestInput {
 }
 
 /**
- * The `bands` body (spec/bands.md §2.1), version 1: no `window`, because the
+ * The `bands` body, version 1: no `window`, because the
  * delta cache is a performance path whose absence cannot change an answer.
  *
  * `inputRevision` is `count + "@" + lastOpenTime` for this op, not the
- * `cfgKey@computedAt` spelling `trigger` uses (spec §2.2). The two are sent as
+ * `cfgKey@computedAt` spelling `trigger` uses. The two are sent as
  * two fields and never reconciled.
  */
 export function bandRequest(input: BandRequestInput): Record<string, unknown> {
@@ -306,7 +305,7 @@ export function bandRequest(input: BandRequestInput): Record<string, unknown> {
   };
 }
 
-/** The fields of `OlbBandsResult` this cache keeps (spec/bands.md §3). */
+/** The fields of `OlbBandsResult` this cache keeps. */
 export interface BandReply {
   readonly longVWAP: number;
   readonly shortVWAP: number;
@@ -390,7 +389,7 @@ export interface WarmResult {
   readonly refused: number;
 }
 
-/** `hash(symbol) % 30` (`JHt`). FNV-1a: any stable spread is equivalent. */
+/** `hash(symbol) % 30`. FNV-1a: any stable spread is equivalent. */
 export function symbolHash(symbol: string): number {
   let hash = 0x811c9dc5;
   for (let index = 0; index < symbol.length; index += 1) {
@@ -449,7 +448,7 @@ export class BandCache {
   }
 
   /**
-   * `syncConfig` (`:9390`): a new key un-readies every record and resets the
+   * `syncConfig`: a new key un-readies every record and resets the
    * refresh clock, so a settings edit cannot trade on an old band. The records
    * are kept rather than dropped: the UI still shows what was computed, and the
    * next warm replaces it.
@@ -491,7 +490,7 @@ export class BandCache {
         target: record.target,
         computedAt: record.computedAt,
         cfgKey: record.cfgKey,
-        // `liveVwap` (`:9422`): no price when the band is not ready or is stale.
+        // `liveVwap`: no price when the band is not ready or is stale.
         vwap: ready ? record.vwap : null,
         staleReason: stale,
       };
@@ -500,7 +499,7 @@ export class BandCache {
   }
 
   /**
-   * The staleness sentence, in the product's order (`spec §2.3`).
+   * The staleness sentence, checks in a fixed order.
    *
    * Reasons 5 and 6 are not reachable from a closed-candle window this build
    * fetches: there is no 1m tail to be incomplete, and a short multi-minute

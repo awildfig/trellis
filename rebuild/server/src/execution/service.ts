@@ -1,25 +1,21 @@
 /**
  * The execution service: the layer between a route and a venue adapter.
  *
- * Before this file existed the adapters were only ever driven by tests that
- * constructed them by hand, with a base URL handed straight to the constructor.
- * That proves the wire, not the product: nothing resolved an account, nothing
- * read the key store, nothing honoured the host override an operator actually
- * uses, and nothing carried a submit past a lost answer. This is that missing
- * layer, and it is what `spec/execution.md` sections 4.1, 7.3 and 8.3-8.4
- * describe:
+ * An adapter on its own only proves the wire. This layer resolves the account,
+ * reads the key store, honours the host override an operator actually uses, and
+ * carries a submit past a lost answer:
  *
  *   - the base host per venue comes from `CURRENTS_<VENUE>_REST`, falling back
- *     to the venue's own host (4.1). That is how a demo host, or the fake venue
- *     in `harness/fake-venue`, is selected;
+ *     to the venue's own host. That is how a demo host, or a fake venue in
+ *     tests, is selected;
  *   - credentials come from the key store by account id, never from the
- *     settings document (spec/accounts.md);
+ *     settings document;
  *   - the size a caller asks for is restated in the venue's own number policy
  *     before the plan is shown, and the text the plan shows is the text the
- *     venue receives (7.3);
+ *     venue receives;
  *   - a submit is held by its client id before it is sent and only released on
  *     a definite answer. An ambiguous answer is resolved by looking the client
- *     id up, never by sending a second order (8.3-8.4);
+ *     id up, never by sending a second order;
  *   - an acknowledged order is read back once. An ack that no read can confirm
  *     is a failure, not a success with a missing detail.
  *
@@ -73,7 +69,7 @@ import {
   AccountKeyError, AccountStore, unknownAccountMessage, type AccountCredentials, type AccountStoreFile, type StoredAccount,
 } from "../state/account-store.ts";
 
-/** `CURRENTS_<VENUE>_REST`, one per venue (spec/execution.md 4.1). */
+/** `CURRENTS_<VENUE>_REST`, one per venue. */
 export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
   aster: "CURRENTS_ASTER_REST",
   binance: "CURRENTS_BINANCE_REST",
@@ -84,7 +80,7 @@ export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
 };
 
 /**
- * The number policy each adapter applies, by venue (spec/execution.md 7.3).
+ * The number policy each adapter applies, by venue.
  * Two of the four round a size the venue would otherwise receive differently,
  * and those two are the reason the plan exists.
  */
@@ -235,8 +231,8 @@ export interface ExecutionServiceOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly now?: () => number;
   /**
-   * The caller's budget for one venue request. Spec 8.7: `Umt` gives every
-   * request the caller's timeout **plus** a fixed 5000 ms, and the deadline
+   * The caller's budget for one venue request. Every request gets the
+   * caller's timeout **plus** a fixed 5000 ms, and the deadline
    * releases the waiter rather than cancelling the venue's work.
    */
   readonly requestTimeoutMs?: number;
@@ -270,7 +266,7 @@ interface PositionModeSession {
   pending?: Promise<PositionModeSnapshot>;
 }
 
-/** `LQ<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32 (8.2). */
+/** `LQ<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32. */
 export function mintClientId(kind: string, botId = 0, now = Date.now()): string {
   const stamp = now.toString(36);
   const random = BigInt(`0x${randomHex(6)}`).toString(36).padStart(10, "0");
@@ -291,7 +287,7 @@ function randomHex(bytes: number): string {
 }
 
 /**
- * Restate one number in the venue's published policy (spec 7.3).
+ * Restate one number in the venue's published policy.
  *
  * This deliberately duplicates the adapter's *publish* rule rather than calling
  * into it, because the plan has to show the operator what will be sent before
@@ -450,7 +446,7 @@ export class ExecutionService {
     return session.pending;
   }
 
-  /** The host this venue is reached on: the override first, then its own (4.1). */
+  /** The host this venue is reached on: the override first, then its own. */
   venueBaseUrl(venue: VenueId): string | undefined {
     const name = VENUE_REST_ENV[venue];
     const configured = (this.env[name] ?? "").trim();
@@ -459,7 +455,7 @@ export class ExecutionService {
 
   /**
    * The WEEX public-data cache: `WEEX_PUBLIC_REST`, then the signed override,
-   * then the venue's own public host (`_g0`, 189932). One instance per service,
+   * then the venue's own public host. One instance per service,
    * so its 30-minute census is shared by every WEEX account.
    */
   private weexMarketData(): WeexMarketData {
@@ -478,8 +474,7 @@ export class ExecutionService {
    * The Aster signer for one account, built once and reused.
    *
    * Aster is the one venue whose credential is a wallet, and its three slots do
-   * not mean what their names suggest (spec/execution.md 4.2, credential table
-   * at 165-181): `apiKey` is the API wallet ADDRESS, `apiSecret` that wallet's
+   * not mean what their names suggest: `apiKey` is the API wallet ADDRESS, `apiSecret` that wallet's
    * private key, and `passphrase` the master account wallet that owns it. All
    * three are needed before a string can be signed; when one is missing this
    * returns `undefined` and the adapter keeps its own refusal, which already
@@ -543,7 +538,7 @@ export class ExecutionService {
         // (weex.ts, `marketData`), so the service has to hand it a census or
         // every entry refuses. Both hosts come from the same operator overrides.
         ...(venueId === "weex" ? { marketData: this.weexMarketData() } : {}),
-        // Aster signs every mutation with the API wallet (spec/execution.md 4.2),
+        // Aster signs every mutation with the API wallet,
         // so the adapter is handed a signer built from the three wallet slots.
         ...(venueId === "aster" ? { signer: this.asterSigner(accountId, credentials) } : {}),
       });
@@ -564,7 +559,7 @@ export class ExecutionService {
   /**
    * Price a ticket without sending it.
    *
-   * The order object is the adapter's own (`OrderRequest`, spec 5.1) plus the
+   * The order object is the adapter's own (`OrderRequest`) plus the
    * two fields a ticket carries: `reduceOnly` (the synonym every adapter tests)
    * and a client id we mint here so the plan the operator reads is the id the
    * venue will see.
@@ -1144,9 +1139,9 @@ export class ExecutionService {
   /**
    * Read one order back and the leg it touches.
    *
-   * `getOrder` answers `null` only for a proved absence (spec 8.5); this maps it
+   * `getOrder` answers `null` only for a proved absence; this maps it
    * to the `gone` state with no fill, which is the vocabulary the rest of the
-   * system reads (8.6). `strict` turns an absence straight after an ack into a
+   * system reads. `strict` turns an absence straight after an ack into a
    * failure, because an order the venue just accepted must be readable.
    */
   async reconcile(
@@ -1199,7 +1194,7 @@ export class ExecutionService {
     };
   }
 
-  /** The venue's client-id lookup, or the reason it could not answer (8.4). */
+  /** The venue's client-id lookup, or the reason it could not answer. */
   private async resolveByClientId(
     adapter: VenueAdapter,
     symbol: string,
@@ -1223,7 +1218,7 @@ export class ExecutionService {
     }
   }
 
-  /** The three refusals a held submit produces, verbatim from spec 8.4. */
+  /** The three refusals a held submit produces. */
   private heldRefusal(
     venue: VenueId,
     symbol: string,
@@ -1270,7 +1265,7 @@ export interface TicketRequest {
   readonly protection?: { readonly kind: ProtectionKind; readonly triggerPrice: number };
 }
 
-/** `submitSlot` (201864-201867): `<scope>|bot<n>|<group>|<symbol>|<tag>`. */
+/** `submitSlot`: `<scope>|bot<n>|<group>|<symbol>|<tag>`. */
 export function submitSlot(scope: string, group: string, symbol: string, tag: string): string {
   return `${scope}|${group}|${symbol}|${tag}`;
 }

@@ -4,7 +4,7 @@
  * Node's own HTTP server, no framework. The order is the contract: security
  * headers, gate chain, dispatch, and one place that writes the answer. A
  * thrown error becomes a 500 with a plain sentence, never a stack trace to the
- * client, because the shipped product does the same.
+ * client.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -52,7 +52,7 @@ if (config.mode === "public") {
 }
 
 /**
- * The decision core (spec/protocol.md). It is a child process, so it is started
+ * The decision core. It is a child process, so it is started
  * beside the listener rather than inside a request: a route that needs a
  * decision calls `engine.call(op, body)`, and a route that finds the engine
  * degraded gets a refusal with the engine's real state instead of a made-up
@@ -86,9 +86,8 @@ engine.ready().then(
  * not open refuses at the first order with its own sentence, which is better
  * than a boot that dies on a missing file.
  *
- * `CURRENTS_ORDER_TIMEOUT_MS` is the caller's budget for one venue request, which
- * spec/execution.md 8.7 says exists (the transport adds its own 5000 ms on top).
- * It is a rebuild-side name because the reference never exposes it as a setting.
+ * `CURRENTS_ORDER_TIMEOUT_MS` is the caller's budget for one venue request (the
+ * transport adds its own 5000 ms on top).
  */
 const orderTimeoutMs = Number((process.env.CURRENTS_ORDER_TIMEOUT_MS ?? "").trim());
 const accounts = loadAccountStore({ dataFile: config.dataFile });
@@ -104,9 +103,8 @@ const deps: Deps = {
 };
 
 /**
- * A deal saved by a build older than v0.90.44 has no frozen strategy on its row.
- * The product rewrites such a row on load (`ensureOpenedWith`, `server.deob.js`
- * 5508268), and the read paths here draw the ladder and the take profit from
+ * A deal row saved without a frozen strategy gets one written on load, because
+ * the read paths here draw the ladder and the take profit from
  * that frozen block, so the freeze happens once at boot rather than being
  * re-derived on every state read. A failure is reported and boot continues: a
  * deal book that will not freeze is a fact an operator needs to see, not a
@@ -120,8 +118,7 @@ try {
 
 /**
  * The decision tick loop (`src/runtime/tick.ts`). Opt-in on purpose: with
- * `CURRENTS_TICK_MS` unset the server runs no bot at all, which is the server the
- * differential corpus compares. When it is set, the loop reads the same settings
+ * `CURRENTS_TICK_MS` unset the server runs no bot at all. When it is set, the loop reads the same settings
  * document every route reads and places orders through the same execution
  * service, so a tick cannot answer a route differently; it only acts on signals,
  * and with no feed on it supplies none.
@@ -205,8 +202,8 @@ if (tickMsRaw) {
 /**
  * The universe worker (`CURRENTS_UNIVERSE=1`): the pairs this install watches.
  *
- * Off by default, on purpose. The corpus and every test run offline, and a
- * rebuild that reached out to a venue on boot would answer the same routes with
+ * Off by default, on purpose. Every test runs offline, and a server that
+ * reached out to a venue on boot would answer the same routes with
  * different numbers depending on the network. Switched on, it carves once at
  * boot and then whenever the context's own `refreshMin` says the carve is stale.
  */
@@ -266,7 +263,7 @@ function toRequest(req: IncomingMessage): Request {
   return new Request(url, { method: req.method ?? "GET", headers });
 }
 
-/** Buffered because every handler that reads a body needs it whole (spec/config.md). */
+/** Buffered because every handler that reads a body needs it whole. */
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -329,7 +326,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     server.close(() => {
       // The loop stops first, so no tick starts an order while the core is being
       // ended; then the core is stopped before the process leaves: end its stdin,
-      // let it drain, and only then exit (spec/workerloop.md §1).
+      // let it drain, and only then exit.
       scheduler?.stop();
       clearInterval(homeTopicTimer);
       stopLiqFeed();
