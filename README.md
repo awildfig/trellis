@@ -28,7 +28,7 @@ On a phone:
 
 ## What this is
 
-Currents Desk runs bots, a manual order terminal and market screens for perpetual futures on several exchanges, from one page in your browser. There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. Requests to Bybit carry the project's Bybit broker ID; see [rebuild/README.md](rebuild/README.md). It is not approved for live trading or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
+Currents Desk runs bots, a manual order terminal and market screens for perpetual futures on several exchanges, from one page in your browser. There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. Requests to Bybit carry the project's Bybit broker ID; see [rebuild/README.md](rebuild/README.md). No Bybit account yet? [Open one with the project's link](https://partner.bybit.com/b/JOINCURRENTS); Demo Trading is included. It is not approved for live trading or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 ## Layout
 

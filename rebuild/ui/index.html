@@ -2032,7 +2032,7 @@ screen({
         done ? badge("Done", "good") : badge("To do", "mute"), h("span", { text }), !done && href ? h("a.btn.sm", { href, text: cta }) : null);
       firstTrade = card({ title: "Your first trade", focal: !blocked, sub: "Three steps, on practice money first." },
         h("ol.firststeps", null,
-          step(tradeOk, "Connect a Bybit Demo account.", "#/accounts", "Connect"),
+          step(tradeOk, "Connect a Bybit Demo account. No Bybit account yet? The Accounts screen links to sign-up.", "#/accounts", "Connect"),
           step(false, "Open a small long or short from the Terminal, with a stop.", tradeOk ? "#/terminal" : null, "Open the Terminal"),
           step(false, "Watch it in Positions, move the stop, and close it.", null, null)));
     }
@@ -2704,7 +2704,11 @@ screen({
     const keyInput = h("input", { id: "acctKey", type: "text", placeholder: "The API key", autocomplete: "off", spellcheck: "false" });
     const secretInput = h("input", { id: "acctSecret", type: "password", placeholder: "The API secret", autocomplete: "off", spellcheck: "false" });
     const addLog = log();
+    const signup = bybit.signupUrl
+      ? h("p.hint", null, "No Bybit account yet? ", h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open one on Bybit" }), ", then come back here. Demo Trading is included.")
+      : null;
     const connectCard = card({ title: "Connect Bybit", focal: true, sub: "The desk checks the key with Bybit before it keeps it." },
+      signup,
       h("div.field", null, h("label", { text: "Which money" }), kindSeg),
       steps,
       h("div.formgrid", null,

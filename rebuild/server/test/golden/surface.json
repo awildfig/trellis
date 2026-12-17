@@ -14,7 +14,8 @@
    "bybit": {
     "demoKeyUrl": "https://www.bybit.com/app/user/api-management",
     "demoTradingUrl": "https://www.bybit.com/en/help-center/article/Demo-Trading",
-    "realKeyUrl": "https://www.bybit.com/app/user/api-management"
+    "realKeyUrl": "https://www.bybit.com/app/user/api-management",
+    "signupUrl": "https://partner.bybit.com/b/JOINCURRENTS"
    },
    "exchanges": [
     {
