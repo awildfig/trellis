@@ -405,20 +405,18 @@ test("a pair changed during the rest is used for the next trade", async () => {
   assert.equal(ex.sent.at(-2).symbol, "XRPUSDT");
 });
 
-test("a bot set to isolated margin does not trade on a cross-margin account", async () => {
+test("a bot set to isolated margin trades with the account's cross margin and records it", async () => {
   const ex = new FakeExchange();
-  ex.marginMode = async () => "cross";
+  ex.marginMode = async () => null;
   const store = memoryDealStore();
   let r = await tickAveraging(bot(), ex, store, 0);
   assert.equal(r.state, "flat");
-  assert.match(r.note, /cross margin.*isolated/);
-  assert.equal(ex.sent.length, 0);
-  ex.marginMode = async () => null;
-  r = await tickAveraging(bot(), ex, store, 1000);
   assert.match(r.note, /could not be read/);
-  ex.marginMode = async () => "isolated";
-  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(ex.sent.length, 0);
+  ex.marginMode = async () => "cross";
+  r = await tickAveraging(bot(), ex, store, 1000);
   assert.equal(r.state, "open");
+  assert.equal(store.get("avg-1").marginMode, "cross");
 });
 
 test("a bot paused or deleted while a round waits on the exchange sends no entry", async () => {
@@ -742,4 +740,22 @@ test("a deal that opens while the account read is in flight is not reported as s
   const r = await reconcile(["env:futures"], () => reader, store, 1);
   assert.deepEqual(r.unmanaged, []);
   resetReconciliation();
+});
+
+test("an account with a bot switched on or a grid running is listed as in use", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { gridStoreFor, newGridRecord, stopGrid } = await import("../src/runtime/grid-runner.ts");
+  const { runningOnAccount } = await import("../src/runtime/bot-safety.ts");
+  const dataFile = join(mkdtempSync(join(tmpdir(), "trellis-inuse-")), "trellis.json");
+  const settings = { contexts: {
+    "acct-a:futures": { averagingBots: { "avg-1": { name: "SOL ladder", enabled: true }, "avg-2": { name: "Idle", enabled: false } } },
+    "acct-b:futures": { averagingBots: { "avg-3": { name: "Other", enabled: true } } },
+  } };
+  assert.deepEqual(runningOnAccount(dataFile, settings, "acct-a"), ["SOL ladder"]);
+  const grid = newGridRecord("acct-a:futures", { symbol: "ETHUSDT", lower: 3000, upper: 3300, levels: 6, spacing: "arithmetic", direction: "neutral", orderQuote: 20, leverage: 3, stopPct: 5 }, "", 0);
+  gridStoreFor(dataFile).put(grid.id, grid);
+  assert.deepEqual(runningOnAccount(dataFile, settings, "acct-a"), ["SOL ladder", "ETHUSDT grid"]);
+  assert.deepEqual(runningOnAccount(dataFile, { contexts: {} }, "acct-c"), []);
 });

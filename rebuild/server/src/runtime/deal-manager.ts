@@ -109,6 +109,8 @@ export interface DealRecord {
   protectFailures: number;
   /** Close was asked for while the entry was still in flight. */
   closeWanted?: boolean;
+  /** The account's margin mode read when the deal last opened; the bot trades with it. */
+  marginMode?: "isolated" | "cross";
   /** Leverage set on the exchange when the deal opened; its orders are sized with it. */
   leverage?: number;
   /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
@@ -279,9 +281,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     if (venue.marginMode) {
       const mode = await venue.marginMode();
       if (mode === null) return done("The account's margin mode could not be read, so the bot waits.");
-      if (mode !== s.marginMode) {
-        return done(`The account uses ${mode} margin but this bot is set to ${s.marginMode}. Change one so they match before it trades.`);
-      }
+      // Bybit sets margin for the whole account, not per bot, so the bot trades
+      // with the account's mode and says so rather than waiting forever.
+      rec.marginMode = mode;
     }
     try {
       await venue.setLeverage(sym, s.leverage);

@@ -71,7 +71,7 @@ const off = "0 turns it off.";
 const MAX_ORDERS = 100;
 
 export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
-  { path: "symbol", group: "where", kind: "pair" as any, label: "Pair", help: "The pair this bot trades, such as SOLUSDT. BTCUSD is the coin-margined contract." },
+  { path: "symbol", group: "where", kind: "pair" as any, label: "Pair", help: "The pair this bot trades, such as SOLUSDT. Trellis trades USDT perpetual contracts." },
   { path: "side", group: "where", kind: "select", label: "Direction", help: "Long buys and averages down; short sells and averages up.",
     options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }] },
   { path: "marginMode", group: "where", kind: "select", label: "Margin", help: "Isolated keeps a trade's loss to the margin put into it.",
@@ -114,8 +114,8 @@ export const STARTERS: readonly { id: string; name: string; note: string; settin
     settings: { ...BASE, symbol: "HYPEUSDT", category: "linear", leverage: 2, firstOrderPct: 10, amountScale: 1, orders: 30, activeOrders: 1,
       priceStepPct: 1.35, priceStepScale: 1.15, trailingEntryPct: 0, tpPct: 0.75, trailingTpPct: 0, stopType: "market", stopLimitPct: 0 } },
   { id: "btc-long", name: "BTC trailing averager",
-    note: "Long BTC on the coin-margined contract at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
-    settings: { ...BASE, symbol: "BTCUSD", category: "inverse", leverage: 2, firstOrderPct: 10, amountScale: 1.3, orders: 7, activeOrders: 1,
+    note: "Long BTC at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
+    settings: { ...BASE, symbol: "BTCUSDT", category: "linear", leverage: 2, firstOrderPct: 10, amountScale: 1.3, orders: 7, activeOrders: 1,
       priceStepPct: 2.5, priceStepScale: 1.5, trailingEntryPct: 0.4, tpPct: 1, trailingTpPct: 0.4, stopType: "market", stopLimitPct: 0 } },
   { id: "sol-long", name: "SOL no-leverage ladder",
     note: "Long SOL at 1x, no borrowing. 18 orders with 10 waiting at once, profit at 1% from the average.",

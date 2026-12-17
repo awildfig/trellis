@@ -230,6 +230,8 @@ describe("trading by hand", () => {
     assert.equal((await refusalOf(desk.preview({ ...base, stop: 110_000 }))).code, "stop-wrong-side");
     assert.equal((await refusalOf(desk.preview({ ...base, side: "short", target: 110_000 }))).code, "target-wrong-side");
     assert.equal((await refusalOf(desk.preview({ ...base, size: 50 }))).code, "below-minimum");
+    assert.equal((await refusalOf(desk.preview({ ...base, stopPct: 150 }))).code, "stop-too-far");
+    assert.equal((await refusalOf(desk.preview({ ...base, side: "short", targetPct: 100 }))).code, "target-too-far");
     assert.equal((await refusalOf(desk.preview({ ...base, leverage: 500 }))).code, "leverage-range");
     assert.equal((await refusalOf(desk.preview({ ...base, size: 100_000 }))).code, "not-enough-margin");
     assert.equal(bybit.state.orders.length, 0, "nothing was sent");

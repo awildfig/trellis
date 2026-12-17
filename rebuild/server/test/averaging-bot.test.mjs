@@ -36,11 +36,11 @@ test("the starters carry Andre's values exactly, stop off", () => {
     Object.values(byId).map((s) => [s.symbol, s.side, s.marginMode, s.leverage, s.firstOrderPct, s.amountScale, s.orders, s.activeOrders, s.priceStepPct, s.priceStepScale, s.trailingEntryPct, s.tpPct, s.trailingTpPct, s.stopPct, s.stopType, s.stopLimitPct]),
     [
       ["HYPEUSDT", "long", "isolated", 2, 10, 1, 30, 1, 1.35, 1.15, 0, 0.75, 0, 0, "market", 0],
-      ["BTCUSD", "long", "isolated", 2, 10, 1.3, 7, 1, 2.5, 1.5, 0.4, 1, 0.4, 0, "market", 0],
+      ["BTCUSDT", "long", "isolated", 2, 10, 1.3, 7, 1, 2.5, 1.5, 0.4, 1, 0.4, 0, "market", 0],
       ["SOLUSDT", "long", "isolated", 1, 5, 1.1, 18, 10, 1.13, 1.18, 0, 1, 0, 0, "limit", 2],
       ["XRPUSDT", "long", "isolated", 2.5, 5, 1.035, 50, 1, 2, 1.01, 0, 1, 0.5, 0, "market", 0],
     ]);
-  assert.equal(byId["btc-long"].category, "inverse");
+  assert.equal(byId["btc-long"].category, "linear");
   for (const s of STARTERS) assert.deepEqual(validateAveraging(s.settings), [], s.id);
 });
 
@@ -117,7 +117,7 @@ test("an armed trailing exit is met before a forced close further down", () => {
 });
 
 test("a 1x coin-margined long is still closed out at about half its entry", () => {
-  const btc = STARTERS.find((x) => x.settings.category === "inverse").settings;
+  const btc = { ...STARTERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
   const s = { ...btc, leverage: 1, orders: 1, firstOrderPct: 60, trailingEntryPct: 0, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 10, 100)], 15);
   assert.equal(r.liquidations, 1);
@@ -216,7 +216,7 @@ test("a fall from a high inside the candle counts as a dip", () => {
 });
 
 test("a coin-margined long's stop must sit nearer than its forced close", () => {
-  const btc = STARTERS.find((x) => x.settings.category === "inverse").settings;
+  const btc = { ...STARTERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
   const problems = validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 40 });
   assert.ok(problems.some((p) => p.path === "stopPct"), JSON.stringify(problems));
   assert.ok(!validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 30 }).some((p) => p.path === "stopPct"));
@@ -304,7 +304,7 @@ test("averaging bots are created from a starter switched off, and follow the bot
   assert.equal(made.body.settings.symbol, "SOLUSDT");
   const id = made.body.id;
 
-  const coin = await call("POST", "/api/bots/averaging/create", { ctx: CTX, starter: "btc-long" });
+  const coin = await call("POST", "/api/bots/averaging/create", { ctx: CTX, starter: "btc-long", settings: { symbol: "BTCUSD", category: "inverse" } });
   assert.equal(coin.status, 200);
   assert.equal(coin.body.checks.find((c) => c.id === "market").ok, false);
 
