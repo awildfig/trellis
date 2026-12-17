@@ -14,6 +14,16 @@
 #   ./install.sh --version 1.0.0       install that release instead of the latest
 #   ./install.sh --uninstall           stop it and remove the program; your data is kept
 #
+# On a server (reached from other computers, so it asks for a password):
+#   ./install.sh --server https://desk.example.com
+#       The address people will open. The desk listens on 127.0.0.1 behind your
+#       HTTPS proxy (Caddy: caddy reverse-proxy --from desk.example.com --to 127.0.0.1:8790),
+#       starts at boot, and prints a first sign-in password once.
+#   --host 0.0.0.0                     listen on every address instead (with --tls-cert and --tls-key,
+#                                      or behind a proxy on another machine)
+#   --tls-cert FILE --tls-key FILE     serve HTTPS itself with your certificate
+#   --insecure-http                    allow an http:// address (a private network only)
+#
 # What it does, in order:
 #   1. Finds Node 22.13 or newer. If there is none, it downloads Node 22 from
 #      nodejs.org into the install folder (checksum verified), so nothing else on
@@ -44,19 +54,28 @@ OPEN=1
 WANT_VERSION=""
 FORCE_DOWNLOAD=0
 NODE_MAJOR=22
+SERVER_ORIGIN=""
+INSECURE_HTTP=""
+TLS_CERT=""
+TLS_KEY=""
+HOST_GIVEN=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix) PREFIX="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
-    --host) HOST="$2"; shift 2 ;;
+    --host) HOST="$2"; HOST_GIVEN=1; shift 2 ;;
+    --server) SERVER_ORIGIN="${2%/}"; shift 2 ;;
+    --insecure-http) INSECURE_HTTP=1; shift ;;
+    --tls-cert) TLS_CERT="$2"; shift 2 ;;
+    --tls-key) TLS_KEY="$2"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --at-boot) AT_BOOT=1; shift ;;
     --no-open) OPEN=0; shift ;;
     --version) WANT_VERSION="${2#v}"; shift 2 ;;
     --download) FORCE_DOWNLOAD=1; shift ;;
     --uninstall) MODE="uninstall"; shift ;;
-    -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,44p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -102,6 +121,24 @@ PREV_SERVICE=""
 if [ -f "$ENV_FILE" ]; then
   [ -n "$PORT" ] || PORT="$(sed -n 's/^PORT=//p' "$ENV_FILE" | head -n1)"
   PREV_SERVICE="$(sed -n 's/^SERVICE=//p' "$ENV_FILE" | head -n1)"
+  # A server install stays a server install across updates and repairs.
+  [ -n "$SERVER_ORIGIN" ] || SERVER_ORIGIN="$(sed -n 's/^CURRENTS_PUBLIC_ORIGIN=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$INSECURE_HTTP" ] || INSECURE_HTTP="$(sed -n 's/^CURRENTS_ALLOW_INSECURE_HTTP=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$TLS_CERT" ] || TLS_CERT="$(sed -n 's/^CURRENTS_TLS_CERT=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$TLS_KEY" ] || TLS_KEY="$(sed -n 's/^CURRENTS_TLS_KEY=//p' "$ENV_FILE" | head -n1)"
+  [ "$HOST_GIVEN" = 1 ] || HOST="$(sed -n 's/^HOST=//p' "$ENV_FILE" | head -n1)"
+fi
+HOST="${HOST:-127.0.0.1}"
+if [ -n "$SERVER_ORIGIN" ]; then
+  case "$SERVER_ORIGIN" in
+    https://*) ;;
+    http://*) [ "$INSECURE_HTTP" = 1 ] || fail "--server $SERVER_ORIGIN is plain http, so the password would cross the network readable. Use an https:// address, or add --insecure-http on a private network you trust." ;;
+    *) fail "--server needs the full address people will open, starting with https:// (for example https://desk.example.com)." ;;
+  esac
+  if { [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; } && { [ ! -f "$TLS_CERT" ] || [ ! -f "$TLS_KEY" ]; }; then
+    fail "--tls-cert and --tls-key must both name files that exist."
+  fi
+  [ "$OS" = linux ] && AT_BOOT=1
 fi
 PORT="${PORT:-8790}"
 
@@ -203,6 +240,9 @@ if [ "$FORCE_DOWNLOAD" = 1 ] || [ -z "$HERE" ] || [ ! -f "$HERE/server/src/serve
   [ "$SERVICE" = 1 ] || ARGS+=(--no-service)
   [ "$AT_BOOT" = 0 ] || ARGS+=(--at-boot)
   [ "$OPEN" = 1 ] || ARGS+=(--no-open)
+  [ -z "$SERVER_ORIGIN" ] || ARGS+=(--server "$SERVER_ORIGIN")
+  [ "$INSECURE_HTTP" != 1 ] || ARGS+=(--insecure-http)
+  [ -z "$TLS_CERT" ] || ARGS+=(--tls-cert "$TLS_CERT" --tls-key "$TLS_KEY")
   bash "$TMP/x/install.sh" "${ARGS[@]}"
   exit $?
 fi
@@ -332,6 +372,17 @@ LOGS=$LOGS
 SERVICE=$KIND
 REPO=$REPO
 ENV
+if [ -n "$SERVER_ORIGIN" ]; then
+  {
+    echo "CURRENTS_PUBLIC_ORIGIN=$SERVER_ORIGIN"
+    [ "$INSECURE_HTTP" != 1 ] || echo "CURRENTS_ALLOW_INSECURE_HTTP=1"
+    [ -z "$TLS_CERT" ] || printf 'CURRENTS_TLS_CERT=%s\nCURRENTS_TLS_KEY=%s\n' "$TLS_CERT" "$TLS_KEY"
+  } >> "$ENV_FILE"
+  # The first sign-in password: made here so it can be shown once, now.
+  if [ ! -s "$DATA/login.hash" ]; then
+    FIRST_PASSWORD="$(CURRENTS_DATA="$DATA/desk.json" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
+  fi
+fi
 
 case "$KIND" in
   systemd)
@@ -399,6 +450,7 @@ esac
 
 # 8. Check it answers; roll back if not
 URL="http://$HOST:$PORT"
+OPEN_URL="${SERVER_ORIGIN:-$URL}"
 if [ "$KIND" = none ]; then
   rm -rf "$APP.prev"
   echo
@@ -421,11 +473,26 @@ else
 fi
 
 echo
-echo "Done. $DISPLAY_NAME is running at $URL"
+if [ -n "$SERVER_ORIGIN" ]; then
+  echo "Done. $DISPLAY_NAME is running on this server, listening on $URL"
+  echo "People open it at $SERVER_ORIGIN and sign in with its password."
+  if [ -n "${FIRST_PASSWORD:-}" ]; then
+    echo
+    echo "  Sign-in password: $FIRST_PASSWORD"
+    echo "  It is shown only this once. Change it any time with: currents-desk password"
+  fi
+  if [ -z "$TLS_CERT" ] && [ "${SERVER_ORIGIN#https://}" != "$SERVER_ORIGIN" ]; then
+    echo
+    echo "  Put HTTPS in front of it, for example with Caddy (free certificates, renewed for you):"
+    echo "    caddy reverse-proxy --from ${SERVER_ORIGIN#https://} --to $HOST:$PORT"
+  fi
+else
+  echo "Done. $DISPLAY_NAME is running at $URL"
+fi
 echo
 echo "  Your settings and encrypted keys live in $DATA"
 echo "  currents-desk status | stop | start | open | logs | update | backup | uninstall"
-if [ "$OPEN" = 1 ]; then
+if [ "$OPEN" = 1 ] && [ -z "$SERVER_ORIGIN" ]; then
   if [ "$OS" = macos ]; then open "$URL" >/dev/null 2>&1 || true
   elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 || true
   fi

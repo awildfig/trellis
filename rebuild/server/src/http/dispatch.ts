@@ -25,6 +25,7 @@ import * as opsExtra from "./routes/ops-extra.ts";
 import * as marketplaceSupport from "./routes/marketplace-support.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
+import * as auth from "./auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
@@ -107,6 +108,9 @@ export const routes: Route[] = [
   { method: "PATCH", path: "/api/config", handle: (ctx, deps) =>
     config.configPatch(ctx, deps.settings, deps.config, deps.onSettingsPublished) },
   { method: "GET", path: "/", handle: (ctx, deps) => general.uiDocument(ctx, deps) },
+  { method: "GET", path: "/login", handle: (ctx, deps) => general.loginPage(ctx, deps) },
+  { method: "POST", path: "/api/auth/login", handle: (ctx, deps) => auth.login(ctx, deps.config, ctx.remote ?? "") },
+  { method: "POST", path: "/api/auth/logout", handle: (ctx, deps) => auth.logout(ctx, deps.config) },
 
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.

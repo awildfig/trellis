@@ -1,0 +1,189 @@
+/**
+ * Server mode: a desk reachable from the network needs its password for every
+ * page and call, keeps sessions in HttpOnly cookies, limits wrong guesses, and
+ * refuses writes that do not come from its own page.
+ *
+ * Boots the real server, so the whole path (gates, sign-in, dispatch) is tested.
+ *   node --experimental-strip-types --test test/server-mode.test.mjs
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const serverDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ORIGIN = "http://desk.test";
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+/** node:http, because fetch will not let a test set the Host header. */
+function call(port, method, path, { host = "desk.test", headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = httpRequest({
+      host: "127.0.0.1", port, method, path,
+      headers: { host, ...(data ? { "content-type": "application/json" } : {}), ...headers },
+    }, (res) => {
+      let text = "";
+      res.on("data", (chunk) => (text += chunk));
+      res.on("end", () => {
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        resolve({ status: res.statusCode, headers: res.headers, text, json });
+      });
+    });
+    req.on("error", reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+async function boot(env) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-server-mode-")));
+  const port = await freePort();
+  const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
+    cwd: serverDir,
+    env: {
+      ...process.env, PORT: String(port), HOST: "127.0.0.1", CURRENTS_DATA: join(dir, "desk.json"),
+      CURRENTS_LOGIN_PASSWORD: "", CURRENTS_LOGIN_PASSWORD_HASH: "", CURRENTS_TICK_MS: "", ...env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  child.stdout.on("data", (d) => (log += d));
+  child.stderr.on("data", (d) => (log += d));
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`server exited\n${log}`);
+    try {
+      if ((await call(port, "GET", "/api/health", { host: `127.0.0.1:${port}` })).status === 200) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { port, dir, child, log: () => log, stop: () => { child.kill(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test("server mode needs the address people will open", () => {
+  const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
+    cwd: serverDir, encoding: "utf8", timeout: 20000,
+    env: { ...process.env, PORT: "0", CURRENTS_LOGIN_PASSWORD: "a-long-enough-password", CURRENTS_PUBLIC_ORIGIN: "" },
+  });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr + run.stdout, /CURRENTS_PUBLIC_ORIGIN/);
+});
+
+test("a server desk asks for its password and keeps strangers out", async (t) => {
+  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: ORIGIN, CURRENTS_ALLOW_INSECURE_HTTP: "1", HOST: "127.0.0.1" });
+  t.after(desk.stop);
+  const { port } = desk;
+
+  // The first start made a password, showed it once, and stored only its hash.
+  const shown = /First sign-in password: (\S+)/.exec(desk.log());
+  assert.ok(shown, `the boot log shows the first password\n${desk.log()}`);
+  const password = shown[1];
+  const hashFile = join(desk.dir, "login.hash");
+  assert.match(readFileSync(hashFile, "utf8"), /^scrypt\$/);
+  assert.ok(!readFileSync(hashFile, "utf8").includes(password), "the password itself is never stored");
+  if (process.platform !== "win32") assert.equal(statSync(hashFile).mode & 0o077, 0, "only the owner can read the hash");
+
+  // Health answers on 127.0.0.1 for the installer and container checks.
+  assert.equal((await call(port, "GET", "/api/health", { host: `127.0.0.1:${port}` })).status, 200);
+  // Any other name for the machine gets nothing.
+  assert.equal((await call(port, "GET", "/", { host: `127.0.0.1:${port}` })).status, 421);
+  assert.equal((await call(port, "GET", "/api/accounts", { host: "evil.example" })).status, 421);
+
+  // Signed out: the page sends you to sign in, the API refuses, the sign-in page and fonts load.
+  const page = await call(port, "GET", "/");
+  assert.equal(page.status, 302);
+  assert.equal(page.headers.location, "/login");
+  const refused = await call(port, "GET", "/api/accounts");
+  assert.equal(refused.status, 401);
+  assert.equal(refused.json.signIn, "/login");
+  assert.equal((await call(port, "GET", "/login")).status, 200);
+  assert.equal((await call(port, "GET", "/assets/fonts/fonts.css")).status, 200);
+  assert.deepEqual((await call(port, "GET", "/api/auth/session")).json, { authed: false, enabled: true, localOnly: false, ok: true });
+
+  // A write with no Origin (a cookie replayed by another tool, or an old browser) is refused.
+  const noOrigin = await call(port, "POST", "/api/auth/login", { body: { password } });
+  assert.equal(noOrigin.status, 403);
+  // A write from another site is refused before sign-in is even considered.
+  const foreign = await call(port, "POST", "/api/auth/login", { headers: { origin: "https://evil.example" }, body: { password } });
+  assert.equal(foreign.status, 403);
+
+  const own = { origin: ORIGIN };
+  // A wrong password is refused; five in a row lock that address out for a while.
+  for (let i = 0; i < 5; i++) {
+    const wrong = await call(port, "POST", "/api/auth/login", { headers: { ...own, "x-forwarded-for": "203.0.113.9" }, body: { password: "nope" } });
+    assert.equal(wrong.status, 401);
+  }
+  const locked = await call(port, "POST", "/api/auth/login", { headers: { ...own, "x-forwarded-for": "203.0.113.9" }, body: { password } });
+  assert.equal(locked.status, 429, "the right password does not help once that address is locked out");
+
+  // From another address, the right password signs in with a safe cookie.
+  const ok = await call(port, "POST", "/api/auth/login", { headers: { ...own, "x-forwarded-for": "198.51.100.7" }, body: { password } });
+  assert.equal(ok.status, 200);
+  const setCookie = String(ok.headers["set-cookie"]);
+  assert.match(setCookie, /^desk_session=/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Strict/);
+  const cookie = setCookie.split(";")[0];
+
+  assert.equal((await call(port, "GET", "/", { headers: { cookie } })).status, 200);
+  assert.equal((await call(port, "GET", "/api/accounts", { headers: { cookie } })).status, 200);
+  assert.equal((await call(port, "GET", "/api/auth/session", { headers: { cookie } })).json.authed, true);
+  // Signed in, a write still needs the desk's own Origin.
+  assert.equal((await call(port, "POST", "/api/bots/create", { headers: { cookie }, body: {} })).status, 403);
+  assert.notEqual((await call(port, "POST", "/api/bots/create", { headers: { cookie, ...own }, body: {} })).status, 401);
+
+  // Changing the password ends every other session and keeps this one.
+  const other = String((await call(port, "POST", "/api/auth/login", { headers: own, body: { password } })).headers["set-cookie"]).split(";")[0];
+  const tooShort = await call(port, "POST", "/api/auth/password", { headers: { cookie, ...own }, body: { current: password, next: "short" } });
+  assert.equal(tooShort.status, 400);
+  const changed = await call(port, "POST", "/api/auth/password", { headers: { cookie, ...own }, body: { current: password, next: "a much longer new password" } });
+  assert.equal(changed.status, 200);
+  const mine = String(changed.headers["set-cookie"]).split(";")[0];
+  assert.equal((await call(port, "GET", "/api/accounts", { headers: { cookie: other } })).status, 401, "other devices are signed out");
+  assert.equal((await call(port, "GET", "/api/accounts", { headers: { cookie: mine } })).status, 200);
+  assert.equal((await call(port, "POST", "/api/auth/login", { headers: own, body: { password } })).status, 401, "the old password no longer works");
+
+  // Signing out ends the session.
+  await call(port, "POST", "/api/auth/logout", { headers: { cookie: mine, ...own }, body: {} });
+  assert.equal((await call(port, "GET", "/api/accounts", { headers: { cookie: mine } })).status, 401);
+});
+
+test("an https server desk uses a __Host- Secure cookie and HSTS", async (t) => {
+  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: "https://desk.test", CURRENTS_LOGIN_PASSWORD: "correct horse battery staple" });
+  t.after(desk.stop);
+  assert.doesNotMatch(desk.log(), /First sign-in password/, "a configured password is not replaced");
+  const ok = await call(desk.port, "POST", "/api/auth/login", {
+    headers: { origin: "https://desk.test" }, body: { password: "correct horse battery staple" },
+  });
+  assert.equal(ok.status, 200);
+  const setCookie = String(ok.headers["set-cookie"]);
+  assert.match(setCookie, /^__Host-desk_session=/);
+  assert.match(setCookie, /Secure/);
+  assert.match(String(ok.headers["strict-transport-security"]), /max-age=/);
+});
+
+test("a desk on this computer still needs no password", async (t) => {
+  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: "" });
+  t.after(desk.stop);
+  const host = `127.0.0.1:${desk.port}`;
+  assert.equal((await call(desk.port, "GET", "/", { host })).status, 200);
+  assert.equal((await call(desk.port, "GET", "/api/accounts", { host })).status, 200);
+  assert.deepEqual((await call(desk.port, "GET", "/api/auth/session", { host })).json, { authed: true, enabled: false, localOnly: true, ok: true });
+});

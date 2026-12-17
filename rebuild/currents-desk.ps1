@@ -13,6 +13,7 @@
                             and go back to this version if the new one fails
   currents-desk backup      save your data folder to a .zip in this folder
   currents-desk uninstall   remove the program; your data folder is kept
+  currents-desk password    set the sign-in password (server installs), then restart
   currents-desk version     print the installed version
   currents-desk run         run in the foreground (what the logon task calls)
 
@@ -68,7 +69,7 @@ function Stop-Desk {
 switch ($Command) {
   "run" {
     New-Item -ItemType Directory -Force -Path $cfg.LOGS | Out-Null
-    foreach ($name in @("PORT", "HOST", "CURRENTS_DATA", "CURRENTS_ENGINE_BIN", "CURRENTS_VERSION")) { Set-Item -Path "Env:$name" -Value $cfg[$name] }
+    foreach ($name in @("PORT", "HOST", "CURRENTS_DATA", "CURRENTS_ENGINE_BIN", "CURRENTS_VERSION", "CURRENTS_PUBLIC_ORIGIN", "CURRENTS_ALLOW_INSECURE_HTTP")) { Set-Item -Path "Env:$name" -Value $cfg[$name] }
     $secretFile = Join-Path (Split-Path -Parent $cfg.CURRENTS_DATA) "install.secret"
     if (-not $env:CURRENTS_SECRET -and (Test-Path $secretFile)) { $env:CURRENTS_SECRET = (Get-Content $secretFile -Raw).Trim() }
     $nodeArgs = @($cfg.NODE_FLAGS -split ' ' | Where-Object { $_ }) + @("`"$(Join-Path $cfg.APP 'server\src\server.ts')`"")
@@ -109,6 +110,26 @@ switch ($Command) {
     Write-Host "Keep it private: it holds your encrypted exchange keys and the secret that unlocks them."
   }
   "uninstall" { & (Join-Path $PSScriptRoot "install.ps1") -Uninstall -Prefix $Prefix }
+  "password" {
+    if (-not $cfg.CURRENTS_PUBLIC_ORIGIN) { Write-Host "This desk only answers this computer, so it has no password."; exit 1 }
+    $env:CURRENTS_DATA = $cfg.CURRENTS_DATA
+    $tool = Join-Path $cfg.APP "server\src\set-password.ts"
+    $flags = @($cfg.NODE_FLAGS -split ' ' | Where-Object { $_ })
+    if ($Rest -contains "--random") {
+      Write-Host "New sign-in password: $(& $cfg.NODE_BIN @flags $tool --random)"
+    } else {
+      $a = Read-Host "New password (at least 12 characters)" -AsSecureString
+      $b = Read-Host "The same again" -AsSecureString
+      $pa = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($a))
+      $pb = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($b))
+      if ($pa -ne $pb) { Write-Host "Those did not match. Nothing changed."; exit 1 }
+      $pa | & $cfg.NODE_BIN @flags $tool
+      if ($LASTEXITCODE -ne 0) { exit 1 }
+      Write-Host "Password changed."
+    }
+    Stop-Desk; Start-Desk
+    Write-Host "Everyone was signed out; sign in again with the new password."
+  }
   "version" { Get-Content (Join-Path $cfg.APP "VERSION") -ErrorAction SilentlyContinue }
   default { Get-Help $PSCommandPath -Detailed | Out-Host }
 }

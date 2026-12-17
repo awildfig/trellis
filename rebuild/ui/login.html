@@ -163,10 +163,10 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
       </div>
     </form>
     <div id="outcome" aria-live="polite"></div>
-    <p class="hint">A desk running on this computer answers this computer without a password, so this page says so instead of showing a password box that cannot work.</p>
+    <p class="hint" id="hint">A desk running on this computer answers this computer without a password, so this page says so instead of showing a password box that cannot work.</p>
   </section>
 
-  <section class="card" aria-labelledby="runTitle">
+  <section class="card" id="startCard" aria-labelledby="runTitle">
     <h1 id="runTitle">Getting started</h1>
     <p class="sub">The same steps the desk shows on its Getting started page.</p>
     <ul class="list" id="steps"></ul>
@@ -285,12 +285,21 @@ if (!session.ok) {
   el("sub").textContent = data.enabled === false
     ? "This desk only answers this computer, so there is no password to enter."
     : "Enter the desk password set on this server.";
-  box.append(kv([
-    ["Signed in", data.authed ? "Yes" : "No"],
-    ["Password needed", data.enabled === false ? "No" : "Yes"],
-    ["This computer only", data.localOnly ? "Yes" : "No"],
-  ]));
-  if (data.enabled !== false) el("form").hidden = false;
+  if (data.enabled !== false && !data.authed) {
+    // A server desk, signed out: just the password box. The checklist below
+    // needs a session to read, so it waits until after sign-in.
+    el("form").hidden = false;
+    el("startCard").hidden = true;
+    el("hint").textContent = "This desk runs on a server, so it asks for its password. Forgot it? On the server, run: currents-desk password";
+    el("password").focus();
+  } else {
+    box.append(kv([
+      ["Signed in", data.authed ? "Yes" : "No"],
+      ["Password needed", data.enabled === false ? "No" : "Yes"],
+      ["This computer only", data.localOnly ? "Yes" : "No"],
+    ]));
+    if (data.enabled !== false) el("hint").textContent = "You are signed in on this browser.";
+  }
 }
 
 el("form").addEventListener("submit", async (event) => {
@@ -305,6 +314,7 @@ el("form").addEventListener("submit", async (event) => {
         node("p", { text: "Open the desk to carry on." }),
         node("a", { cls: "btn ghost", href: "/#/dashboard", text: "Open the desk" }))
     : refusal(result, "Sign in"));
+  if (result.ok) setTimeout(() => location.assign("/#/dashboard"), 600);
   submit.disabled = false;
   submit.textContent = "Sign in";
 });

@@ -55,13 +55,11 @@ This matters more than the list above, so it is not buried:
 - **Partial persistence.** Settings, deal books, pending submits, protective
   orders and the encrypted key store are written to `data/` and survive a
   restart. Bots and several saves are not implemented and say so.
-- **No sessions and no public mode.** A loopback install is local and
-  unauthenticated, and refuses to start on any address other than
-  127.0.0.1, ::1 or localhost. Browser requests are accepted only from the
-  desk's own page: the Host, Origin and Sec-Fetch-Site headers are the only
-  protection, so do not expose the port through a tunnel or proxy. Public mode
-  refuses to start, because answering 401s without a session store would look
-  finished and be wrong.
+- **Two ways to run it.** Installed for one computer, it listens only on
+  127.0.0.1 with no sign-in, and refuses any other address. Installed as a
+  server (`--server`, or Docker), it needs a password for every page and call;
+  see "Run it on a server" in the root README and `server/src/http/auth.ts`.
+  Either way, browser requests are accepted only from the desk's own page.
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
 - **Little live data behind the screens.** The market feeds are off unless
@@ -140,10 +138,10 @@ combination stops the process with a sentence rather than half working.
 | `PORT` | `8790` | listen port |
 | `HOST` | `127.0.0.1` | listen address |
 | `CURRENTS_DATA` | `./data/desk.json` | state file location |
-| `CURRENTS_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
+| `CURRENTS_PUBLIC_ORIGIN` | unset | the address people open (`https://desk.example.com`); turns on server mode with sign-in |
 | `CURRENTS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
-| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | must be set together |
+| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `currents-desk password` instead |
+| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
 | `CURRENTS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
 | `CURRENTS_VERSION` | `0.1.0` | the version the health route reports |
 

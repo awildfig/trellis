@@ -80,6 +80,40 @@ Your settings and encrypted exchange keys live in `~/.local/share/currents-desk/
 
 What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
 
+## Run it on a server
+
+On a server, the desk asks for a password, and you reach it over HTTPS from any browser. Your phone works too.
+
+![Sign-in page](docs/screenshots/sign-in-desktop.png)
+
+**With Docker** (the simplest way, with free automatic HTTPS). Point a domain name at the server, then:
+
+```sh
+git clone https://github.com/awildfig/trellis.git && cd trellis
+echo "DOMAIN=desk.example.com" > .env
+docker compose up -d
+docker compose logs desk | grep password      # your first sign-in password, shown once
+```
+
+Then open `https://desk.example.com`. To change the password later, run `docker compose exec desk desk-password`, then `docker compose restart desk`.
+
+**Without Docker**, on a Linux server:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash -s -- --server https://desk.example.com
+```
+
+The installer prints the first sign-in password once and makes the desk start at boot. The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from desk.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `currents-desk password`.
+
+How a server desk protects you:
+- Every page and API call needs a sign-in.
+- Sessions live in secure, HttpOnly cookies and end after 12 hours idle or 7 days.
+- Five wrong passwords lock that address out for 15 minutes.
+- A password change signs out every other device.
+- Writes are accepted only from the desk's own page.
+
+See [SECURITY.md](SECURITY.md).
+
 ## Running from source
 
 For development, with Node 22.13 or newer and Go 1.24 or newer:

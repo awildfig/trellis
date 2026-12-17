@@ -13,6 +13,7 @@ import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { extname, resolve, sep } from "node:path";
 import { json, type RequestContext, type Response, text } from "../pipeline.ts";
+import { sessionAnswer } from "../auth.ts";
 import { accounts as accountsOf, primaryContext, type Settings } from "../../state/store.ts";
 import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
@@ -48,13 +49,21 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
   });
 }
 
-export function session(_ctx: RequestContext, deps: RouteDeps): Response {
-  // Spec/server.md 4: a loopback-only install has no login at all, and says so
-  // rather than pretending somebody is signed in.
-  if (deps.config.mode === "loopback") {
-    return json(200, { authed: true, enabled: false, localOnly: true, ok: true });
+export function session(ctx: RequestContext, deps: RouteDeps): Response {
+  // A loopback-only install has no login at all, and says so rather than
+  // pretending somebody is signed in; a server install answers from its sessions.
+  return sessionAnswer(ctx, deps.config);
+}
+
+export function loginPage(_ctx: RequestContext, _deps: RouteDeps): Response {
+  for (const url of [new URL("../../../../ui/login.html", import.meta.url), new URL("../../../ui/login.html", import.meta.url)]) {
+    try {
+      return { status: 200, body: readFileSync(url, "utf8"), contentType: "text/html; charset=utf-8" };
+    } catch {
+      continue;
+    }
   }
-  return text(501, "session store not implemented");
+  return { status: 404, body: "not found", contentType: "" };
 }
 
 export function accounts(_ctx: RequestContext, deps: RouteDeps): Response {

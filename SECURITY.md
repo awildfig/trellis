@@ -29,7 +29,7 @@ and problems that need someone to already control your user account.
 
 ## How the desk protects you, and where that stops
 
-- **It runs on your computer and listens only there** (127.0.0.1). Other
+- **Installed for one computer, it listens only there** (127.0.0.1). Other
   devices on your network cannot reach it. Browser requests are accepted only
   from the desk's own page: requests from other sites are refused by checking
   the Host, Origin and Sec-Fetch-Site headers, and the page sends a strict
@@ -41,9 +41,16 @@ and problems that need someone to already control your user account.
 - **Never give it a key that can withdraw funds.** Use a sub-account and
   trade-only permissions, and restrict the key to your IP address where the
   exchange allows it.
-- **Do not put the port on the internet** through a tunnel, a reverse proxy or
-  port forwarding. Until the server mode with sign-in and HTTPS ships, anyone
-  who can reach the port can use the desk.
+- **On a server, use server mode** (`--server` or the Docker setup), never a
+  tunnel or port forward to a desk installed for one computer. Server mode
+  needs a password for every page and call; the password is stored only as an
+  scrypt hash in `data/login.hash`; sessions are random 256-bit tokens in
+  HttpOnly, SameSite=Strict cookies (Secure and `__Host-` over HTTPS) that end
+  after 12 hours idle or 7 days and on any password change; five wrong
+  passwords lock that address out for 15 minutes; requests must name the
+  desk's own address (Host) and writes must come from its own page (Origin).
+  It refuses an `http://` address unless told the network is private, and sends
+  HSTS over HTTPS. Sessions are kept in memory, so a restart signs everyone out.
 - **Releases** are built by GitHub Actions from this repository, published with
   a SHA-256 list that both installers check, and carry a signed build
   provenance attestation you can verify with

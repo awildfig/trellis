@@ -555,6 +555,11 @@ async function api(path, options = {}) {
   let body = "";
   if (type.includes("json")) {
     try { data = await response.json(); } catch { data = null; }
+    // A server desk whose session ended: go to the sign-in page rather than
+    // filling every panel with the same refusal.
+    if (response.status === 401 && data && data.signIn && location.pathname !== "/login") {
+      location.assign(data.signIn);
+    }
   } else {
     try { body = await response.text(); } catch { body = ""; }
   }
@@ -3720,7 +3725,10 @@ screen({
       api("/api/health"),
     ]);
     const sessionLog = log();
+    const pwLog = log();
     const passwordInput = h("input", { id: "loginPassword", type: "password", autocomplete: "current-password", placeholder: "The password set for this desk" });
+    const currentPw = h("input", { id: "pwCurrent", type: "password", autocomplete: "current-password" });
+    const nextPw = h("input", { id: "pwNext", type: "password", autocomplete: "new-password", minlength: 12 });
 
     const s = session.ok && session.data ? session.data : null;
     const accounts = g.accounts && g.accounts.ok && g.accounts.data ? g.accounts.data : null;
@@ -3790,9 +3798,19 @@ screen({
                     }, { kind: "ghost", sm: true }),
                     button("Sign out", async () => {
                       sessionLog.show(await api("/api/auth/logout", { method: "POST", body: {} }), "Sign out", "you are signed out.");
+                      location.assign("/login");
                     }, { kind: "quiet", sm: true }),
                   ),
-                  sessionLog.node),
+                  sessionLog.node,
+                  h("div.sectionhead", null, h("h3", { text: "Change the password" })),
+                  h("div.field", null, h("label", { for: "pwCurrent", text: "Current password" }), currentPw),
+                  h("div.field", null, h("label", { for: "pwNext", text: "New password, at least 12 characters" }), nextPw),
+                  h("div.actions", null,
+                    button("Change password", async () => {
+                      pwLog.show(await api("/api/auth/password", { method: "POST", body: { current: currentPw.value, next: nextPw.value } }), "Password change", "the password is changed and every other device is signed out.");
+                      currentPw.value = ""; nextPw.value = "";
+                    }, { kind: "ghost", sm: true })),
+                  pwLog.node),
           )),
       ),
     );

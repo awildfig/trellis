@@ -11,6 +11,7 @@
 #                             and go back to this version if the new one fails
 #   currents-desk backup      save your data folder to a .tar.gz in this folder
 #   currents-desk uninstall   remove the program; your data folder is kept
+#   currents-desk password    set the sign-in password (server installs), then restart
 #   currents-desk version     print the installed version
 #   currents-desk run         run in the foreground (what the login service calls)
 #
@@ -32,6 +33,10 @@ while IFS='=' read -r key value; do
   printf -v "$key" '%s' "$value"
 done < "$ENV_FILE"
 export PORT HOST CURRENTS_DATA CURRENTS_ENGINE_BIN CURRENTS_VERSION
+# Server mode, when the installer was given --server.
+for name in CURRENTS_PUBLIC_ORIGIN CURRENTS_ALLOW_INSECURE_HTTP CURRENTS_TLS_CERT CURRENTS_TLS_KEY; do
+  if [ -n "${!name:-}" ]; then export "${name?}"; fi
+done
 
 # The key-sealing secret lives with the data, not in desk.env, so the settings
 # file can be read or shared without exposing it.
@@ -113,15 +118,16 @@ case "$cmd" in
   restart) do_stop; do_start ;;
   status)
     version="$(cat "$APP/VERSION" 2>/dev/null || echo unknown)"
-    if answering; then echo "Currents Desk $version is running at $URL"
+    if answering; then echo "Currents Desk $version is running at $URL${CURRENTS_PUBLIC_ORIGIN:+, opened at $CURRENTS_PUBLIC_ORIGIN with a password}"
     else echo "Currents Desk $version is installed but not running. Start it with: currents-desk start"; exit 3; fi
     echo "Data: $(dirname "$CURRENTS_DATA")"
     ;;
   open)
     answering || do_start
-    if [ "$(uname -s)" = Darwin ]; then open "$URL"
-    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1
-    else echo "Open $URL in your browser"; fi
+    target="${CURRENTS_PUBLIC_ORIGIN:-$URL}"
+    if [ "$(uname -s)" = Darwin ]; then open "$target"
+    elif command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then xdg-open "$target" >/dev/null 2>&1
+    else echo "Open $target in your browser"; fi
     ;;
   logs)
     [ -f "$LOG_FILE" ] || { echo "No log yet at $LOG_FILE"; exit 0; }
@@ -142,6 +148,25 @@ case "$cmd" in
     ;;
   uninstall)
     exec bash "$PREFIX/bin/install.sh" --uninstall --prefix "$PREFIX"
+    ;;
+  password)
+    if [ -z "${CURRENTS_PUBLIC_ORIGIN:-}" ]; then
+      echo "This desk only answers this computer, so it has no password. To use it from other computers, reinstall with: install.sh --server https://your.address"
+      exit 1
+    fi
+    if [ "${2:-}" = "--random" ]; then
+      new="$(CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
+      echo "New sign-in password: $new"
+    else
+      [ -r /dev/tty ] || { echo "Run this in a terminal, or use: currents-desk password --random" >&2; exit 1; }
+      printf 'New password (at least 12 characters): ' >/dev/tty; IFS= read -rs first </dev/tty; echo >/dev/tty
+      printf 'The same again: ' >/dev/tty; IFS= read -rs second </dev/tty; echo >/dev/tty
+      [ "$first" = "$second" ] || { echo "Those did not match. Nothing changed." >&2; exit 1; }
+      printf '%s' "$first" | CURRENTS_DATA="$CURRENTS_DATA" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" || exit 1
+      echo "Password changed."
+    fi
+    do_stop >/dev/null; do_start >/dev/null || true
+    echo "Everyone was signed out; sign in again with the new password."
     ;;
   version) cat "$APP/VERSION" 2>/dev/null || echo unknown ;;
   -h|--help|help) sed -n '2,17p' "$self" | sed 's/^# \{0,1\}//' ;;

@@ -8,9 +8,8 @@
  * the routes but not the behaviour.
  *
  * Implemented here: URL parsing, Host checks, cross-site and cross-origin
- * refusals, the health short-circuit, and the 404 tail. Not implemented in this
- * slice: static assets, the login page, sessions, CSRF and exit-only mode. They
- * refuse to run rather than pretending, see `unsupportedGates`.
+ * refusals, the health short-circuit, and the 404 tail. Sign-in and sessions
+ * for server mode run right after these gates (`auth.ts`).
  */
 
 import type { Config } from "../env.ts";
@@ -20,8 +19,9 @@ export interface RequestContext {
   readonly url: URL;
   readonly method: string;
   /** The raw request body, already read. Empty for GET and HEAD. */
-  /** Text for every route; bytes only for the static assets (fonts). */
-  readonly body: string | Uint8Array;
+  readonly body: string;
+  /** The address the request came from, for sign-in attempt limits. */
+  readonly remote?: string;
 }
 
 export interface Response {
@@ -71,14 +71,11 @@ function hostnameOf(value: string): string {
 }
 
 /**
- * The gates that need a session, a cookie jar or a login page. This build does
- * not have them yet, and it must not answer as if it did: public mode is
- * refused at boot with a sentence that names the missing piece.
+ * Kept for the boot sequence: anything about the configuration that the gates
+ * cannot serve. Public (server) mode is served now: sign-in, sessions and the
+ * Host check are in `auth.ts` and the gates below.
  */
-export function unsupportedGates(config: Config): string | null {
-  if (config.mode === "public") {
-    return "public mode needs sessions, CSRF and the login page, which this build does not have yet; run without CURRENTS_LOGIN_PASSWORD and without CURRENTS_PUBLIC_ORIGIN";
-  }
+export function unsupportedGates(_config: Config): string | null {
   return null;
 }
 
@@ -115,14 +112,14 @@ export function parseTarget(request: Request): URL | null {
   }
 }
 
-export function runGates(request: Request, config: Config, body = ""): GateResult {
+export function runGates(request: Request, config: Config, body = "", remote = ""): GateResult {
   const url = parseTarget(request);
   if (!url) {
     return { kind: "answer", response: text(400, "malformed request target") };
   }
 
   const method = request.method.toUpperCase();
-  const ctx: RequestContext = { request, url, method, body };
+  const ctx: RequestContext = { request, url, method, body, remote };
 
   // Gate 2: a loopback-only install answers loopback names only.
   if (config.mode === "loopback") {
@@ -132,7 +129,16 @@ export function runGates(request: Request, config: Config, body = ""): GateResul
     }
   }
 
-  // Gate 3 is public mode only, which this build refuses at boot.
+  // Gate 3: a server install answers only at the address it was given, so a
+  // DNS-rebinding page or a stray name for the same machine gets nothing.
+  // Health is the exception: the installer, `currents-desk status` and container
+  // health checks ask on 127.0.0.1, and it says only "ok" and the version.
+  const healthRead = url.pathname === "/api/health" && (method === "GET" || method === "HEAD");
+  if (config.mode === "public" && config.publicOrigin && !healthRead) {
+    if (hostOf(url, request).toLowerCase() !== config.publicOrigin.host.toLowerCase()) {
+      return { kind: "answer", response: text(421, `this desk answers only at ${config.publicOrigin.origin}`) };
+    }
+  }
 
   // Gate 4: a browser telling us the request came from another site, or from
   // another port on this machine (same-site), is believed and refused. Only

@@ -1,0 +1,38 @@
+# Currents Desk on a server, with free automatic HTTPS from Caddy.
+#
+#   1. Point a domain name (for example desk.example.com) at this server.
+#   2. echo "DOMAIN=desk.example.com" > .env
+#   3. docker compose up -d
+#   4. docker compose logs desk | grep password     (the first sign-in password)
+#   5. Open https://desk.example.com
+#
+# Ports 80 and 443 must be free and open: Caddy uses them to get and renew the
+# certificate. The desk itself is never published on a port; only Caddy talks to it.
+services:
+  desk:
+    build: .
+    restart: unless-stopped
+    environment:
+      CURRENTS_PUBLIC_ORIGIN: https://${DOMAIN:?Set DOMAIN in .env, for example DOMAIN=desk.example.com}
+    volumes:
+      - desk-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [desk]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    command: caddy reverse-proxy --from ${DOMAIN} --to desk:8790
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  desk-data:
+  caddy-data:
+  caddy-config:

@@ -20,6 +20,16 @@ Everything a user would notice, newest first. Versions follow
 - Prebuilt releases for Linux (x64, arm64), macOS (Intel, Apple silicon) and
   Windows (x64), with a SHA-256 list and signed build provenance.
 
+### Run it on a server
+- Server mode: the desk can run on a server and be opened from any browser.
+  It asks for a password (stored only as a hash), keeps sessions in secure
+  cookies, locks an address out after five wrong passwords, and signs every
+  other device out when the password changes.
+- `install.sh --server https://your.address` sets it up on Linux, starts it at
+  boot, and prints a first password once. `currents-desk password` changes it.
+- Docker: `docker compose up -d` with your domain in `.env` runs the desk behind
+  Caddy with free automatic HTTPS.
+
 ### Privacy and security
 - The brand fonts are now served by the desk itself, so the page loads nothing
   from outside your computer, and the Content-Security-Policy allows only the

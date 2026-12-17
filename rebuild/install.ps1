@@ -14,6 +14,9 @@
     ./install.ps1 -NoOpen            do not open the browser at the end
     ./install.ps1 -Version 1.0.0     install that release instead of the latest
     ./install.ps1 -Uninstall         stop it and remove the program; your data is kept
+    ./install.ps1 -Server https://desk.example.com
+                                     run it as a server desk with a password, behind your
+                                     HTTPS proxy; prints a first sign-in password once
 
   What it does, in order:
     1. Finds Node 22.13 or newer. If there is none, it downloads Node 22 from
@@ -36,7 +39,9 @@ param(
   [switch]$NoOpen,
   [switch]$Uninstall,
   [switch]$Download,
-  [string]$Version = ""
+  [string]$Version = "",
+  [string]$Server = "",
+  [switch]$InsecureHttp
 )
 
 $ErrorActionPreference = "Stop"
@@ -77,6 +82,13 @@ function Read-DeskEnv {
 }
 
 $previous = Read-DeskEnv
+if (-not $Server -and $previous.CURRENTS_PUBLIC_ORIGIN) { $Server = $previous.CURRENTS_PUBLIC_ORIGIN }
+if (-not $InsecureHttp -and $previous.CURRENTS_ALLOW_INSECURE_HTTP -eq "1") { $InsecureHttp = $true }
+$Server = $Server.TrimEnd('/')
+if ($Server -and $Server -notmatch '^https://' -and -not ($Server -match '^http://' -and $InsecureHttp)) {
+  Write-Host "[install] -Server needs the full https:// address people will open (or -InsecureHttp on a private network)." -ForegroundColor Red
+  if ($Piped) { return } else { exit 1 }
+}
 if ($Port -eq 0) { $Port = if ($previous.PORT -match '^\d+$') { [int]$previous.PORT } else { 8790 } }
 
 function Get-File($url, $path) {
@@ -182,6 +194,8 @@ if ($Download -or $Piped -or -not (Test-Path (Join-Path $Here "server/src/server
     $forward = @{ Prefix = $Prefix; Port = $Port; BindHost = $BindHost }
     if ($NoTask) { $forward.NoTask = $true }
     if ($NoOpen) { $forward.NoOpen = $true }
+    if ($Server) { $forward.Server = $Server }
+    if ($InsecureHttp) { $forward.InsecureHttp = $true }
     & $inner @forward
   } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -316,6 +330,16 @@ $kind = if ($NoTask) { "none" } else { "task" }
   "SERVICE=$kind",
   "REPO=$Repo"
 ) | Set-Content -Path $EnvFile -Encoding ascii
+$firstPassword = $null
+if ($Server) {
+  Add-Content -Path $EnvFile -Value "CURRENTS_PUBLIC_ORIGIN=$Server" -Encoding ascii
+  if ($InsecureHttp) { Add-Content -Path $EnvFile -Value "CURRENTS_ALLOW_INSECURE_HTTP=1" -Encoding ascii }
+  if (-not (Test-Path (Join-Path $Data "login.hash"))) {
+    $env:CURRENTS_DATA = $newData
+    $firstPassword = & $NodeBin @($NodeFlags -split ' ') (Join-Path $App "server\src\set-password.ts") --random
+    Remove-Item Env:CURRENTS_DATA
+  }
+}
 
 # 6. Start at logon, hidden --------------------------------------------------
 $deskPs1 = Join-Path $Bin "currents-desk.ps1"
@@ -359,7 +383,11 @@ if (Test-Health) {
 
 Write-Host ""
 Write-Host "Done. $DisplayName is running at $url"
+if ($Server) {
+  Write-Host "People open it at $Server and sign in with its password."
+  if ($firstPassword) { Write-Host "  Sign-in password: $firstPassword  (shown only this once; change it with: currents-desk password)" }
+}
 Write-Host ""
 Write-Host "  Your settings and encrypted keys live in $Data"
 Write-Host "  currents-desk status | stop | start | open | logs | update | backup | uninstall"
-if (-not $NoOpen) { Start-Process $url -ErrorAction SilentlyContinue }
+if (-not $NoOpen -and -not $Server) { Start-Process $url -ErrorAction SilentlyContinue }
