@@ -15,7 +15,7 @@ const configPath = "/api/config?ctx=env%3Afutures";
 
 test("a failed config save leaves running and persisted settings intact through retry", { timeout: 30_000 }, async (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-config-persistence-")));
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   let stop = async () => {};
   t.after(async () => {
     await stop();
@@ -31,9 +31,9 @@ test("a failed config save leaves running and persisted settings intact through 
     `], {
       cwd: serverDir,
       env: {
-        HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile,
-        CURRENTS_ACCOUNTS: join(root, "no-accounts.json"),
-        CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
+        HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile,
+        TRELLIS_ACCOUNTS: join(root, "no-accounts.json"),
+        TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",
         ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, "http://127.0.0.1:1"])),
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],

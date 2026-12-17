@@ -1,6 +1,6 @@
-# Currents Desk: control plane
+# Trellis: control plane
 
-The HTTP server behind Currents Desk: the API, the gate chain, the state
+The HTTP server behind Trellis: the API, the gate chain, the state
 document, the catalogues, the order adapters and the bot loop. It has no
 dependencies outside Node itself.
 
@@ -45,9 +45,9 @@ forward.
 | `GET /api/state` | done: 128-key document, both refusals, live scope keys |
 | `PATCH /api/config` | the pipeline, merge rules and the two credential refusals; the per-field validators are still a work list |
 | `GET /api/pnl/trades` | done for the empty-store case, nulls not zeros |
-| The key store | done: `CURRENTS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
+| The key store | done: `TRELLIS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
 | `POST /api/terminal/order/plan` and `/api/terminal/order` | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are tested end to end against a fake exchange |
-| The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `CURRENTS_TICK_MS`; the signal source is a seam, because this slice has no feed |
+| The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `TRELLIS_TICK_MS`; the signal source is a seam, because this slice has no feed |
 | The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
 | Static assets, login page, sessions, server mode | done: `GET /assets/…`, `GET /login`, password sign-in and sessions in `http/auth.ts` |
 
@@ -71,13 +71,13 @@ bot trades money it was never told to trade.
 It is off unless asked for:
 
 ```powershell
-$env:CURRENTS_TICK_MS = "1000"      # one tick per second, per context with a bot1 slot
+$env:TRELLIS_TICK_MS = "1000"      # one tick per second, per context with a bot1 slot
 node --experimental-strip-types src/server.ts
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CURRENTS_TICK_MS` | unset (off) | milliseconds between ticks; unset means the server runs no bot at all |
+| `TRELLIS_TICK_MS` | unset (off) | milliseconds between ticks; unset means the server runs no bot at all |
 
 Default off is deliberate: a server that places orders on its own should only do
 so when asked. The loop calls the same engine client and the same execution
@@ -101,7 +101,7 @@ arriving twice.
   there is no market-data feed in this slice, and a limit ticket is priced from
   its own price;
 - the market feed behind a tick: the print ring, the band cache and the marks are
-  a snapshot this slice cannot yet fill, so `CURRENTS_TICK_MS` runs a loop over empty
+  a snapshot this slice cannot yet fill, so `TRELLIS_TICK_MS` runs a loop over empty
   facts until that reader exists;
 - the percentile table, so `liqSizeThreshold` is always null and a
   percentile-sized entry is refused by the core rather than floored by a table

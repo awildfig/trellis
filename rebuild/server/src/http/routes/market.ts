@@ -284,8 +284,8 @@ export async function positionModeRead(rc: RequestContext, { settings, execution
   if (result?.kind === "binance") {
     const { mode, changed } = result;
     const refusal = mode === "hedge" ? null : mode === "one-way"
-      ? "Binance is in One-Way Mode. Currents Desk requires Hedge Mode before sending orders."
-      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Currents Desk can send orders.";
+      ? "Binance is in One-Way Mode. Trellis requires Hedge Mode before sending orders."
+      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Trellis can send orders.";
     return json(200, {
       ok: true, ctx, venue: "Binance", supported: true, mode, changed, refusal,
       note: "Changing the position mode is refused by the venue while any position or pending order is open, and it applies to every USDT-M pair on the account.",
@@ -480,7 +480,7 @@ export function state(
       ctx: raw,
     });
   }
-  // The feed is opt-in (`CURRENTS_LIQ_FEED=1`). Asking here is what starts it, and the
+  // The feed is opt-in (`TRELLIS_LIQ_FEED=1`). Asking here is what starts it, and the
   // facts are handed to the document the same way the universe's are, so the
   // document stays a pure function of its arguments.
   ensureLiqFeed();

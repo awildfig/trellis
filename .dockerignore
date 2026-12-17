@@ -5,5 +5,5 @@ docs
 **/node_modules
 **/data
 **/*.log
-rebuild/engine/currents-engine
-rebuild/engine/currents-engine.exe
+rebuild/engine/trellis-engine
+rebuild/engine/trellis-engine.exe

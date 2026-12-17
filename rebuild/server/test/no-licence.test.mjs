@@ -1,5 +1,5 @@
 /**
- * Currents Desk is free and open source: no route asks for a licence, no
+ * Trellis is free and open source: no route asks for a licence, no
  * answer mentions one, and nothing is held in "exit-only" mode.
  *
  * Run from `rebuild/server`:
@@ -15,9 +15,9 @@ import { routes as accountRoutes } from "../src/http/routes/accounts-auth.ts";
 import { routes as allRoutes } from "../src/http/dispatch.ts";
 import { seedSettings } from "../src/state/store.ts";
 
-const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-no-licence-")));
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-no-licence-")));
 const config = {
-  dataFile: join(dir, "desk.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
+  dataFile: join(dir, "trellis.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
   mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false, gridCreateEnabled: false,
 };
 const deps = { settings: seedSettings(), config };

@@ -45,13 +45,13 @@ async function waitForHealth(base, child) {
 }
 
 (async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "currents-smoke-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "trellis-smoke-"));
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const serverDir = join(__dirname, "..", "..", "server");
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir,
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", CURRENTS_DATA: join(dataDir, "desk.json") },
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", TRELLIS_DATA: join(dataDir, "trellis.json") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";

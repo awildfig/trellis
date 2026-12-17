@@ -101,4 +101,4 @@ jobs:
         run: |
           notes="$(awk -v v="## $VERSION" '$0 ~ "^## " { p = index($0, v) == 1; next } p' CHANGELOG.md)"
           [ -n "$notes" ] || notes="See CHANGELOG.md."
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Currents Desk $VERSION" --notes "$notes"
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Trellis $VERSION" --notes "$notes"

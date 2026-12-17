@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<title>Currents Desk</title>
+<title>Trellis</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDdXJyZW50cyBtYXJrIj4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzEzMjAyQSIvPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKC00IDY0IDY0KSI+CiAgICA8cGF0aAogICAgICBkPSJNMjUgNDdINDBMNTEgMzlINjVMNzggNDlIMTAzIgogICAgICBzdHJva2U9IiNGRkY5RUMiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjEgNjRIMzhMNTAgNTZINjRMNzggNjZIMTA3IgogICAgICBzdHJva2U9IiM3MkJERTgiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgICA8cGF0aAogICAgICBkPSJNMjUgODFINDNMNTMgNzNINjhMODIgODNIMTAzIgogICAgICBzdHJva2U9IiNEQ0E3MzkiCiAgICAgIHN0cm9rZS13aWR0aD0iOCIKICAgICAgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIKICAgICAgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K">
 <link href="/assets/fonts/fonts.css" rel="stylesheet">
 <style>
@@ -546,7 +546,7 @@ ol.firststeps li.done span{color:var(--muted)}
   <div class="main">
     <header class="top">
       <div class="topbar-row">
-        <a class="brand" href="#/dashboard" aria-label="Currents Desk Dashboard">
+        <a class="brand" href="#/dashboard" aria-label="Trellis Dashboard">
           <span class="mark" aria-hidden="true">
             <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Currents mark">
               <circle cx="64" cy="64" r="60" fill="#13202A"/>
@@ -575,7 +575,7 @@ ol.firststeps li.done span{color:var(--muted)}
               </g>
             </svg>
           </span>
-          <span class="brandtext"><b>Currents</b><small>Desk</small></span>
+          <span class="brandtext"><b>Trellis</b><small>by Currents</small></span>
         </a>
         <div class="facts" id="facts"></div>
         <button class="btn quiet sm topreload" id="reloadBtn" type="button">Reload</button>
@@ -586,7 +586,7 @@ ol.firststeps li.done span{color:var(--muted)}
     <footer class="foot" id="foot"></footer>
   </div>
 </div>
-<noscript><p class="noscript-note">Currents Desk needs JavaScript turned on in this browser to show anything.</p></noscript>
+<noscript><p class="noscript-note">Trellis needs JavaScript turned on in this browser to show anything.</p></noscript>
 
 <script type="module" id="core">
 "use strict";
@@ -1737,7 +1737,7 @@ function renderChrome() {
     addFact("The desk did not load", "warn", plain(state.message));
   }
 
-  // Currents Desk is free and open source: there is no licence banner.
+  // Trellis is free and open source: there is no licence banner.
 }
 
 function renderFoot() {
@@ -1747,7 +1747,7 @@ function renderFoot() {
   const session = gateway.session;
   const version = health && health.ok && health.data ? health.data.version : null;
   const parts = [
-    version ? `Currents Desk ${version}` : "Currents Desk",
+    version ? `Trellis ${version}` : "Trellis",
     health && health.ok && health.data ? "Server answering" : "Server not answering",
     session && session.ok && session.data
       ? (session.data.localOnly ? "This computer only, no sign-in" : (session.data.authed ? "Signed in" : "Signed out"))
@@ -1803,7 +1803,7 @@ async function route() {
   const item = currentScreen(parts);
   const view = document.getElementById("view");
   setActiveNav(item.navId || item.id);
-  document.title = `${item.title} | Currents Desk`;
+  document.title = `${item.title} | Trellis`;
   // Read again of the screen already showing: remember what it said, so changes can be cued.
   const again = view.dataset.shown === location.hash && !view.querySelector(":scope > .load");
   const before = again ? snapshotView(view) : null;
@@ -4379,7 +4379,7 @@ screen({
           ),
           notifyLog.node,
         ),
-        card({ title: "Updates", sub: "Currents Desk is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
+        card({ title: "Updates", sub: "Trellis is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
           kv([
             ["This version", channel.ok && channel.data ? channel.data.version : null],
             ["Sign-in", session.ok && session.data && session.data.localOnly ? "None needed, this computer only" : "Not read"],
@@ -4405,7 +4405,7 @@ screen({
               bundleLog.show(await api("/api/settings/import-bundle", { method: "POST", body: {} }), "Import", "imported.");
             }, { kind: "quiet", sm: true }),
             button("Import and replace everything", async () => {
-              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "currents-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import and replace", "imported. Your old settings were replaced.");
+              bundleLog.show(await api("/api/settings/import-bundle?replace=1", { method: "POST", body: { bundle: { kind: "trellis-settings", schemaVersion: 2, app: "0.0.1" } } }), "Import and replace", "imported. Your old settings were replaced.");
             }, { kind: "quiet", sm: true }),
           ),
           bundleLog.node,
@@ -4581,7 +4581,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Help" }),
-          h("p", { text: "Currents Desk is free and open source. Answers live here and on the project page, and problems you note here stay on this computer." })),
+          h("p", { text: "Trellis is free and open source. Answers live here and on the project page, and problems you note here stay on this computer." })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
@@ -4663,7 +4663,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Getting started" }),
-          h("p", { text: "Currents Desk is free and open source. Three steps stand between a fresh install and your first trade, and nothing trades until you switch a bot on yourself." })),
+          h("p", { text: "Trellis is free and open source. Three steps stand between a fresh install and your first trade, and nothing trades until you switch a bot on yourself." })),
         h("div.spacer"),
         h("a.btn.ghost.sm", { href: "#/dashboard", text: "Go to the dashboard" }),
       ),

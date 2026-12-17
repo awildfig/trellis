@@ -15,7 +15,7 @@
  * position that has since closed.
  *
  * The data directory is resolved from the configured data file, so
- * `CURRENTS_DATA=/srv/currents-desk/data/desk.json` puts both marker files beside it.
+ * `TRELLIS_DATA=/srv/trellis/data/trellis.json` puts both marker files beside it.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
