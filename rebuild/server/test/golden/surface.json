@@ -6388,6 +6388,19 @@
    ]
   }
  },
+ "GET /api/bots/safety": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "checkedAt": "<volatile>",
+   "failed": [],
+   "halted": false,
+   "haltedAt": "<volatile>",
+   "ok": true,
+   "openTrades": [],
+   "unmanaged": []
+  }
+ },
  "GET /api/bots/command-webhook": {
   "status": 404,
   "type": "application/json",
@@ -7647,6 +7660,34 @@
   "body": {
    "error": "Choose an account and market first.",
    "ok": false
+  }
+ },
+ "POST /api/bots/stop-all": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "checkedAt": "<volatile>",
+   "closing": 0,
+   "failed": [],
+   "halted": true,
+   "haltedAt": "<volatile>",
+   "notClosed": 0,
+   "ok": true,
+   "openTrades": [],
+   "unmanaged": []
+  }
+ },
+ "POST /api/bots/resume": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "checkedAt": "<volatile>",
+   "failed": [],
+   "halted": false,
+   "haltedAt": "<volatile>",
+   "ok": true,
+   "openTrades": [],
+   "unmanaged": []
   }
  },
  "POST /api/bots/command-webhook": {

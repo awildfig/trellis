@@ -2116,7 +2116,7 @@ screen({
     const averaging = await api(`/api/bots/averaging?ctx=${encodeURIComponent(d.ctx)}&results=0`);
     if (averaging.ok && averaging.data) {
       for (const bot of averaging.data.bots) {
-        bots.push({ id: bot.id, name: bot.name, type: "averaging", created: true, enabled: bot.enabled, running: false /* no averaging runtime yet */, state: bot.state, side: { label: bot.settings.side } });
+        bots.push({ id: bot.id, name: bot.name, type: "averaging", created: true, enabled: bot.enabled, running: bot.state === "running", state: bot.state, side: { label: bot.settings.side } });
       }
     }
     const outcome = log();
@@ -2205,6 +2205,45 @@ screen({
         empty: { title: "No open deals.", sub: "A deal shows here as soon as a bot's entry fills." },
       }));
 
+    // The emergency stop for every bot, and positions on the exchange no bot owns.
+    const safety = await api("/api/bots/safety");
+    const safe = safety.ok && safety.data ? safety.data : null;
+    const safetyLog = log();
+    const stopAll = button("Stop all bots", async () => {
+      // Read the open trades now, not from when the screen was drawn.
+      const fresh = await api("/api/bots/safety");
+      const open = fresh.ok && fresh.data ? fresh.data.openTrades.length : (safe ? safe.openTrades.length : 0);
+      const close = open > 0 && confirm(`Stop all bots now. Also close the ${open} open bot ${open === 1 ? "trade" : "trades"} at the market price?\n\nOK closes them. Cancel stops the bots but leaves the open ${open === 1 ? "trade" : "trades"} with ${open === 1 ? "its" : "their"} stop and target on the exchange.`);
+      const res = await api("/api/bots/stop-all", { method: "POST", body: { close } });
+      const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
+      safetyLog.show(res, "Stop all bots", close
+        ? (left ? `no bot opens a new trade. ${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "no bot opens a new trade, and every open bot trade is being closed.")
+        : "no bot opens a new trade. Open trades keep their stop and target.");
+      if (res.ok) setTimeout(() => W.route(), 400);
+    }, { kind: "danger", sm: true });
+    // Once stopped, open trades can still be closed without resuming.
+    const closeAll = button("Close bot trades", async () => {
+      if (!confirm("Close every open bot trade at the market price? The bots stay stopped.")) return;
+      const res = await api("/api/bots/stop-all", { method: "POST", body: { close: true } });
+      const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
+      safetyLog.show(res, "Close bot trades", left ? `${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "every open bot trade is being closed.");
+      if (res.ok) setTimeout(() => W.route(), 400);
+    }, { kind: "danger", sm: true });
+    const resume = button("Resume bots", async () => {
+      const res = await api("/api/bots/resume", { method: "POST", body: {} });
+      safetyLog.show(res, "Resume bots", "each bot goes back to what it was doing.");
+      if (res.ok) setTimeout(() => W.route(), 400);
+    }, { kind: "ghost", sm: true });
+    const strayRows = safe ? safe.unmanaged : [];
+    const safetyStrip = safe && (safe.halted || strayRows.length || safe.failed.length) ? card({ title: safe.halted ? "All bots are stopped" : "Check your exchange account", focal: safe.halted },
+      safe.halted ? h("p.okline", null, badge("Stopped", "bad"),
+        h("span", { text: `No bot opens a new trade until you resume. ${safe.openTrades.length ? `${safe.openTrades.length} open bot ${safe.openTrades.length === 1 ? "trade is" : "trades are"} still looked after.` : "No bot trade is open."}` })) : null,
+      strayRows.length ? h("p.okline", null, badge("Not a bot's", "warn"),
+        h("span", { text: `Open on the exchange with no bot behind ${strayRows.length === 1 ? "it" : "them"}: ${strayRows.map((row) => `${row.symbol} ${row.side} ${row.size} on ${row.account}`).join(", ")}. Trellis leaves ${strayRows.length === 1 ? "it" : "them"} alone.` })) : null,
+      safe.failed.length ? h("p.okline", null, badge("Not checked", "mute"),
+        h("span", { text: `Could not read ${safe.failed.map((row) => row.account).join(", ")} on the last check. Trying again every half minute.` })) : null,
+      safetyLog.node) : safetyLog.node;
+
     const orderLog = log();
     const orderBox = h("details.quietbox", null,
       h("summary", { text: "Change the order bots appear in" }),
@@ -2220,8 +2259,11 @@ screen({
           h("h1", { text: "My bots" }),
           h("p", { text: `Your bots on ${W.market()}, with what each has made.` })),
         h("div.spacer"),
+        safe && safe.halted && safe.openTrades.length ? closeAll : null,
+        safe ? (safe.halted ? resume : stopAll) : null,
         h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
+      safetyStrip,
       summary,
       ledger,
       h("div.cols", null, latest, openCard),

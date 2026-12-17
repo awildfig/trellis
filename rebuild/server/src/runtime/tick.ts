@@ -29,6 +29,7 @@
  * means.
  */
 
+import { botsHalted } from "./bot-safety.ts";
 import { EngineTransportError, type EngineClient } from "../engine/index.ts";
 import { ExecutionService, ExecutionRefusal, PositionEntryUnbooked, mintClientId } from "../execution/service.ts";
 import type { PositionEntryReceipt, PositionEntryResult } from "../execution/position-entry.ts";
@@ -553,7 +554,7 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
     // Keep the turnover observed for this decision across the later policy checks.
     const turnover = volume24h[symbol];
     // Gate A: Node, before the core is asked.
-    const refusedA = gateA({ entry, symbol, side, paused: snapshot.paused === true, turnover });
+    const refusedA = gateA({ entry, symbol, side, paused: snapshot.paused === true || botsHalted(deps.settings), turnover });
     if (refusedA) {
       attempts.push({ symbol, side, stage: "gate-a", reason: refusedA });
       continue;
@@ -621,7 +622,7 @@ export async function runTick(deps: TickDeps, snapshot: TickSnapshot): Promise<T
       symbol,
       side: enteredSide,
       fresh,
-      paused: snapshot.paused === true,
+      paused: snapshot.paused === true || botsHalted(deps.settings),
       turnover,
     }, policy, isBot1 ? deps.hasScheduledSlot : undefined);
     if (refusedC) {
