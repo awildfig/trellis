@@ -43,7 +43,18 @@ Currents Desk runs bots, a manual order terminal and market screens for perpetua
 
 One command. It needs no administrator rights and nothing installed first: if your computer has no Node 22, the installer downloads it into the install folder only. It checks every download against the published SHA-256 list, starts the desk, and opens it in your browser at `http://127.0.0.1:8790`. From then on it starts by itself when you log in.
 
-**macOS and Linux**, in Terminal:
+**Download and double-click.** From the [latest release](https://github.com/awildfig/trellis/releases/latest):
+
+| Computer | File | Then |
+| --- | --- | --- |
+| Mac with Apple silicon (M1 and later) | `CurrentsDesk-macos-arm64.dmg` | Drag Currents Desk to Applications and open it |
+| Mac with Intel | `CurrentsDesk-macos-x64.dmg` | The same |
+| Windows | `CurrentsDesk-Setup-windows-x64.exe` | Run it; no administrator rights needed |
+| Ubuntu, Debian, Mint | `currents-desk_<version>_amd64.deb` (`arm64` for ARM) | Open it to install, then open Currents Desk from the app menu |
+
+The installers are not signed by Apple or Microsoft yet, so the first time your computer warns that it cannot verify the developer. On a Mac, open System Settings, then Privacy & Security, scroll down and click **Open Anyway**. On Windows, click **More info**, then **Run anyway**. Either way the desk sets itself up in about a minute, opens in your browser, and then starts by itself when you log in.
+
+**Or one line in a terminal**, which does the same without the warning. On macOS and Linux, in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash
@@ -55,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/insta
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.ps1 | iex"
 ```
 
-Or download the archive for your computer from [Releases](https://github.com/awildfig/trellis/releases/latest), unpack it, and run `./install.sh` (macOS, Linux) or double-click `install.cmd` (Windows).
+Or download the plain archive for your computer from [Releases](https://github.com/awildfig/trellis/releases/latest), unpack it, and run `./install.sh` (macOS, Linux) or double-click `install.cmd` (Windows).
 
 Afterwards, the `currents-desk` command looks after it:
 

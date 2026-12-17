@@ -6,6 +6,9 @@ Everything a user would notice, newest first. Versions follow
 ## Unreleased
 
 ### Install and update
+- Double-click installers: a `.dmg` for Mac (Apple silicon and Intel), a setup
+  `.exe` for Windows and a `.deb` for Ubuntu and Debian. Not code-signed yet, so
+  the first open shows the system's "unverified developer" warning.
 - One-line install on macOS, Linux and Windows. No administrator rights, no Go
   and no settings to type: if Node 22 is missing the installer downloads it into
   the install folder, and every download is checked against its SHA-256.

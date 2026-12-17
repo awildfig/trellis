@@ -108,6 +108,14 @@ seals your exchange keys on disk; keep it with the data, because keys saved
 under one secret cannot be opened with another. An earlier `data/state.json`
 is renamed to `data/desk.json`.
 
+The double-click installers in `rebuild/packaging/` wrap the same files and the
+same `install.sh`/`install.ps1`: the Mac app and the Linux menu entry run
+`packaging/launcher.sh`, which sets the desk up for whoever opens it (and again
+when a newer package is installed) and then opens it; the Windows setup
+(Inno Setup, per user) runs `install.ps1` and adds Start menu shortcuts and an
+entry in Settings > Apps. To sign them later, set `MAC_SIGN_IDENTITY` for
+`packaging/mac/build-app.sh` and pass `/DSignTool=…` to the Inno Setup compiler.
+
 Releases are built by `rebuild/release.sh` (every system and processor from one
 Linux machine, since the engine is pure Go) and published by
 `.github/workflows/release.yml` when a `v*` tag is pushed, as a draft that a
