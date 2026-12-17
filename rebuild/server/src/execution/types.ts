@@ -228,6 +228,7 @@ export interface CredentialCheck {
 export interface OpenOrder {
   readonly symbol: string;
   readonly orderId: string;
+  /** As the exchange holds it (BloFin drops the hyphens; Bitunix stops have none). */
   readonly clientId: string;
   readonly side: Side;
   readonly positionSide: PositionSide | null;

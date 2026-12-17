@@ -34,7 +34,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit } from "./classify.ts";
-import { nearestLot, plainDecimal } from "./format.ts";
+import { gridAssert, nearestLot, plainDecimal } from "./format.ts";
 import {
   type AccountUsage,
   type ClientIdLookup,
@@ -45,6 +45,15 @@ import {
   type PlacedOrder,
   type Position,
   type PositionSide,
+  type AccountPositionMode,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
+  type VenueProtection,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -62,6 +71,24 @@ export interface BlofinOptions {
 export class BlofinVenue implements VenueAdapter {
   readonly venue = "blofin" as const;
   readonly label = "BloFin";
+  readonly protectionStyle = "order" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
+  private readonly demo: boolean;
+  private hedgeConfirmed = false;
+  /** BloFin's margin mode is one setting for the whole account. */
+  private accountMarginMode: "cross" | "isolated" | null = null;
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -80,6 +107,7 @@ export class BlofinVenue implements VenueAdapter {
     this.apiKey = apiKey;
     this.apiSecret = apiSecret;
     this.passphrase = passphrase;
+    this.demo = options.demo === true;
     this.transport = new Transport({
       venue: "blofin",
       baseUrl:
@@ -281,9 +309,25 @@ export class BlofinVenue implements VenueAdapter {
       throw new VenueRefusal(`blofin ${request.symbol}: coin-M orders must be contract-sized`);
     }
     const size = this.toContracts(request.symbol, request.contracts ?? request.qty);
+    let marginMode: "cross" | "isolated";
+    try {
+      // The order ticket rounds to whole lots and shows it; a size that still
+      // is not whole lots here is refused rather than silently changed.
+      if (request.contracts === undefined && market !== "inverse") {
+        const exact = request.qty / this.contractValue(request.symbol);
+        if (Math.abs(exact - size) > Math.max(1e-9, size * 1e-9)) {
+          throw new VenueRefusal(`quantity ${request.qty} is not a whole number of ${request.symbol} lots; the nearest is ${plainDecimal(this.baseOf(request.symbol, size))}`);
+        }
+      }
+      await this.ensureHedgeMode();
+      marginMode = await this.marginMode();
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw VenueSubmitError.beforeOrderDispatch(`blofin: pre-submit refused — ${(error as Error).message}`, error);
+    }
     const body: Record<string, unknown> = {
       instId: BlofinVenue.toInst(request.symbol),
-      marginMode: "cross",
+      marginMode,
       side: request.side,
       positionSide: request.positionSide,
       orderType: request.postOnly ? "post_only" : request.type,
@@ -443,6 +487,203 @@ export class BlofinVenue implements VenueAdapter {
     const orderId = firstOf(row, ["orderId", "ordId"]);
     if (!orderId) throw new VenueOrderUnreadable(`blofin: clientOrderId ${lookupId} lookup omitted orderId`);
     return { orderId, state: this.parseOrder(symbol, row) };
+  }
+
+  /* ------------------------------------------------------ account setup */
+
+  private static first(data: unknown): Record<string, unknown> {
+    const row = Array.isArray(data) ? data[0] : data;
+    return (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+  }
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    const mode = asText(BlofinVenue.first(await this.call("GET", "/api/v1/account/position-mode")).positionMode);
+    return mode === "long_short_mode" ? "hedge" : mode === "net_mode" ? "one-way" : "unknown";
+  }
+
+  private async ensureHedgeMode(): Promise<void> {
+    if (this.hedgeConfirmed) return;
+    const mode = await this.accountPositionMode();
+    if (mode !== "hedge") {
+      throw new VenueSubmitError("rejected", mode === "one-way"
+        ? "blofin: account is in one-way mode; hedge mode is required before any order is sent. Nothing was submitted."
+        : "blofin: account position mode is unreadable; nothing was submitted");
+    }
+    this.hedgeConfirmed = true;
+  }
+
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    if ((await this.accountPositionMode()) !== mode) {
+      await this.call("POST", "/api/v1/account/set-position-mode", {}, { positionMode: mode === "hedge" ? "long_short_mode" : "net_mode" });
+    }
+    this.hedgeConfirmed = false;
+    const now = await this.accountPositionMode();
+    if (now !== mode) throw new VenueOrderUnreadable(`blofin: position mode reads ${now} after asking for ${mode}`);
+  }
+
+  private async marginMode(): Promise<"cross" | "isolated"> {
+    if (this.accountMarginMode) return this.accountMarginMode;
+    const mode = asText(BlofinVenue.first(await this.call("GET", "/api/v1/account/margin-mode")).marginMode);
+    if (mode !== "cross" && mode !== "isolated") throw new Error("blofin: account margin mode is unreadable");
+    this.accountMarginMode = mode;
+    return mode;
+  }
+
+  /** BloFin sets margin mode for the whole account, not per pair. */
+  private async setMarginMode(_symbol: string, mode: MarginMode): Promise<void> {
+    this.accountMarginMode = null;
+    if ((await this.marginMode()) !== mode) {
+      await this.call("POST", "/api/v1/account/set-margin-mode", {}, { marginMode: mode });
+      this.accountMarginMode = null;
+    }
+    if ((await this.marginMode()) !== mode) throw new VenueOrderUnreadable(`blofin: margin mode did not change to ${mode}`);
+  }
+
+  /** Hedge-mode leverage is per leg, so both legs are set and read back. */
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    if (!Number.isInteger(leverage) || leverage < 1) throw new VenueRefusal(`blofin: leverage must be a whole number of 1 or more, not ${leverage}`);
+    const instId = BlofinVenue.toInst(symbol);
+    const marginMode = await this.marginMode();
+    const legs = (await this.accountPositionMode()) === "hedge" ? ["long", "short"] : ["net"];
+    for (const positionSide of legs) {
+      await this.call("POST", "/api/v1/account/set-leverage", {}, { instId, leverage: String(leverage), marginMode, positionSide });
+    }
+    const rows = await this.call("GET", "/api/v1/account/batch-leverage-info", { instId, marginMode });
+    const list = Array.isArray(rows) ? rows as Array<Record<string, unknown>> : [];
+    if (!legs.every((leg) => list.some((row) => asText(row.positionSide) === leg && Number(row.leverage) === leverage))) {
+      throw new VenueOrderUnreadable(`blofin: leverage on ${symbol} did not change to ${leverage}x`);
+    }
+  }
+
+  /**
+   * `GET /api/v1/user/query-apikey` says whether the key is read-only. It does
+   * not report a withdrawal permission, so that stays unknown (`null`).
+   */
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    await this.balances();
+    const row = BlofinVenue.first(await this.call("GET", "/api/v1/user/query-apikey"));
+    const readOnly = row.readOnly === undefined ? null : Number(row.readOnly) === 1;
+    const notes: string[] = [];
+    if (this.demo) notes.push("Practice key: it cannot move real money");
+    if (Array.isArray(row.ips) && row.ips.length) notes.push("Limited to listed IP addresses");
+    return { canRead: true, canTrade: readOnly === null ? null : !readOnly, canWithdraw: this.demo ? false : null, notes };
+  }
+
+  private static leg(value: unknown): PositionSide | null {
+    const text = asText(value).toLowerCase();
+    return text === "long" ? "long" : text === "short" ? "short" : null;
+  }
+
+  private async pendingStops(symbol?: string, extra: Record<string, string> = {}): Promise<Array<Record<string, unknown>>> {
+    const data = await this.call("GET", "/api/v1/trade/orders-tpsl-pending", { ...(symbol ? { instId: BlofinVenue.toInst(symbol) } : {}), ...extra });
+    if (data == null) return [];
+    if (!Array.isArray(data)) throw new Error("blofin: pending stop list is unreadable");
+    return data as Array<Record<string, unknown>>;
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    await this.ensureInstruments();
+    const data = await this.call("GET", "/api/v1/trade/orders-pending", symbol ? { instId: BlofinVenue.toInst(symbol) } : {});
+    if (data != null && !Array.isArray(data)) throw new Error("blofin: open orders response is unreadable");
+    const out: OpenOrder[] = ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const sym = BlofinVenue.fromInst(asText(row.instId));
+      return {
+        symbol: sym, orderId: asText(row.orderId), clientId: asText(row.clientOrderId),
+        side: asText(row.side) === "sell" ? "sell" as const : "buy" as const, positionSide: BlofinVenue.leg(row.positionSide),
+        type: asText(row.orderType), qty: this.baseOf(sym, firstNumber(row, ["size"], 0)), price: asNumber(row.price) || null,
+        triggerPrice: null, reduceOnly: asText(row.reduceOnly) === "true", conditional: false,
+      };
+    });
+    for (const row of await this.pendingStops(symbol)) {
+      out.push({
+        symbol: BlofinVenue.fromInst(asText(row.instId)), orderId: asText(row.tpslId), clientId: asText(row.clientOrderId),
+        side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BlofinVenue.leg(row.positionSide), type: "tpsl",
+        qty: 0, price: null, triggerPrice: asNumber(row.slTriggerPrice) || asNumber(row.tpTriggerPrice), reduceOnly: true, conditional: true,
+      });
+    }
+    return out;
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    const instId = BlofinVenue.toInst(symbol);
+    const open = await this.openOrders(symbol);
+    const plain = open.filter((row) => !row.conditional);
+    const stops = open.filter((row) => row.conditional);
+    if (plain.length) await this.call("POST", "/api/v1/trade/cancel-batch-orders", {}, plain.map((row) => ({ instId, orderId: row.orderId })));
+    if (stops.length) await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, stops.map((row) => ({ instId, tpslId: row.orderId })));
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`blofin: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  /* -------------------------------------------------------------- stops */
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let trigger: string;
+    let marginMode: string;
+    const clientOrderId = intent.clientId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 32);
+    try {
+      await this.ensureInstruments();
+      await this.ensureHedgeMode();
+      marginMode = await this.marginMode();
+      const rules = this.instrumentRows.find((row) => row.symbol === intent.symbol);
+      if (!rules) throw new VenueRefusal(`no trading rules for ${intent.symbol}`);
+      trigger = gridAssert(intent.triggerPrice, plainDecimal(rules.priceStep), "price", intent.symbol);
+      const live = (await this.positions()).find((p) => p.symbol === intent.symbol && p.side === intent.positionSide);
+      if (!live) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      if (Math.abs(live.size - intent.qty) > live.size * 1e-9) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
+      }
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`blofin: protection pre-submit refused — ${(error as Error).message}`, error);
+    }
+    const body: Record<string, unknown> = {
+      instId: BlofinVenue.toInst(intent.symbol), marginMode, positionSide: intent.positionSide,
+      side: intent.positionSide === "long" ? "sell" : "buy", size: "-1", reduceOnly: "true", clientOrderId,
+      ...(intent.kind === "stop-loss" ? { slTriggerPrice: trigger, slOrderPrice: "-1" } : { tpTriggerPrice: trigger, tpOrderPrice: "-1" }),
+    };
+    try {
+      const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, body, beforeSend));
+      if (row.code !== undefined && String(row.code) !== "0") {
+        throw new VenueSubmitError("rejected", `blofin: stop refused: ${asText(row.msg)} (${asText(row.code)})`);
+      }
+      const id = asText(row.tpslId);
+      if (!id) throw new VenueSubmitError("ambiguous", "blofin: stop acknowledgment omitted tpslId");
+      return id;
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw classifySubmit("blofin", error);
+    }
+  }
+
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    const clientOrderId = intent.clientId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 32);
+    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientOrderId) === clientOrderId);
+    let rows = mine(await this.pendingStops(intent.symbol));
+    let live = true;
+    if (!rows.length) {
+      const data = await this.call("GET", "/api/v1/trade/orders-tpsl-history", { instId: BlofinVenue.toInst(intent.symbol), limit: "100" });
+      rows = mine(Array.isArray(data) ? data as Array<Record<string, unknown>> : []);
+      live = false;
+    }
+    if (rows.length > 1) throw new VenueOrderUnreadable(`blofin: stop ${intent.clientId} appears twice`);
+    if (!rows.length) return null;
+    const row = rows[0];
+    const algoId = asText(row.tpslId);
+    if (!algoId || (expected && expected.algoId !== algoId) || BlofinVenue.leg(row.positionSide) !== intent.positionSide) {
+      throw new VenueOrderUnreadable("blofin: stop read contradicted the owned stop");
+    }
+    const state = asText(row.state).toLowerCase();
+    const status: OrderState["status"] = live || state === "live" ? "resting"
+      : state === "effective" || state === "filled" || state === "triggered" ? "filled"
+      : state === "canceled" || state === "cancelled" || state === "failed" ? "gone"
+      : (() => { throw new VenueOrderUnreadable(`blofin: stop state ${state || "<empty>"} is unreadable`); })();
+    return { algoId, state: { status, filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: status === "resting" };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(intent.symbol), tpslId: identity.algoId }]);
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`blofin: stop ${intent.clientId} is still live after cancel`);
   }
 
   /* ------------------------------------------------------------ account */

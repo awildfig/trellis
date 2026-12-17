@@ -13,7 +13,8 @@ import { test } from "node:test";
 import { SYMBOL } from "./ledger.mjs";
 
 let counter = 0;
-export const clientId = (kind = "cf") => `LQ0-${kind}-${Date.now().toString(36)}-${(++counter).toString(36).padStart(4, "0")}`;
+/** The desk's own client-id shape (`mintClientId`): `LQ<bot>-<kind>-<ms base36>-<10 base36>`. */
+export const clientId = (kind = "en") => `LQ0-${kind}-${Date.now().toString(36)}-${(++counter).toString(36).padStart(10, "0")}`;
 export const protectionId = () => `whp-${String(++counter).padStart(32, "A")}`.slice(0, 36);
 
 /**
@@ -128,7 +129,9 @@ export function runConformance(name, make, options = {}) {
     const id = clientId();
     await adapter.placeOrder({ symbol: SYMBOL, side: "buy", positionSide: "long", type: "limit", qty, price: 40_000, clientId: id });
     const open = await adapter.setup.openOrders(SYMBOL);
-    assert.ok(open.some((row) => row.clientId === id && !row.conditional));
+    // Some exchanges hold the id without its hyphens (BloFin), so compare letters and digits.
+    const bare = (text) => text.replace(/[^A-Za-z0-9]/g, "");
+    assert.ok(open.some((row) => bare(row.clientId) === bare(id) && !row.conditional));
     await adapter.setup.cancelAll(SYMBOL);
     assert.deepEqual(await adapter.setup.openOrders(SYMBOL), []);
   });
@@ -144,6 +147,6 @@ export function runConformance(name, make, options = {}) {
     const found = await adapter.getOrderByClientId(SYMBOL, id);
     assert.ok(found, "the accepted order was not found by its client id");
     assert.equal(ledger.orders.size, 1);
-    assert.equal(await adapter.getOrderByClientId(SYMBOL, clientId("nx")), null, "an unknown id must read as absent");
+    assert.equal(await adapter.getOrderByClientId(SYMBOL, clientId("cl")), null, "an unknown id must read as absent");
   });
 }
