@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# One run per version at a time, so a newer run can't mix its archives with an
+# older run's installers and checksum list on the same draft.
+concurrency:
+  group: release-${{ github.event.inputs.version && format('v{0}', github.event.inputs.version) || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build the archives
@@ -132,13 +138,20 @@ jobs:
           pattern: packages-*
           merge-multiple: true
           path: packages
+      - name: Check the draft still holds this run's build
+        run: |
+          state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq '"\(.isDraft) \(.targetCommitish)"')"
+          [ "$state" = "true $GITHUB_SHA" ] || { echo "$TAG is no longer this run's draft ($state); leaving it alone." >&2; exit 1; }
+      - name: Complete the checksum list
+        run: |
+          (cd packages && sha256sum *.dmg *.exe *.deb) >> dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: packages/*
+          subject-path: |
+            packages/*
+            dist/SHA256SUMS.txt
       - name: Upload them with the full checksum list
         run: |
-          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is not a draft" >&2; exit 1; }
-          (cd packages && sha256sum *.dmg *.exe *.deb) >> dist/SHA256SUMS.txt
-          cat dist/SHA256SUMS.txt
           gh release upload "$TAG" packages/* dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
