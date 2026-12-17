@@ -107,6 +107,8 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Leverage set on the exchange when the deal opened; its orders are sized with it. */
+  leverage?: number;
   /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
   levelRetries?: Record<number, number>;
   /** Market close orders sent in this deal; each gets its own id. */
@@ -246,7 +248,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const away = (price: number, pct: number) => price * (long ? 1 + pct / 100 : 1 - pct / 100);
   const steps = ladder(s);
   const shares = marginShares(s);
-  const qtyFor = (share: number, price: number) => onStep((rec.cycleBalance * share / 100) * s.leverage / price, rules.qtyStep);
+  const qtyFor = (share: number, price: number) => onStep((rec.cycleBalance * share / 100) * (rec.leverage ?? s.leverage) / price, rules.qtyStep);
   const bigEnough = (qty: number, price: number) => qty >= rules.minQty && (!rules.minNotional || qty * price >= rules.minNotional);
 
   if (rec.state === "cooldown") {
@@ -292,6 +294,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.protectFailures = 0;
     rec.closeAttempts = 0;
     rec.levelRetries = {};
+    rec.leverage = s.leverage;
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -446,6 +449,14 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const balance = await venue.balance();
     let free = balance.available;
     if (s.trailingEntryPct > 0) {
+      // A trailing entry buys on the bounce, so no level rests on the book: any
+      // left from before the setting changed is cancelled, and the entry waits
+      // until they have left (they stay pending until then).
+      for (const order of mine) {
+        if (order.reduceOnly) continue;
+        await venue.cancel(sym, order.orderId).catch(() => {});
+        actions.push(`cancel ${order.clientId}`);
+      }
       const i = rec.filled;
       if (i < last && (!long || steps[i] < 100) && Object.keys(rec.pending).length === 0) {
         const level = toward(rec.firstPrice, steps[i]);

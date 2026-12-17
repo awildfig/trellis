@@ -587,3 +587,26 @@ test("Stop all bots, with close, closes every open bot trade; Resume undoes the 
   assert.equal(r.body.halted, false);
   assert.equal(deps.settings.botsHalted, undefined);
 });
+
+test("switching on a trailing entry mid-trade pulls the resting level first", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 1);
+  await tickAveraging(bot({ trailingEntryPct: 0.5 }), ex, store, 1000);
+  assert.deepEqual(await ex.openOrders(), []);
+  ex.setMark(97.5); // nothing rests at 98 any more, so nothing is bought on the way down
+  assert.equal(ex.pos.size, 2);
+});
+
+test("averaging orders keep the leverage the trade opened with", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // 2x: next order 2.04 at 98
+  const [before] = await ex.openOrders();
+  ex.orders.get(before.clientId).status = "gone"; // cancelled; the level comes back
+  await tickAveraging(bot({ leverage: 10 }), ex, store, 1000);
+  const [again] = await ex.openOrders();
+  assert.equal(again.qty, before.qty);
+  assert.equal(ex.leverage, 2);
+});
