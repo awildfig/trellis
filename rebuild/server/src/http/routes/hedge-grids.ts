@@ -27,7 +27,7 @@ import {
   gridRunnerActive, gridStoreFor, heldBySide, newGridRecord, restartGrid, stopGrid, tickGrid, type GridRecord,
 } from "../../runtime/grid-runner.ts";
 import { bybitCandles } from "../../runtime/backfill.ts";
-import { cleanSymbol, type TradingDesk } from "../../trading/desk.ts";
+import { cleanSymbol, TradeRefusal, type TradingDesk } from "../../trading/desk.ts";
 import type { LegVenue } from "../../runtime/leg-venue.ts";
 
 type Body = Record<string, any>;
@@ -60,6 +60,7 @@ function wrap(handler: (rc: RequestContext, deps: FamilyDeps, body: Body) => Pro
     } catch (error) {
       if (error instanceof Refused) return json(error.status, { ok: false, error: error.message });
       if (error instanceof HedgeCommandRefused) return json(409, { ok: false, error: error.message });
+      if (error instanceof TradeRefusal) return json(error.status, { ok: false, error: error.message });
       return json(502, { ok: false, error: `The exchange could not be reached or refused: ${(error as Error)?.message ?? String(error)}` });
     }
   };

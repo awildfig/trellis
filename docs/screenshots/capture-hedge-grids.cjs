@@ -35,7 +35,7 @@ async function post(path, body) {
   const data = mkdtempSync(join(tmpdir(), 'desk-shots-'));
   const desk = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/server.ts'], {
     cwd: serverDir, stdio: 'ignore',
-    env: { ...process.env, PORT: String(DESK_PORT), CURRENTS_DATA: join(data, 'desk.json'), CURRENTS_BYBIT_REST: fake.url },
+    env: { ...process.env, PORT: String(DESK_PORT), TRELLIS_DATA: join(data, 'trellis.json'), TRELLIS_BYBIT_REST: fake.url },
   });
   const browser = await chromium.launch();
   // Each round the runners take a few seconds; give them two.
