@@ -90,7 +90,7 @@ export const VENUE_NUMBER_POLICY: Readonly<Record<VenueId, string>> = {
   bitget: "grid-assert",
   bitunix: "grid-assert",
   blofin: "nearest-lot",
-  weex: "plain-decimal",
+  weex: "grid-assert",
 };
 
 /** A staged number: the value that will be sent and the exact text for it. */

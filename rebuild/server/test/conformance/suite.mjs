@@ -25,9 +25,13 @@ export function runConformance(name, make, options = {}) {
   const mode = options.mode ?? "hedge";
   const qty = options.qty ?? 0.01;
   const offGrid = options.offGridQty ?? 0.0105;
+  // Some exchanges (WEEX) have no API call to change position mode; the person
+  // switches it in the exchange's app and the adapter must say so plainly.
+  const switches = options.switchesPositionMode !== false;
 
   const ready = async () => {
     const venue = make();
+    if (!switches) venue.ledger.positionMode = mode;
     await venue.adapter.setup.setPositionMode(mode);
     return venue;
   };
@@ -52,7 +56,13 @@ export function runConformance(name, make, options = {}) {
     assert.ok(Array.isArray(check.notes));
   });
 
-  test(`${name}: switches position mode and confirms it, twice in a row`, async () => {
+  if (!switches) test(`${name}: explains how to change position mode when the account is in the wrong one`, async () => {
+    const { adapter, ledger } = make();
+    ledger.positionMode = mode === "hedge" ? "one-way" : "hedge";
+    await assert.rejects(adapter.setup.setPositionMode(mode), /app/);
+  });
+
+  if (switches) test(`${name}: switches position mode and confirms it, twice in a row`, async () => {
     const { adapter, ledger } = make();
     await adapter.setup.setPositionMode(mode);
     await adapter.setup.setPositionMode(mode);
