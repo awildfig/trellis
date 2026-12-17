@@ -14,6 +14,7 @@ import type { Config } from "../../env.ts";
 import type { Settings } from "../../state/store.ts";
 import type { AccountStore } from "../../state/account-store.ts";
 import type { ExecutionService } from "../../execution/service.ts";
+import type { TradingDesk } from "../../trading/desk.ts";
 import type { RequestContext, Response } from "../pipeline.ts";
 
 export interface FamilyDeps {
@@ -29,6 +30,8 @@ export interface FamilyDeps {
    * reaching for a stub.
    */
   readonly execution?: ExecutionService;
+  /** Manual trading on Bybit: accounts, live reads and the order ticket. */
+  readonly trading?: TradingDesk;
 }
 
 export interface FamilyRoute {

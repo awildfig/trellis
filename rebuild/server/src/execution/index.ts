@@ -2,7 +2,7 @@
  * The factory, and the list of venues this build refuses to invent.
  *
  * `createVenue` is the only construction site, and it maps eight declared names
- * onto six adapters:
+ * onto seven adapters:
  *
  * ```
  * weex    -> requires mainnet + passphrase, else throws
@@ -11,12 +11,11 @@
  * binance -> key + secret
  * blofin  -> key + secret + passphrase
  * aster   -> wallet trio, `null` on a construction failure
- * bybit   -> refused: no order adapter
+ * bybit   -> key + secret, Demo or main host (execution/bybit.ts)
  * okx     -> refused: not in the registry at all
  * ```
  *
- * Bybit and OKX have no order adapter, so there is nothing to place an order
- * with. Gate, Hyperliquid, KuCoin and MEXC are not venues of Currents Desk in any
+ * OKX has no order adapter, so there is nothing to place an order with. Gate, Hyperliquid, KuCoin and MEXC are not venues of Currents Desk in any
  * form — they have no registry entry, no hostname, no signing recipe and no
  * order path — so they are refused by name rather than guessed at.
  */
@@ -26,6 +25,7 @@ import { BinanceVenue } from "./binance.ts";
 import { BitgetVenue } from "./bitget.ts";
 import { BitunixVenue } from "./bitunix.ts";
 import { BlofinVenue } from "./blofin.ts";
+import { BybitVenue } from "./bybit.ts";
 import { WeexVenue, type WeexMarketData } from "./weex.ts";
 import {
   UnsupportedVenueError,
@@ -42,6 +42,7 @@ export { BitunixVenue } from "./bitunix.ts";
 export { WeexVenue } from "./weex.ts";
 export { BlofinVenue } from "./blofin.ts";
 export { AsterVenue } from "./aster.ts";
+export { BybitVenue } from "./bybit.ts";
 
 export interface VenueCredentials {
   readonly apiKey?: string;
@@ -62,17 +63,13 @@ export interface CreateVenueOptions {
 }
 
 /** The venues with an order path in this build. */
-export const SUPPORTED_VENUES = ["binance", "bitget", "bitunix", "weex", "blofin", "aster"] as const;
+export const SUPPORTED_VENUES = ["bybit", "binance", "bitget", "bitunix", "weex", "blofin", "aster"] as const;
 
 /**
  * Names that must never be constructed, with the reason. Nothing here is a
  * placeholder for future work: each sentence states why the name is refused.
  */
 export const UNSUPPORTED_VENUES: ReadonlyMap<string, string> = new Map([
-  [
-    "bybit",
-    "no order adapter yet; Bybit trading is being built",
-  ],
   [
     "okx",
     "used only as a liquidation feed; there is no order adapter",
@@ -144,6 +141,8 @@ export function createVenue(
         ...shared,
         demo: env === "demo",
       });
+    case "bybit":
+      return new BybitVenue(apiKey, apiSecret, { ...shared, demo: env === "demo" });
     case "aster":
       return new AsterVenue({ ...shared, signer: options.signer });
   }

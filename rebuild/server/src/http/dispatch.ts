@@ -29,6 +29,7 @@ import * as botBuilder from "./routes/bot-builder.ts";
 import * as averaging from "./routes/averaging.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
+import * as trade from "./routes/trade.ts";
 
 export interface Deps extends FamilyDeps {
   readonly onSettingsPublished?: ContextSettingsPublished;
@@ -68,6 +69,9 @@ function bind(handler: Handler): Handler {
 
 export const routes: Route[] = [
   { method: "GET", path: "/api/health", handle: bind(general.health) },
+  // Manual trading on Bybit. First, so connecting an account, the order book
+  // and the ticket answer from the live exchange rather than the older refusals.
+  ...trade.routes,
   { method: "GET", path: "/api/features", handle: bind(general.features) },
   { method: "GET", path: "/api/auth/session", handle: bind(general.session) },
   { method: "GET", path: "/api/accounts", handle: bind(general.accounts) },
@@ -146,7 +150,7 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
   // Two families carry a variable segment, so they cannot
   // be an exact row: the candle read names a symbol, the webhook names a bot.
   if (ctx.method === "GET" && ctx.url.pathname.startsWith("/api/kline/")) {
-    return wildcards.kline(ctx);
+    return deps.trading ? trade.kline(ctx, deps) : wildcards.kline(ctx);
   }
   if (ctx.method === "GET" && ctx.url.pathname.startsWith("/api/diagnose/episode")) {
     return market.diagnoseEpisode(ctx, deps);

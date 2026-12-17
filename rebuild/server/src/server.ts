@@ -19,6 +19,7 @@ import { freezeRestoredDeals } from "./state/deals.ts";
 import { setBotLoopActive } from "./state/document.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
+import { TradingDesk } from "./trading/desk.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import {
   contextWatchList,
@@ -97,8 +98,16 @@ const execution = new ExecutionService({
   ...(Number.isFinite(orderTimeoutMs) && orderTimeoutMs > 0 ? { requestTimeoutMs: orderTimeoutMs } : {}),
 });
 
+const loaded = loadSettings(config.dataFile);
+/** Manual trading on Bybit. `CURRENTS_BYBIT_REST` points it somewhere else, for tests. */
+const trading = new TradingDesk({
+  accounts,
+  settings: loaded.settings,
+  dataFile: config.dataFile,
+  ...((process.env.CURRENTS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.CURRENTS_BYBIT_REST ?? "").trim() } : {}),
+});
 const deps: Deps = {
-  config, ...loadSettings(config.dataFile), accountStore: accounts, execution, engine,
+  config, ...loaded, accountStore: accounts, execution, engine, trading,
   onSettingsPublished: (previous, current) => ringSource?.settingsPublished(previous, current),
 };
 
