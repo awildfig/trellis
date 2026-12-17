@@ -393,4 +393,13 @@ describe("review fixes", () => {
     assert.equal(price.text, "100000.00");
     assert.equal(qty.changed, true);
   });
+
+  test("every page of open orders is read", async () => {
+    const { desk, ctx } = await connected();
+    for (let i = 0; i < 55; i += 1) {
+      bybit.state.orders.push({ symbol: "ETHUSDT", side: "Buy", orderType: "Limit", qty: "0.1", price: String(2000 + i), positionIdx: 0,
+        orderId: `seed-${i}`, orderLinkId: `seed-${i}`, orderStatus: "New", cumExecQty: "0", cumExecValue: "0", avgPrice: "", createdTime: String(Date.now()) });
+    }
+    assert.equal((await desk.snapshot(ctx, true)).orders.length, 55);
+  });
 });

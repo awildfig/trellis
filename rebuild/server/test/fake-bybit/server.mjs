@@ -273,7 +273,11 @@ export async function startFakeBybit(options = {}) {
         (!params.symbol || o.symbol === params.symbol) &&
         (!params.orderId || o.orderId === params.orderId) &&
         (!params.orderLinkId || o.orderLinkId === params.orderLinkId)).reverse();
-      return ok({ category: "linear", nextPageCursor: "", list });
+      // Pages of `limit` (Bybit's most is 50), with the next start as the cursor.
+      const limit = Math.min(50, Number(params.limit) || 20);
+      const start = Number(params.cursor || 0);
+      const next = start + limit < list.length ? String(start + limit) : "";
+      return ok({ category: "linear", nextPageCursor: next, list: list.slice(start, start + limit) });
     }
     if (path === "/v5/position/closed-pnl") return ok({ category: "linear", nextPageCursor: "", list: state.closed.slice(0, Number(params.limit || 50)) });
     return err(10017, `fake: ${path} is not modelled`);

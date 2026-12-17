@@ -643,13 +643,22 @@ export class BybitVenue implements VenueAdapter {
   }
 
   async openOrders(symbol?: string): Promise<BybitOpenOrder[]> {
-    const result = await this.call("GET", "/v5/order/realtime", {
-      category: "linear",
-      ...(symbol ? { symbol } : { settleCoin: "USDT" }),
-      openOnly: 0,
-      limit: 50,
-    });
-    return listOf(result)
+    // Bybit pages at 50; follow the cursor so no open order is left off.
+    const rows: Record<string, unknown>[] = [];
+    let cursor = "";
+    for (let page = 0; page < 20; page += 1) {
+      const result = await this.call("GET", "/v5/order/realtime", {
+        category: "linear",
+        ...(symbol ? { symbol } : { settleCoin: "USDT" }),
+        openOnly: 0,
+        limit: 50,
+        ...(cursor ? { cursor } : {}),
+      });
+      rows.push(...listOf(result));
+      cursor = asText(rowOf(result).nextPageCursor);
+      if (!cursor) break;
+    }
+    return rows
       .filter((row) => ["New", "PartiallyFilled", "Untriggered"].includes(asText(row.orderStatus)))
       .map((row) => ({
         orderId: asText(row.orderId),
