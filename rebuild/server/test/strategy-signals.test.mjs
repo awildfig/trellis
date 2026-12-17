@@ -214,6 +214,23 @@ test("a signal bot opens only on a fresh alert, uses it once, and closes on a cl
   assert.equal(signals.alerts("b1").at(-1).state, "expired");
 });
 
+test("an alert is used once even when the exchange fails right after the entry", async () => {
+  const now = Date.UTC(2026, 11, 17, 12);
+  const doc = desk("alert");
+  const signals = memorySignalStore();
+  const store = memoryDealStore();
+  const venue = new Venue();
+  let fail = true;
+  const lookup = venue.lookup.bind(venue);
+  venue.lookup = async (...args) => { if (fail && venue.sent.length) { fail = false; throw new Error("exchange timed out"); } return lookup(...args); };
+  const gate = createStartGate({ settings: () => doc, signals, bars: async () => [] });
+  const secret = signals.secret("b1");
+  receiveAlert(signals, { id: "b1", running: true, hasTrade: false, settings: doc.contexts[CTX].averagingBots.b1.settings }, "b1", { secret, action: "open" }, now);
+  for (let i = 0; i < 3; i++) await runOnce({ settings: () => doc, venueFor: () => venue, store, gate, now: () => now + i * 1000 });
+  assert.equal(signals.alerts("b1").at(-1).state, "taken");
+  assert.equal(venue.sent.filter((o) => o.type === "market" && !o.reduceOnly).length, 1, "one entry for one alert");
+});
+
 test("a close alert waits while the trade is still opening, then closes it", () => {
   const signals = memorySignalStore();
   const secret = signals.secret("b1");
