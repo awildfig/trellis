@@ -41,7 +41,7 @@ export interface OrderRequest {
   readonly closing?: boolean;
   readonly reduceOnly?: boolean;
   readonly postOnly?: boolean;
-  /** Canonical id, `LQ<bot>-<kind>-<ts>-<rand>`, at most 32 characters. */
+  /** Canonical id, `TR<bot>-<kind>-<ts>-<rand>`, at most 32 characters. */
   readonly clientId?: string;
   /** In-process guard checked immediately before each attempt to send this order. */
   readonly beforeSend?: () => void;

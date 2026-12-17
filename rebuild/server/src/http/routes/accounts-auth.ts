@@ -1,6 +1,6 @@
 /**
  * The credential plane, the login plane and the settings bundle:
- * `accounts/*`, `auth/password` and `settings/*`. Currents Desk is free and
+ * `accounts/*`, `auth/password` and `settings/*`. Trellis is free and
  * open source, so there is no licence route: `/api/license` is not served.
  *
  * Four families that share one property: on a credential-free install there is
@@ -366,9 +366,9 @@ function settingsImportBundle(rc: RequestContext, settings: Settings, version: s
   if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) {
     return json(409, { error: "no settings bundle was supplied", ok: false });
   }
-  if (bundle.kind !== "currents-settings") {
+  if (bundle.kind !== "trellis-settings") {
     return json(409, {
-      error: `this file is not a Currents Desk settings bundle (kind ${JSON.stringify(bundle.kind)})`,
+      error: `this file is not a Trellis settings bundle (kind ${JSON.stringify(bundle.kind)})`,
       ok: false,
     });
   }
@@ -385,7 +385,7 @@ function settingsImportBundle(rc: RequestContext, settings: Settings, version: s
   const appVersion = String(bundle.app);
   if (versionNewer(appVersion, version)) {
     return json(409, {
-      error: `this bundle was exported from Currents Desk v${appVersion}, which is newer than this install's v${version} \u2014 update this box first`,
+      error: `this bundle was exported from Trellis v${appVersion}, which is newer than this install's v${version} \u2014 update this box first`,
       ok: false,
     });
   }

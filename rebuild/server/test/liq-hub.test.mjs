@@ -255,13 +255,13 @@ test("a booted server shows the source catalogue before the first print", async 
   const oldWebSocket = globalThis.WebSocket;
   const nativeFetch = globalThis.fetch;
   const override = {
-    PORT: "0", HOST: "127.0.0.1", CURRENTS_LIQ_FEED: "1",
-    CURRENTS_UNIVERSE: "", CURRENTS_TICK_MS: "", CURRENTS_BANDS: "",
-    CURRENTS_DATA: join(root, "state.json"),
-    CURRENTS_PUBLIC_ORIGIN: "", CURRENTS_LOGIN_PASSWORD: "", CURRENTS_LOGIN_PASSWORD_HASH: "",
-    CURRENTS_BYBIT_REST: "https://bybit.example",
-    CURRENTS_BINANCE_DAPI: "https://binance.example",
-    CURRENTS_OKX_REST: "https://okx.example",
+    PORT: "0", HOST: "127.0.0.1", TRELLIS_LIQ_FEED: "1",
+    TRELLIS_UNIVERSE: "", TRELLIS_TICK_MS: "", TRELLIS_BANDS: "",
+    TRELLIS_DATA: join(root, "state.json"),
+    TRELLIS_PUBLIC_ORIGIN: "", TRELLIS_LOGIN_PASSWORD: "", TRELLIS_LOGIN_PASSWORD_HASH: "",
+    TRELLIS_BYBIT_REST: "https://bybit.example",
+    TRELLIS_BINANCE_DAPI: "https://binance.example",
+    TRELLIS_OKX_REST: "https://okx.example",
   };
   const original = Object.fromEntries(Object.keys(override).map((key) => [key, process.env[key]]));
   Object.assign(process.env, override);

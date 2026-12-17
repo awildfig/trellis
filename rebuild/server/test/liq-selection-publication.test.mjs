@@ -23,7 +23,7 @@ const both = [bybit, binance];
 function fixture(t, peerSources = both) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-liq-selection-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const doc = (liqSources) => ({ entry: { liqSources, pairMode: "manual", manualPairs: [symbol] } });
   writeFileSync(dataFile, JSON.stringify({ contexts: { [main]: doc(both), [peer]: doc(peerSources) } }));
   const { settings, settingsAvailableAtBoot } = loadSettings(dataFile);

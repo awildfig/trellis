@@ -95,7 +95,7 @@ export function configExport(rc: RequestContext, settings: Settings, version: st
   const exported = bots.filter((bot) => EXPORT_TYPES.has(bot.type)).map((bot) => exportBot(bot, settings, ctx));
   if (!exported.length) return json(404, { ok: false, error: "no shareable bots are configured on this account and market" });
   return json(200, {
-    ok: true, kind: "currents-config", v: 1, categoryMarker: "etf-category-v1",
+    ok: true, kind: "trellis-config", v: 1, categoryMarker: "etf-category-v1",
     name: all ? `All bots \u2014 ${marketLabel(ctx)}` : exported[0].label,
     exportedAt: Date.now(), app: version, bots: exported,
   });

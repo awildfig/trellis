@@ -27,7 +27,7 @@ after(async () => { await bybit.close(); });
 
 function freshDesk() {
   const dir = mkdtempSync(join(tmpdir(), "desk-bybit-"));
-  const dataFile = join(dir, "desk.json");
+  const dataFile = join(dir, "trellis.json");
   const accounts = loadAccountStore({ dataFile, env: {} });
   const settings = seedSettings();
   const desk = new TradingDesk({ accounts, settings, dataFile, bybitBaseUrl: bybit.url, sleep: async () => {} });

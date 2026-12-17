@@ -52,10 +52,10 @@ async function fixture(mode) {
   writeFileSync(dataFile, bytes);
   const savedStat = statSync(dataFile, { bigint: true });
   Object.assign(process.env, {
-    HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile,
-    CURRENTS_ACCOUNTS: join(root, "absent-accounts.json"),
-    CURRENTS_ENGINE_BIN: join(root, "absent-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
-    CURRENTS_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10",
+    HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile,
+    TRELLIS_ACCOUNTS: join(root, "absent-accounts.json"),
+    TRELLIS_ENGINE_BIN: join(root, "absent-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",
+    TRELLIS_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10",
   });
 
   const localFetch = globalThis.fetch;
@@ -253,7 +253,7 @@ if (process.argv[2] === "--fixture") {
   for (const mode of ["forward", "reverse", "recovery", "single", "off"]) {
     test("state universe facts: " + mode, (t) => {
       const env = Object.fromEntries(Object.entries(process.env)
-        .filter(([key]) => !/^(CURRENTS_|CURRENTS_|UNIVERSE_|MIN_TURNOVER$|NODE_OPTIONS$)/i.test(key)));
+        .filter(([key]) => !/^(TRELLIS_|TRELLIS_|UNIVERSE_|MIN_TURNOVER$|NODE_OPTIONS$)/i.test(key)));
       const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--fixture", mode],
         { env, encoding: "utf8", timeout: 25_000 });
       assert.equal(child.status, 0, child.error?.message ?? child.stderr);

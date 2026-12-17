@@ -3,9 +3,9 @@
  * row.
  *
  * This is the first test in the tree that crosses all three finished halves at
- * once. It spawns the real `rebuild/engine/currents-engine` (no fake core), points the
+ * once. It spawns the real `rebuild/engine/trellis-engine` (no fake core), points the
  * execution service at a fake venue through the host override an operator
- * actually uses (`CURRENTS_BINANCE_REST`), and drives `runTick` directly. Nothing is stubbed between the print and
+ * actually uses (`TRELLIS_BINANCE_REST`), and drives `runTick` directly. Nothing is stubbed between the print and
  * the row:
  *
  *   1. a fresh liquidation print arrives and Gate A passes;
@@ -154,11 +154,11 @@ function liqPrint(at, overrides = {}) {
 /** A fresh case: its own data file, deal book and execution service. */
 function harness({ entry, settings, fetch } = {}) {
   const root = tempRoot("case");
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const execution = new ExecutionService({
     accounts: new AccountStore({ path: accountsFile, secret: SECRET }),
     dataFile,
-    env: { ...process.env, CURRENTS_BINANCE_REST: venueUrl },
+    env: { ...process.env, TRELLIS_BINANCE_REST: venueUrl },
     requestTimeoutMs: 5000,
     fetch,
   });
@@ -753,7 +753,7 @@ describe("a signal that trades", () => {
     assert.equal(order.positionSide, "long");
     assert.equal(order.qty, 0.01);
     assert.equal(order.state, "filled");
-    assert.match(order.clientId, /^LQ1-en-/);
+    assert.match(order.clientId, /^TR1-en-/);
     assert.equal(state.fills.length, 1);
     assert.equal(state.positions.length, 1);
     assert.equal(state.positions[0].key, `binance|${SYMBOL}|long`);

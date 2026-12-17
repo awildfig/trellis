@@ -2,7 +2,7 @@
  * The opt-in tick loop.
  *
  * `runTick` decides one context once; something has to call it on a clock. This
- * file is that caller, and it is deliberately the only thing `CURRENTS_TICK_MS`
+ * file is that caller, and it is deliberately the only thing `TRELLIS_TICK_MS`
  * starts: with the variable unset the server places no orders on its own.
  *
  * What the loop does not own is the market data. A tick is handed a snapshot,
@@ -11,7 +11,7 @@
  * (`ringSnapshotSource`), which is what a live feed uses; and a file
  * (`fileSnapshotSource`), for an install pointed at a local venue.
  *
- * `CURRENTS_TICK_SIGNAL_FILE` is the one source an install can select without a feed
+ * `TRELLIS_TICK_SIGNAL_FILE` is the one source an install can select without a feed
  * worker: a JSON document in the shape of `TickSnapshot`, re-read on every tick.
  * It exists so an install can be driven end to end by a test or by an operator
  * pointing it at a local venue; with the variable unset

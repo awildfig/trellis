@@ -1212,7 +1212,7 @@ export function contextMarket(context: string): string {
   return separator < 0 ? "futures" : context.slice(separator + 1).toLowerCase();
 }
 
-/** `Bot1` -> 1, for the `LQ<bot>-<kind>-...` client id. */
+/** `Bot1` -> 1, for the `TR<bot>-<kind>-...` client id. */
 function botNumber(botId: string): number {
   const match = /(\d+)/.exec(botId);
   return match ? Number(match[1]) : 0;

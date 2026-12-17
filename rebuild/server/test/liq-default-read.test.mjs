@@ -35,7 +35,7 @@ const bootScript = `
   import { once } from "node:events";
   import { mock } from "node:test";
   let now = ${epoch}, attached, hub;
-  if (process.env.CURRENTS_TICK_MS) {
+  if (process.env.TRELLIS_TICK_MS) {
     Date.now = () => now;
     const liqUrl = new URL("./src/feed/liq.ts", import.meta.url);
     const schedulerUrl = new URL("./src/runtime/scheduler.ts", import.meta.url);
@@ -71,8 +71,8 @@ const bootScript = `
 async function boot(t, { root, dataFile, accountFile }, withFixtureFeed = false) {
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile, CURRENTS_ACCOUNTS: accountFile,
-      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { CURRENTS_TICK_MS: "60000" } : {}) },
+    env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_ACCOUNTS: accountFile,
+      TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { TRELLIS_TICK_MS: "60000" } : {}) },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const exited = once(child, "exit");

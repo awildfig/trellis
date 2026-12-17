@@ -290,9 +290,9 @@ export class BlofinVenue implements VenueAdapter {
    * before submit.
    */
   private clientIdOf(clientId: string): string {
-    const canonical = /^LQ\d+-(?:en|dca|cl|tp|mo|grid|hg|hgcl|sl|hgsl)-[0-9a-z]{8}-[0-9a-z]{10}$/.test(clientId);
-    const legacy = /^LQ\d+-(?:en|dca|hf|ep)-[0-9a-z]{19}$/.test(clientId);
-    const plain = /^[A-Za-z0-9]+$/.test(clientId) && !/^LQ\d/i.test(clientId);
+    const canonical = /^(?:TR|LQ)\d+-(?:en|dca|cl|tp|mo|grid|hg|hgcl|sl|hgsl)-[0-9a-z]{8}-[0-9a-z]{10}$/.test(clientId);
+    const legacy = /^(?:TR|LQ)\d+-(?:en|dca|hf|ep)-[0-9a-z]{19}$/.test(clientId);
+    const plain = /^[A-Za-z0-9]+$/.test(clientId) && !/^(?:TR|LQ)\d/i.test(clientId);
     const wire = canonical || legacy ? clientId.replace(/-/g, "") : clientId;
     if ((!canonical && !legacy && !plain) || wire.length > 32) {
       throw new VenueSubmitError(

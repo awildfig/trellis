@@ -7,8 +7,8 @@
  * desk's password gives.
  *
  * - The password is stored as an scrypt hash, in `login.hash` beside the data
- *   file (written by `currents-desk password` or on first start), or given as
- *   `CURRENTS_LOGIN_PASSWORD_HASH` / `CURRENTS_LOGIN_PASSWORD`.
+ *   file (written by `trellis password` or on first start), or given as
+ *   `TRELLIS_LOGIN_PASSWORD_HASH` / `TRELLIS_LOGIN_PASSWORD`.
  * - A session is 32 random bytes in an HttpOnly, SameSite=Strict cookie
  *   (`__Host-` prefixed and Secure over HTTPS). Only its SHA-256 is kept, in
  *   memory, so a restart signs everyone out and nothing on disk can be replayed.
@@ -66,9 +66,9 @@ export function verifyPassword(password: string, record: string | null): boolean
   return timingSafeEqual(got, parsed.hash) && parsed !== DUMMY;
 }
 
-/** The current password record, read fresh so `currents-desk password` takes effect without a restart. */
+/** The current password record, read fresh so `trellis password` takes effect without a restart. */
 export function passwordRecord(config: Config): string | null {
-  const fromEnvHash = (process.env.CURRENTS_LOGIN_PASSWORD_HASH ?? "").trim();
+  const fromEnvHash = (process.env.TRELLIS_LOGIN_PASSWORD_HASH ?? "").trim();
   if (fromEnvHash) return fromEnvHash;
   try {
     const text = readFileSync(loginHashFile(config), "utf8").trim();
@@ -76,7 +76,7 @@ export function passwordRecord(config: Config): string | null {
   } catch {
     // No file: fall through.
   }
-  const plain = (process.env.CURRENTS_LOGIN_PASSWORD ?? "").trim();
+  const plain = (process.env.TRELLIS_LOGIN_PASSWORD ?? "").trim();
   if (plain) return (plainCache ??= hashPassword(plain));
   return null;
 }
@@ -154,7 +154,7 @@ function applySession(key: string, event: SessionEvent): SessionState | null {
 }
 
 export function cookieName(config: Config): string {
-  return config.publicOrigin?.protocol === "https:" ? "__Host-desk_session" : "desk_session";
+  return config.publicOrigin?.protocol === "https:" ? "__Host-trellis_session" : "trellis_session";
 }
 
 function cookieAttributes(config: Config): string {
@@ -334,7 +334,7 @@ export function changePassword(rc: RequestContext, config: Config, address: stri
   if (next.length < MIN_PASSWORD_LENGTH) {
     return json(400, { error: `Choose a new password of at least ${MIN_PASSWORD_LENGTH} characters.`, ok: false });
   }
-  if ((process.env.CURRENTS_LOGIN_PASSWORD_HASH ?? "").trim() || (process.env.CURRENTS_LOGIN_PASSWORD ?? "").trim()) {
+  if ((process.env.TRELLIS_LOGIN_PASSWORD_HASH ?? "").trim() || (process.env.TRELLIS_LOGIN_PASSWORD ?? "").trim()) {
     return json(409, { error: "This desk's password is set by the server's configuration, so change it there.", ok: false });
   }
   writePasswordRecord(config, hashPassword(next));

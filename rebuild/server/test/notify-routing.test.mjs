@@ -26,7 +26,7 @@ const unconfigured = {
 
 function fixture(t, settings) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-notify-routing-")));
-  const dataFile = join(root, "desk.json");
+  const dataFile = join(root, "trellis.json");
   const accountFile = join(root, "accounts.json");
   if (settings !== undefined) writeFileSync(dataFile, JSON.stringify(settings));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -42,8 +42,8 @@ async function boot(t, { root, dataFile, accountFile }) {
   `], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: {
-      HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile, CURRENTS_ACCOUNTS: accountFile,
-      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
+      HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_ACCOUNTS: accountFile,
+      TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",
       ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, "http://127.0.0.1:1"])),
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],

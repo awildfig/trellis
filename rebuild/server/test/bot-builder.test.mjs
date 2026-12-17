@@ -25,7 +25,7 @@ const CTX = "env:futures";
 function scratch(t) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-bot-builder-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  return join(root, "desk.json");
+  return join(root, "trellis.json");
 }
 
 function harness(t, { keys = true, account = true } = {}) {

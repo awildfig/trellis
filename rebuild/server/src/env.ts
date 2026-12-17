@@ -5,7 +5,7 @@
  * it from starting rather than half-working: every value is resolved once, and a
  * contradiction throws with a sentence an operator can act on.
  *
- * Every variable is prefixed `CURRENTS_`.
+ * Every variable is prefixed `TRELLIS_`.
  */
 
 export type Mode = "loopback" | "public";
@@ -23,7 +23,7 @@ export interface Config {
   readonly gridCreateEnabled: boolean;
 }
 
-const DEFAULT_DATA_FILE = "./data/desk.json";
+const DEFAULT_DATA_FILE = "./data/trellis.json";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8790;
 
@@ -46,39 +46,39 @@ function parseOrigin(raw: string): URL | null {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`CURRENTS_PUBLIC_ORIGIN must be a URL, got ${raw}`);
+    throw new Error(`TRELLIS_PUBLIC_ORIGIN must be a URL, got ${raw}`);
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`CURRENTS_PUBLIC_ORIGIN must be http or https, got ${url.protocol}`);
+    throw new Error(`TRELLIS_PUBLIC_ORIGIN must be http or https, got ${url.protocol}`);
   }
   // Trailing slash is a detail of the value, not of the origin.
   return new URL(`${url.protocol}//${url.host}`);
 }
 
 export function loadConfig(): Config {
-  const tlsCert = env("CURRENTS_TLS_CERT");
-  const tlsKey = env("CURRENTS_TLS_KEY");
+  const tlsCert = env("TRELLIS_TLS_CERT");
+  const tlsKey = env("TRELLIS_TLS_KEY");
   if (Boolean(tlsCert) !== Boolean(tlsKey)) {
-    throw new Error("CURRENTS_TLS_CERT and CURRENTS_TLS_KEY must be set together");
+    throw new Error("TRELLIS_TLS_CERT and TRELLIS_TLS_KEY must be set together");
   }
 
-  const publicOrigin = parseOrigin(env("CURRENTS_PUBLIC_ORIGIN"));
-  const allowInsecureHttp = env("CURRENTS_ALLOW_INSECURE_HTTP") === "1";
-  const hasCredential = Boolean(env("CURRENTS_LOGIN_PASSWORD") || env("CURRENTS_LOGIN_PASSWORD_HASH"));
+  const publicOrigin = parseOrigin(env("TRELLIS_PUBLIC_ORIGIN"));
+  const allowInsecureHttp = env("TRELLIS_ALLOW_INSECURE_HTTP") === "1";
+  const hasCredential = Boolean(env("TRELLIS_LOGIN_PASSWORD") || env("TRELLIS_LOGIN_PASSWORD_HASH"));
 
   if (publicOrigin) {
     if (publicOrigin.protocol === "https:" && allowInsecureHttp) {
-      throw new Error("CURRENTS_ALLOW_INSECURE_HTTP cannot claim an https:// CURRENTS_PUBLIC_ORIGIN");
+      throw new Error("TRELLIS_ALLOW_INSECURE_HTTP cannot claim an https:// TRELLIS_PUBLIC_ORIGIN");
     }
     if (publicOrigin.protocol === "http:" && !allowInsecureHttp) {
-      throw new Error("a public http:// origin requires CURRENTS_ALLOW_INSECURE_HTTP=1");
+      throw new Error("a public http:// origin requires TRELLIS_ALLOW_INSECURE_HTTP=1");
     }
   }
 
   const mode: Mode = publicOrigin || hasCredential ? "public" : "loopback";
   if (mode === "public" && !publicOrigin) {
     throw new Error(
-      "server mode needs CURRENTS_PUBLIC_ORIGIN, the address people open in their browser (for example https://desk.example.com)",
+      "server mode needs TRELLIS_PUBLIC_ORIGIN, the address people open in their browser (for example https://trellis.example.com)",
     );
   }
   const host = env("HOST") || DEFAULT_HOST;
@@ -89,14 +89,14 @@ export function loadConfig(): Config {
   }
 
   return {
-    dataFile: env("CURRENTS_DATA") || DEFAULT_DATA_FILE,
+    dataFile: env("TRELLIS_DATA") || DEFAULT_DATA_FILE,
     host,
     port: parsePort(env("PORT")),
     publicOrigin,
     mode,
-    version: env("CURRENTS_VERSION") || "0.1.0",
+    version: env("TRELLIS_VERSION") || "0.1.0",
     hasCredential,
     allowInsecureHttp,
-    gridCreateEnabled: env("CURRENTS_GRID_CREATE_TEST") === "1",
+    gridCreateEnabled: env("TRELLIS_GRID_CREATE_TEST") === "1",
   };
 }

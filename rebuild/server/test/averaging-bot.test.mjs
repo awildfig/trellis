@@ -25,7 +25,7 @@ const M15 = 15 * 60_000;
 function scratch(t) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-averaging-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  return join(root, "desk.json");
+  return join(root, "trellis.json");
 }
 
 const candle = (i, o, h, l, c) => ({ t: Date.UTC(2026, 0, 1) + i * M15, o, h, l, c });

@@ -34,7 +34,7 @@ jobs:
       - name: Build the engine
         working-directory: rebuild/engine
         shell: bash
-        run: CGO_ENABLED=0 go build -o currents-engine$([ "$RUNNER_OS" = "Windows" ] && echo .exe) .
+        run: CGO_ENABLED=0 go build -o trellis-engine$([ "$RUNNER_OS" = "Windows" ] && echo .exe) .
       - name: Server tests
         run: node rebuild/server/test/run.mjs
 
@@ -86,15 +86,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the image
-        run: docker build -t currents-desk:ci .
+        run: docker build -t trellis:ci .
       - name: Start it in server mode and sign in
         run: |
           set -e
-          docker run -d --name desk -p 127.0.0.1:8790:8790 \
-            -e CURRENTS_PUBLIC_ORIGIN=http://localhost:8790 -e CURRENTS_ALLOW_INSECURE_HTTP=1 currents-desk:ci
+          docker run -d --name trellis -p 127.0.0.1:8790:8790 \
+            -e TRELLIS_PUBLIC_ORIGIN=http://localhost:8790 -e TRELLIS_ALLOW_INSECURE_HTTP=1 trellis:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8790/api/health && break; sleep 1; done
           echo
-          password="$(docker logs desk 2>&1 | sed -n 's/.*First sign-in password: \([^ ]*\).*/\1/p')"
+          password="$(docker logs trellis 2>&1 | sed -n 's/.*First sign-in password: \([^ ]*\).*/\1/p')"
           test -n "$password"
           # Signed out: the page sends you to sign in.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8790/)" = 302
@@ -104,13 +104,13 @@ jobs:
             -d "{\"password\":\"$password\"}" http://localhost:8790/api/auth/login
           curl -fsS -b jar -o /dev/null http://localhost:8790/api/accounts
           # Change the password from inside the container.
-          docker exec desk desk-password --random | grep -q "New sign-in password"
-          test "$(docker inspect -f '{{.State.Health.Status}}' desk)" != unhealthy
-          docker exec desk sh -c 'test -s /data/install.secret && test -s /data/login.hash'
+          docker exec trellis trellis-password --random | grep -q "New sign-in password"
+          test "$(docker inspect -f '{{.State.Health.Status}}' trellis)" != unhealthy
+          docker exec trellis sh -c 'test -s /data/install.secret && test -s /data/login.hash'
       - name: Container log
         if: always()
         run: |
-          docker logs desk 2>&1 | sed 's/password: .*/password: (hidden)/' | tail -n 40
+          docker logs trellis 2>&1 | sed 's/password: .*/password: (hidden)/' | tail -n 40
 
   packages:
     needs: package

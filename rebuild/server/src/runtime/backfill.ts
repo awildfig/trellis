@@ -28,7 +28,7 @@ export interface Backfill {
 /** Read `days` of candles, oldest first, paging backwards from now. */
 export async function bybitCandles(
   symbol: string, category: "linear" | "inverse", days: number, now: number,
-  fetchJson: FetchJson = defaultFetchJson, baseUrl = process.env.CURRENTS_BYBIT_REST || BYBIT_REST,
+  fetchJson: FetchJson = defaultFetchJson, baseUrl = process.env.TRELLIS_BYBIT_REST || BYBIT_REST,
 ): Promise<Candle[]> {
   const step = CANDLE_MINUTES * 60_000;
   const end = Math.floor(now / step) * step - 1; // last finished candle

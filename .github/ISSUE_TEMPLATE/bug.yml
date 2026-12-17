@@ -17,7 +17,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The output of `currents-desk status`, or the version on the Diagnostics screen.
+      description: The output of `trellis status`, or the version on the Diagnostics screen.
     validations:
       required: true
   - type: dropdown
@@ -36,5 +36,5 @@ body:
     id: logs
     attributes:
       label: Log lines
-      description: The last lines of `currents-desk logs` around the problem. Check them for keys or account ids first.
+      description: The last lines of `trellis logs` around the problem. Check them for keys or account ids first.
       render: text

@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Currents Desk installer for Linux and macOS.
+# Trellis installer for Linux and macOS.
 #
 # One command, from anywhere:
 #   curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash
 #
 # Or from an unpacked release archive or a checkout:
-#   ./install.sh                       install to ~/.local/share/currents-desk and start it
+#   ./install.sh                       install to ~/.local/share/trellis and start it
 #   ./install.sh --prefix DIR          install somewhere else
 #   ./install.sh --port 8790           choose the port (default 8790)
-#   ./install.sh --no-service          install the files only; start it with `currents-desk start`
+#   ./install.sh --no-service          install the files only; start it with `trellis start`
 #   ./install.sh --at-boot             Linux: keep it running after you log out and start it at boot
 #   ./install.sh --no-open             do not open the browser at the end
 #   ./install.sh --version 1.0.0       install that release instead of the latest
 #   ./install.sh --uninstall           stop it and remove the program; your data is kept
 #
 # On a server (reached from other computers, so it asks for a password):
-#   ./install.sh --server https://desk.example.com
+#   ./install.sh --server https://trellis.example.com
 #       The address people will open. The desk listens on 127.0.0.1 behind your
-#       HTTPS proxy (Caddy: caddy reverse-proxy --from desk.example.com --to 127.0.0.1:8790),
+#       HTTPS proxy (Caddy: caddy reverse-proxy --from trellis.example.com --to 127.0.0.1:8790),
 #       starts at boot, and prints a first sign-in password once.
 #   --host 0.0.0.0                     listen on every address instead (with --tls-cert and --tls-key,
 #                                      or behind a proxy on another machine)
@@ -34,17 +34,17 @@
 #      and puts the old one back if the new one does not answer.
 #   4. Starts it at login: a launchd agent on macOS, a systemd user service on
 #      Linux, or a background process when neither is available.
-#   5. Puts a `currents-desk` command on your PATH: start, stop, status, open,
+#   5. Puts a `trellis` command on your PATH: start, stop, status, open,
 #      logs, update, backup, uninstall.
 #
 # No root needed unless you choose a prefix that needs it. Running it again is a
 # repair, never a second install. Uninstalling keeps your data folder.
 set -euo pipefail
 
-BRAND="currents-desk"
-DISPLAY_NAME="Currents Desk"
-REPO="${CURRENTS_REPO:-awildfig/trellis}"
-PREFIX="${CURRENTS_PREFIX:-$HOME/.local/share/$BRAND}"
+BRAND="trellis"
+DISPLAY_NAME="Trellis"
+REPO="${TRELLIS_REPO:-awildfig/trellis}"
+PREFIX="${TRELLIS_PREFIX:-$HOME/.local/share/$BRAND}"
 PORT=""
 HOST="127.0.0.1"
 MODE="install"
@@ -113,10 +113,10 @@ APP="$PREFIX/app"
 DATA="$PREFIX/data"
 LOGS="$PREFIX/logs"
 BIN="$PREFIX/bin"
-ENV_FILE="$PREFIX/desk.env"
+ENV_FILE="$PREFIX/trellis.env"
 UNIT_NAME="$BRAND.service"
 UNIT_FILE="$HOME/.config/systemd/user/$UNIT_NAME"
-AGENT_LABEL="com.currents.desk"
+AGENT_LABEL="com.currents.trellis"
 AGENT_FILE="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 LINK_DIR="$HOME/.local/bin"
 
@@ -126,10 +126,10 @@ if [ -f "$ENV_FILE" ]; then
   [ -n "$PORT" ] || PORT="$(sed -n 's/^PORT=//p' "$ENV_FILE" | head -n1)"
   PREV_SERVICE="$(sed -n 's/^SERVICE=//p' "$ENV_FILE" | head -n1)"
   # A server install stays a server install across updates and repairs.
-  [ -n "$SERVER_ORIGIN" ] || SERVER_ORIGIN="$(sed -n 's/^CURRENTS_PUBLIC_ORIGIN=//p' "$ENV_FILE" | head -n1)"
-  [ -n "$INSECURE_HTTP" ] || INSECURE_HTTP="$(sed -n 's/^CURRENTS_ALLOW_INSECURE_HTTP=//p' "$ENV_FILE" | head -n1)"
-  [ -n "$TLS_CERT" ] || TLS_CERT="$(sed -n 's/^CURRENTS_TLS_CERT=//p' "$ENV_FILE" | head -n1)"
-  [ -n "$TLS_KEY" ] || TLS_KEY="$(sed -n 's/^CURRENTS_TLS_KEY=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$SERVER_ORIGIN" ] || SERVER_ORIGIN="$(sed -n 's/^TRELLIS_PUBLIC_ORIGIN=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$INSECURE_HTTP" ] || INSECURE_HTTP="$(sed -n 's/^TRELLIS_ALLOW_INSECURE_HTTP=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$TLS_CERT" ] || TLS_CERT="$(sed -n 's/^TRELLIS_TLS_CERT=//p' "$ENV_FILE" | head -n1)"
+  [ -n "$TLS_KEY" ] || TLS_KEY="$(sed -n 's/^TRELLIS_TLS_KEY=//p' "$ENV_FILE" | head -n1)"
   [ "$HOST_GIVEN" = 1 ] || HOST="$(sed -n 's/^HOST=//p' "$ENV_FILE" | head -n1)"
 fi
 HOST="${HOST:-127.0.0.1}"
@@ -137,7 +137,7 @@ if [ -n "$SERVER_ORIGIN" ]; then
   case "$SERVER_ORIGIN" in
     https://*) ;;
     http://*) [ "$INSECURE_HTTP" = 1 ] || fail "--server $SERVER_ORIGIN is plain http, so the password would cross the network readable. Use an https:// address, or add --insecure-http on a private network you trust." ;;
-    *) fail "--server needs the full address people will open, starting with https:// (for example https://desk.example.com)." ;;
+    *) fail "--server needs the full address people will open, starting with https:// (for example https://trellis.example.com)." ;;
   esac
   if { [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; } && { [ ! -f "$TLS_CERT" ] || [ ! -f "$TLS_KEY" ]; }; then
     fail "--tls-cert and --tls-key must both name files that exist."
@@ -166,7 +166,7 @@ verify() { # file sums-file name
 }
 
 # ---------------------------------------------------------------------------
-# Service control (shared with the currents-desk command)
+# Service control (shared with the trellis command)
 # ---------------------------------------------------------------------------
 has_systemd() {
   [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
@@ -179,8 +179,8 @@ stop_running() {
   if [ -f "$AGENT_FILE" ]; then
     launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true
   fi
-  if [ -x "$BIN/currents-desk" ]; then
-    "$BIN/currents-desk" stop --quiet 2>/dev/null || true
+  if [ -x "$BIN/trellis" ]; then
+    "$BIN/trellis" stop --quiet 2>/dev/null || true
   fi
 }
 
@@ -218,8 +218,8 @@ if [ "$MODE" = "uninstall" ]; then
     say "removed the login service"
   fi
   if [ -f "$AGENT_FILE" ]; then rm -f "$AGENT_FILE"; say "removed the login agent"; fi
-  if [ -L "$LINK_DIR/currents-desk" ]; then rm -f "$LINK_DIR/currents-desk"; fi
-  rm -rf "$APP" "$APP.prev" "$BIN" "$PREFIX/node" "$ENV_FILE" "$PREFIX/desk.pid" "$PREFIX/install.state"
+  if [ -L "$LINK_DIR/trellis" ]; then rm -f "$LINK_DIR/trellis"; fi
+  rm -rf "$APP" "$APP.prev" "$BIN" "$PREFIX/node" "$ENV_FILE" "$PREFIX/trellis.pid" "$PREFIX/install.state"
   say "removed the program"
   say "kept your data in $DATA (it holds your settings and encrypted keys)"
   say "to delete that too: rm -rf \"$DATA\""
@@ -231,7 +231,7 @@ fi
 # ---------------------------------------------------------------------------
 if [ "$FORCE_DOWNLOAD" = 1 ] || [ -z "$HERE" ] || [ ! -f "$HERE/server/src/server.ts" ]; then
   ASSET="$BRAND-$OS-$ARCH.tar.gz"
-  if [ -n "${CURRENTS_RELEASE_BASE:-}" ]; then BASE="$CURRENTS_RELEASE_BASE"   # a mirror, or the CI test
+  if [ -n "${TRELLIS_RELEASE_BASE:-}" ]; then BASE="$TRELLIS_RELEASE_BASE"   # a mirror, or the CI test
   elif [ -n "$WANT_VERSION" ]; then BASE="https://github.com/$REPO/releases/download/v$WANT_VERSION"
   else BASE="https://github.com/$REPO/releases/latest/download"; fi
   echo "Downloading $DISPLAY_NAME${WANT_VERSION:+ $WANT_VERSION} for $OS ($ARCH)"
@@ -297,7 +297,7 @@ node_ok() { # path
 }
 
 NODE_BIN=""
-for candidate in "${CURRENTS_NODE:-}" "$PREFIX/node/bin/node" "$(command -v node 2>/dev/null || true)"; do
+for candidate in "${TRELLIS_NODE:-}" "$PREFIX/node/bin/node" "$(command -v node 2>/dev/null || true)"; do
   if [ -n "$candidate" ] && [ -x "$candidate" ] && node_ok "$candidate"; then NODE_BIN="$candidate"; break; fi
 done
 if [ -z "$NODE_BIN" ]; then
@@ -330,12 +330,12 @@ fi
 
 # 2. The engine ---------------------------------------------------------------
 ENGINE_PATH=""
-for candidate in "$HERE/engine" "$HERE/engine/currents-engine" "$HERE/engine/bin/engine"; do
+for candidate in "$HERE/engine" "$HERE/engine/trellis-engine" "$HERE/engine/bin/engine"; do
   if [ -f "$candidate" ] && [ -x "$candidate" ]; then ENGINE_PATH="$candidate"; break; fi
 done
 if [ -z "$ENGINE_PATH" ] && [ -f "$HERE/engine/go.mod" ] && command -v go >/dev/null 2>&1; then
   say "building the engine from source with Go"
-  (cd "$HERE/engine" && CGO_ENABLED=0 go build -trimpath -o currents-engine .) && ENGINE_PATH="$HERE/engine/currents-engine"
+  (cd "$HERE/engine" && CGO_ENABLED=0 go build -trimpath -o trellis-engine .) && ENGINE_PATH="$HERE/engine/trellis-engine"
 fi
 [ -n "$ENGINE_PATH" ] || fail "There is no engine for this computer next to the installer. Use a release archive (the one-line install in the README downloads it), or install Go 1.24 and run this again from a checkout."
 
@@ -351,17 +351,17 @@ rm -rf "$STAGE/server/node_modules" "$STAGE/server/data" "$STAGE/server/test"
 find "$STAGE/server" -maxdepth 1 -name '*.log' -delete 2>/dev/null || true
 cp -R "$HERE/ui" "$STAGE/ui"
 rm -rf "$STAGE/ui/test"
-cp "$ENGINE_PATH" "$STAGE/currents-engine"
-chmod +x "$STAGE/currents-engine"
+cp "$ENGINE_PATH" "$STAGE/trellis-engine"
+chmod +x "$STAGE/trellis-engine"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
-cp "$HERE/currents-desk" "$STAGE/currents-desk"
+cp "$HERE/trellis" "$STAGE/trellis"
 cp "${BASH_SOURCE[0]}" "$STAGE/install.sh"
 say "program files ready"
 
-# 4. Data: one file name everywhere (desk.json). Earlier installers called it state.json.
-if [ -f "$DATA/state.json" ] && [ ! -f "$DATA/desk.json" ]; then
-  mv "$DATA/state.json" "$DATA/desk.json"
-  say "moved your existing settings from state.json to desk.json"
+# 4. Data: one file name everywhere (trellis.json). Earlier installers called it state.json.
+if [ -f "$DATA/state.json" ] && [ ! -f "$DATA/trellis.json" ]; then
+  mv "$DATA/state.json" "$DATA/trellis.json"
+  say "moved your existing settings from state.json to trellis.json"
 fi
 
 # The secret that seals exchange keys on disk. Made once and kept with the data,
@@ -379,7 +379,7 @@ mv "$STAGE" "$APP"
 set_state swapped
 trap - EXIT
 
-install -m 0755 "$APP/currents-desk" "$BIN/currents-desk"
+install -m 0755 "$APP/trellis" "$BIN/trellis"
 install -m 0755 "$APP/install.sh" "$BIN/install.sh"
 
 # 6. Decide how it starts at login
@@ -391,12 +391,12 @@ if [ "$SERVICE" = 1 ]; then
 fi
 
 cat > "$ENV_FILE" <<ENV
-# Written by the installer. Edit PORT here and run: currents-desk restart
+# Written by the installer. Edit PORT here and run: trellis restart
 PORT=$PORT
 HOST=$HOST
-CURRENTS_DATA=$DATA/desk.json
-CURRENTS_ENGINE_BIN=$APP/currents-engine
-CURRENTS_VERSION=$VERSION
+TRELLIS_DATA=$DATA/trellis.json
+TRELLIS_ENGINE_BIN=$APP/trellis-engine
+TRELLIS_VERSION=$VERSION
 NODE_BIN=$NODE_BIN
 NODE_FLAGS=$NODE_FLAGS
 APP=$APP
@@ -406,13 +406,13 @@ REPO=$REPO
 ENV
 if [ -n "$SERVER_ORIGIN" ]; then
   {
-    echo "CURRENTS_PUBLIC_ORIGIN=$SERVER_ORIGIN"
-    [ "$INSECURE_HTTP" != 1 ] || echo "CURRENTS_ALLOW_INSECURE_HTTP=1"
-    [ -z "$TLS_CERT" ] || printf 'CURRENTS_TLS_CERT=%s\nCURRENTS_TLS_KEY=%s\n' "$TLS_CERT" "$TLS_KEY"
+    echo "TRELLIS_PUBLIC_ORIGIN=$SERVER_ORIGIN"
+    [ "$INSECURE_HTTP" != 1 ] || echo "TRELLIS_ALLOW_INSECURE_HTTP=1"
+    [ -z "$TLS_CERT" ] || printf 'TRELLIS_TLS_CERT=%s\nTRELLIS_TLS_KEY=%s\n' "$TLS_CERT" "$TLS_KEY"
   } >> "$ENV_FILE"
   # The first sign-in password: made here so it can be shown once, now.
   if [ ! -s "$DATA/login.hash" ]; then
-    FIRST_PASSWORD="$(CURRENTS_DATA="$DATA/desk.json" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
+    FIRST_PASSWORD="$(TRELLIS_DATA="$DATA/trellis.json" "$NODE_BIN" $NODE_FLAGS "$APP/server/src/set-password.ts" --random)"
   fi
 fi
 
@@ -426,7 +426,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN/currents-desk run
+ExecStart=$BIN/trellis run
 Restart=on-failure
 RestartSec=3
 
@@ -450,7 +450,7 @@ UNIT
 <dict>
   <key>Label</key><string>$AGENT_LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$BIN/currents-desk</string><string>run</string></array>
+  <array><string>$BIN/trellis</string><string>run</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>5</integer>
@@ -462,9 +462,9 @@ PLIST
     say "starts when you log in (launchd agent $AGENT_LABEL)"
     ;;
   background)
-    "$BIN/currents-desk" start --quiet || true
+    "$BIN/trellis" start --quiet || true
     say "no login service manager here, so it runs in the background until you restart"
-    say "start it again after a restart with: currents-desk start"
+    say "start it again after a restart with: trellis start"
     ;;
   none)
     rm -f "$UNIT_FILE"
@@ -472,12 +472,12 @@ PLIST
     ;;
 esac
 
-# 7. The currents-desk command on PATH
+# 7. The trellis command on PATH
 mkdir -p "$LINK_DIR"
-ln -sf "$BIN/currents-desk" "$LINK_DIR/currents-desk"
+ln -sf "$BIN/trellis" "$LINK_DIR/trellis"
 case ":$PATH:" in
   *":$LINK_DIR:"*) ;;
-  *) say "add $LINK_DIR to your PATH to use the currents-desk command (or run $BIN/currents-desk)" ;;
+  *) say "add $LINK_DIR to your PATH to use the trellis command (or run $BIN/trellis)" ;;
 esac
 
 # 8. Check it answers; roll back if not
@@ -487,10 +487,10 @@ if [ "$KIND" = none ]; then
   rm -rf "$APP.prev"
   set_state installed
   echo
-  echo "Installed, not started. Start it with: currents-desk start"
+  echo "Installed, not started. Start it with: trellis start"
   if [ -n "${FIRST_PASSWORD:-}" ]; then
     echo "  Sign-in password: $FIRST_PASSWORD"
-    echo "  It is shown only this once. Change it any time with: currents-desk password"
+    echo "  It is shown only this once. Change it any time with: trellis password"
   fi
   exit 0
 fi
@@ -503,12 +503,12 @@ else
   if [ -d "$APP.prev" ]; then
     rm -rf "$APP"
     mv "$APP.prev" "$APP"
-    install -m 0755 "$APP/currents-desk" "$BIN/currents-desk" 2>/dev/null || true
-    "$BIN/currents-desk" start --quiet 2>/dev/null || true
+    install -m 0755 "$APP/trellis" "$BIN/trellis" 2>/dev/null || true
+    "$BIN/trellis" start --quiet 2>/dev/null || true
     set_state rolled-back
     fail "The new version did not start, so the previous one is back in place. The log is in $LOGS."
   fi
-  fail "It did not start. The log is in $LOGS (or run: currents-desk logs)."
+  fail "It did not start. The log is in $LOGS (or run: trellis logs)."
 fi
 
 echo
@@ -518,7 +518,7 @@ if [ -n "$SERVER_ORIGIN" ]; then
   if [ -n "${FIRST_PASSWORD:-}" ]; then
     echo
     echo "  Sign-in password: $FIRST_PASSWORD"
-    echo "  It is shown only this once. Change it any time with: currents-desk password"
+    echo "  It is shown only this once. Change it any time with: trellis password"
   fi
   if [ -z "$TLS_CERT" ] && [ "${SERVER_ORIGIN#https://}" != "$SERVER_ORIGIN" ]; then
     echo
@@ -530,7 +530,7 @@ else
 fi
 echo
 echo "  Your settings and encrypted keys live in $DATA"
-echo "  currents-desk status | stop | start | open | logs | update | backup | uninstall"
+echo "  trellis status | stop | start | open | logs | update | backup | uninstall"
 if [ "$OPEN" = 1 ] && [ -z "$SERVER_ORIGIN" ]; then
   if [ "$OS" = macos ]; then open "$URL" >/dev/null 2>&1 || true
   elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 || true

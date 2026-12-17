@@ -1,6 +1,6 @@
 # Security
 
-Currents Desk holds exchange API keys and can send real orders, so security
+Trellis holds exchange API keys and can send real orders, so security
 reports are taken seriously and answered first.
 
 ## How to report

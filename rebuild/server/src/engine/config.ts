@@ -45,7 +45,7 @@ const DEFAULT_MAX_RESTARTS = 5;
 
 /** Locate the native release build or the existing extensionless developer build. */
 export function defaultEngineBinary(): string {
-  const base = resolve(dirname(fileURLToPath(import.meta.url)), "../../../engine/currents-engine");
+  const base = resolve(dirname(fileURLToPath(import.meta.url)), "../../../engine/trellis-engine");
   const windowsBinary = `${base}.exe`;
   return process.platform === "win32" && existsSync(windowsBinary) ? windowsBinary : base;
 }
@@ -94,16 +94,16 @@ function splitArgs(raw: string): string[] {
  *
  * | Variable                    | Meaning                                    |
  * |-----------------------------|--------------------------------------------|
- * | `CURRENTS_ENGINE_BIN`               | path to the core (default `engine/currents-engine`) |
- * | `CURRENTS_ENGINE_ARGS`              | whitespace-separated flags for the core     |
- * | `CURRENTS_ENGINE_DEADLINE_MS`       | per-request budget                          |
- * | `CURRENTS_ENGINE_HANDSHAKE_MS`      | handshake budget                            |
- * | `CURRENTS_ENGINE_RESTART_BACKOFF_MS`| first restart delay                         |
- * | `CURRENTS_ENGINE_MAX_RESTARTS`      | restarts before giving up                   |
+ * | `TRELLIS_ENGINE_BIN`               | path to the core (default `engine/trellis-engine`) |
+ * | `TRELLIS_ENGINE_ARGS`              | whitespace-separated flags for the core     |
+ * | `TRELLIS_ENGINE_DEADLINE_MS`       | per-request budget                          |
+ * | `TRELLIS_ENGINE_HANDSHAKE_MS`      | handshake budget                            |
+ * | `TRELLIS_ENGINE_RESTART_BACKOFF_MS`| first restart delay                         |
+ * | `TRELLIS_ENGINE_MAX_RESTARTS`      | restarts before giving up                   |
  */
 export function loadEngineConfig(overrides: Partial<EngineConfig> = {}): EngineConfig {
-  const binary = overrides.binary ?? ((process.env.CURRENTS_ENGINE_BIN ?? "").trim() || defaultEngineBinary());
-  const args = overrides.args ? [...overrides.args] : splitArgs(process.env.CURRENTS_ENGINE_ARGS ?? "");
+  const binary = overrides.binary ?? ((process.env.TRELLIS_ENGINE_BIN ?? "").trim() || defaultEngineBinary());
+  const args = overrides.args ? [...overrides.args] : splitArgs(process.env.TRELLIS_ENGINE_ARGS ?? "");
 
   const transport: EngineTransport =
     overrides.transport ??
@@ -119,11 +119,11 @@ export function loadEngineConfig(overrides: Partial<EngineConfig> = {}): EngineC
     command,
     transport,
     cwd: overrides.cwd ?? dirname(binary),
-    deadlineMs: overrides.deadlineMs ?? envNumber("CURRENTS_ENGINE_DEADLINE_MS", DEFAULT_DEADLINE_MS),
+    deadlineMs: overrides.deadlineMs ?? envNumber("TRELLIS_ENGINE_DEADLINE_MS", DEFAULT_DEADLINE_MS),
     handshakeTimeoutMs:
-      overrides.handshakeTimeoutMs ?? envNumber("CURRENTS_ENGINE_HANDSHAKE_MS", DEFAULT_HANDSHAKE_TIMEOUT_MS),
+      overrides.handshakeTimeoutMs ?? envNumber("TRELLIS_ENGINE_HANDSHAKE_MS", DEFAULT_HANDSHAKE_TIMEOUT_MS),
     restartBackoffMs:
-      overrides.restartBackoffMs ?? envNumber("CURRENTS_ENGINE_RESTART_BACKOFF_MS", DEFAULT_RESTART_BACKOFF_MS),
-    maxRestarts: overrides.maxRestarts ?? envNumber("CURRENTS_ENGINE_MAX_RESTARTS", DEFAULT_MAX_RESTARTS),
+      overrides.restartBackoffMs ?? envNumber("TRELLIS_ENGINE_RESTART_BACKOFF_MS", DEFAULT_RESTART_BACKOFF_MS),
+    maxRestarts: overrides.maxRestarts ?? envNumber("TRELLIS_ENGINE_MAX_RESTARTS", DEFAULT_MAX_RESTARTS),
   };
 }

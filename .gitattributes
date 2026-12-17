@@ -1,5 +1,5 @@
 *.sh text eol=lf
-rebuild/currents-desk text eol=lf
+rebuild/trellis text eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.woff2 binary

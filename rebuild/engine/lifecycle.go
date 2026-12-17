@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"currentsengine/protocol"
+	"trellisengine/protocol"
 )
 
 type (

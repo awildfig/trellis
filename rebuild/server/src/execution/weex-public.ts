@@ -13,7 +13,7 @@
  *   GET /capi/v3/market/exchangeInfo        the instrument rows
  *   GET /capi/v3/market/apiTradingSymbols   which of them the API may trade
  *
- * on the host `WEEX_PUBLIC_REST ?? CURRENTS_WEEX_REST ?? api-contract.weex.com`,
+ * on the host `WEEX_PUBLIC_REST ?? TRELLIS_WEEX_REST ?? api-contract.weex.com`,
  * refreshed every 30 minutes. Those two paths
  * are unsigned, which is why a public host is a separate setting from the signed
  * one.

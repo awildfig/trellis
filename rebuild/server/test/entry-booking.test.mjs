@@ -51,7 +51,7 @@ function fixture(t, {
     resetHolds();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const dataFile = join(dir, "desk.json");
+  const dataFile = join(dir, "trellis.json");
   const path = dealBookPath(dataFile, CONTEXT, botId);
   const ledger = join(dir, "pending-submits.json");
   const scope = { dataFile, context: CONTEXT, botId };

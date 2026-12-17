@@ -5,7 +5,7 @@
  * reads the key store, honours the host override an operator actually uses, and
  * carries a submit past a lost answer:
  *
- *   - the base host per venue comes from `CURRENTS_<VENUE>_REST`, falling back
+ *   - the base host per venue comes from `TRELLIS_<VENUE>_REST`, falling back
  *     to the venue's own host. That is how a demo host, or a fake venue in
  *     tests, is selected;
  *   - credentials come from the key store by account id, never from the
@@ -72,15 +72,15 @@ import {
   AccountKeyError, AccountStore, unknownAccountMessage, type AccountCredentials, type AccountStoreFile, type StoredAccount,
 } from "../state/account-store.ts";
 
-/** `CURRENTS_<VENUE>_REST`, one per venue. */
+/** `TRELLIS_<VENUE>_REST`, one per venue. */
 export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
-  aster: "CURRENTS_ASTER_REST",
-  binance: "CURRENTS_BINANCE_REST",
-  bitget: "CURRENTS_BITGET_REST",
-  bitunix: "CURRENTS_BITUNIX_REST",
-  bybit: "CURRENTS_BYBIT_REST",
-  blofin: "CURRENTS_BLOFIN_REST",
-  weex: "CURRENTS_WEEX_REST",
+  aster: "TRELLIS_ASTER_REST",
+  binance: "TRELLIS_BINANCE_REST",
+  bitget: "TRELLIS_BITGET_REST",
+  bitunix: "TRELLIS_BITUNIX_REST",
+  bybit: "TRELLIS_BYBIT_REST",
+  blofin: "TRELLIS_BLOFIN_REST",
+  weex: "TRELLIS_WEEX_REST",
 };
 
 /**
@@ -271,12 +271,13 @@ interface PositionModeSession {
   pending?: Promise<PositionModeSnapshot>;
 }
 
-/** `LQ<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32. */
+/** `TR<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32. Ids made before the rename
+ *  start with `LQ` and are still accepted wherever an id is read back. */
 export function mintClientId(kind: string, botId = 0, now = Date.now()): string {
   const stamp = now.toString(36);
   const random = BigInt(`0x${randomHex(6)}`).toString(36).padStart(10, "0");
   const safeKind = String(kind || "en").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "x";
-  const id = `LQ${botId}-${safeKind}-${stamp}-${random}`;
+  const id = `TR${botId}-${safeKind}-${stamp}-${random}`;
   if (id.length > 32) {
     throw new ExecutionRefusal(400, `order client id is too long (${id.length}/32): ${id}`);
   }
@@ -821,7 +822,7 @@ export class ExecutionService {
       leg: plan.positionSide, side: plan.side, qty: plan.qty, terms,
     };
     if (!validPositionEntry(owner) || plan.accountId !== accountId || market !== positionMarket(context) ||
-        !symbol || symbol.trim() !== symbol || !/^LQ1-en-[0-9a-z]+-[0-9a-z]+$/.test(clientId) ||
+        !symbol || symbol.trim() !== symbol || !/^(?:TR|LQ)1-en-[0-9a-z]+-[0-9a-z]+$/.test(clientId) ||
         plan.type !== "market" || plan.reduceOnly || plan.postOnly || plan.protection) {
       throw new ExecutionRefusal(409, "The original position entry plan could not be verified");
     }

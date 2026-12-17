@@ -9,7 +9,7 @@
  "nativeCoreAuthority": {
   "enabled": true,
   "ready": false,
-  "reason": "this build requires the compiled core but no worker binary was found at <cwd>/bin/currents-engine-linux-amd64 (or CURRENTS_NATIVE_CORE_BIN)",
+  "reason": "this build requires the compiled core but no worker binary was found at <cwd>/bin/trellis-engine-linux-amd64 (or TRELLIS_NATIVE_CORE_BIN)",
   "workerChannel": null,
   "authorizationReady": null,
   "authorizationReason": null,

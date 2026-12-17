@@ -54,13 +54,13 @@ function call(port, method, path, { host = "desk.test", headers = {}, body } = {
 }
 
 async function boot(env) {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-server-mode-")));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-server-mode-")));
   const port = await freePort();
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir,
     env: {
-      ...process.env, PORT: String(port), HOST: "127.0.0.1", CURRENTS_DATA: join(dir, "desk.json"),
-      CURRENTS_LOGIN_PASSWORD: "", CURRENTS_LOGIN_PASSWORD_HASH: "", CURRENTS_TICK_MS: "", ...env,
+      ...process.env, PORT: String(port), HOST: "127.0.0.1", TRELLIS_DATA: join(dir, "trellis.json"),
+      TRELLIS_LOGIN_PASSWORD: "", TRELLIS_LOGIN_PASSWORD_HASH: "", TRELLIS_TICK_MS: "", ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -80,14 +80,14 @@ async function boot(env) {
 test("server mode needs the address people will open", () => {
   const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir, encoding: "utf8", timeout: 20000,
-    env: { ...process.env, PORT: "0", CURRENTS_LOGIN_PASSWORD: "a-long-enough-password", CURRENTS_PUBLIC_ORIGIN: "" },
+    env: { ...process.env, PORT: "0", TRELLIS_LOGIN_PASSWORD: "a-long-enough-password", TRELLIS_PUBLIC_ORIGIN: "" },
   });
   assert.notEqual(run.status, 0);
-  assert.match(run.stderr + run.stdout, /CURRENTS_PUBLIC_ORIGIN/);
+  assert.match(run.stderr + run.stdout, /TRELLIS_PUBLIC_ORIGIN/);
 });
 
 test("a server desk asks for its password and keeps strangers out", async (t) => {
-  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: ORIGIN, CURRENTS_ALLOW_INSECURE_HTTP: "1", HOST: "127.0.0.1" });
+  const desk = await boot({ TRELLIS_PUBLIC_ORIGIN: ORIGIN, TRELLIS_ALLOW_INSECURE_HTTP: "1", HOST: "127.0.0.1" });
   t.after(desk.stop);
   const { port } = desk;
 
@@ -137,7 +137,7 @@ test("a server desk asks for its password and keeps strangers out", async (t) =>
   const ok = await call(port, "POST", "/api/auth/login", { headers: { ...own, "x-forwarded-for": "198.51.100.7" }, body: { password } });
   assert.equal(ok.status, 200);
   const setCookie = String(ok.headers["set-cookie"]);
-  assert.match(setCookie, /^desk_session=/);
+  assert.match(setCookie, /^trellis_session=/);
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /SameSite=Strict/);
   const cookie = setCookie.split(";")[0];
@@ -166,7 +166,7 @@ test("a server desk asks for its password and keeps strangers out", async (t) =>
 });
 
 test("an https server desk uses a __Host- Secure cookie and HSTS", async (t) => {
-  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: "https://desk.test", CURRENTS_LOGIN_PASSWORD: "correct horse battery staple" });
+  const desk = await boot({ TRELLIS_PUBLIC_ORIGIN: "https://desk.test", TRELLIS_LOGIN_PASSWORD: "correct horse battery staple" });
   t.after(desk.stop);
   assert.doesNotMatch(desk.log(), /First sign-in password/, "a configured password is not replaced");
   const ok = await call(desk.port, "POST", "/api/auth/login", {
@@ -174,13 +174,13 @@ test("an https server desk uses a __Host- Secure cookie and HSTS", async (t) => 
   });
   assert.equal(ok.status, 200);
   const setCookie = String(ok.headers["set-cookie"]);
-  assert.match(setCookie, /^__Host-desk_session=/);
+  assert.match(setCookie, /^__Host-trellis_session=/);
   assert.match(setCookie, /Secure/);
   assert.match(String(ok.headers["strict-transport-security"]), /max-age=/);
 });
 
 test("a desk on this computer still needs no password", async (t) => {
-  const desk = await boot({ CURRENTS_PUBLIC_ORIGIN: "" });
+  const desk = await boot({ TRELLIS_PUBLIC_ORIGIN: "" });
   t.after(desk.stop);
   const host = `127.0.0.1:${desk.port}`;
   assert.equal((await call(desk.port, "GET", "/", { host })).status, 200);

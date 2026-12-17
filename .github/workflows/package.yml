@@ -1,8 +1,8 @@
 # Double-click installers built from the release archives, each installed and
 # removed once on its own system before it is kept:
-#   CurrentsDesk-macos-arm64.dmg, CurrentsDesk-macos-x64.dmg   (drag to Applications, open)
-#   CurrentsDesk-Setup-windows-x64.exe                          (per-user setup, no admin)
-#   currents-desk_<version>_amd64.deb, _arm64.deb               (Debian, Ubuntu and friends)
+#   Trellis-macos-arm64.dmg, Trellis-macos-x64.dmg   (drag to Applications, open)
+#   Trellis-Setup-windows-x64.exe                          (per-user setup, no admin)
+#   trellis_<version>_amd64.deb, _arm64.deb               (Debian, Ubuntu and friends)
 # They are not code-signed yet, so the first open shows the system's
 # "unverified developer" warning; the README says how to get past it.
 name: Packages
@@ -30,21 +30,21 @@ jobs:
           path: dist
       - name: Build
         run: |
-          v="$(tar -xzOf dist/currents-desk-macos-arm64.tar.gz ./VERSION)"
+          v="$(tar -xzOf dist/trellis-macos-arm64.tar.gz ./VERSION)"
           for arch in arm64 x64; do
-            bash rebuild/packaging/mac/build-app.sh "dist/currents-desk-macos-$arch.tar.gz" "$v" "$arch" packages
+            bash rebuild/packaging/mac/build-app.sh "dist/trellis-macos-$arch.tar.gz" "$v" "$arch" packages
           done
           ls -l packages
       - name: Open it the way a person would, then remove it
         run: |
-          hdiutil attach -nobrowse -mountpoint /tmp/cd packages/CurrentsDesk-macos-arm64.dmg
-          cp -R "/tmp/cd/Currents Desk.app" /tmp/
+          hdiutil attach -nobrowse -mountpoint /tmp/cd packages/Trellis-macos-arm64.dmg
+          cp -R "/tmp/cd/Trellis.app" /tmp/
           hdiutil detach /tmp/cd
-          "/tmp/Currents Desk.app/Contents/MacOS/Currents Desk" || { cat ~/.local/share/currents-desk-setup.log; exit 1; }
-          ~/.local/share/currents-desk/bin/currents-desk status
+          "/tmp/Trellis.app/Contents/MacOS/Trellis" || { cat ~/.local/share/trellis-setup.log; exit 1; }
+          ~/.local/share/trellis/bin/trellis status
           # A second open just opens it again.
-          "/tmp/Currents Desk.app/Contents/MacOS/Currents Desk"
-          ~/.local/share/currents-desk/bin/currents-desk uninstall
+          "/tmp/Trellis.app/Contents/MacOS/Trellis"
+          ~/.local/share/trellis/bin/trellis uninstall
       - uses: actions/upload-artifact@v4
         with:
           name: packages-mac
@@ -62,26 +62,26 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          Expand-Archive dist/currents-desk-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\win"
+          Expand-Archive dist/trellis-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\win"
           $v = (Get-Content "$env:RUNNER_TEMP\win\VERSION" | Select-Object -First 1).Trim()
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Q "/DVersion=$v" "/DSource=$env:RUNNER_TEMP\win" "/DOutDir=$pwd\packages" rebuild\packaging\windows\currents-desk.iss
+          & $iscc /Q "/DVersion=$v" "/DSource=$env:RUNNER_TEMP\win" "/DOutDir=$pwd\packages" rebuild\packaging\windows\trellis.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem packages
       - name: Install silently, check, remove
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $p = Start-Process packages\CurrentsDesk-Setup-windows-x64.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          $p = Start-Process packages\Trellis-Setup-windows-x64.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
-          $desk = Join-Path $env:LOCALAPPDATA "currents-desk\bin\currents-desk.cmd"
+          $desk = Join-Path $env:LOCALAPPDATA "trellis\bin\trellis.cmd"
           & $desk status; if ($LASTEXITCODE -ne 0) { throw "not running after setup" }
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Currents Desk.lnk"))) { throw "no Start menu shortcut" }
-          $un = Join-Path $env:LOCALAPPDATA "currents-desk\setup\unins000.exe"
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Trellis.lnk"))) { throw "no Start menu shortcut" }
+          $un = Join-Path $env:LOCALAPPDATA "trellis\setup\unins000.exe"
           $p = Start-Process $un -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
           Start-Sleep -Seconds 8
-          $root = Join-Path $env:LOCALAPPDATA "currents-desk"
+          $root = Join-Path $env:LOCALAPPDATA "trellis"
           if (Test-Path (Join-Path $root "app")) { throw "program left behind" }
           if (-not (Test-Path (Join-Path $root "data"))) { throw "data folder was removed" }
       - uses: actions/upload-artifact@v4
@@ -100,19 +100,19 @@ jobs:
           path: dist
       - name: Build
         run: |
-          v="$(tar -xzOf dist/currents-desk-linux-x64.tar.gz ./VERSION)"
+          v="$(tar -xzOf dist/trellis-linux-x64.tar.gz ./VERSION)"
           for arch in x64 arm64; do
-            bash rebuild/packaging/linux/build-deb.sh "dist/currents-desk-linux-$arch.tar.gz" "$v" "$arch" packages
+            bash rebuild/packaging/linux/build-deb.sh "dist/trellis-linux-$arch.tar.gz" "$v" "$arch" packages
           done
           ls -l packages
       - name: Install the package, open it from the menu entry, remove it
         run: |
-          sudo apt-get install -y -qq ./packages/currents-desk_*_amd64.deb
-          grep -q '^Exec=/usr/lib/currents-desk/launcher.sh' /usr/share/applications/currents-desk.desktop
-          /usr/bin/currents-desk-open || { cat ~/.local/share/currents-desk-setup.log; exit 1; }
-          ~/.local/share/currents-desk/bin/currents-desk status
-          ~/.local/share/currents-desk/bin/currents-desk uninstall
-          sudo apt-get remove -y -qq currents-desk
+          sudo apt-get install -y -qq ./packages/trellis_*_amd64.deb
+          grep -q '^Exec=/usr/lib/trellis/launcher.sh' /usr/share/applications/trellis.desktop
+          /usr/bin/trellis-open || { cat ~/.local/share/trellis-setup.log; exit 1; }
+          ~/.local/share/trellis/bin/trellis status
+          ~/.local/share/trellis/bin/trellis uninstall
+          sudo apt-get remove -y -qq trellis
       - uses: actions/upload-artifact@v4
         with:
           name: packages-linux

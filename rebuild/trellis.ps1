@@ -1,31 +1,31 @@
 <#
 .SYNOPSIS
-  currents-desk: run and look after an installed Currents Desk on Windows.
+  trellis: run and look after an installed Trellis on Windows.
 
 .DESCRIPTION
-  currents-desk status      is it running, on which address, which version
-  currents-desk open        open the desk in your browser
-  currents-desk start       start it
-  currents-desk stop        stop it
-  currents-desk restart     stop, then start
-  currents-desk logs        show the latest log lines and follow new ones
-  currents-desk update      download the latest release, check it, swap it in,
+  trellis status      is it running, on which address, which version
+  trellis open        open the desk in your browser
+  trellis start       start it
+  trellis stop        stop it
+  trellis restart     stop, then start
+  trellis logs        show the latest log lines and follow new ones
+  trellis update      download the latest release, check it, swap it in,
                             and go back to this version if the new one fails
-  currents-desk backup      save your data folder to a .zip in this folder
-  currents-desk uninstall   remove the program; your data folder is kept
-  currents-desk password    set the sign-in password (server installs), then restart
-  currents-desk version     print the installed version
-  currents-desk run         run in the foreground (what the logon task calls)
+  trellis backup      save your data folder to a .zip in this folder
+  trellis uninstall   remove the program; your data folder is kept
+  trellis password    set the sign-in password (server installs), then restart
+  trellis version     print the installed version
+  trellis run         run in the foreground (what the logon task calls)
 
-  The installer writes the settings this reads to ..\desk.env beside this file.
+  The installer writes the settings this reads to ..\trellis.env beside this file.
 #>
 param([string]$Command = "status", [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 
 $ErrorActionPreference = "Stop"
 $Rest = @($Rest | Where-Object { $_ })
 $Prefix = Split-Path -Parent $PSScriptRoot
-$EnvFile = Join-Path $Prefix "desk.env"
-if (-not (Test-Path $EnvFile)) { Write-Host "Currents Desk is not installed here ($EnvFile is missing). Run the installer again."; exit 1 }
+$EnvFile = Join-Path $Prefix "trellis.env"
+if (-not (Test-Path $EnvFile)) { Write-Host "Trellis is not installed here ($EnvFile is missing). Run the installer again."; exit 1 }
 $cfg = @{}
 foreach ($line in Get-Content $EnvFile) {
   if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
@@ -34,8 +34,8 @@ foreach ($line in Get-Content $EnvFile) {
 }
 $ProbeHost = if ($cfg.HOST -in @("0.0.0.0", "::", "[::]")) { "127.0.0.1" } else { $cfg.HOST }
 $Url = "http://$($ProbeHost):$($cfg.PORT)"
-$TaskName = "currents-desk"
-$Log = Join-Path $cfg.LOGS "desk.log"
+$TaskName = "trellis"
+$Log = Join-Path $cfg.LOGS "trellis.log"
 $ErrLog = Join-Path $cfg.LOGS "desk.err.log"
 $Quiet = $Rest -contains "--quiet"
 function Say($m) { if (-not $Quiet) { Write-Host $m } }
@@ -55,7 +55,7 @@ function Start-Desk {
   } else {
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "run")
   }
-  if (Wait-Until $true) { Say "Running at $Url" } else { Say "Started, but it is not answering yet. See: currents-desk logs"; exit 1 }
+  if (Wait-Until $true) { Say "Running at $Url" } else { Say "Started, but it is not answering yet. See: trellis logs"; exit 1 }
 }
 
 function Stop-Desk {
@@ -71,9 +71,9 @@ function Stop-Desk {
 switch ($Command) {
   "run" {
     New-Item -ItemType Directory -Force -Path $cfg.LOGS | Out-Null
-    foreach ($name in @("PORT", "HOST", "CURRENTS_DATA", "CURRENTS_ENGINE_BIN", "CURRENTS_VERSION", "CURRENTS_PUBLIC_ORIGIN", "CURRENTS_ALLOW_INSECURE_HTTP")) { Set-Item -Path "Env:$name" -Value $cfg[$name] }
-    $secretFile = Join-Path (Split-Path -Parent $cfg.CURRENTS_DATA) "install.secret"
-    if (-not $env:CURRENTS_SECRET -and (Test-Path $secretFile)) { $env:CURRENTS_SECRET = (Get-Content $secretFile -Raw).Trim() }
+    foreach ($name in @("PORT", "HOST", "TRELLIS_DATA", "TRELLIS_ENGINE_BIN", "TRELLIS_VERSION", "TRELLIS_PUBLIC_ORIGIN", "TRELLIS_ALLOW_INSECURE_HTTP")) { Set-Item -Path "Env:$name" -Value $cfg[$name] }
+    $secretFile = Join-Path (Split-Path -Parent $cfg.TRELLIS_DATA) "install.secret"
+    if (-not $env:TRELLIS_SECRET -and (Test-Path $secretFile)) { $env:TRELLIS_SECRET = (Get-Content $secretFile -Raw).Trim() }
     $nodeArgs = @($cfg.NODE_FLAGS -split ' ' | Where-Object { $_ }) + @("`"$(Join-Path $cfg.APP 'server\src\server.ts')`"")
     # Keep the previous run's log for one restart, so a crash is still readable.
     foreach ($f in @($Log, $ErrLog)) { if (Test-Path $f) { Move-Item -Force $f "$f.1" } }
@@ -87,14 +87,14 @@ switch ($Command) {
   "restart" { Stop-Desk; Start-Desk }
   "status" {
     $v = Get-Content (Join-Path $cfg.APP "VERSION") -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (Test-Answering) { Write-Host "Currents Desk $v is running at $Url" }
-    else { Write-Host "Currents Desk $v is installed but not running. Start it with: currents-desk start"; exit 3 }
-    Write-Host "Data: $(Split-Path -Parent $cfg.CURRENTS_DATA)"
+    if (Test-Answering) { Write-Host "Trellis $v is running at $Url" }
+    else { Write-Host "Trellis $v is installed but not running. Start it with: trellis start"; exit 3 }
+    Write-Host "Data: $(Split-Path -Parent $cfg.TRELLIS_DATA)"
   }
   "open" {
     if (-not (Test-Answering)) { Start-Desk }
     # A server desk answers people only at its public address; the local one is for health checks.
-    Start-Process $(if ($cfg.CURRENTS_PUBLIC_ORIGIN) { $cfg.CURRENTS_PUBLIC_ORIGIN } else { $Url })
+    Start-Process $(if ($cfg.TRELLIS_PUBLIC_ORIGIN) { $cfg.TRELLIS_PUBLIC_ORIGIN } else { $Url })
   }
   "logs" {
     if (-not (Test-Path $Log)) { Write-Host "No log yet at $Log"; exit 0 }
@@ -109,22 +109,22 @@ switch ($Command) {
     & $installer @forward
   }
   "backup" {
-    $dataDir = Split-Path -Parent $cfg.CURRENTS_DATA
-    $out = Join-Path (Get-Location) ("currents-desk-backup-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".zip")
+    $dataDir = Split-Path -Parent $cfg.TRELLIS_DATA
+    $out = Join-Path (Get-Location) ("trellis-backup-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".zip")
     Compress-Archive -Path $dataDir -DestinationPath $out
     Write-Host "Saved $out"
     Write-Host "Keep it private: it holds your encrypted exchange keys and the secret that unlocks them."
   }
   "uninstall" {
     # Run the uninstaller from a temporary copy: it removes the folder this script is in.
-    $copy = Join-Path ([IO.Path]::GetTempPath()) "currents-desk-uninstall.ps1"
+    $copy = Join-Path ([IO.Path]::GetTempPath()) "trellis-uninstall.ps1"
     Copy-Item -Force (Join-Path $PSScriptRoot "install.ps1") $copy
-    $env:CURRENTS_DESK_SELF_UNINSTALL = "1"
+    $env:TRELLIS_DESK_SELF_UNINSTALL = "1"
     & $copy -Uninstall -Prefix $Prefix
   }
   "password" {
-    if (-not $cfg.CURRENTS_PUBLIC_ORIGIN) { Write-Host "This desk only answers this computer, so it has no password."; exit 1 }
-    $env:CURRENTS_DATA = $cfg.CURRENTS_DATA
+    if (-not $cfg.TRELLIS_PUBLIC_ORIGIN) { Write-Host "This desk only answers this computer, so it has no password."; exit 1 }
+    $env:TRELLIS_DATA = $cfg.TRELLIS_DATA
     $tool = Join-Path $cfg.APP "server\src\set-password.ts"
     $flags = @($cfg.NODE_FLAGS -split ' ' | Where-Object { $_ })
     if ($Rest -contains "--random") {
