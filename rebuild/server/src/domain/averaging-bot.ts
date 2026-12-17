@@ -273,6 +273,8 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
   let open = false;
   let qty = 0, cost = 0, invCost = 0, margin = 0, filled = 0, firstPrice = 0, cycleBalance = start;
   let trailActive = false, trailPeak = 0;
+  // A stop-limit whose price was jumped past rests on the book until met.
+  let restingExit: number | null = null;
   // The deal moves through the same machine the runtime uses.
   let deal: DealState = DEAL.initial;
   const move = (event: Parameters<typeof step>[2]) => { deal = step(DEAL, deal, event as any); };
@@ -323,6 +325,7 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
     open = false;
     qty = cost = invCost = margin = filled = 0;
     trailActive = false;
+    restingExit = null;
   };
 
   /** Risk at a price the open position passes through. */
@@ -396,17 +399,19 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
       let levelsDone = false;
       let entryArmed = false;
       // A trailing exit armed on an earlier candle waits above the price.
-      const trailExit = trailActive
+      // A price already passed at the open is met at the open.
+      const at = (price: number) => (worse(candle.o, price) ? candle.o : price);
+      const trailExit = trailActive && restingExit === null
         ? trailPeak * (long ? 1 - settings.trailingTpPct / 100 : 1 + settings.trailingTpPct / 100)
         : null;
       for (;;) {
-        const canAverage = !levelsDone && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100);
+        const canAverage = restingExit === null && !levelsDone && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100);
         const level = canAverage ? levelPrice(filled) : null;
         const barriers: { price: number; kind: "level" | "stop" | "liq" | "trail" }[] = [];
         if (trailExit !== null) barriers.push({ price: trailExit, kind: "trail" });
         if (level !== null) barriers.push({ price: level, kind: "level" });
         const sp = stopPrice();
-        if (sp !== null) barriers.push({ price: sp, kind: "stop" });
+        if (sp !== null && restingExit === null) barriers.push({ price: sp, kind: "stop" });
         const lp = liqPrice();
         if (lp !== null) barriers.push({ price: lp, kind: "liq" });
         // The first barrier the price meets is the nearest one on its way.
@@ -414,45 +419,61 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           .sort((x, y) => (better(x.price, y.price) ? -1 : better(y.price, x.price) ? 1 : (x.kind === "level" ? 1 : -1)));
         const first = reached[0];
         if (!first) break;
+        const price = at(first.price);
         if (first.kind === "trail") {
-          measure(first.price);
-          close(first.price, MAKER, "target");
+          measure(price);
+          close(price, MAKER, "target");
           closed = true;
           break;
         }
         if (first.kind === "stop") {
           // The worst point before the exit counts towards the deepest dip.
-          measure(first.price);
-          const exit = settings.stopType === "limit"
+          measure(price);
+          // A stop-limit sells at the market price once triggered, but never
+          // worse than its limit; past the limit it rests until the price returns.
+          const limit = settings.stopType === "limit"
             ? first.price * (long ? 1 - settings.stopLimitPct / 100 : 1 + settings.stopLimitPct / 100)
-            : first.price;
-          close(exit, TAKER, "stop");
+            : null;
+          if (limit !== null && worse(price, limit) && price !== limit) {
+            restingExit = limit;
+            continue;
+          }
+          close(price, TAKER, "stop");
           closed = true;
           break;
         }
         if (first.kind === "liq") {
-          measure(first.price);
-          close(first.price, 0, "liq");
+          measure(price);
+          close(price, 0, "liq");
           closed = true;
           break;
         }
         // A trailing entry only arms here; it buys on the bounce from the low,
         // after the price has been all the way down.
         if (settings.trailingEntryPct) { entryArmed = true; levelsDone = true; continue; }
-        if (!fill(first.price, shares[filled], MAKER)) { levelsDone = true; continue; }
+        if (!fill(price, shares[filled], MAKER)) { levelsDone = true; continue; }
         if (deal === "open") { move("averaged"); move("protected"); }
       }
       // Still open: the candle's worst point is reached before any target.
       if (!closed) measure(adverse);
-      // The bounce from the candle's worst point fills an armed trailing entry.
+      const reaches = (price: number) => (long ? favourable >= price : favourable <= price);
+      // A resting stop-limit fills when the price comes back up to it.
+      if (!closed && restingExit !== null) {
+        if (reaches(restingExit)) { close(restingExit, TAKER, "stop"); closed = true; }
+      }
+      // While a stop is resting, the trade is only waiting to get out.
+      const waiting = restingExit !== null;
+      // The bounce from the candle's worst point fills an armed trailing entry,
+      // unless the target is met first on the way up.
       if (!closed && entryArmed) {
         const price = adverse * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100);
-        if ((long ? favourable >= price : favourable <= price) && fill(price, shares[filled], MAKER)) {
+        const targetFirst = !trailActive && reaches(target) && !better(target, price);
+        if (!waiting && !targetFirst && reaches(price) && fill(price, shares[filled], MAKER)) {
           if (deal === "open") { move("averaged"); move("protected"); }
         }
       }
 
-      if (!closed) {
+      if (!closed && !waiting) {
         if (settings.trailingTpPct > 0) {
           if (!trailActive && (long ? favourable >= target : favourable <= target)) {
             trailActive = true;

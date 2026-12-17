@@ -158,6 +158,36 @@ test("a short can average more than 100% above its entry", () => {
   assert.equal(r.mostOrdersUsed, 3);
 });
 
+test("a stop-limit sells at the trigger on a smooth fall, not at its limit", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 100, 96, 98)], 15);
+  assert.equal(r.stops, 1);
+  assert.ok(r.returnPct > -0.4 && r.returnPct < -0.25, String(r.returnPct));
+});
+
+test("a stop-limit jumped past rests until the price comes back to it", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 1, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 100, 99.5, 99.5), candle(1, 90, 91, 89, 90), candle(2, 90, 96.5, 90, 95)], 15);
+  assert.equal(r.stops, 1);
+  assert.equal(r.trades, 1);
+  assert.ok(r.returnPct < -0.4 && r.returnPct > -0.5, String(r.returnPct));
+});
+
+test("the target met on the way up comes before a trailing entry's bounce", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 110, 95, 100)], 15);
+  assert.equal(r.wins, 1);
+  assert.equal(r.mostOrdersUsed, 1);
+  assert.ok(r.returnPct > 0, String(r.returnPct));
+});
+
+test("an exit jumped past at the open is met at the open", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const r = backtest(s, [candle(0, 100, 110, 100, 110), candle(1, 100, 101, 99, 100)], 15);
+  assert.equal(r.wins, 1);
+  assert.ok(Math.abs(r.returnPct) < 0.05, String(r.returnPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);
