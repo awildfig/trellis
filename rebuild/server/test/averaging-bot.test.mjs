@@ -202,6 +202,19 @@ test("an armed trailing entry carries over to the next candle", () => {
   assert.equal(r.openAtEnd.orders, 2);
 });
 
+test("a jump past a stop-limit's limit still meets the forced close beyond it", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 100, 100, 100), candle(1, 40, 41, 39, 40)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.openAtEnd, null);
+});
+
+test("a fall from a high inside the candle counts as a dip", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 50, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 140, 100, 100)], 15);
+  assert.ok(r.maxDrawdownPct > 3.8, String(r.maxDrawdownPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);

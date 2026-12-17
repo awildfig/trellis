@@ -455,15 +455,18 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
           move("targetReached");
           break;
       }
-      at = price;
-      if (gap) break;
+      // After a jump every price passed is met at the far side, so the walk
+      // stays where it started until nothing more was passed.
+      if (!gap) at = price;
     }
     if (open) {
       if (against) {
         measure(to);
         if (entryArmed) entryExtreme = long ? Math.min(entryExtreme, to) : Math.max(entryExtreme, to);
-      } else if (trailActive) {
-        trailPeak = long ? Math.max(trailPeak, to) : Math.min(trailPeak, to);
+      } else {
+        if (trailActive) trailPeak = long ? Math.max(trailPeak, to) : Math.min(trailPeak, to);
+        // A high on the way counts, so a later fall from it is a dip.
+        peakEquity = Math.max(peakEquity, cash + pnlAt(to));
       }
     }
     return !open;
