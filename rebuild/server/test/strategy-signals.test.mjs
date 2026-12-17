@@ -119,7 +119,7 @@ class Venue {
 }
 
 function desk(startWhen, extra = {}) {
-  const settings = applyAveragingDraft(AVERAGING_DEFAULT, { symbol: "BTCUSDT", stopPct: 5, leverage: 3, orders: 1, startWhen, ...extra });
+  const settings = applyAveragingDraft(AVERAGING_DEFAULT, { symbol: "BTCUSDT", stopPct: 5, stopType: "market", leverage: 3, orders: 1, startWhen, ...extra });
   return { contexts: { [CTX]: { averagingBots: { b1: { name: "Bot", state: "running", enabled: true, settings } } } } };
 }
 

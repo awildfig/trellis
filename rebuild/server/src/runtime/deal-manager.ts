@@ -80,6 +80,8 @@ export interface DealVenue {
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
   protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
+  /** The account's margin mode, or null when it cannot be read. */
+  marginMode?(): Promise<"isolated" | "cross" | null>;
 }
 
 /* ------------------------------------------------------------ the record */
@@ -91,6 +93,7 @@ export interface DealRecord {
   state: DealState;
   symbol: string;
   side: "long" | "short";
+  account?: string;
   /** Balance when the deal opened; order sizes come from it. */
   cycleBalance: number;
   firstPrice: number;
@@ -102,6 +105,8 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
+  levelRetries?: Record<number, number>;
   /** Market close orders sent in this deal; each gets its own id. */
   closeAttempts?: number;
   nextAllowed: number;
@@ -193,6 +198,13 @@ export interface AveragingBotRun {
   readonly settings: AveragingSettings;
   /** The bot may open new deals (running). When false, an open deal is still looked after. */
   readonly opensTrades: boolean;
+  /** The account it trades on; two bots never hold a deal on one pair of one account. */
+  readonly account?: string;
+  /**
+   * Asked again just before an entry is sent: the bot may have been paused or
+   * deleted while this round was waiting on the exchange.
+   */
+  readonly stillOpens?: () => boolean;
 }
 
 /* ------------------------------------------------------------- the tick */
@@ -215,8 +227,13 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const done = (note: string | null = rec.note): TickReport => { rec.note = note; save(); return { state: rec.state, actions, note }; };
   // A deal keeps the pair and direction it opened with; changed settings take
   // effect from the next deal.
-  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; }
+  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; rec.account = bot.account; }
   const sym = rec.symbol;
+  const levelId = (i: number) => {
+    const retry = rec.levelRetries?.[i] ?? 0;
+    return orderId(bot.id, rec.seq, retry ? `a${i}r${retry}` : `a${i}`);
+  };
+  const retired = (index: number) => { rec.levelRetries = { ...rec.levelRetries, [index]: (rec.levelRetries?.[index] ?? 0) + 1 }; };
   const long = rec.side === "long";
   const buy = long ? "buy" : "sell";
   const sell = long ? "sell" : "buy";
@@ -237,7 +254,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 
   if (rec.state === "flat") {
     if (!bot.opensTrades) return done(null);
+    if (s.stopPct > 0 && s.stopType === "limit") return done("Stop-limit stops are not placed on the exchange yet. Choose a market stop for this bot.");
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
+    const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)
+      && other.symbol === sym && (other.account ?? "") === (bot.account ?? ""));
+    if (holder) return done(`Another bot has a trade open on ${sym}, so this one waits for it to finish.`);
     const pos = await venue.position(sym, rec.side);
     if (pos && pos.size > 0) return done(`A ${pos.side} position on ${sym} is already open and was not opened by this bot, so it waits.`);
     const balance = await venue.balance();
@@ -246,12 +267,20 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const qty = qtyFor(shares[0], price);
     if (!bigEnough(qty, price)) return done(`The first order would be ${qty} ${sym}, below what the exchange accepts. Raise the first order or the balance.`);
     if ((rec.cycleBalance * shares[0]) / 100 > balance.available) return done("Not enough free balance for the first order.");
+    if (venue.marginMode) {
+      const mode = await venue.marginMode();
+      if (mode === null) return done("The account's margin mode could not be read, so the bot waits.");
+      if (mode !== s.marginMode) {
+        return done(`The account uses ${mode} margin but this bot is set to ${s.marginMode}. Change one so they match before it trades.`);
+      }
+    }
     try {
       await venue.setLeverage(sym, s.leverage);
     } catch (error) {
       // Bybit answers "not modified" when the leverage is already set.
       if (!/not modified|110043/i.test(String((error as Error).message))) return done(`Leverage could not be set: ${(error as Error).message}`);
     }
+    if (bot.stillOpens && !bot.stillOpens()) return done(null);
     rec.seq += 1;
     rec.filled = 0;
     rec.pending = {};
@@ -260,6 +289,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.entryExtreme = null;
     rec.protectFailures = 0;
     rec.closeAttempts = 0;
+    rec.levelRetries = {};
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -308,6 +338,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       if (mine.length) {
         const left = (await venue.openOrders(sym)).filter((o) => o.clientId.startsWith(orderId(bot.id, rec.seq, "")));
         if (left.length) return done(`The trade closed; ${left.length} of its orders could not be cancelled yet, trying again.`);
+        // One of them may have filled just before it was cancelled: then the trade goes on.
+        const again = await venue.position(sym, rec.side);
+        if (again && again.size > 0) return done("An averaging order filled as the trade closed, so the bot keeps looking after it.");
       }
       move(rec.state === "closing" ? "done" : "closedOnExchange");
       rec.doneTrades += 1;
@@ -342,8 +375,12 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     for (const [id, info] of Object.entries(rec.pending)) {
       if (open.has(id)) continue;
       const found = await venue.lookup(sym, id);
-      if (found && found.status === "filled") { rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id]; }
-      else if (!found || found.status === "gone") delete rec.pending[id];
+      // A level counts as taken once anything of it filled, even if the rest was
+      // cancelled (a market order's unfilled part, or a resting order we pulled).
+      if (found && (found.status === "filled" || (found.status === "gone" && found.filledQty > 0))) {
+        rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id];
+      }
+      else if (!found || found.status === "gone") { delete rec.pending[id]; if (found) retired(info.index); }
     }
     if (averaged) {
       actions.push(`averaged, ${rec.filled} orders filled`);
@@ -353,6 +390,17 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     // Stop and target on the position, from the exchange's own average.
     const wantStop = s.stopPct > 0 ? onStep(toward(pos.avgPrice, s.stopPct), rules.priceStep, "nearest") : null;
     const wantTarget = s.trailingTpPct > 0 ? null : onStep(away(pos.avgPrice, s.tpPct), rules.priceStep, "nearest");
+    // The price may already be past where the stop or target belongs (an
+    // averaging fill moved the average, then the price ran). The exchange
+    // refuses a trigger on the wrong side, so close at the market instead.
+    const markNow = await venue.price(sym);
+    const pastTarget = wantTarget !== null && (long ? markNow >= wantTarget : markNow <= wantTarget);
+    const pastStop = wantStop !== null && (long ? markNow <= wantStop : markNow >= wantStop);
+    if (pastTarget || pastStop) {
+      move("close");
+      actions.push(`${pastTarget ? "target" : "stop"} already reached at ${markNow}, closing`);
+      return tickAveraging(bot, venue, (save(), store), now).then((r) => ({ ...r, actions: [...actions, ...r.actions] }));
+    }
     if (!near(pos.stopLoss, wantStop, rules.priceStep) || !near(pos.takeProfit, wantTarget, rules.priceStep)) {
       try {
         await venue.protect({ symbol: sym, leg: rec.side, stopLoss: wantStop, takeProfit: wantTarget });
@@ -406,7 +454,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
             const qty = qtyFor(shares[i], mark);
             const margin = (rec.cycleBalance * shares[i]) / 100;
             if (bigEnough(qty, mark) && margin <= free) {
-              const id = orderId(bot.id, rec.seq, `a${i}`);
+              const id = levelId(i);
               rec.pending[id] = { index: i, price: null, qty };
               save();
               await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: id });
@@ -423,13 +471,14 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         const price = onStep(toward(rec.firstPrice, steps[i]), rules.priceStep, "nearest");
         const qty = qtyFor(shares[i], price);
         if (!bigEnough(qty, price)) continue;
-        wanted.set(orderId(bot.id, rec.seq, `a${i}`), { index: i, price, qty });
+        wanted.set(levelId(i), { index: i, price, qty });
       }
       // Cancel this deal's resting averaging orders that are no longer wanted.
       for (const order of mine) {
         if (order.reduceOnly || wanted.has(order.clientId)) continue;
+        // Cancelling is only asked for here; the order stays pending until a
+        // lookup shows it left the book (settled above on a later round).
         await venue.cancel(sym, order.orderId).catch(() => {});
-        delete rec.pending[order.clientId];
         actions.push(`cancel ${order.clientId}`);
       }
       for (const [id, want] of wanted) {

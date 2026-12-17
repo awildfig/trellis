@@ -396,6 +396,8 @@ export class TradingDesk {
       const context: Settings = template ? structuredClone(template) : {};
       // A new account never inherits a running bot.
       for (const slot of Object.values(context.botSlots ?? {}) as Settings[]) slot.enabled = false;
+      // Averaging bots belong to the account they were made on (their ids key their deals).
+      delete context.averagingBots;
       settings.contexts[ctx] = context;
     }
     saveSettings(this.dataFile, settings);

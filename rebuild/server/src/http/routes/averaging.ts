@@ -108,10 +108,18 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
           detail: strategy ? `"${strategy.name}" has no ${settings.side} rules, so this bot would never open a trade.` : "Choose a saved strategy, or build one in the Strategy builder.",
           fix: { label: "Open the Strategy builder", href: "#/strategies" } });
   }
-  list.push(runnerActive
-    ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." }
-    : { id: "orders", ok: false, title: "Orders are managed on the exchange",
-        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when TRELLIS_BOTS=0)." });
+  if (settings.stopPct > 0 && settings.stopType === "limit") {
+    list.push({ id: "stop", ok: false, title: "Stop can be placed",
+      detail: "Stop-limit stops are not placed on the exchange yet. Choose a market stop to switch this bot on." });
+  }
+  const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
+  list.push(!runnerActive
+    ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
+        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start Trellis normally (bots are only off when TRELLIS_BOTS=0)." }
+    : account && keys && !venue
+    ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
+        detail: "Bots can trade on Bybit accounts so far. This account's exchange is not ready for bots yet." }
+    : { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." });
   return list;
 }
 

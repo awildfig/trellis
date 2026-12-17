@@ -78,8 +78,8 @@ const post = async (path, body) => (await fetch(BASE + path, { method: 'POST', h
     await page.waitForTimeout(800);
     await page.locator('section', { hasText: 'Build your own' }).last().screenshot({ path: join(out, 'create-strategy-bot-desktop.png') });
 
-    const rules = await post('/api/bots/averaging/create', { ctx, name: 'BTC strategy bot', settings: { symbol: 'BTCUSDT', leverage: 3, stopPct: 5, startWhen: 'rules', strategyId: id } });
-    const signal = await post('/api/bots/averaging/create', { ctx, name: 'SOL TradingView bot', settings: { symbol: 'SOLUSDT', leverage: 3, stopPct: 5, startWhen: 'alert' } });
+    const rules = await post('/api/bots/averaging/create', { ctx, name: 'BTC strategy bot', settings: { symbol: 'BTCUSDT', leverage: 3, stopPct: 5, stopType: 'market', startWhen: 'rules', strategyId: id } });
+    const signal = await post('/api/bots/averaging/create', { ctx, name: 'SOL TradingView bot', settings: { symbol: 'SOLUSDT', leverage: 3, stopPct: 5, stopType: 'market', startWhen: 'alert' } });
     if (!rules.ok || !signal.ok) throw new Error(`bots not created: ${rules.error || ''} ${signal.error || ''}`);
     await post('/api/bots/averaging/alerts/test', { ctx, id: signal.id, action: 'open' });
     await post('/api/bots/averaging/alerts/test', { ctx, id: signal.id, action: 'close' });

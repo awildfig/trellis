@@ -2609,7 +2609,7 @@ screen({
       } else {
         const first = (avg.fields.find((f) => f.path === "strategyId") || { options: [] }).options.find((o) => o.value);
         // Signal-led bots start from the desk's new-bot defaults: a 5% stop and 3x.
-        const safe = { ...avg.defaults, stopPct: 5, leverage: 3, ...(start || {}) };
+        const safe = { ...avg.defaults, stopPct: 5, stopType: "market", leverage: 3, ...(start || {}) };
         const preset = kind === "rules" ? { ...safe, startWhen: "rules", strategyId: (start && start.strategyId) || (first ? first.value : "") }
           : kind === "alert" ? { ...safe, startWhen: "alert" } : start;
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,

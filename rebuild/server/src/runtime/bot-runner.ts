@@ -33,15 +33,22 @@ export interface RunnerOptions {
 }
 
 /** The bots to tick this round, per market. */
-export function averagingRuns(settings: Record<string, any>, store: DealStore): Map<string, AveragingBotRun[]> {
+export function averagingRuns(settings: Record<string, any>, store: DealStore, current: () => Record<string, any> = () => settings): Map<string, AveragingBotRun[]> {
+  const opensNow = (ctx: string, id: string) => {
+    const bot = current().contexts?.[ctx]?.averagingBots?.[id];
+    return !!bot && opensTrades(botStateOf({ created: true, enabled: bot.enabled, state: bot.state }));
+  };
   const out = new Map<string, AveragingBotRun[]>();
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
-      const dealOpen = dealIsOpen(store.get(id));
+      const record = store.get(id);
+      // A deal is only ever managed on the account it opened on.
+      if (record?.account && record.account !== ctx && dealIsOpen(record)) continue;
+      const dealOpen = dealIsOpen(record);
       if (!opensTrades(state) && !dealOpen) continue;
       const list = out.get(ctx) ?? [];
-      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state) });
+      list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state), account: ctx, stillOpens: () => opensNow(ctx, id) });
       out.set(ctx, list);
     }
   }
@@ -52,7 +59,7 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore): 
 export async function runOnce(options: RunnerOptions): Promise<Map<string, TickReport | { error: string }>> {
   const now = options.now ?? Date.now;
   const results = new Map<string, TickReport | { error: string }>();
-  const runs = averagingRuns(options.settings(), options.store);
+  const runs = averagingRuns(options.settings(), options.store, options.settings);
   await Promise.all([...runs].map(async ([ctx, bots]) => {
     const venue = options.venueFor(ctx);
     if (!venue) {
@@ -96,9 +103,11 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
     try {
       await runOnce(options);
     } finally {
-      if (!stopped) timer = setTimeout(round, options.intervalMs ?? 5000);
+      if (!stopped) schedule(options.intervalMs ?? 5000);
     }
   };
-  timer = setTimeout(round, 0);
+  // The runner never keeps the process alive on its own: the HTTP server does.
+  const schedule = (ms: number) => { timer = setTimeout(round, ms); timer.unref?.(); };
+  schedule(0);
   return () => { stopped = true; runnerActive = false; if (timer) clearTimeout(timer); };
 }

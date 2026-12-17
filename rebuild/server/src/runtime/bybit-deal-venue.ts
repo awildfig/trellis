@@ -14,7 +14,7 @@ import type { DealLookup, DealOrder, DealPosition, DealRules, DealVenue } from "
 /** The parts of `BybitVenue` the deal manager uses. */
 export interface BybitLike {
   marketRules(symbol: string): Promise<{ qtyStep: number; priceStep: number; minQty: number; minNotional: number | null; qtyStepText?: string; priceStepText?: string } | null>;
-  wallet(): Promise<{ equity: number | null; available: number | null; usdt: { equity: number | null; walletBalance: number | null } | null }>;
+  wallet(): Promise<{ equity: number | null; available: number | null; usdt: { equity: number | null; walletBalance: number | null; positionIM?: number | null; orderIM?: number | null; locked?: number | null } | null }>;
   setLeverage(symbol: string, leverage: number): Promise<void>;
   openPositions(symbol?: string): Promise<{ symbol: string; side: "long" | "short"; positionIdx: 0 | 1 | 2; size: number; avgPrice: number; markPrice: number | null; stopLoss: number | null; takeProfit: number | null }[]>;
   openOrders(symbol?: string): Promise<{ orderId: string; orderLinkId: string; side: "buy" | "sell"; price: number | null; qty: number; reduceOnly: boolean; stopOrderType: string }[]>;
@@ -23,6 +23,8 @@ export interface BybitLike {
   cancelOrder(symbol: string, orderId: string): Promise<void>;
   setTradingStop(input: { symbol: string; positionIdx: 0 | 1 | 2; stopLoss?: string; takeProfit?: string }): Promise<void>;
   symbolPositionMode(symbol: string): Promise<"one-way" | "hedge">;
+  /** Bybit's account margin mode: ISOLATED_MARGIN, REGULAR_MARGIN (cross) or PORTFOLIO_MARGIN. */
+  marginMode(): Promise<string | null>;
 }
 
 /** Plain decimal text on a step, as Bybit wants it. */
@@ -55,7 +57,14 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
     },
     async balance() {
       const w = await venue.wallet();
-      return { equity: w.usdt?.equity ?? w.equity ?? 0, available: w.available ?? 0 };
+      const equity = w.usdt?.equity ?? w.equity ?? 0;
+      // In isolated margin Bybit leaves the account-wide available balance empty:
+      // work it out from the USDT row instead.
+      if (w.available === null && w.usdt?.walletBalance != null) {
+        const held = (w.usdt.positionIM ?? 0) + (w.usdt.orderIM ?? 0) + (w.usdt.locked ?? 0);
+        return { equity, available: Math.max(0, w.usdt.walletBalance - held) };
+      }
+      return { equity, available: w.available ?? 0 };
     },
     setLeverage: (symbol, leverage) => venue.setLeverage(symbol, leverage),
     async position(symbol, leg): Promise<DealPosition | null> {
@@ -90,6 +99,11 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       return { orderId: found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
     cancel: (symbol, orderId) => venue.cancelOrder(symbol, orderId),
+    async marginMode() {
+      const mode = await venue.marginMode();
+      if (!mode) return null;
+      return mode === "ISOLATED_MARGIN" ? "isolated" : "cross";
+    },
     async protect({ symbol, leg, stopLoss, takeProfit }) {
       const r = await rules(symbol);
       const step = r?.priceStep ?? 0.0001;
