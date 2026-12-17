@@ -34,7 +34,7 @@
 param(
   [string]$Prefix = "",
   [int]$Port = 0,
-  [string]$BindHost = "127.0.0.1",
+  [string]$BindHost = "",
   [switch]$NoTask,
   [switch]$NoOpen,
   [switch]$Uninstall,
@@ -89,6 +89,9 @@ if ($Server -and $Server -notmatch '^https://' -and -not ($Server -match '^http:
   Write-Host "[install] -Server needs the full https:// address people will open (or -InsecureHttp on a private network)." -ForegroundColor Red
   if ($Piped) { return } else { exit 1 }
 }
+if (-not $BindHost) { $BindHost = if ($previous.HOST) { $previous.HOST } else { "127.0.0.1" } }
+# The health check asks this machine; "any address" binds are reached on loopback.
+$ProbeHost = if ($BindHost -in @("0.0.0.0", "::", "[::]")) { "127.0.0.1" } else { $BindHost }
 if ($Port -eq 0) { $Port = if ($previous.PORT -match '^\d+$') { [int]$previous.PORT } else { 8790 } }
 
 function Get-File($url, $path) {
@@ -127,7 +130,7 @@ function Stop-Desk {
 function Test-Health {
   for ($i = 0; $i -lt 40; $i++) {
     try {
-      $answer = Invoke-RestMethod -Uri "http://$BindHost`:$Port/api/health" -TimeoutSec 2 -UseBasicParsing
+      $answer = Invoke-RestMethod -Uri "http://$ProbeHost`:$Port/api/health" -TimeoutSec 2 -UseBasicParsing
       if ($answer.ok) { return $true }
     } catch { }
     Start-Sleep -Seconds 1
@@ -370,6 +373,7 @@ if ($kind -eq "none") {
   Remove-Tree $AppPrev | Out-Null
   Write-Host ""
   Write-Host "Installed, not started. Start it with: currents-desk start"
+  if ($firstPassword) { Write-Host "  Sign-in password: $firstPassword  (shown only this once; change it with: currents-desk password)" }
   return
 }
 if (Test-Health) {

@@ -109,7 +109,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq ./packages/currents-desk_*_amd64.deb
           grep -q '^Exec=/usr/lib/currents-desk/launcher.sh' /usr/share/applications/currents-desk.desktop
-          /usr/lib/currents-desk/launcher.sh || { cat ~/.local/share/currents-desk-setup.log; exit 1; }
+          /usr/bin/currents-desk-open || { cat ~/.local/share/currents-desk-setup.log; exit 1; }
           ~/.local/share/currents-desk/bin/currents-desk status
           ~/.local/share/currents-desk/bin/currents-desk uninstall
           sudo apt-get remove -y -qq currents-desk

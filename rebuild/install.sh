@@ -79,6 +79,10 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
+# The desk is started later from another folder, so keep certificate paths absolute.
+abs_path() { case "$1" in ""|/*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
+TLS_CERT="$(abs_path "$TLS_CERT")"
+TLS_KEY="$(abs_path "$TLS_KEY")"
 
 say() { printf '  %s\n' "$*"; }
 fail() { printf '\n[install] %s\n' "$*" >&2; exit 1; }
@@ -484,6 +488,10 @@ if [ "$KIND" = none ]; then
   set_state installed
   echo
   echo "Installed, not started. Start it with: currents-desk start"
+  if [ -n "${FIRST_PASSWORD:-}" ]; then
+    echo "  Sign-in password: $FIRST_PASSWORD"
+    echo "  It is shown only this once. Change it any time with: currents-desk password"
+  fi
   exit 0
 fi
 if health; then
