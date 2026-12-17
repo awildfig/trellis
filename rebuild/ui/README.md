@@ -1,6 +1,6 @@
-# Currents Desk: operator console
+# Trellis: operator console
 
-The Currents Desk interface: vanilla ES modules, no build step, no package, no
+The Trellis interface: vanilla ES modules, no build step, no package, no
 CDN, and no request for anything the control plane does not serve.
 
 It renders what the API actually answers, including refusals. Where a

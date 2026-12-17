@@ -1,12 +1,12 @@
 /**
  * Sets the sign-in password of a server desk: reads one line from stdin and
  * writes its scrypt hash to `login.hash` beside the data file
- * (`CURRENTS_DATA`). The password itself is never stored or printed.
+ * (`TRELLIS_DATA`). The password itself is never stored or printed.
  *
  *   echo 'a long password' | node --experimental-strip-types src/set-password.ts
  *   node --experimental-strip-types src/set-password.ts --random   # prints a new random one
  *
- * `currents-desk password` wraps this and restarts the desk, which signs
+ * `trellis password` wraps this and restarts the desk, which signs
  * everyone out.
  */
 import { randomBytes } from "node:crypto";
@@ -14,7 +14,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { hashPassword, MIN_PASSWORD_LENGTH, writePasswordRecord } from "./http/auth.ts";
 
-const dataFile = (process.env.CURRENTS_DATA ?? "").trim() || "./data/desk.json";
+const dataFile = (process.env.TRELLIS_DATA ?? "").trim() || "./data/trellis.json";
 const config = { dataFile } as Parameters<typeof writePasswordRecord>[0];
 mkdirSync(dirname(dataFile), { recursive: true });
 

@@ -46,12 +46,12 @@ if (unsupported) {
 }
 if (config.mode === "public") {
   // First start of a server install with no password anywhere: make one and
-  // show it once. `currents-desk password` (or Settings) changes it.
+  // show it once. `trellis password` (or Settings) changes it.
   const first = ensurePassword(config);
   if (first) {
     console.log("[auth] ============================================================");
     console.log(`[auth] First sign-in password: ${first}`);
-    console.log("[auth] It is shown only this once. Change it with: currents-desk password");
+    console.log("[auth] It is shown only this once. Change it with: trellis password");
     console.log("[auth] ============================================================");
   }
 }
@@ -84,17 +84,17 @@ engine.ready().then(
 );
 
 /**
- * The execution service. Built once, from the key store (`CURRENTS_ACCOUNTS`,
- * `CURRENTS_SECRET`) and the `CURRENTS_<VENUE>_REST` overrides, so a route
+ * The execution service. Built once, from the key store (`TRELLIS_ACCOUNTS`,
+ * `TRELLIS_SECRET`) and the `TRELLIS_<VENUE>_REST` overrides, so a route
  * that prices or sends an order is reading the same facts an operator's install
  * would. It is constructed whether or not any key is stored: a store that will
  * not open refuses at the first order with its own sentence, which is better
  * than a boot that dies on a missing file.
  *
- * `CURRENTS_ORDER_TIMEOUT_MS` is the caller's budget for one venue request (the
+ * `TRELLIS_ORDER_TIMEOUT_MS` is the caller's budget for one venue request (the
  * transport adds its own 5000 ms on top).
  */
-const orderTimeoutMs = Number((process.env.CURRENTS_ORDER_TIMEOUT_MS ?? "").trim());
+const orderTimeoutMs = Number((process.env.TRELLIS_ORDER_TIMEOUT_MS ?? "").trim());
 const accounts = loadAccountStore({ dataFile: config.dataFile });
 const execution = new ExecutionService({
   accounts,
@@ -103,12 +103,12 @@ const execution = new ExecutionService({
 });
 
 const loaded = loadSettings(config.dataFile);
-/** Manual trading on Bybit. `CURRENTS_BYBIT_REST` points it somewhere else, for tests. */
+/** Manual trading on Bybit. `TRELLIS_BYBIT_REST` points it somewhere else, for tests. */
 const trading = new TradingDesk({
   accounts,
   settings: loaded.settings,
   dataFile: config.dataFile,
-  ...((process.env.CURRENTS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.CURRENTS_BYBIT_REST ?? "").trim() } : {}),
+  ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}),
 });
 /**
  * The start gate: a bot set to start on its strategy's rules or on a
@@ -142,22 +142,22 @@ try {
 
 /**
  * The decision tick loop (`src/runtime/tick.ts`). Opt-in on purpose: with
- * `CURRENTS_TICK_MS` unset the server runs no bot at all. When it is set, the loop reads the same settings
+ * `TRELLIS_TICK_MS` unset the server runs no bot at all. When it is set, the loop reads the same settings
  * document every route reads and places orders through the same execution
  * service, so a tick cannot answer a route differently; it only acts on signals,
  * and with no feed on it supplies none.
  */
-const tickMsRaw = (process.env.CURRENTS_TICK_MS ?? "").trim();
+const tickMsRaw = (process.env.TRELLIS_TICK_MS ?? "").trim();
 const tickMs = Number(tickMsRaw);
 /**
- * The snapshot file an install without a feed worker reads (`CURRENTS_TICK_SIGNAL_FILE`).
+ * The snapshot file an install without a feed worker reads (`TRELLIS_TICK_SIGNAL_FILE`).
  * It is only consulted when the loop is on, and it changes nothing about the
  * loop's own contract: every tick still goes through `runTick`, the same gates
  * and the same execution service a route uses.
  */
-const tickSignalFile = (process.env.CURRENTS_TICK_SIGNAL_FILE ?? "").trim();
+const tickSignalFile = (process.env.TRELLIS_TICK_SIGNAL_FILE ?? "").trim();
 /**
- * The market read the band warm loop needs (`CURRENTS_BANDS=1`). Null when the loop
+ * The market read the band warm loop needs (`TRELLIS_BANDS=1`). Null when the loop
  * is off, which is what keeps every offline check offline.
  */
 const market = bandsEnabled() ? new BybitMarketData({ log: (line) => console.log(line) }) : null;
@@ -182,7 +182,7 @@ const homeTopicTimer = liqFeed ? setInterval(refreshHomeTopics, 30_000) : undefi
 homeTopicTimer?.unref();
 
 /**
- * Where the loop's facts come from. `CURRENTS_TICK_SIGNAL_FILE` wins when it is set,
+ * Where the loop's facts come from. `TRELLIS_TICK_SIGNAL_FILE` wins when it is set,
  * because naming a file is a deliberate act; otherwise a live feed means the
  * ring, and with neither the loop keeps the empty default and decides nothing.
  */
@@ -206,9 +206,9 @@ const tickSource = tickSignalFile
 /**
  * The bot runner: looks after averaging bots' deals on the exchange. On by
  * default so a bot that was switched on keeps trading after a restart, and an
- * open deal is always looked after. `CURRENTS_BOTS=0` turns it off.
+ * open deal is always looked after. `TRELLIS_BOTS=0` turns it off.
  */
-const stopBots = (process.env.CURRENTS_BOTS ?? "").trim() === "0"
+const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
   ? null
   : startBotRunner({
       settings: () => deps.settings,
@@ -234,12 +234,12 @@ if (tickMsRaw) {
       ...(tickSource ? { source: tickSource } : {}),
     });
   } else {
-    console.error(`[tick] CURRENTS_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
+    console.error(`[tick] TRELLIS_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
   }
 }
 
 /**
- * The universe worker (`CURRENTS_UNIVERSE=1`): the pairs this install watches.
+ * The universe worker (`TRELLIS_UNIVERSE=1`): the pairs this install watches.
  *
  * Off by default, on purpose. Every test runs offline, and a server that
  * reached out to a venue on boot would answer the same routes with
@@ -270,7 +270,7 @@ if (universeEnabled()) {
 }
 
 /**
- * The band warm loops (`CURRENTS_BANDS=1`).
+ * The band warm loops (`TRELLIS_BANDS=1`).
  *
  * One cache per context, because the key is built from that context's settings
  * and a settings edit must re-warm only the bot it touched. The loops start
@@ -329,8 +329,8 @@ function remoteAddress(req: IncomingMessage): string {
   return privateHop && forwarded ? forwarded : direct;
 }
 
-const tlsFiles = process.env.CURRENTS_TLS_CERT?.trim() && process.env.CURRENTS_TLS_KEY?.trim()
-  ? { cert: readFileSync(process.env.CURRENTS_TLS_CERT.trim()), key: readFileSync(process.env.CURRENTS_TLS_KEY.trim()) }
+const tlsFiles = process.env.TRELLIS_TLS_CERT?.trim() && process.env.TRELLIS_TLS_KEY?.trim()
+  ? { cert: readFileSync(process.env.TRELLIS_TLS_CERT.trim()), key: readFileSync(process.env.TRELLIS_TLS_KEY.trim()) }
   : null;
 const strictTransport = config.publicOrigin?.protocol === "https:";
 

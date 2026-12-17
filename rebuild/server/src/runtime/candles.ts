@@ -15,7 +15,7 @@ export type BarSource = (symbol: string, category: "linear" | "inverse", minutes
  * Candles that opened in [from, to) and have closed by `to`, oldest first,
  * paging backwards. At most 60 pages.
  */
-export function bybitBars(fetchJson: FetchJson = defaultFetchJson, baseUrl = process.env.CURRENTS_BYBIT_REST || BYBIT_REST): BarSource {
+export function bybitBars(fetchJson: FetchJson = defaultFetchJson, baseUrl = process.env.TRELLIS_BYBIT_REST || BYBIT_REST): BarSource {
   return async (symbol, category, minutes, from, to) => {
     const interval = INTERVAL[minutes];
     if (!interval) throw new Error(`Bybit has no ${minutes}-minute candles.`);

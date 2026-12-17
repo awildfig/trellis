@@ -1,6 +1,6 @@
 /**
  * The credential plane, the login plane and the settings bundle:
- * `accounts/*` and `auth/password`. Currents Desk is free and
+ * `accounts/*` and `auth/password`. Trellis is free and
  * open source, so there is no licence route: `/api/license` is not served.
  *
  * Four families that share one property: on a credential-free install there is

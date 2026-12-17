@@ -8,9 +8,9 @@
 #   ./release.sh --host              only the target for this computer
 #
 # Output in dist/:
-#   currents-desk-linux-x64.tar.gz     currents-desk-linux-arm64.tar.gz
-#   currents-desk-macos-x64.tar.gz     currents-desk-macos-arm64.tar.gz
-#   currents-desk-windows-x64.zip
+#   trellis-linux-x64.tar.gz     trellis-linux-arm64.tar.gz
+#   trellis-macos-x64.tar.gz     trellis-macos-arm64.tar.gz
+#   trellis-windows-x64.zip
 #   install.sh, install.ps1            the one-line installers, as release files
 #   SHA256SUMS.txt                     one line per file above; the installers check it
 #
@@ -95,9 +95,9 @@ for target in "${targets[@]}"; do
     go build -trimpath -ldflags "-s -w" -o "$stage/$engine_name" .)
 
   if [ "$os" = windows ]; then
-    cp "$here/install.ps1" "$here/install.cmd" "$here/currents-desk.ps1" "$here/currents-desk.cmd" "$stage/"
+    cp "$here/install.ps1" "$here/install.cmd" "$here/trellis.ps1" "$here/trellis.cmd" "$stage/"
     cat > "$stage/README.txt" <<EOF
-Currents Desk $version for Windows
+Trellis $version for Windows
 
 To install, double-click install.cmd. It needs no administrator rights and
 nothing else installed first: if Node 22 is missing it downloads it into the
@@ -105,16 +105,16 @@ install folder only. When it finishes, the desk opens in your browser at
 http://127.0.0.1:8790 and starts every time you log in.
 
 Afterwards, in a new terminal window:
-  currents-desk status | stop | start | open | logs | update | backup | uninstall
+  trellis status | stop | start | open | logs | update | backup | uninstall
 
-Your settings and encrypted keys are kept in %LOCALAPPDATA%\\currents-desk\\data
+Your settings and encrypted keys are kept in %LOCALAPPDATA%\\trellis\\data
 and are not removed when you uninstall.
 EOF
   else
-    cp "$here/install.sh" "$here/currents-desk" "$stage/"
-    chmod +x "$stage/install.sh" "$stage/currents-desk" "$stage/$engine_name"
+    cp "$here/install.sh" "$here/trellis" "$stage/"
+    chmod +x "$stage/install.sh" "$stage/trellis" "$stage/$engine_name"
     cat > "$stage/README.txt" <<EOF
-Currents Desk $version for $os ($arch)
+Trellis $version for $os ($arch)
 
 To install, run this in a terminal in this folder:
   ./install.sh
@@ -124,9 +124,9 @@ missing it downloads it into the install folder only. When it finishes, the desk
 is running at http://127.0.0.1:8790 and starts every time you log in.
 
 Afterwards:
-  currents-desk status | stop | start | open | logs | update | backup | uninstall
+  trellis status | stop | start | open | logs | update | backup | uninstall
 
-Your settings and encrypted keys are kept in ~/.local/share/currents-desk/data
+Your settings and encrypted keys are kept in ~/.local/share/trellis/data
 and are not removed when you uninstall.
 EOF
   fi
@@ -136,10 +136,10 @@ EOF
       sha256_line "$f" "$f"; done > SHA256SUMS)
 
   if [ "$os" = windows ]; then
-    make_zip "$stage" "$out/currents-desk-$target.zip"
+    make_zip "$stage" "$out/trellis-$target.zip"
   else
-    (cd "$stage" && tar --owner=0 --group=0 --numeric-owner -czf "$out/currents-desk-$target.tar.gz" . 2>/dev/null ||
-      tar -czf "$out/currents-desk-$target.tar.gz" .)
+    (cd "$stage" && tar --owner=0 --group=0 --numeric-owner -czf "$out/trellis-$target.tar.gz" . 2>/dev/null ||
+      tar -czf "$out/trellis-$target.tar.gz" .)
   fi
   rm -rf "$stage"
 done
@@ -148,5 +148,5 @@ cp "$here/install.sh" "$here/install.ps1" "$out/"
 (cd "$out" && sums="$(for f in $(ls | LC_ALL=C sort); do sha256_line "$f" "$f"; done)" && printf "%s\n" "$sums" > SHA256SUMS.txt)
 
 echo
-echo "Currents Desk $version in $out"
+echo "Trellis $version in $out"
 (cd "$out" && ls -l | awk 'NR > 1 {printf "  %-36s %6.1f MB\n", $9, $5 / 1048576}')

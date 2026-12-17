@@ -1,4 +1,4 @@
-# currents-engine: the Currents Desk decision core
+# trellis-engine: the Trellis decision core
 
 A standalone Go module (standard library only) that speaks the decision core's
 stdio frame protocol and answers the ops the control plane asks. `go.mod` has
@@ -6,12 +6,12 @@ no dependencies.
 
 ```sh
 cd rebuild/engine
-GOOS=linux GOARCH=amd64 go build -o currents-engine .
+GOOS=linux GOARCH=amd64 go build -o trellis-engine .
 ```
 
 ## Flags
 
-The control plane passes these through `CURRENTS_ENGINE_ARGS`:
+The control plane passes these through `TRELLIS_ENGINE_ARGS`:
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -20,7 +20,7 @@ The control plane passes these through `CURRENTS_ENGINE_ARGS`:
 | `-deadline-ms` | 5000 | a request that sat in the queue past this is refused with the queue-wait `deadline_exceeded` |
 | `-shutdown-grace-ms` | 2000 | SIGTERM/SIGINT grace before exiting anyway |
 | `-work-delay-ms` | 0 | TEST-ONLY delay after the worker-start deadline checks |
-| `-version` | | print `currents-engine <build> protocol=1 algorithm=1` and exit 0 |
+| `-version` | | print `trellis-engine <build> protocol=1 algorithm=1` and exit 0 |
 
 Admitted requests enter a single first-in, first-out queue. Envelope, deadline
 validation, already elapsed caller deadlines and queue overflow can produce
@@ -42,7 +42,7 @@ Run the tests with `go test ./...` from this directory.
 * `trigger`, `liqEntry`, `hedgeTick`, `hedgeTickFinish` and
   `lifecycle.tick.decision`;
 * any other op is refused with `code: "unknown_op"` and a sentence naming it;
-* no lease or attestation gate, and no licence ops at all. Currents Desk is
+* no lease or attestation gate, and no licence ops at all. Trellis is
   free and open source; `lease.install` and `attest.install` answer
   `unknown_op`.
 

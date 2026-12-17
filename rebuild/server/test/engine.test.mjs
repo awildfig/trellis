@@ -6,7 +6,7 @@
  *     node --test rebuild/server/test/engine.test.mjs
  *
  * There is no fake core anywhere in this file. Every case spawns
- * `rebuild/engine/currents-engine` itself — the process that answers decision
+ * `rebuild/engine/trellis-engine` itself — the process that answers decision
  * ops — and speaks the real wire to it: 4-byte big-endian length prefix, JSON
  * body, reply matched by `requestId`. The numbers asserted for `bands` are the
  * known answer for a fixed six-candle window, so a client that passes here has proved a real round trip rather than a mock's
@@ -44,7 +44,7 @@ import {
 const BINARY = defaultEngineBinary();
 
 /** The engine's own build id prefix. */
-const REBUILD_BUILD = /^currents-engine\//;
+const REBUILD_BUILD = /^trellis-engine\//;
 
 /** Six synthetic candles, period 3. */
 const BANDS_BODY = {
@@ -109,7 +109,7 @@ async function waitFor(predicate, timeoutMs, label) {
 
 /* 1 ------------------------------------------------------- a real round trip */
 
-test("a bands call completes end to end against the rebuilt currents-engine", async (t) => {
+test("a bands call completes end to end against the rebuilt trellis-engine", async (t) => {
   assert.ok(existsSync(BINARY), `the rebuilt core is missing at ${BINARY}; build it first`);
 
   const client = newClient();
@@ -165,7 +165,7 @@ test("an unknown op is refused with the core's own sentence", async (t) => {
 /* 3 ------------------------------------------------------------ degraded path */
 
 test("a core that will not run leaves the client degraded, never guessing", async () => {
-  const missing = join(tmpdir(), "currents-engine-that-does-not-exist", "currents-engine");
+  const missing = join(tmpdir(), "trellis-engine-that-does-not-exist", "trellis-engine");
   const client = new EngineClient(
     loadEngineConfig({
       binary: missing,
@@ -210,7 +210,7 @@ test("a refused op is returned and recorded, not hidden", async (t) => {
   const client = newClient();
   t.after(() => client.stop());
 
-  // Currents Desk has no licence: the old lease op is now an op the core does
+  // Trellis has no licence: the old lease op is now an op the core does
   // not know, and the refusal is a value the caller can read.
   const reply = await client.call("lease.install", { token: "nope" });
   assert.equal(reply.code, "unknown_op");

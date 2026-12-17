@@ -11,7 +11,7 @@
  * one pass a second, is a full universe in about two and a half minutes - inside
  * the five-minute refresh window, with room for the failures.
  *
- * Off unless `CURRENTS_BANDS=1`. With the flag unset nothing here is constructed, so
+ * Off unless `TRELLIS_BANDS=1`. With the flag unset nothing here is constructed, so
  * every test and a fresh install keep the literal zeros.
  */
 
@@ -123,21 +123,21 @@ export class BandWorker {
   }
 }
 
-/** `CURRENTS_BANDS=1` switches the loop on. Anything else leaves it off. */
+/** `TRELLIS_BANDS=1` switches the loop on. Anything else leaves it off. */
 export function bandsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.CURRENTS_BANDS ?? "").trim() === "1";
+  return (env.TRELLIS_BANDS ?? "").trim() === "1";
 }
 
-/** `CURRENTS_BANDS_MAX_CANDLES` raises the per-pair window cap on a big machine. */
+/** `TRELLIS_BANDS_MAX_CANDLES` raises the per-pair window cap on a big machine. */
 export function maxCandlesFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = (env.CURRENTS_BANDS_MAX_CANDLES ?? "").trim();
+  const raw = (env.TRELLIS_BANDS_MAX_CANDLES ?? "").trim();
   const value = Number(raw);
   return Number.isFinite(value) && value >= 50 ? Math.floor(value) : DEFAULT_MAX_CANDLES;
 }
 
-/** `CURRENTS_BANDS_PER_PASS` trades boot latency for venue pressure. */
+/** `TRELLIS_BANDS_PER_PASS` trades boot latency for venue pressure. */
 export function perPassFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = (env.CURRENTS_BANDS_PER_PASS ?? "").trim();
+  const raw = (env.TRELLIS_BANDS_PER_PASS ?? "").trim();
   const value = Number(raw);
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 4;
 }

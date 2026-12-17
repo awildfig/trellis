@@ -111,7 +111,7 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
   list.push(runnerActive
     ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." }
     : { id: "orders", ok: false, title: "Orders are managed on the exchange",
-        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when CURRENTS_BOTS=0)." });
+        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when TRELLIS_BOTS=0)." });
   return list;
 }
 

@@ -193,7 +193,7 @@ function harness(t) {
   const settings = seedSettings();
   const deps = {
     settings,
-    config: { dataFile: join(root, "desk.json"), version: "0.1.0", host: "127.0.0.1", port: 8790, publicOrigin: null },
+    config: { dataFile: join(root, "trellis.json"), version: "0.1.0", host: "127.0.0.1", port: 8790, publicOrigin: null },
     bars: async (_s, _c, minutes, from, to) => bars(Math.min(3000, Math.floor((to - from) / (minutes * MIN))), { now: to, down: 150 }),
   };
   const all = [...strategyRoutes, ...bundleRoutes];

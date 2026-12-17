@@ -27,7 +27,7 @@ after(async () => { await bybit.close(); });
 
 function freshDesk() {
   const dir = mkdtempSync(join(tmpdir(), "desk-bybit-"));
-  const dataFile = join(dir, "desk.json");
+  const dataFile = join(dir, "trellis.json");
   const accounts = loadAccountStore({ dataFile, env: {} });
   const settings = seedSettings();
   const desk = new TradingDesk({ accounts, settings, dataFile, bybitBaseUrl: bybit.url, sleep: async () => {} });
@@ -502,5 +502,31 @@ describe("review fixes", () => {
     assert.equal(result.filledQty, 0.1);
     const snapshot = await desk.snapshot(ctx, true);
     assert.equal(snapshot.positions[0].stopLoss, 2900);
+  });
+
+  test("a newer target does not cancel the check of an older stop", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3, stop: 2800 })).token);
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3001, sizeMode: "qty", size: 0.1, leverage: 3, target: 4500 })).token);
+    bybit.state.ignoreAttachedStop = true;
+    bybit.fillResting();
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions[0].stopLoss, 2800);
+    assert.equal(snapshot.positions[0].takeProfit, 4500);
+  });
+
+  test("a stop check that fails once is tried again on the next read", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3, stop: 2900 })).token);
+    bybit.state.ignoreAttachedStop = true;
+    bybit.fillResting();
+    bybit.state.failSymbolPositionReads = 1;
+    await desk.snapshot(ctx, true);
+    const entry = desk.journalFor(ctx).find((e) => e.kind === "open");
+    assert.equal(entry.outcome, "filled");
+    assert.equal(entry.protectionPending, true);
+    const snapshot = await desk.snapshot(ctx, true);
+    assert.equal(snapshot.positions[0].stopLoss, 2900);
+    assert.equal(desk.journalFor(ctx).find((e) => e.kind === "open").protectionPending, false);
   });
 });

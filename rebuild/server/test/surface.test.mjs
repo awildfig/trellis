@@ -60,15 +60,15 @@ function freePort() {
 const dataDir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-surface-")));
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
-const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", CURRENTS_DATA: join(dataDir, "desk.json") };
+const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", TRELLIS_DATA: join(dataDir, "trellis.json") };
 for (const key of Object.keys(env)) {
   // A developer's own switches (feeds, bot loop, engine) must not change the answers.
-  if (/^CURRENTS_(TICK|LIQ|UNIVERSE|BANDS|ENGINE|ACCOUNTS|SECRET)/.test(key)) delete env[key];
+  if (/^TRELLIS_(TICK|LIQ|UNIVERSE|BANDS|ENGINE|ACCOUNTS|SECRET)/.test(key)) delete env[key];
 }
-env.CURRENTS_ENGINE_BIN = join(dataDir, "no-engine");
+env.TRELLIS_ENGINE_BIN = join(dataDir, "no-engine");
 // Bybit is never reached: a closed local port keeps the answers the same on
 // every machine, wherever Bybit blocks or answers.
-env.CURRENTS_BYBIT_REST = "http://127.0.0.1:9";
+env.TRELLIS_BYBIT_REST = "http://127.0.0.1:9";
 const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
   cwd: serverDir, env, stdio: ["ignore", "pipe", "pipe"],
 });

@@ -1,4 +1,4 @@
-# Currents Desk screenshots
+# Trellis screenshots
 
 Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
 

@@ -1,10 +1,10 @@
-# Currents Desk
+# Trellis
 
-Currents Desk is a perpetual-futures trading desk that runs on your own
+Trellis is a perpetual-futures trading desk that runs on your own
 computer: a control plane that serves the API and the interface, and a decision
 engine that the bots ask before they trade.
 
-The visible product name is Currents Desk, following the Currents Trading Desk
+The visible product name is Trellis, following the Currents Trading Desk
 Brand and Design Guide v1.0 dated 11 December 2026. Everything here, code and
 branding, is MIT licensed.
 
@@ -29,7 +29,7 @@ picture of what is wired.
 
 This matters more than the list above, so it is not buried:
 
-- **No licence of any kind.** Currents Desk is free and open source. There is
+- **No licence of any kind.** Trellis is free and open source. There is
   no trial lock, signed lease, attestation, licence route or exit-only mode, in
   the engine, the server or the interface. There is nothing to activate and
   nothing to phone home to. The one thing it adds to outside traffic is a
@@ -54,7 +54,7 @@ This matters more than the list above, so it is not buried:
   `data/manual-orders.json` before it is sent, so a lost answer is looked up
   rather than sent twice. The other exchanges have signed order adapters but
   are not offered for connecting yet.
-- **The bot cannot manage a trade yet.** When the bot loop is switched on (`CURRENTS_TICK_MS`) it
+- **The bot cannot manage a trade yet.** When the bot loop is switched on (`TRELLIS_TICK_MS`) it
   can open positions, but it does not yet place a stop-loss or take-profit, set
   leverage or margin mode, or close what it opened. Do not run the bot loop
   with real keys.
@@ -69,7 +69,7 @@ This matters more than the list above, so it is not buried:
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
 - **Little live data behind the screens.** The market feeds are off unless
-  `CURRENTS_LIQ_FEED`, `CURRENTS_UNIVERSE` or `CURRENTS_BANDS` is set to `1`, so most trading
+  `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE` or `TRELLIS_BANDS` is set to `1`, so most trading
   screens render the API's refusal rather than a chart, an order book or a
   position.
 
@@ -90,33 +90,33 @@ See "Install" in the [root README](../README.md) for the one-line install on
 macOS, Linux and Windows. From a release archive or a checkout:
 
 ```sh
-./install.sh                    # ~/.local/share/currents-desk, starts at login, health check
+./install.sh                    # ~/.local/share/trellis, starts at login, health check
 ./install.sh --prefix DIR       # somewhere else
 ./install.sh --port 8790        # choose the port
-./install.sh --no-service       # files only; start it with: currents-desk start
+./install.sh --no-service       # files only; start it with: trellis start
 ./install.sh --at-boot          # Linux: also start at boot, keep running after logout
 ./install.sh --uninstall        # stop and remove the program, keep the data folder
 ```
 
 ```powershell
-./install.ps1                   # %LOCALAPPDATA%\currents-desk, hidden task at logon
+./install.ps1                   # %LOCALAPPDATA%\trellis, hidden task at logon
 ./install.ps1 -Port 8790
 ./install.ps1 -NoTask
 ./install.ps1 -Uninstall
 ```
 
-How it starts at login: a launchd agent (`com.currents.desk`) on macOS, a
-systemd user service (`currents-desk.service`) on Linux, a scheduled task
-(`currents-desk`) on Windows. Where none is available (a container, WSL without
-systemd) it runs in the background and `currents-desk start` starts it again.
+How it starts at login: a launchd agent (`com.currents.trellis`) on macOS, a
+systemd user service (`trellis.service`) on Linux, a scheduled task
+(`trellis`) on Windows. Where none is available (a container, WSL without
+systemd) it runs in the background and `trellis start` starts it again.
 
 The installer stages the new files beside the old ones, swaps them, keeps the
 previous copy until the new one answers `/api/health`, and puts it back if it
-does not. Running it twice is a repair. It writes `desk.env` (port, paths) in
+does not. Running it twice is a repair. It writes `trellis.env` (port, paths) in
 the install folder and, once, `data/install.secret`, the random secret that
 seals your exchange keys on disk; keep it with the data, because keys saved
 under one secret cannot be opened with another. An earlier `data/state.json`
-is renamed to `data/desk.json`.
+is renamed to `data/trellis.json`.
 
 The double-click installers in `rebuild/packaging/` wrap the same files and the
 same `install.sh`/`install.ps1`: the Mac app and the Linux menu entry run
@@ -150,13 +150,13 @@ combination stops the process with a sentence rather than half working.
 |---|---|---|
 | `PORT` | `8790` | listen port |
 | `HOST` | `127.0.0.1` | listen address |
-| `CURRENTS_DATA` | `./data/desk.json` | state file location |
-| `CURRENTS_PUBLIC_ORIGIN` | unset | the address people open (`https://desk.example.com`); turns on server mode with sign-in |
-| `CURRENTS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `currents-desk password` instead |
-| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
-| `CURRENTS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
-| `CURRENTS_VERSION` | `0.1.0` | the version the health route reports |
+| `TRELLIS_DATA` | `./data/trellis.json` | state file location |
+| `TRELLIS_PUBLIC_ORIGIN` | unset | the address people open (`https://trellis.example.com`); turns on server mode with sign-in |
+| `TRELLIS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
+| `TRELLIS_LOGIN_PASSWORD`, `TRELLIS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `trellis password` instead |
+| `TRELLIS_TLS_CERT`, `TRELLIS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
+| `TRELLIS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
+| `TRELLIS_VERSION` | `0.1.0` | the version the health route reports |
 
 
 ## Tests
@@ -199,7 +199,7 @@ The `venue` value has to be one of the seven ids in
 capability checks read. `contextId` has to exist in the seed document's
 `contexts` map; on a fresh seed that is `env:futures`.
 
-Set `CURRENTS_DATA` to a scratch path if you want to keep an experiment away
+Set `TRELLIS_DATA` to a scratch path if you want to keep an experiment away
 from the default location. The seed document is read at boot, so a change needs
 a restart to take effect.
 

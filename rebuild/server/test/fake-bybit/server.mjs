@@ -55,6 +55,8 @@ function freshState() {
     cancelAllFails: false,
     /** When true, the next single cancel is answered but the order stays open. */
     slowCancel: false,
+    /** Fail this many position reads for one pair (the reads a stop check makes). */
+    failSymbolPositionReads: 0,
     /** When true, the next cancel is answered, then the order fills instead of cancelling. */
     fillOnCancel: false,
     /** When true, cancel-all is answered, then the resting orders fill instead of cancelling. */
@@ -222,6 +224,10 @@ export async function startFakeBybit(options = {}) {
       return ok({ list: [{ accountType: "UNIFIED", totalEquity: String(state.equity + u), totalWalletBalance: String(state.equity), totalAvailableBalance: String(state.equity + u - im), totalInitialMargin: String(im), totalMaintenanceMargin: String(im * 0.1), totalPerpUPL: String(u), coin: [{ coin: "USDT", equity: String(state.equity + u), walletBalance: String(state.equity) }] }] });
     }
     if (path === "/v5/account/info") return ok({ marginMode: "REGULAR_MARGIN", unifiedMarginStatus: 5 });
+    if (path === "/v5/position/list" && params.symbol && state.failSymbolPositionReads > 0) {
+      state.failSymbolPositionReads -= 1;
+      return err(10016, "fake: server busy");
+    }
     if (path === "/v5/position/list") return ok({ category: "linear", nextPageCursor: "", list: positionRows(params.symbol) });
     if (path === "/v5/position/set-leverage") {
       if (state.leverage[params.symbol] === Number(params.buyLeverage)) return err(110043, "Set leverage not modified");

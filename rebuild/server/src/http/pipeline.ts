@@ -130,7 +130,7 @@ export function runGates(request: Request, config: Config, body = "", remote = "
 
   // Gate 3: a server install answers only at the address it was given, so a
   // DNS-rebinding page or a stray name for the same machine gets nothing.
-  // Health is the exception: the installer, `currents-desk status` and container
+  // Health is the exception: the installer, `trellis status` and container
   // health checks ask on 127.0.0.1, and it says only "ok" and the version.
   const healthRead = url.pathname === "/api/health" && (method === "GET" || method === "HEAD");
   if (config.mode === "public" && config.publicOrigin && !healthRead) {

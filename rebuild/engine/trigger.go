@@ -19,7 +19,7 @@ import (
 	"strconv"
 	"strings"
 
-	"currentsengine/protocol"
+	"trellisengine/protocol"
 )
 
 // OlbTriggerBandFacts is the `band` object of a trigger request.

@@ -1,16 +1,16 @@
-# Currents Desk
+# Trellis
 
-Currents Desk is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer or your own server, with no licence key, account, subscription or fee of any kind, and every feature is available to everyone. Everything in this repository, code and branding alike, is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
+Trellis is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer or your own server, with no licence key, account, subscription or fee of any kind, and every feature is available to everyone. Everything in this repository, code and branding alike, is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026.
 
 ## Use at your own risk
 
-Currents Desk can sign and send real orders to real exchanges with your API keys. It is unfinished, it is not financial advice, and you can lose money with it, including more than you meant to risk on a leveraged position. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before you give it a key, start with a small sub-account, and never give it a key that can withdraw funds. The software is provided as is, without warranty of any kind; see [LICENSE](LICENSE).
+Trellis can sign and send real orders to real exchanges with your API keys. It is unfinished, it is not financial advice, and you can lose money with it, including more than you meant to risk on a leveraged position. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before you give it a key, start with a small sub-account, and never give it a key that can withdraw funds. The software is provided as is, without warranty of any kind; see [LICENSE](LICENSE).
 
 ## Screenshots
 
-Currents Desk while it is trading. These use made-up sample data, so none of the figures are real results. The Terminal, Positions and Accounts pictures come from a practice copy of Bybit that `docs/screenshots/capture-trading.cjs` runs. Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+Trellis while it is trading. These use made-up sample data, so none of the figures are real results. The Terminal, Positions and Accounts pictures come from a practice copy of Bybit that `docs/screenshots/capture-trading.cjs` runs. Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 | | |
 | --- | --- |
@@ -29,17 +29,17 @@ On a phone:
 
 ## What this is
 
-Currents Desk runs bots, a manual order terminal and market screens for perpetual futures on several exchanges, from one page in your browser. There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. Requests to Bybit carry the project's Bybit broker ID; see [rebuild/README.md](rebuild/README.md). No Bybit account yet? [Open one with the project's link](https://partner.bybit.com/b/JOINCURRENTS); Demo Trading is included. It is not approved for live trading or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
+Trellis runs bots, a manual order terminal and market screens for perpetual futures on several exchanges, from one page in your browser. There is no licence check anywhere: no key, lease, account or outside service is needed to build or run it. Requests to Bybit carry the project's Bybit broker ID; see [rebuild/README.md](rebuild/README.md). No Bybit account yet? [Open one with the project's link](https://partner.bybit.com/b/JOINCURRENTS); Demo Trading is included. It is not approved for live trading or production deployment. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
 ## Layout
 
-- [rebuild/README.md](rebuild/README.md): what Currents Desk does, what it does not do yet, and how to run or install it.
+- [rebuild/README.md](rebuild/README.md): what Trellis does, what it does not do yet, and how to run or install it.
 - [rebuild/NOTICE.md](rebuild/NOTICE.md): licence, brand and broker ID notices.
 - [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md): the Currents mark and how to use it.
 - `rebuild/server`: TypeScript control plane on Node 22.13 or newer.
 - `rebuild/engine`: Go decision core, standard library only.
 - `rebuild/ui`: one self-contained HTML interface.
-- `rebuild/install.sh` and `rebuild/install.ps1`: installers for macOS, Linux and Windows; `rebuild/currents-desk` (and `.ps1`/`.cmd`) is the command they put on your PATH; `rebuild/release.sh` builds the release archives.
+- `rebuild/install.sh` and `rebuild/install.ps1`: installers for macOS, Linux and Windows; `rebuild/trellis` (and `.ps1`/`.cmd`) is the command they put on your PATH; `rebuild/release.sh` builds the release archives.
 
 ## Install
 
@@ -49,10 +49,10 @@ One command. It needs no administrator rights and nothing installed first: if yo
 
 | Computer | File | Then |
 | --- | --- | --- |
-| Mac with Apple silicon (M1 and later) | `CurrentsDesk-macos-arm64.dmg` | Drag Currents Desk to Applications and open it |
-| Mac with Intel | `CurrentsDesk-macos-x64.dmg` | The same |
-| Windows | `CurrentsDesk-Setup-windows-x64.exe` | Run it; no administrator rights needed |
-| Ubuntu, Debian, Mint | `currents-desk_<version>_amd64.deb` (`arm64` for ARM) | Open it to install, then open Currents Desk from the app menu |
+| Mac with Apple silicon (M1 and later) | `Trellis-macos-arm64.dmg` | Drag Trellis to Applications and open it |
+| Mac with Intel | `Trellis-macos-x64.dmg` | The same |
+| Windows | `Trellis-Setup-windows-x64.exe` | Run it; no administrator rights needed |
+| Ubuntu, Debian, Mint | `trellis_<version>_amd64.deb` (`arm64` for ARM) | Open it to install, then open Trellis from the app menu |
 
 The installers are not signed by Apple or Microsoft yet, so the first time your computer warns that it cannot verify the developer. On a Mac, open System Settings, then Privacy & Security, scroll down and click **Open Anyway**. On Windows, click **More info**, then **Run anyway**. Either way the desk sets itself up in about a minute, opens in your browser, and then starts by itself when you log in.
 
@@ -70,19 +70,19 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/awi
 
 Or download the plain archive for your computer from [Releases](https://github.com/awildfig/trellis/releases/latest), unpack it, and run `./install.sh` (macOS, Linux) or double-click `install.cmd` (Windows).
 
-Afterwards, the `currents-desk` command looks after it:
+Afterwards, the `trellis` command looks after it:
 
 | Command | What it does |
 | --- | --- |
-| `currents-desk status` | says whether it is running, where, and which version |
-| `currents-desk open` | opens the desk in your browser |
-| `currents-desk stop` / `start` / `restart` | stops or starts it |
-| `currents-desk logs` | shows what it has been doing |
-| `currents-desk update` | downloads the latest release, checks it, swaps it in, and goes back to the old one if the new one does not start |
-| `currents-desk backup` | saves your data folder to one file (keep it private: it holds your encrypted keys) |
-| `currents-desk uninstall` | removes the program and keeps your data folder |
+| `trellis status` | says whether it is running, where, and which version |
+| `trellis open` | opens the desk in your browser |
+| `trellis stop` / `start` / `restart` | stops or starts it |
+| `trellis logs` | shows what it has been doing |
+| `trellis update` | downloads the latest release, checks it, swaps it in, and goes back to the old one if the new one does not start |
+| `trellis backup` | saves your data folder to one file (keep it private: it holds your encrypted keys) |
+| `trellis uninstall` | removes the program and keeps your data folder |
 
-Your settings and encrypted exchange keys live in `~/.local/share/currents-desk/data` (macOS, Linux) or `%LOCALAPPDATA%\currents-desk\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`.
+Your settings and encrypted exchange keys live in `~/.local/share/trellis/data` (macOS, Linux) or `%LOCALAPPDATA%\trellis\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`.
 
 What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
 
@@ -96,20 +96,20 @@ On a server, the desk asks for a password, and you reach it over HTTPS from any 
 
 ```sh
 git clone https://github.com/awildfig/trellis.git && cd trellis
-echo "DOMAIN=desk.example.com" > .env
+echo "DOMAIN=trellis.example.com" > .env
 docker compose up -d
-docker compose logs desk | grep password      # your first sign-in password, shown once
+docker compose logs trellis | grep password      # your first sign-in password, shown once
 ```
 
-Then open `https://desk.example.com`. To change the password later, run `docker compose exec desk desk-password`, then `docker compose restart desk`.
+Then open `https://trellis.example.com`. To change the password later, run `docker compose exec trellis trellis-password`, then `docker compose restart trellis`.
 
 **Without Docker**, on a Linux server:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash -s -- --server https://desk.example.com
+curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash -s -- --server https://trellis.example.com
 ```
 
-The installer prints the first sign-in password once and makes the desk start at boot. The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from desk.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `currents-desk password`.
+The installer prints the first sign-in password once and makes the desk start at boot. The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from trellis.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `trellis password`.
 
 How a server desk protects you:
 - Every page and API call needs a sign-in.
@@ -139,7 +139,7 @@ For development, with Node 22.13 or newer and Go 1.24 or newer:
 git clone https://github.com/awildfig/trellis.git && cd trellis/rebuild
 ./install.sh            # builds the engine with Go and installs this checkout
 # or run it in the foreground without installing:
-(cd engine && go build -o currents-engine .) && node --experimental-strip-types server/src/server.ts
+(cd engine && go build -o trellis-engine .) && node --experimental-strip-types server/src/server.ts
 ```
 
 Then open `http://127.0.0.1:8790`. Tests: `node rebuild/server/test/run.mjs` and `go test ./...` in `rebuild/engine`. See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -29,7 +29,7 @@ const post = async (path, body) => (await fetch(BASE + path, { method: 'POST', h
   const fake = spawn(process.execPath, ['test/fake-bybit/server.mjs', String(FAKE_PORT)], { cwd: serverDir, stdio: 'ignore' });
   const desk = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', 'src/server.ts'], {
     cwd: serverDir, stdio: 'ignore',
-    env: { ...process.env, PORT: String(DESK_PORT), CURRENTS_DATA: join(data, 'desk.json'), CURRENTS_BYBIT_REST: `http://127.0.0.1:${FAKE_PORT}` },
+    env: { ...process.env, PORT: String(DESK_PORT), TRELLIS_DATA: join(data, 'trellis.json'), TRELLIS_BYBIT_REST: `http://127.0.0.1:${FAKE_PORT}` },
   });
   const browser = await chromium.launch();
   try {

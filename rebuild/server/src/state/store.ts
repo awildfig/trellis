@@ -5,7 +5,7 @@
  * first-run seed is data, not logic; its webhook secret is a token, because
  * every install mints its own.
  *
- * Persistence: the live document is `<data dir>/desk.json`, the same file
+ * Persistence: the live document is `<data dir>/trellis.json`, the same file
  * created from the seed on first boot and rewritten by
  * the one writer (`PATCH /api/config`). The seed itself is only a template; it
  * is never edited at run time, which is what stops a checkout from turning into

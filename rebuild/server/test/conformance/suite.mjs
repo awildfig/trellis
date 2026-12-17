@@ -13,9 +13,9 @@ import { test } from "node:test";
 import { SYMBOL } from "./ledger.mjs";
 
 let counter = 0;
-/** The desk's own client-id shape (`mintClientId`): `LQ<bot>-<kind>-<ms base36>-<10 base36>`. */
-export const clientId = (kind = "en") => `LQ0-${kind}-${Date.now().toString(36)}-${(++counter).toString(36).padStart(10, "0")}`;
-export const protectionId = () => `whp-${String(++counter).padStart(32, "A")}`.slice(0, 36);
+/** The desk's own client-id shape (`mintClientId`): `TR<bot>-<kind>-<ms base36>-<10 base36>`. */
+export const clientId = (kind = "en") => `TR0-${kind}-${Date.now().toString(36)}-${(++counter).toString(36).padStart(10, "0")}`;
+export const protectionId = () => `trp-${String(++counter).padStart(32, "A")}`.slice(0, 36);
 
 /**
  * @param {string} name exchange label for test titles
