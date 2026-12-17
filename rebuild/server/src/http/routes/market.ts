@@ -226,52 +226,8 @@ export function diagWs(rc: RequestContext, settings: Settings): Response {
   });
 }
 
-export function gridsPairs(rc: RequestContext, settings: Settings): Response {
-  const gated = gate(rc, settings, "Grid pair load requires an exact ctx.");
-  if (!answered(gated)) return gated;
-  // Leverage per pair comes from the venue's instrument table. The
-  // note is not an error message, it is the explanation the UI prints instead of
-  // a guessed number, so keep it word for word.
-  return json(200, {
-    lev: {},
-    levNote:
-      "Bybit's instrument table has not loaded yet, so no maximum-leverage figure is shown for any pair — the app will not guess one.",
-    ok: true,
-    pairs: [],
-    strictCatalogue: false,
-    tradedExchange: venueLabel(tradedVenue(settings, gated.ctx)) || "Bybit",
-  });
-}
 
-export function gridEditability(rc: RequestContext, settings: Settings): Response {
-  const gateOr = gate(rc, settings, "Grid editability load requires an exact ctx.", "reason");
-  if (!answered(gateOr)) return gateOr;
-  const gridId = rc.url.searchParams.get("gridId") ?? "";
-  // An unknown grid is a 404 with the id and the context in the
-  // sentence, which is how the UI tells "not here" from "not anywhere".
-  return json(404, {
-    ok: false,
-    reason: `grid ${gridId} is not in context ${gateOr.ctx.id}`,
-  });
-}
 
-export function gridList(rc: RequestContext, { settings, execution, config }: FamilyDeps): Response {
-  const scope = exactRead(rc, settings, "Grid list");
-  if ("status" in scope) return scope;
-  const ctx = scope.id;
-  const saved = readJsonObject(join(dirname(config.dataFile), "ctx", contextSlug(ctx), "grids.json"));
-  if (saved.problem || (saved.exists && !Array.isArray(saved.value?.grids))) {
-    return json(503, { ok: false, ctx, error: "Saved grids could not be read." });
-  }
-  if (execution?.hasStoredAccountKeysForContext(ctx) || saved.value?.grids?.length) {
-    return json(501, { ok: false, ctx, error: "Grid list requires the grid restore and reconciliation service." });
-  }
-  const gridBot = Array.isArray(settings.bots) ? settings.bots.find((bot) => bot?.id === "bot5") : null;
-  return json(200, {
-    ok: true, ctx, enabled: gridBot?.enabled ?? false, live: false,
-    defaults: botNamespace(settings, ctx, "grid").defaults ?? {}, grids: [], quarantined: [],
-  });
-}
 
 export async function positionModeRead(rc: RequestContext, { settings, execution }: FamilyDeps): Promise<Response> {
   const scope = exactRead(rc, settings, "Position mode read");
@@ -298,59 +254,8 @@ export async function positionModeRead(rc: RequestContext, { settings, execution
   });
 }
 
-function hedgePairs(config: Settings): string[] {
-  return (Array.isArray(config.pairs) ? config.pairs : []).map((pair) => String(pair).trim().toUpperCase()).filter(Boolean);
-}
 
-const DCA_BOT_TYPES = new Set(["liq-scalper", "opt-liq", "tv-signal", "strategy-builder", "manual"]);
-const HEDGE_UNAVAILABLE = "Hedge Bot is not available in this trading context.";
 
-export function hedgeAttachRead(rc: RequestContext, { settings }: FamilyDeps): Response {
-  const scope = exactRead(rc, settings, "Hedge Bot load");
-  if ("status" in scope) return scope;
-  const ctx = scope.id;
-  const id = rc.url.searchParams.get("bot") || "bot3";
-  const registered: Settings[] = (Array.isArray(settings.bots) ? settings.bots : []).filter(Boolean);
-  const slot = botSlot(settings, ctx, "bot3");
-  const roster = registered.filter((bot) =>
-    bot.type === "hedge-attach" && bot.created === true && (bot.ctx ?? ctx) === ctx,
-  );
-  const base = registered.find((bot) => bot.id === "bot3" && bot.type === "hedge-attach");
-  if (base && slot?.created === true && !roster.some((bot) => bot.id === "bot3")) {
-    roster.unshift({ ...base, name: slot.name ?? base.name ?? "Hedge Bot" });
-  }
-  const selected = roster.find((bot) => bot.id === id);
-  if (id !== "bot3" && !selected) {
-    return json(404, { ok: false, error: `no Hedge Bot ${id} on ${marketLabel(ctx)}` });
-  }
-  const configFor = (bot: string) => botNamespace(settings, ctx, bot === "bot3" ? "hedgeAttach" : `hedgeAttach_${bot}`);
-  const config = configFor(id);
-  const minimumDcaBots = registered.filter((bot) => DCA_BOT_TYPES.has(bot.type) &&
-    (CONTEXT_BOT_SLOTS.has(bot.id)
-      ? botSlot(settings, ctx, bot.id)?.created === true
-      : bot.created && !bot.retired && bot.ctx === ctx),
-  ).map((bot) => ({
-    id: bot.id, name: botSlot(settings, ctx, bot.id)?.name || bot.name || bot.id,
-    type: bot.type, ctx, created: true,
-  }));
-  const excludeBots = Array.isArray(config.excludeBots) ? config.excludeBots.filter(
-    (value) => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,96}$/.test(value),
-  ) : [];
-  return json(200, {
-    ok: true, ctx, live: false, bot: id,
-    bots: roster.map(({ id: bot, name }) => {
-      const saved = configFor(bot);
-      const mode = saved.pairMode === "list" ? "list" : "all";
-      return { id: bot, name, mode, pairs: mode === "list" ? [...new Set(hedgePairs(saved))] : [] };
-    }),
-    minimumDcaBots, pairMode: config.pairMode === "list" ? "list" : "all", pairs: hedgePairs(config),
-    enabled: id === "bot3" ? slot?.created === true && slot.enabled === true : Boolean(selected?.enabled),
-    autoAttach: Boolean(config.autoAttach), blacklist: config.blacklist ?? [],
-    excludeBots: [...new Set(excludeBots)], excludeManual: config.excludeManual === true, groupStop: config.groupStop ?? null,
-    attached: [], releasedLegs: [], attachable: [], attachedAll: [], orphaned: [], pnlUnresolved: [], stopOutcomes: [],
-    note: HEDGE_UNAVAILABLE,
-  });
-}
 
 export function diagnoseEpisode(rc: RequestContext, { settings, config, execution }: FamilyDeps): Response {
   const scope = exactRead(rc, settings, "Episode diagnosis");
@@ -381,26 +286,7 @@ export function diagnoseEpisode(rc: RequestContext, { settings, config, executio
   }
 }
 
-export function hedgeAttachTpOwners(rc: RequestContext, settings: Settings): Response {
-  const gated = gate(rc, settings, "Hedge Bot TP owners requires an exact ctx.");
-  if (!answered(gated)) return gated;
-  return json(200, {
-    ctx: gated.ctx.id,
-    live: false,
-    ok: true,
-    owners: [],
-  });
-}
 
-export function hedgeAttachStatus(rc: RequestContext, settings: Settings): Response {
-  const gated = gate(rc, settings, "Hedge Bot status requires an exact ctx.");
-  if (!answered(gated)) return gated;
-  // The Hedge Bot is a compiled service that this
-  // build does not run, and the status route is where the UI learns that. It is
-  // a 503 with the sentence, not an empty status object that would render as
-  // "available, nothing attached".
-  return json(503, { error: "Hedge Bot is not available in this trading context", ok: false });
-}
 
 export function olbScope(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Optimized pair scope requires an exact ctx.");

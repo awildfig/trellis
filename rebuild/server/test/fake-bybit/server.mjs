@@ -31,6 +31,8 @@ function freshState() {
     equity: 10_000,
     marks: Object.fromEntries(Object.entries(PAIRS).map(([s, p]) => [s, p.mark])),
     hedge: false,
+    /** Pairs switched to hedge mode on their own (`/v5/position/switch-mode` with a symbol). */
+    hedgeSymbols: {},
     leverage: {},
     positions: {}, // key `${symbol}|${idx}` -> { size, avg, side, tp, sl }
     orders: [],
@@ -97,11 +99,12 @@ export async function startFakeBybit(options = {}) {
   const ok = (result) => ({ retCode: 0, retMsg: "OK", result, retExtInfo: {}, time: Date.now() });
   const err = (retCode, retMsg) => ({ retCode, retMsg, result: {}, retExtInfo: {}, time: Date.now() });
 
+  const hedgeFor = (symbol) => state.hedge || Boolean(state.hedgeSymbols[symbol]);
   const positionRows = (symbol) => {
     const symbols = symbol ? [symbol] : Object.keys(PAIRS);
     const rows = [];
     for (const s of symbols) {
-      const idxs = state.hedge ? [1, 2] : [0];
+      const idxs = hedgeFor(s) ? [1, 2] : [0];
       for (const idx of idxs) {
         const p = state.positions[`${s}|${idx}`];
         if (!symbol && !(p && p.size > 0)) continue;
@@ -126,9 +129,9 @@ export async function startFakeBybit(options = {}) {
   const usedMargin = () => Object.entries(state.positions).reduce((sum, [key, p]) => sum + (p.size * p.avg) / (state.leverage[key.split("|")[0]] || 10), 0);
   const upl = () => positionRows().reduce((sum, row) => sum + Number(row.unrealisedPnl), 0);
 
-  const fill = (order) => {
+  const fill = (order, at) => {
     const s = order.symbol;
-    const mark = state.marks[s];
+    const mark = at ?? state.marks[s];
     const buy = order.side === "Buy";
     const idx = Number(order.positionIdx || 0);
     const key = `${s}|${idx}`;
@@ -161,6 +164,39 @@ export async function startFakeBybit(options = {}) {
     order.cumExecValue = String(qty * mark);
     order.avgPrice = String(mark);
     return true;
+  };
+
+  /** Whether a resting limit is priced through the mark, so it trades now. */
+  const crosses = (o) => {
+    const mark = state.marks[o.symbol];
+    return o.side === "Buy" ? Number(o.price) >= mark : Number(o.price) <= mark;
+  };
+
+  /**
+   * Move a pair's mark price from where it is to `to`, as a market would:
+   * resting limits it passes fill at their own price, and conditional orders
+   * whose trigger it reaches go in at the market.
+   */
+  const moveMark = (symbol, to) => {
+    const from = state.marks[symbol];
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    const rising = to >= from;
+    const hits = state.orders
+      .filter((o) => o.symbol === symbol && (o.orderStatus === "New" && o.orderType === "Limit" || o.orderStatus === "Untriggered"))
+      .map((o) => ({ o, at: Number(o.orderStatus === "Untriggered" ? o.triggerPrice : o.price) }))
+      .filter(({ o, at }) => {
+        if (!(at >= lo && at <= hi)) return false;
+        if (o.orderStatus === "Untriggered") return rising ? Number(o.triggerDirection) === 1 : Number(o.triggerDirection) === 2;
+        return rising ? o.side === "Sell" : o.side === "Buy";
+      })
+      .sort((a, b) => (rising ? a.at - b.at : b.at - a.at));
+    for (const { o, at } of hits) {
+      state.marks[symbol] = at;
+      if (o.orderStatus === "Untriggered") o.orderStatus = "Triggered";
+      if (!fill(o, at)) o.orderStatus = "Deactivated";
+    }
+    state.marks[symbol] = to;
   };
 
   const handle = (method, path, params, headers) => {
@@ -254,9 +290,27 @@ export async function startFakeBybit(options = {}) {
       }
       if (state.orders.some((o) => o.orderLinkId === params.orderLinkId)) return err(110072, "OrderLinkedID is duplicate");
       const idx = Number(params.positionIdx || 0);
-      if (state.hedge && idx === 0) return err(10001, "position idx not match position mode");
-      if (!state.hedge && idx !== 0) return err(10001, "position idx not match position mode");
+      if (hedgeFor(params.symbol) && idx === 0) return err(10001, "position idx not match position mode");
+      if (!hedgeFor(params.symbol) && idx !== 0) return err(10001, "position idx not match position mode");
       const order = { ...params, orderId: `fake-${state.nextOrderId++}`, orderStatus: "New", cumExecQty: "0", cumExecValue: "0", avgPrice: "", createdTime: String(Date.now()) };
+      if (params.triggerPrice !== undefined) {
+        // A conditional order waits, unseen by the book, for its trigger.
+        const mark = state.marks[params.symbol];
+        const rise = Number(params.triggerDirection) === 1;
+        if (rise ? mark >= Number(params.triggerPrice) : mark <= Number(params.triggerPrice)) {
+          return err(110093, rise ? "expect Rising, but trigger_price[" + params.triggerPrice + "] <= current[" + mark + "]" : "expect Falling, but trigger_price[" + params.triggerPrice + "] >= current[" + mark + "]");
+        }
+        order.orderStatus = "Untriggered";
+        order.stopOrderType = "Stop";
+        state.orders.push(order);
+        return ok({ orderId: order.orderId, orderLinkId: order.orderLinkId });
+      }
+      if (params.orderType === "Limit" && crosses(order)) {
+        // A limit priced through the market trades at once, at the market.
+        if (!fill(order)) return err(110017, "current position is zero, cannot fix reduce-only order qty");
+        state.orders.push(order);
+        return ok({ orderId: order.orderId, orderLinkId: order.orderLinkId });
+      }
       if (params.orderType === "Market" && state.cancelNextMarket) {
         state.cancelNextMarket = false;
         order.orderStatus = "Cancelled";
@@ -279,6 +333,7 @@ export async function startFakeBybit(options = {}) {
     }
     if (path === "/v5/order/cancel") {
       const o = state.orders.find((row) => row.orderId === params.orderId || row.orderLinkId === params.orderLinkId);
+      if (o && o.orderStatus === "Untriggered") { o.orderStatus = "Deactivated"; return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId }); }
       if (!o || o.orderStatus !== "New") return err(110001, "order not exists or too late to cancel");
       if (state.fillOnCancel) { state.fillOnCancel = false; fill(o); return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId }); }
       if (state.slowCancel) { state.slowCancel = false; return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId }); }
@@ -292,8 +347,8 @@ export async function startFakeBybit(options = {}) {
         for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o);
         return ok({ list: [], success: "1" });
       }
-      const list = state.orders.filter((o) => o.orderStatus === "New" && (!params.symbol || o.symbol === params.symbol));
-      for (const o of list) o.orderStatus = "Cancelled";
+      const list = state.orders.filter((o) => (o.orderStatus === "New" || o.orderStatus === "Untriggered") && (!params.symbol || o.symbol === params.symbol));
+      for (const o of list) o.orderStatus = o.orderStatus === "Untriggered" ? "Deactivated" : "Cancelled";
       return ok({ list: list.map((o) => ({ orderId: o.orderId, orderLinkId: o.orderLinkId })) });
     }
     if (path === "/v5/order/realtime" || path === "/v5/order/history") {
@@ -306,6 +361,17 @@ export async function startFakeBybit(options = {}) {
       const start = Number(params.cursor || 0);
       const next = start + limit < list.length ? String(start + limit) : "";
       return ok({ category: "linear", nextPageCursor: next, list: list.slice(start, start + limit) });
+    }
+    if (path === "/v5/position/switch-mode") {
+      const symbols = params.symbol ? [params.symbol] : Object.keys(PAIRS);
+      const want = Number(params.mode) === 3;
+      if (symbols.every((s) => hedgeFor(s) === want)) return err(110025, "Position mode is not modified");
+      const busy = symbols.some((s) => Object.entries(state.positions).some(([k, p]) => k.startsWith(`${s}|`) && p.size > 0) ||
+        state.orders.some((o) => o.symbol === s && (o.orderStatus === "New" || o.orderStatus === "Untriggered")));
+      if (busy) return err(110024, "You have existing positions or orders, so the position mode cannot be switched");
+      if (params.symbol) state.hedgeSymbols[params.symbol] = want;
+      else if (params.coin) { state.hedge = want; state.hedgeSymbols = {}; }
+      return ok({});
     }
     if (path === "/v5/position/closed-pnl") {
       const since = Number(params.startTime || 0);
@@ -343,6 +409,8 @@ export async function startFakeBybit(options = {}) {
     secret: FAKE_SECRET,
     state,
     reset() { Object.assign(state, freshState()); },
+    /** Move a pair's price, filling and triggering what it passes on the way. */
+    setMark(symbol, price) { moveMark(symbol, price); },
     /** Fill every resting order now, as the market reaching their price would. */
     fillResting() { for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o); },
     close: () => new Promise((resolve) => server.close(resolve)),
