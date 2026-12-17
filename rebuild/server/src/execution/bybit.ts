@@ -846,7 +846,7 @@ export class BybitVenue implements VenueAdapter {
   private async protectionLeg(intent: ProtectionIntent): Promise<{ row: BybitPosition | null; positionIdx: 0 | 1 | 2 }> {
     const mode = await this.symbolPositionMode(intent.symbol);
     const positionIdx = BybitVenue.positionIdx(mode, intent.positionSide);
-    const row = (await this.openPositions(intent.symbol)).find((item) => item.positionIdx === positionIdx && item.size > 0) ?? null;
+    const row = (await this.openPositions(intent.symbol)).find((item) => item.positionIdx === positionIdx && item.side === intent.positionSide && item.size > 0) ?? null;
     return { row, positionIdx };
   }
 
