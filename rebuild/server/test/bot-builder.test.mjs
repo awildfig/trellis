@@ -132,7 +132,7 @@ test("create needs an account, writes the bot switched off, and refuses a second
   assert.equal(made.status, 200, JSON.stringify(made.body));
   assert.equal(made.body.enabled, false);
   assert.equal(made.body.name, "My scalper");
-  assert.deepEqual(deps.settings.contexts[CTX].botSlots.bot1, { created: true, enabled: false, name: "My scalper" });
+  assert.deepEqual(deps.settings.contexts[CTX].botSlots.bot1, { created: true, enabled: false, state: "off", name: "My scalper" });
   assert.equal(deps.settings.contexts[CTX].entry.maxOpenPairs, 4);
   assert.equal(deps.settings.contexts[CTX].strategy.slPct, 5);
   const onDisk = JSON.parse(readFileSync(dataFile, "utf8"));
@@ -183,9 +183,15 @@ test("update saves settings and names, and switching on is refused until every c
 
   // Pausing is never blocked, even when checks would fail.
   setBotTradingReady(false);
+  const running = await call("POST", "/api/bots/delete", { id: "bot1", ctx: CTX });
+  assert.equal(running.status, 409);
   const off = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: false });
   assert.equal(off.status, 200);
+  assert.equal(off.body.state, "paused");
   assert.deepEqual(contextsToTick(deps.settings), []);
+  // A paused bot resumes through the same checks.
+  const resumed = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
+  assert.equal(resumed.status, 409);
 });
 
 test("switching on is refused without a stored key", async (t) => {
@@ -228,4 +234,21 @@ test("delete clears the slot", async (t) => {
   assert.equal(deps.settings.contexts[CTX].botSlots.bot1.created, false);
   const again = await call("POST", "/api/bots/delete", { id: "bot1", ctx: CTX });
   assert.equal(again.status, 404);
+});
+
+test("the bot and deal machines refuse moves they do not list", async () => {
+  const { BOT, DEAL, step, can, botStateOf, TransitionRefused } = await import("../src/domain/lifecycle.ts");
+  assert.equal(step(BOT, "none", "create"), "off");
+  assert.equal(step(BOT, "off", "start"), "running");
+  assert.equal(step(BOT, "running", "pause"), "paused");
+  assert.throws(() => step(BOT, "running", "delete"), TransitionRefused);
+  assert.throws(() => step(BOT, "none", "start"), TransitionRefused);
+  assert.equal(can(BOT, "attention", "start"), false);
+  assert.equal(botStateOf({ created: true, enabled: true }), "running");
+  assert.equal(botStateOf({ created: true, enabled: false, state: "running" }), "off");
+  assert.equal(botStateOf(undefined), "none");
+  let deal = DEAL.initial;
+  for (const event of ["enter", "filled", "protected", "averaged", "protected", "targetReached", "close", "done", "rest", "rest"]) deal = step(DEAL, deal, event);
+  assert.equal(deal, "flat");
+  assert.throws(() => step(DEAL, "flat", "close"), TransitionRefused);
 });

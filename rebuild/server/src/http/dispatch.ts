@@ -25,6 +25,7 @@ import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
 import * as botBuilder from "./routes/bot-builder.ts";
+import * as averaging from "./routes/averaging.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
 
@@ -105,6 +106,7 @@ export const routes: Route[] = [
   ...terminalStrategy.routes,
   ...accountsAuth.routes,
   ...botBuilder.routes,
+  ...averaging.routes,
   ...botsDeals.routes,
 
   // The gated rows: a build flag or a compiled-dead branch decides their answer,

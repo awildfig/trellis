@@ -22,6 +22,7 @@ import {
   applyDraft, builderDocument, savedSettings, summarise, template, validate,
   type BotSettings, type Problem,
 } from "../../domain/bot-builder.ts";
+import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
 type Body = Record<string, any>;
@@ -194,6 +195,9 @@ function builderRead(rc: RequestContext, deps: Deps): Response {
     bot: {
       id: SCALPER_ID, type: SCALPER_TYPE, created,
       enabled: created && slot.enabled === true,
+      state: botStateOf(slot),
+      stateWords: BOT.words[botStateOf(slot)],
+      actions: allowed(BOT, botStateOf(slot)),
       name: slot.name || "Liquidation scalper",
       settings: saved,
       summary: summarise(saved),
@@ -233,7 +237,8 @@ function create(rc: RequestContext, deps: Deps): Response {
   const next = structuredClone(deps.settings);
   const context = next.contexts[scope.ctx];
   writeSettings(context, settings);
-  context.botSlots = { ...(context.botSlots ?? {}), [SCALPER_ID]: { created: true, enabled: false, name } };
+  const state = step(BOT, botStateOf(slotOf(deps.settings, scope.ctx)), "create");
+  context.botSlots = { ...(context.botSlots ?? {}), [SCALPER_ID]: { created: true, enabled: false, state, name } };
   syncRegistration(next, scope.ctx);
   const failed = publish(deps, next);
   if (failed) return failed;
@@ -281,19 +286,36 @@ function update(rc: RequestContext, deps: Deps): Response {
     if (!name) return json(400, { ok: false, error: "Give the bot a name." });
     slot.name = name;
   }
-  if (body.enabled === true) {
-    const list = checks(deps, scope.ctx, settings);
-    const failing = list.filter((check) => !check.ok);
-    if (failing.length) {
-      return json(409, {
-        ok: false,
-        error: `Not switched on: ${failing.map((check) => check.title.toLowerCase()).join(", ")} ${failing.length === 1 ? "is" : "are"} not ready yet.`,
-        checks: list,
-      });
+  if (typeof body.enabled === "boolean") {
+    const from = botStateOf(slot);
+    const event: BotEvent | null = body.enabled
+      ? (from === "paused" ? "resume" : from === "running" ? null : "start")
+      : (from === "running" ? "pause" : null);
+    if (event) {
+      let to;
+      try {
+        to = step(BOT, from, event);
+      } catch (error) {
+        if (error instanceof TransitionRefused) {
+          return json(409, { ok: false, error: `This bot is ${BOT.words[from]}, so it cannot be ${body.enabled ? "switched on" : "paused"} right now.`, state: from });
+        }
+        throw error;
+      }
+      if (to === "running") {
+        const list = checks(deps, scope.ctx, settings);
+        const failing = list.filter((check) => !check.ok);
+        if (failing.length) {
+          return json(409, {
+            ok: false,
+            error: `Not switched on: ${failing.map((check) => check.title.toLowerCase()).join(", ")} ${failing.length === 1 ? "is" : "are"} not ready yet.`,
+            checks: list,
+            state: from,
+          });
+        }
+      }
+      slot.state = to;
+      slot.enabled = to === "running";
     }
-    slot.enabled = true;
-  } else if (body.enabled === false) {
-    slot.enabled = false;
   }
   context.botSlots = { ...context.botSlots, [SCALPER_ID]: slot };
   syncRegistration(next, scope.ctx);
@@ -301,6 +323,7 @@ function update(rc: RequestContext, deps: Deps): Response {
   if (failed) return failed;
   return json(200, {
     ok: true, ctx: scope.ctx, id: SCALPER_ID, name: slot.name, enabled: slot.enabled === true,
+    state: botStateOf(slot), actions: allowed(BOT, botStateOf(slot)),
     settings, summary: summarise(settings), checks: checks(deps, scope.ctx, settings),
   });
 }
@@ -336,6 +359,13 @@ function remove(rc: RequestContext, deps: Deps): Response {
   }
   if (!isCreated(deps.settings, scope.ctx)) {
     return json(404, { ok: false, error: "There is no liquidation scalper on this market to delete." });
+  }
+  const current = botStateOf(slotOf(deps.settings, scope.ctx));
+  if (current === "running") {
+    return json(409, { ok: false, error: "Switch the bot off before deleting it." });
+  }
+  if (!["off", "paused"].includes(current)) {
+    return json(409, { ok: false, error: `This bot is ${BOT.words[current]}, so it cannot be deleted right now.` });
   }
   const open = openDeals(deps.config.dataFile, scope.ctx).filter((row) => (row.botId ?? SCALPER_ID) === SCALPER_ID);
   if (open.length) {
