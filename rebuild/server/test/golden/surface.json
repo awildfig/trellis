@@ -138,8 +138,8 @@
    "features": {
     "bands": false,
     "botTrading": false,
-    "grids": false,
-    "hedge": false,
+    "grids": true,
+    "hedge": true,
     "manualTrading": true,
     "strategyBuilder": false,
     "updater": false
@@ -3525,7 +3525,7 @@
      "grid": {
       "defaults": {
        "levels": 12,
-       "leverage": 5,
+       "leverage": 3,
        "orderQuote": 20,
        "spacing": "geometric"
       }
@@ -4350,90 +4350,6 @@
    "rows": []
   }
  },
- "GET /api/grids": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "ctx": "env:futures",
-   "defaults": {
-    "levels": 12,
-    "leverage": 5,
-    "orderQuote": 20,
-    "spacing": "geometric"
-   },
-   "enabled": false,
-   "grids": [],
-   "live": false,
-   "ok": true,
-   "quarantined": []
-  }
- },
- "GET /api/grids/pairs": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "lev": {},
-   "levNote": "Bybit's instrument table has not loaded yet, so no maximum-leverage figure is shown for any pair — the app will not guess one.",
-   "ok": true,
-   "pairs": [],
-   "strictCatalogue": false,
-   "tradedExchange": "Bybit"
-  }
- },
- "GET /api/grids/editability": {
-  "status": 404,
-  "type": "application/json",
-  "body": {
-   "ok": false,
-   "reason": "grid  is not in context env:futures"
-  }
- },
- "GET /api/hedge-attach": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "attachable": [],
-   "attached": [],
-   "attachedAll": [],
-   "autoAttach": false,
-   "blacklist": [],
-   "bot": "bot3",
-   "bots": [],
-   "ctx": "env:futures",
-   "enabled": false,
-   "excludeBots": [],
-   "excludeManual": false,
-   "groupStop": null,
-   "live": false,
-   "minimumDcaBots": [],
-   "note": "Hedge Bot is not available in this trading context.",
-   "ok": true,
-   "orphaned": [],
-   "pairMode": "all",
-   "pairs": [],
-   "pnlUnresolved": [],
-   "releasedLegs": [],
-   "stopOutcomes": []
-  }
- },
- "GET /api/hedge-attach/status": {
-  "status": 503,
-  "type": "application/json",
-  "body": {
-   "error": "Hedge Bot is not available in this trading context",
-   "ok": false
-  }
- },
- "GET /api/hedge-attach/tp-owners": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "ctx": "env:futures",
-   "live": false,
-   "ok": true,
-   "owners": []
-  }
- },
  "GET /api/venue/position-mode": {
   "status": 200,
   "type": "application/json",
@@ -4554,7 +4470,7 @@
     "grid": {
      "defaults": {
       "levels": 12,
-      "leverage": 5,
+      "leverage": 3,
       "orderQuote": 20,
       "spacing": "geometric"
      }
@@ -5119,6 +5035,159 @@
   "type": "application/json",
   "body": {
    "error": "pass ?bot=<id> or ?all=1",
+   "ok": false
+  }
+ },
+ "GET /api/hedge-attach/status": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "config": {
+    "levels": [
+     {
+      "distance": 8,
+      "size": 20
+     },
+     {
+      "distance": 12,
+      "size": 40
+     },
+     {
+      "distance": 16,
+      "size": 60
+     },
+     {
+      "distance": 20,
+      "size": 100
+     },
+     {
+      "distance": 24,
+      "size": 150
+     },
+     {
+      "distance": 28,
+      "size": 200
+     },
+     {
+      "distance": 32,
+      "size": 250
+     }
+    ],
+    "lockAt": "<volatile>",
+    "lockGap": 1,
+    "maxWithoutStop": 35,
+    "minStep": 10,
+    "problems": [],
+    "safeZone": 0.4,
+    "sharedTarget": 0.7,
+    "sharedTargetOf": "combined",
+    "trail": true,
+    "trailAfter": 10,
+    "trailCooldownMs": "<volatile>",
+    "trailStep": 2
+   },
+   "ctx": "env:futures",
+   "hedges": [],
+   "ok": true,
+   "ready": false,
+   "reason": "Connect a Bybit account on the Accounts screen to start hedging."
+  }
+ },
+ "GET /api/hedge-attach": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "config": {
+    "levels": [
+     {
+      "distance": 8,
+      "size": 20
+     },
+     {
+      "distance": 12,
+      "size": 40
+     },
+     {
+      "distance": 16,
+      "size": 60
+     },
+     {
+      "distance": 20,
+      "size": 100
+     },
+     {
+      "distance": 24,
+      "size": 150
+     },
+     {
+      "distance": 28,
+      "size": 200
+     },
+     {
+      "distance": 32,
+      "size": 250
+     }
+    ],
+    "lockAt": "<volatile>",
+    "lockGap": 1,
+    "maxWithoutStop": 35,
+    "minStep": 10,
+    "problems": [],
+    "safeZone": 0.4,
+    "sharedTarget": 0.7,
+    "sharedTargetOf": "combined",
+    "trail": true,
+    "trailAfter": 10,
+    "trailCooldownMs": "<volatile>",
+    "trailStep": 2
+   },
+   "ctx": "env:futures",
+   "hedges": [],
+   "ok": true,
+   "ready": false,
+   "reason": "Connect a Bybit account on the Accounts screen to start hedging."
+  }
+ },
+ "GET /api/grids": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "defaults": {
+    "levels": 12,
+    "leverage": 3,
+    "orderQuote": 20,
+    "spacing": "geometric"
+   },
+   "grids": [],
+   "ok": true,
+   "ready": false,
+   "reason": "Connect a Bybit account on the Accounts screen to start a grid."
+  }
+ },
+ "GET /api/grids/pairs": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "ctx": "env:futures",
+   "note": "The list of pairs could not be read from Bybit: Bybit did not answer. Prices will come back when the connection does.",
+   "ok": true,
+   "pairs": []
+  }
+ },
+ "GET /api/grids/suggest": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Name a USDT perpetual pair, like BTCUSDT.",
+   "ok": false
+  }
+ },
+ "GET /api/grids/editability": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "That grid is not on this account. Reload the page.",
    "ok": false
   }
  },
@@ -6413,14 +6482,6 @@
    "ok": false
   }
  },
- "GET /api/grids/suggest": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "symbol required",
-   "ok": false
-  }
- },
  "GET /api/logs": {
   "status": 501,
   "type": "application/json",
@@ -6645,7 +6706,7 @@
     "grid": {
      "defaults": {
       "levels": 12,
-      "leverage": 5,
+      "leverage": 3,
       "orderQuote": 20,
       "spacing": "geometric"
      }
@@ -7220,97 +7281,43 @@
    "ok": true
   }
  },
- "POST /api/grids/create": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "Grid bots are not offered in this release.",
-   "ok": false
-  }
- },
- "POST /api/grids/backtest": {
-  "status": 400,
-  "type": "application/json",
-  "body": {
-   "error": "symbol required",
-   "ok": false
-  }
- },
- "POST /api/grids/delete": {
-  "status": 404,
-  "type": "application/json",
-  "body": {
-   "error": "grid  is not in context env:futures",
-   "grids": [],
-   "ok": false
-  }
- },
- "POST /api/grids/restart": {
-  "status": 404,
-  "type": "application/json",
-  "body": {
-   "error": "grid  is not in context env:futures",
-   "grids": [],
-   "ok": false
-  }
- },
- "POST /api/grids/stop": {
-  "status": 404,
-  "type": "application/json",
-  "body": {
-   "error": "grid  is not in context env:futures",
-   "grids": [],
-   "ok": false
-  }
- },
- "POST /api/grids/update": {
-  "status": 404,
-  "type": "application/json",
-  "body": {
-   "applied": [],
-   "grids": [],
-   "ok": false,
-   "reason": "unknown grid",
-   "refused": []
-  }
- },
  "POST /api/hedge-attach/attach": {
-  "status": 503,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Hedge Bot is not available in this trading context",
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },
  "POST /api/hedge-attach/detach": {
-  "status": 503,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Hedge Bot is not available in this trading context",
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },
  "POST /api/hedge-attach/close-tranches": {
-  "status": 503,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Hedge Bot is not available in this trading context",
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },
  "POST /api/hedge-attach/retry-stops": {
-  "status": 503,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Hedge Bot is not available in this trading context",
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },
- "POST /api/hedge-attach/resolve-close-accounting": {
-  "status": 503,
+ "POST /api/hedge-attach/settings": {
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Hedge Bot is not available in this account",
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },
@@ -7318,8 +7325,55 @@
   "status": 400,
   "type": "application/json",
   "body": {
-   "ctx": null,
-   "error": "Hedge Bot simulator requires an exact ctx.",
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/backtest": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/stop": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/restart": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/grids/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
    "ok": false
   }
  },

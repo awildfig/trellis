@@ -63,8 +63,8 @@ the list. An unknown hash falls back to the dashboard rather than a blank page.
 | Terminal | `#/terminal` | `GET /api/terminal/order/owners?ctx=`, `/api/pair-info?ctx=&symbol=`, `/api/kline/<symbol>?ctx=`, `/api/terminal/book?symbol=`; `POST /api/terminal/order/plan`, `/api/terminal/plan`; `GET /api/terminal/deal?dealId=`, `/exchange-position`, `/hedge-position?positionId=` | owners list is real; candles, book, plan and lookups refuse |
 | Screener | `#/liquidity` | `GET /api/liq/sources?ctx=`, `/screener?ctx=`, `/percentiles?ctx=` | live empty aggregates, zeroed not missing |
 | Optimized bands | `#/bands` | `GET /api/olb/scope?ctx=`, `/values?ctx=`, `/chart?ctx=&pair=` | empty scope; the two chart refusals are distinct |
-| Hedge Bot | `#/hedge` | `GET /api/hedge-attach/status?ctx=`, `/tp-owners?ctx=`; `POST /api/hedge-attach/attach`, `/detach`, `/close-tranches`, `/retry-stops`, `/resolve-close-accounting`; `POST /api/hedge/simulate` | status is a 503 with its sentence; the stored ladder renders |
-| Grids | `#/grids` | `GET /api/grids`, `/pairs?ctx=`, `/fills?ctx=`, `/editability?ctx=&gridId=`, `/suggest?ctx=&symbol=`; `POST /api/grids/backtest`, `/update`, `/stop`, `/restart`, `/delete` | the list route is not served and the screen says so; pair note is live |
+| Hedge Bot | `#/hedge` | `GET /api/hedge-attach/status?ctx=`; `POST /api/hedge-attach/attach`, `/detach`, `/close-tranches`, `/retry-stops`, `/settings`; `POST /api/hedge/simulate` | without a Bybit account the status says what to connect |
+| Grids | `#/grids` | `GET /api/grids?ctx=`, `/pairs?ctx=`, `/suggest?ctx=&symbol=`, `/editability?ctx=&gridId=`; `POST /api/grids/backtest`, `/create`, `/update`, `/stop`, `/restart`, `/delete` | without a Bybit account the list says what to connect |
 | Strategy Builder | `#/strategies` | `GET /api/strategy?ctx=`, `/api/strategy/indicators`, `/api/strategy/eval?ctx=`; `POST /api/strategy/save`, `/visualize`, `/backtest` | evaluation is live; save validates and refuses |
 | Indicators | `#/indicators` | `GET /api/strategy/indicators` | 100 indicators, 6 categories, 8 timeframes, all live |
 | Settings | `#/settings` | `GET /api/auth/session`, `/api/support/release-channel`, `/api/notify/routing?ctx=`, `/api/settings/export-bundle`; `POST /api/auth/password`, `/api/notify/test`, `/api/support/release-channel`, `/api/support/self-update`, `/api/support/release-channel/refresh`, `/api/settings/import-bundle`, `/api/contexts/run-markets`, `/api/refresh-universe`, `/api/universe/preview`, `/api/venue/position-mode`; `PATCH /api/config?ctx=`, `/api/notify/routing` | session and channel read live; defaults really save; the rest refuse by name |
@@ -111,7 +111,6 @@ separately from the HTTP statuses.
 
 ## Gaps this console names rather than hides
 
-- `GET /api/grids` (the grid list) is not served by the dispatcher yet. The Grids screen renders that tail answer instead of "no grids".
 - `POST /api/accounts/create` does not exist in this control plane. The
   add-account form is kept and its submit shows the tail answer, because hiding
   the feature would look like a design choice instead of a missing route.

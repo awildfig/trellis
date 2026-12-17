@@ -177,6 +177,11 @@ export interface BybitOrderRequest {
   readonly postOnly?: boolean;
   readonly takeProfit?: string;
   readonly stopLoss?: string;
+  /**
+   * A conditional order: it rests unseen until the mark price rises to
+   * (`rise`) or falls to (`fall`) the trigger, then goes in as `type`.
+   */
+  readonly trigger?: { readonly price: string; readonly direction: "rise" | "fall" };
 }
 
 export interface BybitOptions {
@@ -507,6 +512,15 @@ export class BybitVenue implements VenueAdapter {
     }
   }
 
+  /**
+   * Switch one pair to hedge mode (both sides at once) or one-way. Bybit only
+   * allows it while the pair has no position and no open orders. "Already in
+   * that mode" counts as done.
+   */
+  async setSymbolPositionMode(symbol: string, mode: "hedge" | "one-way"): Promise<void> {
+    await this.call("POST", "/v5/position/switch-mode", { category: "linear", symbol, mode: mode === "hedge" ? 3 : 0 });
+  }
+
   /** Bybit's index for a leg, given the symbol's mode. */
   static positionIdx(mode: "one-way" | "hedge", side: PositionSide): 0 | 1 | 2 {
     if (mode === "one-way") return 0;
@@ -587,6 +601,11 @@ export class BybitVenue implements VenueAdapter {
       positionIdx: request.positionIdx,
       orderLinkId: request.orderLinkId,
       ...(request.reduceOnly ? { reduceOnly: true } : {}),
+      ...(request.trigger ? {
+        triggerPrice: request.trigger.price,
+        triggerDirection: request.trigger.direction === "rise" ? 1 : 2,
+        triggerBy: "MarkPrice",
+      } : {}),
       ...(attach ? {
         tpslMode: "Full",
         ...(request.takeProfit ? { takeProfit: request.takeProfit, tpTriggerBy: "MarkPrice" } : {}),
