@@ -183,8 +183,13 @@ stop_running() {
 health() {
   local tries=0
   while [ "$tries" -lt 40 ]; do
-    if "$NODE_BIN" -e "
-      fetch('http://$HOST:$PORT/api/health').then(r => r.ok ? r.json() : null)
+    # With built-in TLS the desk speaks only HTTPS. The probe asks this machine
+    # about itself, so the certificate's name (the public one) is not checked.
+    local scheme=http probe_host="$HOST"
+    [ -z "$TLS_CERT" ] || scheme=https
+    case "$probe_host" in 0.0.0.0|::|"[::]") probe_host=127.0.0.1 ;; esac
+    if NODE_TLS_REJECT_UNAUTHORIZED=0 "$NODE_BIN" --no-warnings -e "
+      fetch('$scheme://$probe_host:$PORT/api/health').then(r => r.ok ? r.json() : null)
         .then(b => process.exit(b && b.ok ? 0 : 1)).catch(() => process.exit(1));
     " >/dev/null 2>&1; then
       return 0
@@ -472,7 +477,7 @@ case ":$PATH:" in
 esac
 
 # 8. Check it answers; roll back if not
-URL="http://$HOST:$PORT"
+URL="$([ -n "$TLS_CERT" ] && echo https || echo http)://$HOST:$PORT"
 OPEN_URL="${SERVER_ORIGIN:-$URL}"
 if [ "$KIND" = none ]; then
   rm -rf "$APP.prev"

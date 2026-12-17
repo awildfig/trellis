@@ -43,7 +43,9 @@ done
 SECRET_FILE="$(dirname "$CURRENTS_DATA")/install.secret"
 if [ -z "${CURRENTS_SECRET:-}" ] && [ -s "$SECRET_FILE" ]; then CURRENTS_SECRET="$(cat "$SECRET_FILE")"; export CURRENTS_SECRET; fi
 
-URL="http://$HOST:$PORT"
+probe_host="$HOST"
+case "$probe_host" in 0.0.0.0|::|"[::]") probe_host=127.0.0.1 ;; esac
+URL="$([ -n "${CURRENTS_TLS_CERT:-}" ] && echo https || echo http)://$probe_host:$PORT"
 PID_FILE="$PREFIX/desk.pid"
 LOG_FILE="$LOGS/desk.log"
 UNIT_NAME="currents-desk.service"
@@ -54,7 +56,8 @@ for arg in "$@"; do [ "$arg" = "--quiet" ] && quiet=1; done
 say() { [ "$quiet" = 1 ] || printf '%s\n' "$*"; }
 
 answering() {
-  "$NODE_BIN" -e "
+  # Asks this machine about itself, so a certificate made for the public name is not checked.
+  NODE_TLS_REJECT_UNAUTHORIZED=0 "$NODE_BIN" --no-warnings -e "
     fetch('$URL/api/health').then(r => r.ok ? r.json() : null)
       .then(b => process.exit(b && b.ok ? 0 : 1)).catch(() => process.exit(1));
   " >/dev/null 2>&1

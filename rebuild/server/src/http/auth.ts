@@ -23,7 +23,7 @@
  */
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Config } from "../env.ts";
 import { json, type RequestContext, type Response } from "./pipeline.ts";
@@ -84,6 +84,7 @@ let plainCache: string | undefined;
 
 export function writePasswordRecord(config: Config, record: string): void {
   const file = loginHashFile(config);
+  mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, record + "\n", { mode: 0o600 });
   renameSync(temp, file);

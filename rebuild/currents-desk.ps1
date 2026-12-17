@@ -90,7 +90,11 @@ switch ($Command) {
     else { Write-Host "Currents Desk $v is installed but not running. Start it with: currents-desk start"; exit 3 }
     Write-Host "Data: $(Split-Path -Parent $cfg.CURRENTS_DATA)"
   }
-  "open" { if (-not (Test-Answering)) { Start-Desk }; Start-Process $Url }
+  "open" {
+    if (-not (Test-Answering)) { Start-Desk }
+    # A server desk answers people only at its public address; the local one is for health checks.
+    Start-Process $(if ($cfg.CURRENTS_PUBLIC_ORIGIN) { $cfg.CURRENTS_PUBLIC_ORIGIN } else { $Url })
+  }
   "logs" {
     if (-not (Test-Path $Log)) { Write-Host "No log yet at $Log"; exit 0 }
     if (Test-Path $ErrLog) { Get-Content $ErrLog -Tail 50 }
