@@ -109,18 +109,6 @@ export function supportFaq(_ctx: RequestContext, _deps: RouteDeps): Response {
   return json(200, { faqs: [], ok: true });
 }
 
-export function strategiesGallery(_ctx: RequestContext, _deps: RouteDeps): Response {
-  // The gallery proxies the community hub. With no hub
-  // linked, `source` still names where the (empty) list came from.
-  return json(200, { ok: true, source: "hub", strategies: [] });
-}
-
-export function earn(_ctx: RequestContext, _deps: RouteDeps): Response {
-  // Earn was a paid hub feature. Currents Desk is free and open source with no
-  // licence or hub account, so Earn is not part of it.
-  return json(404, { error: "Earn is not part of Currents Desk.", ok: false });
-}
-
 export function indicators(_ctx: RequestContext, _deps: RouteDeps): Response {
   // The catalogue is content, generated from the
   // reference server by tools/gen_indicators_ts.py.
@@ -148,25 +136,6 @@ export function uiDocument(_ctx: RequestContext, _deps: RouteDeps): Response {
     }
   }
   return { status: 404, body: "not found", contentType: "" };
-}
-
-export function marketplaceProxy(_ctx: RequestContext, _deps: RouteDeps): Response {
-  // With no hub linked the local prefix answers first and
-  // the canonical spellings fall through to a proxy that is not there. The
-  // result is a 404 envelope, not a plain 404, because the UI parses it.
-  return json(404, { error: "not found", ok: false });
-}
-
-export function qflStatus(rc: RequestContext, _deps: RouteDeps): Response {
-  // The branch matches only when the path is followed by a question mark, so a
-  // bare path falls through to the tail.
-  if (!rc.request.url.endsWith("?")) return text(404, "not found");
-  return json(404, { error: "QFL bot not found on this account and market", ok: false });
-}
-
-export function resistanceFadeStatus(rc: RequestContext, _deps: RouteDeps): Response {
-  if (!rc.request.url.endsWith("?")) return text(404, "not found");
-  return json(404, { error: "Resistance Fade bot not found on this account and market", ok: false });
 }
 
 export function botsCreate(_ctx: RequestContext, deps: RouteDeps): Response {

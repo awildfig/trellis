@@ -1,14 +1,12 @@
 /**
  * The gated rows.
  *
- * Four routes do not behave like their family: their answer is decided by a
+ * These routes do not behave like their family: their answer is decided by a
  * flag or by a branch that is switched off, so they are not one more handler in
- * the accounts or marketplace module. They live here, together, because what
+ * the accounts module. They live here, together, because what
  * they have in common is the gate rather than the family.
  *
  *   `GET|POST /api/accounts`            spot is dropped unless CURRENTS_SPOT_OFFER_TEST=1
- *   `GET|POST /api/marketplace/local/catalogue`
- *                                       the local caller's licence gate answers first
  *   `POST /api/weex/canary`             the handler's first statement is a hard 404
  */
 
@@ -359,20 +357,6 @@ function accountsCreate(rc: RequestContext, settings: Settings): Response {
 }
 
 /**
- * `GET|POST /api/marketplace/local/catalogue`.
- *
- * The shelf's port is hard-wired to a refusal, but that refusal is not what a
- * fresh install sees: the pipeline's `/api/marketplace/local/` branch requires
- * the licence feature `marketplace` and `MARKETPLACE_ENABLED=1` *before* the
- * local dispatcher, and this install has neither. GET and POST both answer the
- * caller's envelope — the same one every other local path gets — so the 503
- * shelf sentence is unreachable here.
- */
-function localMarketplaceGated(): Response {
-  return json(404, { error: "not found", ok: false });
-}
-
-/**
  * `POST /api/weex/canary`.
  *
  * Switched off: there is no WEEX canary worker. The answer is byte-for-byte the
@@ -391,9 +375,6 @@ export const routes: FamilyRoute[] = [
   // list is identical in both states (compared, `gated-06`/`gated-17`). Its GET
   // row stays with the rest of the credential plane in `general.ts`.
   { method: "POST", path: "/api/accounts", handle: (rc, deps: FamilyDeps) => accountsCreate(rc, deps.settings) },
-
-  { method: "GET", path: "/api/marketplace/local/catalogue", handle: () => localMarketplaceGated() },
-  { method: "POST", path: "/api/marketplace/local/catalogue", handle: () => localMarketplaceGated() },
 
   { method: "GET", path: "/api/weex/canary", handle: () => weexCanary() },
   { method: "POST", path: "/api/weex/canary", handle: () => weexCanary() },

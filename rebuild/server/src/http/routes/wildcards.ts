@@ -15,13 +15,6 @@ function ctxOrSole(rc: RequestContext, deps: FamilyDeps): string {
   return rc.url.searchParams.get("ctx") ?? soleContext(deps.settings)?.id ?? "";
 }
 
-/** The marketplace's canonical spellings all fall through to this envelope. */
-const MARKETPLACE_GONE = { error: "not found", ok: false };
-
-function marketplaceGone(): Response {
-  return json(404, { ...MARKETPLACE_GONE });
-}
-
 function symbolOf(body: string): string {
   try {
     return String((JSON.parse(body) as Record<string, unknown>)?.symbol ?? "");
@@ -122,17 +115,6 @@ export const routes: FamilyRoute[] = [
   { method: "GET", path: "/api/terminal/hedge-position", handle: (rc) => (rc.url.searchParams.get("positionId") ? json(404, { error: "hedge position not found", ok: false }) : json(400, { error: "positionId required", ok: false })) },
   { method: "GET", path: "/api/terminal/order/owners", handle: (rc, deps) => orderOwners(rc, deps) },
 
-  // The canonical marketplace spellings. The local prefix answers first and
-  // swallows most of these; the ones that reach here are the licence-gate
-  // envelope, identical for every method.
-  ...["/api/marketplace/capabilities", "/api/marketplace/catalogue", "/api/marketplace/disclaimer", "/api/marketplace/follows", "/api/marketplace/multiplier", "/api/marketplace/hedge-ownership/handoff"].map(
-    (path) => ({ method: "GET", path, handle: () => marketplaceGone() }),
-  ),
-  ...["/api/marketplace/follow", "/api/marketplace/pause"].map((path) => ({
-    method: "POST",
-    path,
-    handle: () => marketplaceGone(),
-  })),
 ];
 
 /** `GET /api/logs`: the activity read, refused before it needs a context. */

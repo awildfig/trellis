@@ -21,7 +21,6 @@ import * as market from "./routes/market.ts";
 import * as pnl from "./routes/pnl.ts";
 import * as config from "./routes/config.ts";
 import * as opsExtra from "./routes/ops-extra.ts";
-import * as marketplaceSupport from "./routes/marketplace-support.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
@@ -72,14 +71,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/accounts/connect-info", handle: bind(general.connectInfo) },
   { method: "GET", path: "/api/venues", handle: bind(general.venueList) },
   { method: "GET", path: "/api/support/faq", handle: bind(general.supportFaq) },
-  { method: "GET", path: "/api/strategies/gallery", handle: bind(general.strategiesGallery) },
-  { method: "GET", path: "/api/earn", handle: bind(general.earn) },
-  { method: "GET", path: "/earn", handle: bind(general.earn) },
   { method: "GET", path: "/api/strategy/indicators", handle: bind(general.indicators) },
-  { method: "GET", path: "/api/marketplace/status", handle: bind(general.marketplaceProxy) },
-  { method: "GET", path: "/api/marketplace/health", handle: bind(general.marketplaceProxy) },
-  { method: "GET", path: "/api/qfl/status", handle: bind(general.qflStatus) },
-  { method: "GET", path: "/api/resistance-fade/status", handle: bind(general.resistanceFadeStatus) },
   { method: "POST", path: "/api/bots/create", handle: bind(general.botsCreate) },
 
   { method: "GET", path: "/api/state", handle: (ctx, deps) => market.state(ctx, deps.settings, deps.config.version, deps.config.dataFile, coreFacts(deps)) },
@@ -110,7 +102,6 @@ export const routes: Route[] = [
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.
   ...opsExtra.routes,
-  ...marketplaceSupport.routes,
   ...terminalStrategy.routes,
   ...accountsAuth.routes,
   ...botsDeals.routes,
@@ -122,12 +113,7 @@ export const routes: Route[] = [
   ...gated.routes,
 
   ...wildcards.routes,
-
-  // The deny branch and the unbuilt families. They are listed rather than left
-  // to fall through so that a later rewrite of the tail cannot silently start
-  // answering them.
-  { method: "GET", path: "/api/ai/status", handle: () => text(404, "not found") },
-  { method: "GET", path: "/api/credits", handle: () => text(404, "not found") },];
+];
 
 /**
  * The tail.
