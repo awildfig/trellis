@@ -65,13 +65,28 @@ function kindOf(desk: TradingDesk, rc: RequestContext): "demo" | "real" {
 }
 
 /** What the Accounts screen needs to draw the connect panel. */
+/** What each exchange asks for when an account is connected, in plain words. */
+const KEY_NEEDS: Record<string, string> = {
+  bybit: "key and secret",
+  binance: "key and secret",
+  bitunix: "key and secret",
+  bitget: "key, secret, passphrase",
+  blofin: "key, secret, passphrase",
+  weex: "key, secret, passphrase",
+  aster: "API wallet keys",
+};
+
 export function setup(): Record<string, unknown> {
   return {
+    // Read from the exchange catalogue: an exchange is ready once its
+    // `comingLater` flag is removed after a check on the real exchange.
     exchanges: venues.map((venue: any) => ({
       id: venue.id,
       label: venue.label,
-      ready: venue.id === "bybit",
-      hasDemo: venue.id === "bybit",
+      ready: venue.comingLater !== true,
+      hasDemo: venue.hasDemo === true,
+      keyNeeds: KEY_NEEDS[venue.id] ?? "key and secret",
+      note: venue.note,
     })),
     bybit: {
       // The project's Bybit referral link, for people without a Bybit account yet.

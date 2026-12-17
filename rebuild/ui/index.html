@@ -2744,9 +2744,10 @@ screen({
     const exchangeCard = card({ title: "Exchanges", sub: "Each exchange is switched on once it passes the same checks Bybit did." },
       table({
         cols: [
-          { k: "label", label: "Exchange" },
+          { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
+            row.label, row.keyNeeds ? h("span.k", { style: "display:block", text: `Needs ${row.keyNeeds}` }) : null) },
           { k: "ready", label: "Trading", get: (row) => (row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
-          { k: "hasDemo", label: "Demo money", get: (row) => (row.ready ? (row.hasDemo ? "Yes" : "No") : "") },
+          { k: "hasDemo", label: "Demo money", get: (row) => (row.hasDemo ? "Yes" : "No") },
         ],
         rows: exchanges,
       }),

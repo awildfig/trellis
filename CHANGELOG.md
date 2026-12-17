@@ -5,6 +5,11 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Trading on Bybit
+- Accounts lists all seven exchanges with what connecting each one needs and
+  whether it has demo money. Bybit is ready; the others show "Coming later"
+  until each passes a check on the real exchange.
+
 ### Install and update
 - Double-click installers: a `.dmg` for Mac (Apple silicon and Intel), a setup
   `.exe` for Windows and a `.deb` for Ubuntu and Debian. Not code-signed yet, so
