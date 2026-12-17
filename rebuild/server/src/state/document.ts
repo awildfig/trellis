@@ -58,7 +58,9 @@ type Row = Record<string, any>;
 
 /** Cards on the roster that hold deals, and the types the UI does not show. */
 const DEAL_BOTS = new Set(["liq-scalper", "tv-signal", "strategy-builder", "manual", "opt-liq"]);
-const HIDDEN_BOTS = new Set(["ai-strategy"]);
+// The old TradingView and Strategy builder slots are replaced by averaging bots
+// that start on an alert or on a saved strategy (`runtime/start-gate.ts`).
+const HIDDEN_BOTS = new Set(["ai-strategy", "tv-signal", "strategy-builder"]);
 
 function readSeed(): Node {
   const url = new URL("./seed-state.json", import.meta.url);

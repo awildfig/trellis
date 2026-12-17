@@ -141,7 +141,7 @@
     "grids": true,
     "hedge": true,
     "manualTrading": true,
-    "strategyBuilder": false,
+    "strategyBuilder": true,
     "updater": false
    },
    "ok": true
@@ -3078,40 +3078,6 @@
      "type": "liq-scalper"
     },
     {
-     "configNamespace": "tvSignal",
-     "created": false,
-     "ctx": "env:futures",
-     "ctxs": [
-      "env:futures"
-     ],
-     "enabled": false,
-     "haltedIn": [
-      "env:futures"
-     ],
-     "id": "bot2",
-     "name": "TV Signal",
-     "note": "Opens trades when your TradingView alerts fire, then averages in, takes profit and stops out for you.",
-     "running": false,
-     "side": {
-      "label": "both",
-      "title": "“TV Signal” opens both directions. This is that bot's own setting, not any other bot's."
-     },
-     "stats": {
-      "closedTrades": 0,
-      "mode": null,
-      "openPositions": 0,
-      "realizedPnl": 0,
-      "running": false,
-      "watchedCount": 0,
-      "winRate": 0
-     },
-     "status": "active",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "tv-signal"
-    },
-    {
      "configNamespace": "hedgeAttach",
      "created": false,
      "ctxs": [],
@@ -3163,27 +3129,6 @@
       "kind": "none"
      },
      "type": "grid"
-    },
-    {
-     "configNamespace": "strategyBuilder",
-     "created": false,
-     "ctxs": [],
-     "enabled": false,
-     "haltedIn": [],
-     "id": "bot6",
-     "name": "Strategy Builder",
-     "note": "Build entry rules from indicators. The desk handles each trade after it opens.",
-     "running": false,
-     "side": {
-      "label": "both",
-      "title": "The Strategy Builder opens both directions. This is that bot's own setting, not any other bot's."
-     },
-     "stats": null,
-     "status": "active",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "strategy-builder"
     },
     {
      "configNamespace": "manualBot",
@@ -3489,39 +3434,6 @@
     "__unconfigured": true,
     "__v": 8,
     "botConfigs": {
-     "aiStrategy": {
-      "model": "claude-opus-4-8"
-     },
-     "credits": {
-      "dailyUsdCap": 5,
-      "enforce": true,
-      "markup": 3,
-      "mode": "owner",
-      "monthlyUsdCap": 50,
-      "packages": [
-       {
-        "credits": 500,
-        "usd": 5
-       },
-       {
-        "credits": 1100,
-        "usd": 10
-       },
-       {
-        "credits": 3000,
-        "usd": 25
-       },
-       {
-        "credits": 6500,
-        "usd": 50
-       }
-      ],
-      "rewards": {
-       "discord": 100,
-       "referral": 500,
-       "tweet": 250
-      }
-     },
      "grid": {
       "defaults": {
        "levels": 12,
@@ -3704,17 +3616,6 @@
        "kind": "none"
       },
       "type": "hedge-attach"
-     },
-     {
-      "configNamespace": "aiStrategy",
-      "created": false,
-      "enabled": false,
-      "id": "bot4",
-      "name": "AI Strategy",
-      "symbolScope": {
-       "kind": "none"
-      },
-      "type": "ai-strategy"
      },
      {
       "configNamespace": "grid",
@@ -4147,57 +4048,6 @@
    "worst": 0
   }
  },
- "GET /api/strategy": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "__unconfigured": true,
-   "cooldownSec": 900,
-   "ctx": "env:futures",
-   "def": {
-    "long": [],
-    "short": []
-   },
-   "enabled": false,
-   "entry": {
-    "entrySizeUsd": 15,
-    "leverage": 10,
-    "longBandPct": 2,
-    "manualPairs": [],
-    "maxOpenPairs": 2,
-    "maxPerSide": 2,
-    "minLiqUsd": 0,
-    "pairMode": "manual",
-    "shortBandPct": 2,
-    "side": "both",
-    "sizeType": "dollar",
-    "vwmaPeriod": 5,
-    "vwmaTimeframe": "1m"
-   },
-   "evalSec": 20,
-   "ok": true,
-   "pairs": [],
-   "strategy": {
-    "baseOrderQuote": 10,
-    "dcaDeviation": 8,
-    "dcaMaxResting": 3,
-    "dcaMultiplier": 2,
-    "dcaNumOrders": 3,
-    "dcaSizeType": "pctEntry",
-    "dcaStepScale": 2,
-    "firstDcaUsd": 100,
-    "levels": [
-     8,
-     24,
-     56
-    ],
-    "slPct": 0,
-    "takerFeePct": 0,
-    "tpPct": 0.7,
-    "tpType": "fixed"
-   }
-  }
- },
  "GET /api/liq/sources": {
   "status": 200,
   "type": "application/json",
@@ -4434,39 +4284,6 @@
    "__unconfigured": true,
    "__v": 8,
    "botConfigs": {
-    "aiStrategy": {
-     "model": "claude-opus-4-8"
-    },
-    "credits": {
-     "dailyUsdCap": 5,
-     "enforce": true,
-     "markup": 3,
-     "mode": "owner",
-     "monthlyUsdCap": 50,
-     "packages": [
-      {
-       "credits": 500,
-       "usd": 5
-      },
-      {
-       "credits": 1100,
-       "usd": 10
-      },
-      {
-       "credits": 3000,
-       "usd": 25
-      },
-      {
-       "credits": 6500,
-       "usd": 50
-      }
-     ],
-     "rewards": {
-      "discord": 100,
-      "referral": 500,
-      "tweet": 250
-     }
-    },
     "grid": {
      "defaults": {
       "levels": 12,
@@ -4649,17 +4466,6 @@
       "kind": "none"
      },
      "type": "hedge-attach"
-    },
-    {
-     "configNamespace": "aiStrategy",
-     "created": false,
-     "enabled": false,
-     "id": "bot4",
-     "name": "AI Strategy",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "ai-strategy"
     },
     {
      "configNamespace": "grid",
@@ -5218,6 +5024,1979 @@
    "unsaved": true
   }
  },
+ "GET /api/strategy": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "indicators": [
+    {
+     "cat": "momentum",
+     "defThreshold": 30,
+     "id": "rsi",
+     "name": "RSI",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "Average gain measured against average loss over the window, rescaled to run between 0 and 100."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "id": "stoch_k",
+     "name": "Stochastic %K",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "smooth",
+       "label": "Smooth",
+       "max": 20,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "Where the close sits between the highest high and the lowest low of the window, scaled from 0 to 100."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "id": "stoch_d",
+     "name": "Stochastic %D",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "smooth",
+       "label": "Smooth",
+       "max": 20,
+       "min": 1
+      },
+      {
+       "def": 3,
+       "int": true,
+       "key": "dLen",
+       "label": "%D length",
+       "max": 20,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "The moving average of %K, so the same range position with a few bars of noise smoothed out."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 20,
+     "id": "stoch_rsi",
+     "name": "Stochastic RSI",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "rsiLen",
+       "label": "RSI length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Stoch length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "A stochastic calculation applied to the RSI series instead of price, so it swings between its own extremes very quickly."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "macd_hist",
+     "name": "MACD histogram",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      },
+      {
+       "def": 9,
+       "int": true,
+       "key": "signal",
+       "label": "Signal",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "How far the MACD line stands above or below its signal line, which reports whether momentum is building or fading."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -100,
+     "id": "cci",
+     "name": "CCI",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "Price minus its typical-price average, divided by the mean absolute deviation, so the result has no upper or lower bound."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -80,
+     "id": "willr",
+     "name": "Williams %R",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "How far the close sits below the window's highest high, expressed as a negative percentage between -100 and 0."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 30,
+     "id": "uo",
+     "name": "Ultimate Oscillator",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "a",
+       "label": "Fast",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "b",
+       "label": "Mid",
+       "max": 100,
+       "min": 3
+      },
+      {
+       "def": 28,
+       "int": true,
+       "key": "d",
+       "label": "Slow",
+       "max": 200,
+       "min": 4
+      }
+     ],
+     "unit": "",
+     "what": "A weighted blend of buying pressure across three lookback lengths, presented as one figure between 0 and 100."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "roc",
+     "name": "Rate of Change",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 1
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage change in the close over the window, with no smoothing and no bounds."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "di_diff",
+     "name": "DI+ − DI− spread",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "The difference between the positive and negative directional movement averages, which says which side is doing the pushing."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 25,
+     "id": "adx",
+     "name": "ADX",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "The strength of directional movement over the window, with no regard for which direction that is."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ema_dist",
+     "name": "Price vs EMA",
+     "params": [
+      {
+       "def": 50,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage gap between the close and an exponential moving average of the same series."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "sma_dist",
+     "name": "Price vs SMA",
+     "params": [
+      {
+       "def": 50,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage gap between the close and a simple moving average, which turns more slowly than the exponential version."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "wma_dist",
+     "name": "Price vs WMA",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and a weighted moving average, where the most recent bars carry the most weight."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "vwma_dist",
+     "name": "Price vs VWMA",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 400,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and a volume-weighted moving average, which tracks where volume actually traded."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "vwap_dist",
+     "name": "Price vs rolling VWAP",
+     "params": [
+      {
+       "def": 96,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 2000,
+       "min": 10
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and the average price of recent bars, weighted by the volume in each."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ema_cross",
+     "name": "EMA fast vs slow",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 200,
+       "min": 2
+      },
+      {
+       "def": 21,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 400,
+       "min": 3
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage gap between a fast and a slow exponential average, whose sign says which of the two is on top."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "supertrend_dist",
+     "name": "Price vs SuperTrend",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "ATR length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 3,
+       "int": false,
+       "key": "mult",
+       "label": "Multiplier",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and the SuperTrend line, whose sign defines the current regime."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "psar_dist",
+     "name": "Price vs Parabolic SAR",
+     "params": [
+      {
+       "def": 0.02,
+       "int": false,
+       "key": "step",
+       "label": "Step",
+       "max": 0.2,
+       "min": 0.001
+      },
+      {
+       "def": 0.2,
+       "int": false,
+       "key": "max",
+       "label": "Max step",
+       "max": 0.5,
+       "min": 0.01
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and the parabolic stop and reverse dots, which accelerate as a trend matures."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "aroon_diff",
+     "name": "Aroon up − down",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "How recently the window's high and low were set, expressed as a difference running from -100 to 100."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 0,
+     "id": "bb_pctb",
+     "name": "Bollinger %B",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "Std devs",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "",
+     "what": "Where the close sits between the Bollinger bands, with 0 at the lower band and 1 at the upper."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 4,
+     "id": "bb_width",
+     "name": "Bollinger bandwidth",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "Std devs",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "%",
+     "what": "The width of the Bollinger bands as a percentage of price, which is a direct read on recent volatility."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1,
+     "id": "atr_pct",
+     "name": "ATR %",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The average true range as a percentage of price, so volatility is comparable between pairs."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 3,
+     "id": "vol_spike",
+     "name": "Volume spike",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Average window",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "×",
+     "what": "Volume on the current bar divided by its recent average, so the result is comparable across pairs."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "obv_slope",
+     "name": "OBV net flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "bars",
+     "what": "How much on-balance volume has changed across the window, measured in bars of typical turnover."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 20,
+     "id": "mfi",
+     "name": "Money Flow Index",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "A momentum oscillator over the window that weights each bar by its money flow instead of treating every bar alike."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "engulfing",
+     "name": "Engulfing candle",
+     "params": [],
+     "unit": "",
+     "what": "A bar whose body spans the previous bar's body in the opposite direction, reported as 1, -1 or 0."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "pinbar",
+     "name": "Pin bar",
+     "params": [],
+     "unit": "",
+     "what": "A bar with a long wick and a small body, reported as 1 when the low was rejected and -1 when the high was."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "inside_bar",
+     "name": "Inside bar",
+     "params": [],
+     "unit": "",
+     "what": "The current bar's range sits entirely inside the previous bar's range, reported as 1 or 0."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -50,
+     "id": "cmo",
+     "name": "Chande Momentum",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "Net momentum as a percentage of total movement, so the result runs from -100 to 100 with nothing smoothed inside."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "trix",
+     "name": "TRIX",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The one-bar percentage change of a triple-smoothed exponential average."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "ao",
+     "name": "Awesome Oscillator",
+     "params": [],
+     "unit": "",
+     "what": "The difference between a 5-bar and a 34-bar simple average of the bar midpoint, in price units."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "ac",
+     "name": "Accelerator Oscillator",
+     "params": [],
+     "unit": "",
+     "what": "The awesome oscillator minus its own short average, so it reports the change in momentum rather than momentum itself."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "ppo",
+     "name": "PPO",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      }
+     ],
+     "unit": "%",
+     "what": "The MACD spread expressed as a percentage of price, so it stays comparable across pairs with very different prices."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "force_index",
+     "name": "Force Index",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "Smoothing",
+       "max": 100,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "The bar's price change multiplied by its volume and smoothed, which weights moves by the volume behind them."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "dpo",
+     "name": "Detrended Price Osc",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "Price with a centred average subtracted, which removes the trend and leaves the cycle position around zero."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "elder_bull",
+     "name": "Elder Ray bull power",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "How far the bar's high reaches above the exponential average, as a percentage of price."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "elder_bear",
+     "name": "Elder Ray bear power",
+     "params": [
+      {
+       "def": 13,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "How far the bar's low undercuts the exponential average, as a percentage of price."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "hma_dist",
+     "name": "Price vs Hull MA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 4
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and a Hull moving average, which is built to turn quickly without much noise."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "dema_dist",
+     "name": "Price vs DEMA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and a double exponential average, which is a lag-compensated version of the plain one."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "tema_dist",
+     "name": "Price vs TEMA",
+     "params": [
+      {
+       "def": 21,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and a triple exponential average, with more of the lag cancelled than the double version."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ichimoku_kijun",
+     "name": "Price vs Kijun",
+     "params": [
+      {
+       "def": 26,
+       "int": true,
+       "key": "kijunLen",
+       "label": "Kijun length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and the Kijun line, which is the midpoint of the window's range rather than an average of closes."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ichimoku_tk",
+     "name": "Tenkan − Kijun spread",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "tenkanLen",
+       "label": "Tenkan",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "kijunLen",
+       "label": "Kijun",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The difference between the short and long Ichimoku midpoints, as a percentage of the long one."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "vortex_diff",
+     "name": "Vortex VI+ − VI−",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "The difference between the upward and downward vortex measures, which compare range crossings in each direction."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1,
+     "id": "keltner_pos",
+     "name": "Keltner position",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "ATR mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "",
+     "what": "Where price sits between Keltner bands drawn from an average and an ATR multiple, with 1 at the upper band."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 4,
+     "id": "keltner_width",
+     "name": "Keltner width",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "mult",
+       "label": "ATR mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "%",
+     "what": "The width of the Keltner channel as a percentage of price, which reads ATR volatility through a channel."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 95,
+     "id": "donchian_pos",
+     "name": "Donchian position",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "Where the close falls within the window's high-low channel, from 0 at the low to 100 at the high."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 5,
+     "id": "donchian_width",
+     "name": "Donchian width",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The window's high-low range as a percentage of price, which is the plainest volatility measure available."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 2,
+     "id": "stdev_pct",
+     "name": "StDev %",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "Realised volatility stated plainly: the spread of closes over the window, as a percentage of price."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": -2,
+     "id": "zscore",
+     "name": "Price Z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "σ",
+     "what": "The close expressed as a count of standard deviations away from its rolling mean."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 60,
+     "id": "choppiness",
+     "name": "Choppiness Index",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "How much of the window's movement went into net travel rather than sideways noise."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 27,
+     "id": "mass_index",
+     "name": "Mass Index",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "sum",
+       "label": "Sum window",
+       "max": 100,
+       "min": 10
+      }
+     ],
+     "unit": "",
+     "what": "An oscillation of range expansion against range contraction, built from ratios of smoothed ranges."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "cmf",
+     "name": "Chaikin Money Flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "Volume-weighted close position summed over the window, which shows whether closes are landing near highs or lows."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "chaikin_osc",
+     "name": "Chaikin Oscillator",
+     "params": [],
+     "unit": "",
+     "what": "The difference between two exponential averages of the accumulation and distribution line, so it measures the momentum of money flow."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "ad_slope",
+     "name": "A/D line flow",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 200,
+       "min": 2
+      }
+     ],
+     "unit": "bars",
+     "what": "How much the accumulation and distribution line has changed across the window, measured in bars of typical turnover."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "pvo",
+     "name": "Volume oscillator (PVO)",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage spread between fast and slow averages of volume, so it shows whether turnover is expanding or drying up."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 200,
+     "id": "vol_roc",
+     "name": "Volume ROC",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 100,
+       "min": 1
+      }
+     ],
+     "unit": "%",
+     "what": "The raw percentage change in volume against the same bar N periods back."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "hh_dist",
+     "name": "Distance to N-bar high",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Lookback",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The close measured against the highest high of the preceding window, as a percentage."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "ll_dist",
+     "name": "Distance to N-bar low",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Lookback",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The close measured against the lowest low of the preceding window, as a percentage."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 1,
+     "id": "body_pct",
+     "name": "Candle body %",
+     "params": [],
+     "unit": "%",
+     "what": "The signed move from open to close on the current bar, as a percentage of price."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 3,
+     "id": "consec",
+     "name": "Consecutive closes",
+     "params": [],
+     "unit": "bars",
+     "what": "A signed count of consecutive closes in the same direction, capped in both directions."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0.5,
+     "id": "gap_pct",
+     "name": "Open gap %",
+     "params": [],
+     "unit": "%",
+     "what": "The current bar's open against the previous close, as a percentage."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "tsi",
+     "name": "True Strength Index",
+     "params": [
+      {
+       "def": 25,
+       "int": true,
+       "key": "long",
+       "label": "Long",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 13,
+       "int": true,
+       "key": "short",
+       "label": "Short",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "A double-smoothed momentum reading between -100 and 100, which combines direction with the quality of the move."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": -1.5,
+     "id": "fisher",
+     "name": "Fisher Transform",
+     "params": [
+      {
+       "def": 9,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 3
+      }
+     ],
+     "unit": "",
+     "what": "A transform that remaps price position within its range onto a sharper scale, so turns appear as peaks rather than soft extremes."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "rvi",
+     "name": "Relative Vigor Index",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "Where bars close within their own range, smoothed and scaled, so it reports whether buyers or sellers are finishing the work."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "kst",
+     "name": "Know Sure Thing",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "r1",
+       "label": "ROC 1",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 15,
+       "int": true,
+       "key": "r2",
+       "label": "ROC 2",
+       "max": 60,
+       "min": 2
+      },
+      {
+       "def": 20,
+       "int": true,
+       "key": "r3",
+       "label": "ROC 3",
+       "max": 80,
+       "min": 2
+      },
+      {
+       "def": 30,
+       "int": true,
+       "key": "r4",
+       "label": "ROC 4",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 10,
+       "int": true,
+       "key": "s",
+       "label": "Smooth",
+       "max": 50,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "A weighted blend of four rate-of-change horizons into one smoothed momentum series."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "coppock",
+     "name": "Coppock Curve",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "wma",
+       "label": "WMA",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "r1",
+       "label": "ROC 1",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 11,
+       "int": true,
+       "key": "r2",
+       "label": "ROC 2",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "A weighted average of two summed rate-of-change lengths, built to mark long-cycle lows."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "rsi_ma_diff",
+     "name": "RSI vs its MA",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "rsiLen",
+       "label": "RSI length",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 14,
+       "int": true,
+       "key": "maLen",
+       "label": "MA length",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "The gap between RSI and an average of RSI, so it measures the momentum of momentum."
+    },
+    {
+     "cat": "momentum",
+     "defThreshold": 0,
+     "id": "macd_line",
+     "name": "MACD line",
+     "params": [
+      {
+       "def": 12,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 100,
+       "min": 2
+      },
+      {
+       "def": 26,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 3
+      },
+      {
+       "def": 9,
+       "int": true,
+       "key": "signal",
+       "label": "Signal",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "The MACD line against zero, which says whether the fast average sits above or below the slow one."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "linreg_slope",
+     "name": "Regression slope",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%/bar",
+     "what": "How steeply the best-fit line through the window is rising or falling, as a percentage of price per bar."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": -2,
+     "id": "linreg_dist",
+     "name": "Regression distance",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and its regression line, as a percentage."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": -2,
+     "id": "median_dist",
+     "name": "Median distance",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "%",
+     "what": "The gap between price and the median close of the window, as a percentage."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ema_slope",
+     "name": "EMA slope",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "EMA length",
+       "max": 200,
+       "min": 2
+      },
+      {
+       "def": 5,
+       "int": true,
+       "key": "bars",
+       "label": "Over bars",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": "%",
+     "what": "The percentage change of an exponential average over the last N bars, which reports whether the average itself is moving."
+    },
+    {
+     "cat": "trend",
+     "defThreshold": 0,
+     "id": "ribbon",
+     "name": "EMA ribbon score",
+     "params": [],
+     "unit": "",
+     "what": "A stacking score for a five-length exponential ribbon, running from 100 when perfectly ordered to -100 when inverted."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 1.2,
+     "id": "atr_ratio",
+     "name": "ATR ratio (fast/slow)",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "fast",
+       "label": "Fast",
+       "max": 50,
+       "min": 2
+      },
+      {
+       "def": 28,
+       "int": true,
+       "key": "slow",
+       "label": "Slow",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "Recent average range against a longer average of the same measure, so a value above 1 means volatility is rising."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 0,
+     "id": "squeeze_on",
+     "name": "Squeeze (BB in KC)",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "bbLen",
+       "label": "BB length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 2,
+       "int": false,
+       "key": "bbMult",
+       "label": "BB mult",
+       "max": 5,
+       "min": 0.5
+      },
+      {
+       "def": 20,
+       "int": true,
+       "key": "kcLen",
+       "label": "KC length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 1.5,
+       "int": false,
+       "key": "kcMult",
+       "label": "KC mult",
+       "max": 5,
+       "min": 0.5
+      }
+     ],
+     "unit": "",
+     "what": "Reports whether the Bollinger bands sit entirely inside the Keltner channel, which means volatility is compressed."
+    },
+    {
+     "cat": "volatility",
+     "defThreshold": 20,
+     "id": "stdev_rank",
+     "name": "Volatility percentile",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Stdev length",
+       "max": 100,
+       "min": 5
+      },
+      {
+       "def": 100,
+       "int": true,
+       "key": "rank",
+       "label": "Rank window",
+       "max": 500,
+       "min": 20
+      }
+     ],
+     "unit": "",
+     "what": "Where current volatility sits within its own recent history, as a percentile."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 2,
+     "id": "vol_zscore",
+     "name": "Volume z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "How far the current bar's turnover lies from its recent average, counted in standard deviations."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 0,
+     "id": "eom",
+     "name": "Ease of Movement",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Smooth",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "",
+     "what": "The distance price travels for each unit of volume, scaled for readability."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 60,
+     "id": "upvol_share",
+     "name": "Up-volume share",
+     "params": [
+      {
+       "def": 14,
+       "int": true,
+       "key": "len",
+       "label": "Window",
+       "max": 100,
+       "min": 2
+      }
+     ],
+     "unit": "%",
+     "what": "The proportion of turnover in the window that came from bars closing above their open."
+    },
+    {
+     "cat": "volume",
+     "defThreshold": 2,
+     "id": "obv_zscore",
+     "name": "OBV z-score",
+     "params": [
+      {
+       "def": 20,
+       "int": true,
+       "key": "len",
+       "label": "Length",
+       "max": 200,
+       "min": 5
+      }
+     ],
+     "unit": "",
+     "what": "On-balance volume normalised against its own recent distribution, so flow pressure becomes comparable across pairs."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "doji",
+     "name": "Doji",
+     "params": [
+      {
+       "def": 10,
+       "int": true,
+       "key": "bodyMaxPct",
+       "label": "Max body %",
+       "max": 50,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "Reports a bar whose open and close are almost identical, so the bar was fought over and settled nowhere."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "hammer",
+     "name": "Hammer",
+     "params": [
+      {
+       "def": 2,
+       "int": false,
+       "key": "ratio",
+       "label": "Wick/body min",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "A bar with a long lower wick and a small body near its high, so a sell-off was rejected inside the bar."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "shooting_star",
+     "name": "Shooting star",
+     "params": [
+      {
+       "def": 2,
+       "int": false,
+       "key": "ratio",
+       "label": "Wick/body min",
+       "max": 10,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "The inverse of a hammer: a long upper wick with the body near the low, so a rally was sold within the bar."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "marubozu",
+     "name": "Marubozu",
+     "params": [
+      {
+       "def": 85,
+       "int": true,
+       "key": "bodyMinPct",
+       "label": "Min body %",
+       "max": 100,
+       "min": 50
+      }
+     ],
+     "unit": "",
+     "what": "A bar with almost no wick, reported as 1 for bullish and -1 for bearish, so one side owned the whole range."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "outside_bar",
+     "name": "Outside bar",
+     "params": [],
+     "unit": "",
+     "what": "A bar whose range covers the whole of the previous bar's range, so both sides ran their stops inside one candle."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "three_soldiers",
+     "name": "Soldiers (bull run)",
+     "params": [
+      {
+       "def": 3,
+       "int": true,
+       "key": "n",
+       "label": "Candles",
+       "max": 5,
+       "min": 2
+      },
+      {
+       "def": 55,
+       "int": true,
+       "key": "minBodyPct",
+       "label": "Min body %",
+       "max": 95,
+       "min": 10
+      }
+     ],
+     "unit": "",
+     "what": "Several consecutive strong-bodied bars closing higher, which reads as sustained buying rather than one spike."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "three_crows",
+     "name": "Crows (bear run)",
+     "params": [
+      {
+       "def": 3,
+       "int": true,
+       "key": "n",
+       "label": "Candles",
+       "max": 5,
+       "min": 2
+      },
+      {
+       "def": 55,
+       "int": true,
+       "key": "minBodyPct",
+       "label": "Min body %",
+       "max": 95,
+       "min": 10
+      }
+     ],
+     "unit": "",
+     "what": "The mirror of the soldiers: several consecutive strong-bodied bars closing lower."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 60,
+     "id": "wick_upper",
+     "name": "Upper wick %",
+     "params": [],
+     "unit": "%",
+     "what": "The upper wick as a percentage of the bar's range, which measures the share of the bar given back from its high."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 60,
+     "id": "wick_lower",
+     "name": "Lower wick %",
+     "params": [],
+     "unit": "%",
+     "what": "The lower wick as a percentage of the bar's range, which is how much of a sell-off was bought back."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 2,
+     "id": "range_pct",
+     "name": "Bar range %",
+     "params": [],
+     "unit": "%",
+     "what": "The span from high to low on the current bar, as a percentage of price, with no smoothing."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "nr7",
+     "name": "Narrow range (NR-n)",
+     "params": [
+      {
+       "def": 7,
+       "int": true,
+       "key": "n",
+       "label": "Lookback",
+       "max": 20,
+       "min": 3
+      }
+     ],
+     "unit": "",
+     "what": "Reports whether the current bar has the tightest range out of the last N bars."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "tweezer_bottom",
+     "name": "Tweezer bottom",
+     "params": [
+      {
+       "def": 0.1,
+       "int": false,
+       "key": "tolPct",
+       "label": "Low match %",
+       "max": 1,
+       "min": 0.01
+      }
+     ],
+     "unit": "",
+     "what": "Two consecutive bars whose lows match closely, the first closing lower and the second higher, so one level was defended twice."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 0,
+     "id": "tweezer_top",
+     "name": "Tweezer top",
+     "params": [
+      {
+       "def": 0.1,
+       "int": false,
+       "key": "tolPct",
+       "label": "High match %",
+       "max": 1,
+       "min": 0.01
+      }
+     ],
+     "unit": "",
+     "what": "Two consecutive bars whose highs match closely, the first closing higher and the second lower, so one level rejected price twice."
+    },
+    {
+     "cat": "pattern",
+     "defThreshold": 20,
+     "id": "close_pos",
+     "name": "Close position in bar",
+     "params": [],
+     "unit": "%",
+     "what": "Where the bar closed within its own range, from 0 at the low to 100 at the high."
+    }
+   ],
+   "limits": {
+    "strategies": 50
+   },
+   "ok": true,
+   "operators": [
+    "lt",
+    "gt",
+    "cross_up",
+    "cross_down"
+   ],
+   "strategies": [],
+   "timeframes": [
+    "1m",
+    "3m",
+    "5m",
+    "15m",
+    "30m",
+    "1h",
+    "4h",
+    "1d"
+   ]
+  }
+ },
+ "GET /api/bots/averaging/alerts": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "There is no averaging bot with that id on this market.",
+   "ok": false
+  }
+ },
+ "GET /api/settings/export-bundle": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bundle": {
+    "app": "0.1.0",
+    "bots": [],
+    "defaults": {
+     "entry": {
+      "entrySizeUsd": 20,
+      "leverage": 3,
+      "liqSources": [
+       "bybit-usdt"
+      ],
+      "longBandPct": 2,
+      "maxOpenPairs": 2,
+      "maxPerSide": 2,
+      "minLiqUsd": 300,
+      "shortBandPct": 2,
+      "side": "both",
+      "sizeType": "dollar",
+      "vwmaIncludeForming": false,
+      "vwmaPeriod": 5,
+      "vwmaTimeframe": "1m"
+     },
+     "filters": {
+      "blacklist": [
+       "LUNAUSDT",
+       "HMSTRUSDT"
+      ],
+      "excludeDelisting": true,
+      "excludeStTagged": true,
+      "excludedCategories": [],
+      "max30dMovePct": 60,
+      "max4hCandles": 1,
+      "max4hMovePct": 30,
+      "maxFundingAbs": 0.1,
+      "minLeverage": 3,
+      "minMarketOrderSizeUsd": 5000,
+      "minPositionSizeUsd": 15000,
+      "minRolling24hVolumeUsdt": 0,
+      "refreshMin": 60
+     },
+     "strategy": {
+      "baseOrderQuote": 10,
+      "dcaDeviation": 12,
+      "dcaMaxResting": 3,
+      "dcaMode": "static",
+      "dcaMultiplier": 1.5,
+      "dcaNumOrders": 4,
+      "dcaSizeType": "pctEntry",
+      "dcaStepScale": 1.9,
+      "firstDcaUsd": 100,
+      "levels": [
+       12,
+       26,
+       45,
+       70
+      ],
+      "slPct": 5,
+      "takerFeePct": 0,
+      "tpPct": 0.5,
+      "tpType": "fixed"
+     }
+    },
+    "exportedAt": "<volatile>",
+    "kind": "trellis-settings",
+    "schemaVersion": 3,
+    "strategies": []
+   },
+   "ok": true
+  }
+ },
  "GET /api/qfl/chart": {
   "status": 404,
   "type": "application/json",
@@ -5232,16 +7011,6 @@
   "body": {
    "error": "Resistance Fade bot not found on this account and market",
    "ok": false
-  }
- },
- "GET /api/strategy/eval": {
-  "status": 200,
-  "type": "application/json",
-  "body": {
-   "ctx": "env:futures",
-   "evaluating": true,
-   "ok": true,
-   "rows": []
   }
  },
  "GET /api/terminal/order/protection": {
@@ -5948,9 +7717,11 @@
     "priceStepPct": 1.13,
     "priceStepScale": 1.18,
     "side": "long",
+    "startWhen": "now",
     "stopLimitPct": 2,
     "stopPct": 0,
     "stopType": "limit",
+    "strategyId": "<volatile>",
     "symbol": "SOLUSDT",
     "tpPct": 1,
     "trailingEntryPct": 0,
@@ -5997,6 +7768,46 @@
       }
      ],
      "path": "<volatile>"
+    },
+    {
+     "group": "start",
+     "help": "What has to happen before each new trade. Averaging, profit and stop work the same way after that.",
+     "kind": "select",
+     "label": "Opens a trade",
+     "options": [
+      {
+       "label": "Straight away",
+       "value": "now"
+      },
+      {
+       "label": "When my strategy's rules are met",
+       "value": "rules"
+      },
+      {
+       "label": "When a TradingView alert arrives",
+       "value": "alert"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "start",
+     "help": "A strategy saved in the Strategy builder. The bot uses its rules for this direction.",
+     "kind": "select",
+     "label": "Strategy",
+     "options": [
+      {
+       "label": "No saved strategies yet",
+       "value": ""
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "rules"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "size",
@@ -6189,6 +8000,11 @@
      "title": "What it trades"
     },
     {
+     "id": "start",
+     "intro": "Straight away, when your strategy's rules are met, or when a TradingView alert arrives.",
+     "title": "When it opens a trade"
+    },
+    {
      "id": "size",
      "intro": "The first order and the leverage. Later orders grow from the first.",
      "title": "How much"
@@ -6233,9 +8049,11 @@
       "priceStepPct": 1.35,
       "priceStepScale": 1.15,
       "side": "long",
+      "startWhen": "now",
       "stopLimitPct": 0,
       "stopPct": 0,
       "stopType": "market",
+      "strategyId": "<volatile>",
       "symbol": "HYPEUSDT",
       "tpPct": 0.75,
       "trailingEntryPct": 0,
@@ -6277,9 +8095,11 @@
       "priceStepPct": 2.5,
       "priceStepScale": 1.5,
       "side": "long",
+      "startWhen": "now",
       "stopLimitPct": 0,
       "stopPct": 0,
       "stopType": "market",
+      "strategyId": "<volatile>",
       "symbol": "BTCUSD",
       "tpPct": 1,
       "trailingEntryPct": 0.4,
@@ -6320,9 +8140,11 @@
       "priceStepPct": 1.13,
       "priceStepScale": 1.18,
       "side": "long",
+      "startWhen": "now",
       "stopLimitPct": 2,
       "stopPct": 0,
       "stopType": "limit",
+      "strategyId": "<volatile>",
       "symbol": "SOLUSDT",
       "tpPct": 1,
       "trailingEntryPct": 0,
@@ -6363,9 +8185,11 @@
       "priceStepPct": 2,
       "priceStepScale": 1.01,
       "side": "long",
+      "startWhen": "now",
       "stopLimitPct": 0,
       "stopPct": 0,
       "stopType": "market",
+      "strategyId": "<volatile>",
       "symbol": "XRPUSDT",
       "tpPct": 1,
       "trailingEntryPct": 0,
@@ -6683,39 +8507,6 @@
    "__unconfigured": true,
    "__v": 8,
    "botConfigs": {
-    "aiStrategy": {
-     "model": "claude-opus-4-8"
-    },
-    "credits": {
-     "dailyUsdCap": 5,
-     "enforce": true,
-     "markup": 3,
-     "mode": "owner",
-     "monthlyUsdCap": 50,
-     "packages": [
-      {
-       "credits": 500,
-       "usd": 5
-      },
-      {
-       "credits": 1100,
-       "usd": 10
-      },
-      {
-       "credits": 3000,
-       "usd": 25
-      },
-      {
-       "credits": 6500,
-       "usd": 50
-      }
-     ],
-     "rewards": {
-      "discord": 100,
-      "referral": 500,
-      "tweet": 250
-     }
-    },
     "grid": {
      "defaults": {
       "levels": 12,
@@ -6898,17 +8689,6 @@
       "kind": "none"
      },
      "type": "hedge-attach"
-    },
-    {
-     "configNamespace": "aiStrategy",
-     "created": false,
-     "enabled": false,
-     "id": "bot4",
-     "name": "AI Strategy",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "ai-strategy"
     },
     {
      "configNamespace": "grid",
@@ -7455,17 +9235,24 @@
   "status": 400,
   "type": "application/json",
   "body": {
-   "errors": [
-    "strategy needs at least one condition group"
-   ],
+   "error": "Give the strategy a name.",
+   "field": "name",
    "ok": false
   }
  },
- "POST /api/strategy/visualize": {
+ "POST /api/strategy/delete": {
+  "status": 404,
+  "type": "application/json",
+  "body": {
+   "error": "That strategy is not on this desk anymore. Reload the page.",
+   "ok": false
+  }
+ },
+ "POST /api/strategy/check": {
   "status": 400,
   "type": "application/json",
   "body": {
-   "error": "symbol required",
+   "error": "Choose a pair, such as BTCUSDT.",
    "ok": false
   }
  },
@@ -7473,31 +9260,34 @@
   "status": 400,
   "type": "application/json",
   "body": {
-   "error": "symbol required",
+   "error": "Add at least one rule.",
+   "errors": [
+    "Add at least one rule."
+   ],
    "ok": false
   }
  },
- "POST /api/strategies/publish": {
-  "status": 400,
+ "POST /api/bots/averaging/alerts/rotate": {
+  "status": 404,
   "type": "application/json",
   "body": {
-   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "error": "There is no averaging bot with that id on this market.",
    "ok": false
   }
  },
- "POST /api/strategies/delete": {
-  "status": 400,
+ "POST /api/bots/averaging/alerts/test": {
+  "status": 404,
   "type": "application/json",
   "body": {
-   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "error": "There is no averaging bot with that id on this market.",
    "ok": false
   }
  },
- "POST /api/strategies/vote": {
+ "POST /api/settings/import-bundle": {
   "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Publishing needs a community hub, and none is set up on this desk.",
+   "error": "Choose a settings file to import.",
    "ok": false
   }
  },
@@ -7579,14 +9369,6 @@
   "type": "application/json",
   "body": {
    "error": "login is disabled because this server is loopback-only",
-   "ok": false
-  }
- },
- "POST /api/settings/import-bundle": {
-  "status": 409,
-  "type": "application/json",
-  "body": {
-   "error": "no settings bundle was supplied",
    "ok": false
   }
  },
