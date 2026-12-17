@@ -160,6 +160,8 @@ export interface TradingDeskOptions {
   /** Test hook: where Bybit is. Real installs leave it unset. */
   readonly bybitBaseUrl?: string;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The bot that owns a position (its name), or null when no bot does. */
+  readonly ownerOf?: (ctx: string, symbol: string, side: PositionSide) => string | null;
 }
 
 const PREVIEW_TTL_MS = 2 * 60_000;
@@ -224,6 +226,7 @@ export class TradingDesk {
   private readonly previews = new Map<string, PlannedOrder>();
   private readonly busy = new Set<string>();
   private readonly publics = new Map<string, BybitPublic>();
+  private readonly ownerOf: TradingDeskOptions["ownerOf"];
 
   constructor(options: TradingDeskOptions) {
     this.accounts = options.accounts;
@@ -233,6 +236,7 @@ export class TradingDesk {
     this.now = options.now ?? Date.now;
     this.baseUrl = options.bybitBaseUrl;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.ownerOf = options.ownerOf;
   }
 
   /** Public prices: from the Demo host for a Demo account, the main host otherwise. */
@@ -556,7 +560,8 @@ export class TradingDesk {
           marginMode,
           positions: positions.map((position) => ({
             ...position,
-            owner: ours.has(`${position.symbol}|${position.side}`) ? "Terminal" : "Outside the desk",
+            owner: this.ownerOf?.(`${row.id}:futures`, position.symbol, position.side)
+              ?? (ours.has(`${position.symbol}|${position.side}`) ? "Terminal" : "Outside the desk"),
             protectedBy: { stop: position.stopLoss !== null, target: position.takeProfit !== null },
           })),
           orders,

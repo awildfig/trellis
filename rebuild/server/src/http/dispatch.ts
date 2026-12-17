@@ -84,7 +84,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/support/faq", handle: bind(general.supportFaq) },
   { method: "GET", path: "/api/strategy/indicators", handle: bind(general.indicators) },
 
-  { method: "GET", path: "/api/state", handle: (ctx, deps) => market.state(ctx, deps.settings, deps.config.version, deps.config.dataFile, coreFacts(deps)) },
+  { method: "GET", path: "/api/state", handle: (ctx, deps) => market.stateWithBook(ctx, deps, coreFacts(deps)) },
   { method: "GET", path: "/api/liq/sources", handle: market.liqSources },
   { method: "GET", path: "/api/liq/screener", handle: market.liqScreener },
   { method: "GET", path: "/api/liq/percentiles", handle: market.liqPercentiles },

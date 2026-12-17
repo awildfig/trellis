@@ -3050,108 +3050,13 @@
   "status": 200,
   "type": "application/json",
   "body": {
+   "accountReadError": null,
    "accumulated": 0,
    "apiHealth": null,
    "avgDurMs": "<volatile>",
    "best": 0,
    "botInstances": [],
-   "bots": [
-    {
-     "configNamespace": "root",
-     "created": false,
-     "ctxs": [],
-     "enabled": false,
-     "haltedIn": [],
-     "id": "bot1",
-     "name": "Liq Scalper",
-     "note": "Trades the bounce after a wave of liquidations.",
-     "running": false,
-     "side": {
-      "label": "both",
-      "title": "Liq Scalper opens both directions. This is that bot's own setting, not any other bot's."
-     },
-     "stats": null,
-     "status": "active",
-     "symbolScope": {
-      "kind": "watched"
-     },
-     "type": "liq-scalper"
-    },
-    {
-     "configNamespace": "hedgeAttach",
-     "created": false,
-     "ctxs": [],
-     "enabled": false,
-     "haltedIn": [],
-     "id": "bot3",
-     "name": "Hedge Bot",
-     "note": "Hedges any position on the exchange, manual trades included. Set up on its own page.",
-     "running": false,
-     "side": {
-      "label": "",
-      "title": "The Hedge Bot has no direction of its own — it hedges whichever way the position it is attached to runs."
-     },
-     "stats": null,
-     "status": "active",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "hedge-attach"
-    },
-    {
-     "configNamespace": "grid",
-     "created": false,
-     "ctx": "env:futures",
-     "ctxs": [
-      "env:futures"
-     ],
-     "enabled": false,
-     "haltedIn": [],
-     "id": "bot5",
-     "name": "Grid",
-     "note": "Buys and sells across a price range you choose.",
-     "running": false,
-     "side": {
-      "label": "",
-      "title": "A grid's direction belongs to each grid — every grid card names its own."
-     },
-     "stats": {
-      "closedTrades": 0,
-      "mode": null,
-      "openPositions": 0,
-      "realizedPnl": 0,
-      "running": false,
-      "watchedCount": 0,
-      "winRate": 0
-     },
-     "status": "active",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "grid"
-    },
-    {
-     "configNamespace": "manualBot",
-     "created": false,
-     "ctxs": [],
-     "enabled": false,
-     "haltedIn": [],
-     "id": "bot90",
-     "name": "Manual Bot",
-     "note": "Looks after positions you opened yourself on the exchange: averaging in, take profit and stop loss. While it is off, no bot touches a position it did not open.",
-     "running": false,
-     "side": {
-      "label": "picks up both",
-      "title": "The Manual Bot picks up positions you opened yourself: long or short, on any pair, including ones listed after you set this. This decides what it TAKES ON. Anything it already manages keeps its ladder and its exits until it closes, whatever you change here."
-     },
-     "stats": null,
-     "status": "active",
-     "symbolScope": {
-      "kind": "none"
-     },
-     "type": "manual"
-    }
-   ],
+   "bots": [],
    "closed": [],
    "closest": [],
    "closestUnpriced": [],
@@ -9429,6 +9334,14 @@
   }
  },
  "POST /api/bots/averaging/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/averaging/close": {
   "status": 400,
   "type": "application/json",
   "body": {

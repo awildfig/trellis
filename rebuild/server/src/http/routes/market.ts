@@ -16,6 +16,8 @@ import {
   exactContext, marketLabel, resolveContext, type Settings,
 } from "../../state/store.ts";
 import { buildStateDocument, type CoreFacts } from "../../state/document.ts";
+import { deskBook, overlayBook, type BookAccount } from "../../state/desk-book.ts";
+import { hedgeRunnerActive } from "../../runtime/hedge-runner.ts";
 import { liveUniverseFacts } from "../../state/runtime.ts";
 import { ensureLiqFeed, liqFeedFacts, liqSourceStatus, tapeFor } from "../../feed/liq.ts";
 import { ExecutionService } from "../../execution/service.ts";
@@ -360,16 +362,53 @@ export function state(
   // facts are handed to the document the same way the universe's are, so the
   // document stays a pure function of its arguments.
   ensureLiqFeed();
-  return json(
-    200,
-    buildStateDocument(
-      settings,
-      ctx,
-      version,
-      dataFile,
-      core,
-      liveUniverseFacts(ctx.id),
-      liqFeedFacts(),
-    ),
-  );
+  return json(200, stateDocumentFor(settings, ctx, version, dataFile, core));
+}
+
+/** The state document for a context that has already been resolved. */
+export function stateDocumentFor(
+  settings: Settings,
+  ctx: NonNullable<ReturnType<typeof resolveContext>>,
+  version: string,
+  dataFile: string,
+  core?: CoreFacts | null,
+): Record<string, unknown> {
+  return buildStateDocument(settings, ctx, version, dataFile, core, liveUniverseFacts(ctx.id), liqFeedFacts());
+}
+
+/**
+ * `GET /api/state` on a running desk: the document, with every bot's trades
+ * and the live account laid over it (see `state/desk-book.ts`). The account
+ * read is the same cached snapshot Positions uses; when it fails the book is
+ * still shown, with the reason.
+ */
+export async function stateWithBook(
+  rc: RequestContext,
+  deps: { settings: Settings; config: { version: string; dataFile: string }; trading?: { snapshot(ctx: string): Promise<any>; ownsContext(ctx: string): boolean } },
+  core?: CoreFacts | null,
+): Promise<Response> {
+  const first = state(rc, deps.settings, deps.config.version, deps.config.dataFile, core);
+  if (first.status !== 200) return first;
+  const ctx = resolveContext(deps.settings, rc.url.searchParams.get("ctx") ?? "");
+  if (!ctx) return first;
+  const document = stateDocumentFor(deps.settings, ctx, deps.config.version, deps.config.dataFile, core) as Record<string, any>;
+  const keyStored = Boolean(deps.trading?.ownsContext(ctx.id));
+  let account: BookAccount | null = null;
+  let accountError: string | null = null;
+  if (keyStored && deps.trading) {
+    try {
+      const snap = await deps.trading.snapshot(ctx.id);
+      account = {
+        label: snap.label, exchange: snap.exchange, kind: snap.kind, readAt: snap.readAt, marginMode: snap.marginMode,
+        equity: snap.wallet?.usdt?.equity ?? snap.wallet?.equity ?? null,
+        usdtEquity: snap.wallet?.usdt?.equity ?? null,
+        walletBalance: snap.wallet?.usdt?.walletBalance ?? snap.wallet?.walletBalance ?? null,
+        positions: snap.positions,
+      };
+    } catch (error) {
+      accountError = (error as Error).message;
+    }
+  }
+  overlayBook(document, deskBook(deps.config.dataFile, deps.settings as any, ctx.id, account), account, { keyStored, hedgeRunning: hedgeRunnerActive, accountError });
+  return json(200, document);
 }
