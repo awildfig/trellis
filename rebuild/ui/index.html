@@ -2612,8 +2612,16 @@ screen({
     const trades = closed.ok ? closed.data.trades : [];
     const closedNet = trades.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
     const wins = trades.filter((t) => Number(t.pnl) > 0).length;
+    // The screen is drawn again after each action, so the last answer is carried
+    // into the new drawing instead of vanishing with the old one.
+    const carried = globalThis.DESK.positionsCarry || [];
+    globalThis.DESK.positionsCarry = [];
     const actionLog = log();
-    const again = () => globalThis.DESK.route();
+    for (const entry of carried) actionLog.show(...entry);
+    const shown = [];
+    const realShow = actionLog.show.bind(actionLog);
+    actionLog.show = (...args) => { shown.push(args); realShow(...args); };
+    const again = () => { globalThis.DESK.positionsCarry = shown.slice(-1); globalThis.DESK.route(); };
 
     const tilesRow = globalThis.DESK.strip([
       { k: "Equity", v: globalThis.DESK.moneyNum(w.equity), unit: "USDT", d: `${a.label}, ${a.kind === "demo" ? "Demo" : "real money"}` },
@@ -2656,7 +2664,7 @@ screen({
           { k: "liq", label: "Liquidation", num: true, get: (r) => (r.liqPrice ? fmt.price(r.liqPrice) : "None") },
           { k: "pnl", label: "Open result", num: true, get: (r) => resultCell(r.unrealisedPnl) },
           { k: "protect", label: "Stop, target", get: (r) => h("div", null, !r.stopLoss ? badge("No stop", "bad") : null, editor(r)) },
-          { k: "owner", label: "Opened by", wrap: true, get: (r) => r.owner },
+          { k: "owner", label: "Opened by", get: (r) => r.owner },
           { k: "close", label: "", get: (r) => h("div.rowacts", null,
             button("Close half", async () => {
               const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side, fraction: 0.5 } });
@@ -2884,10 +2892,16 @@ screen({
         ctx, symbol, side, type, sizeMode, size: Number(sizeInput.value), leverage: Number(levInput.value),
         ...(type === "limit" ? { price: Number(priceInput.value) } : {}),
       };
-      const stop = levelFor(Number(stopInput.value), true);
-      const target = levelFor(Number(targetInput.value), false);
-      if (stop) body.stop = stop;
-      if (target) body.target = target;
+      // Market orders send percents, so the server measures them from the price it reads now.
+      if (type === "market") {
+        if (Number(stopInput.value) > 0) body.stopPct = Number(stopInput.value);
+        if (Number(targetInput.value) > 0) body.targetPct = Number(targetInput.value);
+      } else {
+        const stop = levelFor(Number(stopInput.value), true);
+        const target = levelFor(Number(targetInput.value), false);
+        if (stop) body.stop = stop;
+        if (target) body.target = target;
+      }
       const result = await api("/api/trade/preview", { method: "POST", body });
       if (!result.ok) {
         previewBox.replaceChildren(result.status === 400 ? h("p.warnline", { text: plain(result.message) }) : refusal(result, "Preview"));
@@ -2920,7 +2934,7 @@ screen({
             if (!result.ok) { placeLog.node.replaceChildren(refusal(result, "Order")); return; }
             const o = result.data.order;
             const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : "Filled", "good"),
-              h("span", { text: o.resting ? plain(o.note) : `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` }))];
+              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : "Sent to Bybit. The fill is not confirmed yet, so check Positions before trading this pair again." }))];
             if (o.protection && !o.protection.ok) {
               lines.push(h("div.dangerline", null, h("strong", { text: "No stop on Bybit. " }), plain(o.protection.message),
                 button("Close it now", async () => {
@@ -3097,7 +3111,12 @@ screen({
     // Keep the book and prices fresh while this screen is open.
     const timer = setInterval(() => {
       if (!document.body.contains(bookBox)) { clearInterval(timer); return; }
-      if (!document.hidden) loadBook();
+      if (document.hidden) return;
+      loadBook();
+      // The ticket's helper text uses this price too.
+      api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`).then((info) => {
+        if (info.ok && info.data.ticker) { ticker = info.data.ticker; helpers(); }
+      });
     }, 4000);
   },
 });

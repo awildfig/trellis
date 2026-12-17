@@ -98,6 +98,9 @@ export interface PreviewRequest {
   readonly leverage: number;
   readonly stop?: number;
   readonly target?: number;
+  /** Stop and target as a percent from the entry price the preview reads, used when no price is given. */
+  readonly stopPct?: number;
+  readonly targetPct?: number;
   readonly postOnly?: boolean;
 }
 
@@ -596,8 +599,16 @@ export class TradingDesk {
     }
 
     const tick = rules.priceStepText ?? String(rules.priceStep);
-    const stopText = Number(input.stop) > 0 ? onStep(Number(input.stop), tick, "nearest") : undefined;
-    const targetText = Number(input.target) > 0 ? onStep(Number(input.target), tick, "nearest") : undefined;
+    // A percent is measured from the price read just now, never from a price the page held.
+    const fromPct = (pct: number | undefined, isStop: boolean) => {
+      if (!(Number(pct) > 0)) return undefined;
+      const down = (side === "long") === isStop;
+      return reference * (down ? 1 - Number(pct) / 100 : 1 + Number(pct) / 100);
+    };
+    const stopWanted = Number(input.stop) > 0 ? Number(input.stop) : fromPct(input.stopPct, true);
+    const targetWanted = Number(input.target) > 0 ? Number(input.target) : fromPct(input.targetPct, false);
+    const stopText = stopWanted && stopWanted > 0 ? onStep(stopWanted, tick, "nearest") : undefined;
+    const targetText = targetWanted && targetWanted > 0 ? onStep(targetWanted, tick, "nearest") : undefined;
     const stop = stopText ? Number(stopText) : null;
     const target = targetText ? Number(targetText) : null;
     if (stop !== null && (side === "long" ? stop >= reference : stop <= reference)) {
@@ -982,7 +993,11 @@ export class TradingDesk {
         this.advance(entry, "filled");
       }
       this.snapshots.delete(row.id);
-      return { orderId, symbol, side, qty, filledQty: filled?.filledBase ?? null, avgPrice: filled?.avgPrice ?? null };
+      if (!filled) {
+        entry.message = "The close was sent and Bybit has it, but the fill was not confirmed yet. Check Positions.";
+        this.journal(entry);
+      }
+      return { orderId, symbol, side, qty, filledQty: filled?.filledBase ?? null, avgPrice: filled?.avgPrice ?? null, confirmed: Boolean(filled) };
     });
   }
 
@@ -1022,8 +1037,9 @@ export class TradingDesk {
     const closed: string[] = [];
     for (const position of positions) {
       try {
-        await this.close({ ctx, symbol: position.symbol, side: position.side });
-        closed.push(`${position.symbol} ${position.side}`);
+        const result = await this.close({ ctx, symbol: position.symbol, side: position.side });
+        if (result.confirmed) closed.push(`${position.symbol} ${position.side}`);
+        else problems.push(`${position.symbol} ${position.side}: the close was sent but not confirmed. Check Positions.`);
       } catch (error) {
         problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);
       }

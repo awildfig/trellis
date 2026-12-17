@@ -354,4 +354,24 @@ describe("review fixes", () => {
     assert.equal(kept, fulfilled);
     assert.equal(env.settings.accounts.length, fulfilled);
   });
+
+  test("a percent stop is measured from the price read at preview", async () => {
+    const { desk, ctx } = await connected();
+    const preview = await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3, stopPct: 5, targetPct: 10 });
+    const entry = Number(preview.referencePrice);
+    assert.ok(entry > 0);
+    assert.ok(Math.abs(Number(preview.stop) / entry - 0.95) < 0.001);
+    assert.ok(Math.abs(Number(preview.target) / entry - 1.10) < 0.001);
+  });
+
+  test("close everything reports a close it could not confirm", async () => {
+    const env = await connected();
+    await env.desk.place((await env.desk.preview({ ctx: env.ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.002, leverage: 3 })).token);
+    // Every fill lookup fails from here on.
+    const venue = env.desk.venues.get(env.ctx.replace(/:futures$/, "")).venue;
+    venue.getOrder = async () => { throw new Error("lookup failed"); };
+    const result = await env.desk.closeAll(env.ctx);
+    assert.deepEqual(result.closed, []);
+    assert.equal(result.problems.length, 1);
+  });
 });

@@ -184,6 +184,8 @@ const preview = wrap(async (rc, desk) => {
       leverage: Number(body.leverage),
       stop: numberOrUndefined(body.stop),
       target: numberOrUndefined(body.target),
+      stopPct: numberOrUndefined(body.stopPct),
+      targetPct: numberOrUndefined(body.targetPct),
       postOnly: body.postOnly === true,
     }),
   };
