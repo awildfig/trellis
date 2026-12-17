@@ -84,6 +84,25 @@ export interface DealVenue {
   positions?(): Promise<{ symbol: string; side: "long" | "short"; size: number }[]>;
   /** The account's margin mode, or null when it cannot be read. */
   marginMode?(): Promise<"isolated" | "cross" | null>;
+  /**
+   * What the exchange booked for closes of this pair and side since a time,
+   * after fees; null when it has booked none yet or cannot be read.
+   */
+  closedResult?(symbol: string, side: "long" | "short", since: number): Promise<number | null>;
+}
+
+/** One finished trade of a bot, kept on its deal record so every screen can show it. */
+export interface DealTrade {
+  seq: number;
+  symbol: string;
+  side: "long" | "short";
+  openedAt: number;
+  closedAt: number;
+  /** Orders filled, the first one included. */
+  orders: number;
+  entry: number;
+  /** As the exchange booked it, after fees; null until it has been read. */
+  pnl: number | null;
 }
 
 /* ------------------------------------------------------------ the record */
@@ -119,6 +138,10 @@ export interface DealRecord {
   closeAttempts?: number;
   nextAllowed: number;
   doneTrades: number;
+  /** When this deal's entry was sent. */
+  openedAt?: number;
+  /** Finished trades, newest last; the last 200 are kept. */
+  trades?: DealTrade[];
   startedAt: number;
   updatedAt: number;
   /** Last thing worth telling the person, in words. */
@@ -217,6 +240,26 @@ export interface AveragingBotRun {
   readonly pairTaken?: (symbol: string) => boolean;
 }
 
+/**
+ * Fill in what the exchange booked for trades that closed without a result
+ * yet. The exchange can take a moment to book a close, so a trade is asked
+ * about again on later rounds, for up to an hour.
+ */
+async function settleResults(rec: DealRecord, venue: DealVenue, now: number): Promise<void> {
+  if (!venue.closedResult || !rec.trades?.length) return;
+  for (const trade of rec.trades) {
+    if (trade.pnl !== null || now - trade.closedAt > 60 * 60_000) continue;
+    try {
+      // Only the newest unsettled trade can be read cleanly: the read is "since it opened".
+      const later = rec.trades.some((other) => other.seq > trade.seq);
+      if (later) continue;
+      trade.pnl = await venue.closedResult(trade.symbol, trade.side, trade.openedAt);
+    } catch {
+      // Asked again next round.
+    }
+  }
+}
+
 /* ------------------------------------------------------------- the tick */
 
 export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, store: DealStore, now: number): Promise<TickReport> {
@@ -258,6 +301,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const qtyFor = (share: number, price: number, leverage = rec.leverage ?? s.leverage) => onStep((rec.cycleBalance * share / 100) * leverage / price, rules.qtyStep);
   const bigEnough = (qty: number, price: number) => qty >= rules.minQty && (!rules.minNotional || qty * price >= rules.minNotional);
 
+  await settleResults(rec, venue, now);
+
   if (rec.state === "cooldown") {
     if (now < rec.nextAllowed) return done();
     move("rest");
@@ -293,6 +338,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     }
     if (bot.stillOpens && !bot.stillOpens()) return done(null);
     rec.seq += 1;
+    rec.openedAt = now;
     rec.filled = 0;
     rec.pending = {};
     rec.trailPeak = null;
@@ -362,6 +408,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       }
       move(rec.state === "closing" ? "done" : "closedOnExchange");
       rec.doneTrades += 1;
+      const trade: DealTrade = { seq: rec.seq, symbol: sym, side: rec.side, openedAt: rec.openedAt ?? rec.startedAt, closedAt: now, orders: rec.filled, entry: rec.firstPrice, pnl: null };
+      rec.trades = [...(rec.trades ?? []).slice(-199), trade];
+      await settleResults(rec, venue, now);
       rec.nextAllowed = now + s.cooldownSec * 1000;
       move("rest");
       return done("The trade closed.");

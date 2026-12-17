@@ -5,6 +5,16 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### One true picture of what the bots hold
+- Dashboard, My bots and Deals now show every bot's trades: averaging bots,
+  grids and hedges, priced from the exchange. The Dashboard no longer says
+  "no exchange account is connected" when one is.
+- Each finished bot trade is kept with the result Bybit booked for it.
+- Deals has a Close trade button on each averaging bot trade.
+- Positions names the bot, grid or hedge that owns each position.
+- Dashboard, My bots, Deals and Positions read again by themselves every few
+  seconds, and whenever you open them.
+
 ### Fixes from the 17 December audit
 - A bot no longer sits idle when its margin setting differs from the Bybit
   account's. Bybit sets margin for the whole account, so the bot trades with

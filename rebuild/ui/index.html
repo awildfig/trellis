@@ -769,6 +769,7 @@ const BOT_KINDS = {
   "liq-scalper": "Liquidation scalper",
   "tv-signal": "TradingView signals",
   "hedge-attach": "Hedge",
+  "hedge": "Hedge bot",
   "grid": "Grid",
   "strategy-builder": "Strategy builder",
   "manual": "Manual trades",
@@ -1913,7 +1914,26 @@ async function start() {
       refresh().catch((error) => report(error, "reload")).finally(() => reload.removeAttribute("aria-busy"));
     }
   });
-  window.addEventListener("hashchange", () => { route().catch((error) => report(error, "route")); });
+  // Opening a screen reads the desk again when the last read is more than a few
+  // seconds old, so a trade a bot just opened is on the screen you go to.
+  window.addEventListener("hashchange", () => {
+    const stale = !gateway.loadedAt || Date.now() - gateway.loadedAt > 3000;
+    (stale ? refresh() : route()).catch((error) => report(error, "route"));
+  });
+  // The screens that show live trades read again by themselves while they are
+  // in front of you. Never while you are typing, pressing or have armed a button.
+  const LIVE = new Set(["dashboard", "bots", "deals", "positions"]);
+  let reading = false;
+  setInterval(() => {
+    if (reading || document.hidden) return;
+    const id = (location.hash.replace(/^#\//, "").split("/")[0]) || "dashboard";
+    if (!LIVE.has(id) || location.hash.replace(/^#\//, "").includes("/")) return;
+    const view = document.getElementById("view");
+    const active = document.activeElement;
+    if (active && view.contains(active) && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName)) return;
+    reading = true;
+    refresh().catch(() => {}).finally(() => { reading = false; });
+  }, 8000);
   try {
     await refresh();
   } catch (error) {
@@ -1974,11 +1994,11 @@ screen({
 
     const W = globalThis.DESK;
     const metrics = W.strip([
-      { k: "Equity", v: W.moneyNum(d.equity), unit: d.equity === null ? "" : "USDT", d: d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
+      { k: "Equity", v: W.moneyNum(d.equity), unit: d.equity === null ? "" : "USDT", d: d.accountReadError ? "The exchange did not answer just now" : d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
       { k: "Result today", v: W.moneyNum(d.dayPnl, true), unit: d.dayPnl === null ? "" : "USDT", tone: fmt.tone(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} not priced yet` : "Priced from the last marks" },
       { k: "Result, all closed trades", v: W.moneyNum(pnl.netProfit, true), unit: "USDT", tone: fmt.tone(pnl.netProfit), d: pnl.closedTrades ? `${fmt.int(pnl.closedTrades)} trades, ${Math.round(pnl.winRate || 0)}% won` : "No closed trades yet" },
-      { k: "Open deals", v: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)}`, d: d.openCount >= d.maxOpen ? "At the limit, nothing new opens" : "Room for more" },
-      { k: "Bots running", v: `${running} of ${bots.length}`, d: `${created} set up on this market` },
+      { k: "Open deals", v: fmt.num(d.openCount), d: d.openCount ? "Trades your bots hold now" : "No bot holds a trade" },
+      { k: "Bots running", v: `${running} of ${bots.length}`, d: bots.length ? `${created} set up on this market` : "None set up yet" },
       { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `Of ${fmt.int(d.universeCount)} listed` },
     ]);
 
@@ -2005,7 +2025,7 @@ screen({
     const botsCard = card({ title: "Bots on this market", focal: !notice, sub: "Each market keeps its own bots, so a bot set up elsewhere will not show here." },
       table({
         cols: [
-          { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.DESK.botKind(row.type) })) },
+          { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: row.href || `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.DESK.botKind(row.type) })) },
           { k: "running", label: "Status", get: (row) => (row.running ? badge("Running", "good") : row.created ? badge(row.enabled ? "Waiting" : "Switched off", "mute") : badge("Not set up", "warn")) },
           { k: "net", label: "Result", num: true, get: (row) => { const t = globalThis.DESK.botTrades(d, row); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
           { k: "open", label: "Open now", num: true, get: (row) => { const t = globalThis.DESK.botTrades(d, row); return t.open.length ? h("span", { cls: fmt.tone(t.openNet), text: `${fmt.signed(t.openNet)}, ${t.open.length} open` }) : h("span.k", { text: "None" }); } },
@@ -2041,12 +2061,11 @@ screen({
       kv([
         ["Version", d.version],
         ["Read at", fmt.when(d.ts)],
-        ["Position updates", runtime.health ? `${fmt.title(runtime.health)}${runtime.why ? `, ${globalThis.DESK.plain(runtime.why)}` : ""}` : null],
-        ["Price checks", tick.enabled ? `Every ${fmt.num(tick.intervalMs)} ms` : "Off"],
+        ["Position updates", runtime.health === "polling" ? "Read from the exchange every few seconds" : runtime.health ? `${fmt.title(runtime.health)}${runtime.why ? `, ${globalThis.DESK.plain(runtime.why)}` : ""}` : null],
         ["Trading engine", core.ready ? badge("Working", "good") : badge("Not working", "warn")],
         core.ready ? null : ["Why", core.reason ? globalThis.DESK.plain(core.reason) : null],
-        ["Hedging", d.hedgeStubbed ? "Not available on this install" : "Available"],
-        d.hedgeStubbed ? ["What it needs", "A connected Bybit futures account. Hedging starts working once one is added."] : null,
+        ["Hedging", d.hedgeStubbed ? "Waiting for an account" : "Available"],
+        d.hedgeStubbed ? ["What it needs", "A connected Bybit account. Hedging starts working once one is added."] : null,
         ["Markets in use", `${fmt.int((d.contexts || []).length)} of ${fmt.int(d.maxContexts)}`],
       ]),
     );
@@ -2078,7 +2097,8 @@ screen({
     let firstTrade = null;
     const tradeOk = g.trade && g.trade.ok;
     const journal = tradeOk ? await globalThis.DESK.api(`/api/trade/journal?ctx=${encodeURIComponent(g.ctx)}`) : null;
-    const traded = Boolean(journal && journal.ok && journal.data.entries.some((e) => e.kind === "open" && (e.outcome === "filled" || e.outcome === "placed")));
+    const botTraded = (Array.isArray(d.positions) && d.positions.length > 0) || (Array.isArray(d.closed) && d.closed.length > 0);
+    const traded = botTraded || Boolean(journal && journal.ok && journal.data.entries.some((e) => e.kind === "open" && (e.outcome === "filled" || e.outcome === "placed")));
     if (!traded) {
       const step = (done, text, href, cta) => h("li", { cls: done ? "done" : "" },
         done ? badge("Done", "good") : badge("To do", "mute"), h("span", { text }), !done && href ? h("a.btn.sm", { href, text: cta }) : null);
@@ -2088,7 +2108,7 @@ screen({
           step(false, "Open a small long or short from the Terminal, with a stop.", tradeOk ? "#/terminal" : null, "Open the Terminal"),
           step(false, "Watch it in Positions, move the stop, and close it.", null, null)));
     }
-    root.replaceChildren(...[hero, firstTrade, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstRun].filter(Boolean));
+    root.replaceChildren(...[hero, firstTrade, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstTrade ? null : firstRun].filter(Boolean));
   },
 });
 </script>
@@ -2132,13 +2152,8 @@ screen({
     const d = state.data;
     const W = globalThis.DESK;
     // Only bots that can be set up here are listed; the rest arrive as each kind is finished.
-    const bots = W.registrations(d.bots, d.ctx).filter((bot) => bot.type === "liq-scalper" && bot.created);
-    const averaging = await api(`/api/bots/averaging?ctx=${encodeURIComponent(d.ctx)}&results=0`);
-    if (averaging.ok && averaging.data) {
-      for (const bot of averaging.data.bots) {
-        bots.push({ id: bot.id, name: bot.name, type: "averaging", created: true, enabled: bot.enabled, running: bot.state === "running", state: bot.state, side: { label: bot.settings.side } });
-      }
-    }
+    // Every bot on this market, whatever its kind: the desk's one read lists them all.
+    const bots = W.registrations(d.bots, d.ctx).filter((bot) => bot.created);
     const outcome = log();
 
     const send = async (what, path, body, okText) => {
@@ -2178,7 +2193,7 @@ screen({
       table({
         cols: [
           { k: "name", label: "Bot", get: (bot) => h("span.botname", null,
-              h("a", { href: `#/bots/${bot.id}`, text: bot.name || bot.id }),
+              h("a", { href: bot.href || `#/bots/${bot.id}`, text: bot.name || bot.id }),
               h("small", { text: W.botKind(bot.type) })) },
           { k: "status", label: "Status", get: statusBadge },
           { k: "net", label: "Result", num: true, get: (bot) => { const t = stats.get(bot.id); return t.closed.length ? h("span.strong", { cls: fmt.tone(t.net), text: fmt.signed(t.net) }) : h("span.k", { text: "No trades" }); } },
@@ -2192,10 +2207,11 @@ screen({
             } },
           { k: "side", label: "Direction", get: (bot) => W.sideLabel(bot.side) },
           { k: "act", label: "", get: (bot) => h("span.rowacts", null,
-              bot.created
+              bot.type === "grid" || bot.type === "hedge" ? null
+                : bot.created
                 ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", bot.type === "averaging" ? "/api/bots/averaging/update" : "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
                 : h("a.btn.ghost.sm", { href: `#/bots/${bot.id}`, text: "Set up" }),
-              h("a.btn.quiet.sm", { href: `#/bots/${bot.id}`, text: "Open" })) },
+              h("a.btn.quiet.sm", { href: bot.href || `#/bots/${bot.id}`, text: bot.type === "grid" ? "Open Grids" : bot.type === "hedge" ? "Open Hedge bot" : "Open" })) },
         ],
         rows: bots,
         empty: { title: "No bots yet.", sub: "Create one to get started." },
@@ -3323,13 +3339,30 @@ screen({
         { k: "entry", label: "Entry", num: true, get: (row) => price(row.entry ?? row.avgEntry) },
         { k: "mark", label: "Mark", num: true, get: (row) => price(row.mark ?? row.markPrice) },
         { k: "pnl", label: "Result", num: true, get: (row) => resultCell(row.pnl) },
-        { k: "bot", label: "Bot", get: (row) => row.botName || row.botId || row.bot || null },
+        { k: "bot", label: "Bot", get: (row) => row.href ? h("a", { href: row.href, text: row.botName || row.botId }) : (row.botName || row.botId || row.bot || null) },
+        { k: "orders", label: "Orders filled", num: true, get: (row) => row.ordersFilled == null ? null : `${row.ordersFilled}${row.ordersTotal ? ` of ${row.ordersTotal}` : ""}` },
+        { k: "act", label: "", get: (row) => row.kind === "averaging"
+            ? h("span.rowacts", null, row.state === "closing" ? h("span.k", { text: "Closing" }) : closeButton(row))
+            : row.href ? h("span.rowacts", null, h("a.btn.quiet.sm", { href: row.href, text: row.kind === "grid" ? "Open Grids" : row.kind === "hedge" ? "Open Hedge bot" : "Open" })) : null },
       ],
       rows,
       empty: { title: emptyTitle, sub: emptySub },
     });
+    // Closing asks twice: the first press arms the button, the second sends a market order.
+    const closeButton = (row) => {
+      let armed = false;
+      const b = button("Close trade", async () => {
+        if (!armed) { armed = true; b.textContent = "Press again to close at market"; setTimeout(() => { armed = false; b.textContent = "Close trade"; }, 4000); return; }
+        const result = await api("/api/bots/averaging/close", { method: "POST", body: { ctx: d.ctx, id: row.botId } });
+        actionLog.show(result, "Close", `${row.pair} is closing at the market price.`);
+        if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
+      }, { kind: "danger", sm: true });
+      return b;
+    };
+    // The older step-in controls work on liquidation scalper deals only, so they show only when one is open.
+    const scalperDeals = positions.filter((row) => !row.kind);
 
-    root.replaceChildren(
+    root.replaceChildren(...[
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Deals" }),
@@ -3341,15 +3374,16 @@ screen({
         const openNet = positions.map((row) => Number(row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
         const closedNet = closed.map((row) => Number(row.closedPnl ?? row.pnl)).filter(Number.isFinite).reduce((x, y) => x + y, 0);
         return globalThis.DESK.strip([
-          { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(d.openCount)} of ${fmt.num(d.maxOpen)} deals open` },
+          { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(positions.length)} ${positions.length === 1 ? "deal" : "deals"} open` },
           { k: "Closed deals", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
           { k: "Waiting to enter", v: fmt.int(pending.length) },
           { k: "Opened by you", v: fmt.int(exchangeOnly.length), d: "On the exchange, not by a bot" },
           { k: "Hedges", v: fmt.int(hedgeOnly.length) },
         ]);
       })(),
-      card({ title: "Open deals", focal: true, sub: "One row per trade a bot is looking after." },
+      card({ title: "Open deals", focal: true, sub: "One row per trade a bot is looking after. Closing sends a market order straight away." },
         dealTable(positions, "No open deals.", "A deal shows here as soon as a bot's entry fills."),
+        scalperDeals.length ? null : actionLog.node,
       ),
       h("div.cols", null,
         card({ title: "Waiting to enter" },
@@ -3359,7 +3393,7 @@ screen({
           dealTable(hedgeOnly, "No hedges open.", "Positions the hedge bot holds show here."),
         ),
       ),
-      card({ title: "Step in on a deal", sub: "Type the pair, then choose what to do. Closing sends a market order straight away." },
+      !scalperDeals.length ? null : card({ title: "Step in on a scalper deal", sub: "Type the pair, then choose what to do. Closing sends a market order straight away." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "dealSymbol", text: "Pair" }), symbolInput),
           h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USDT)" }), usdInput),
@@ -3380,13 +3414,14 @@ screen({
             { k: "side", label: "Side", get: sideWord },
             { k: "closedPnl", label: "Result", num: true, get: (row) => resultCell(row.closedPnl) },
             { k: "closedAt", label: "Closed (UTC)", get: (row) => (row.closedAt ? fmt.short(row.closedAt) : null) },
+            { k: "orders", label: "Orders filled", num: true, get: (row) => row.orders ?? null },
             { k: "bot", label: "Bot", get: (row) => row.botName || row.botId || row.bot || null },
           ],
           rows: closed,
           empty: { title: "No closed deals yet.", sub: "Once a deal closes it shows here with its result." },
         }),
       ),
-    );
+    ].filter(Boolean));
   },
 });
 </script>

@@ -21,7 +21,7 @@ import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runt
 import { type Check } from "./bot-builder.ts";
 import { runnerActive } from "../../runtime/bot-runner.ts";
 import { botsHalted } from "../../runtime/bot-safety.ts";
-import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
+import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { strategiesOf, strategyById } from "../../domain/strategy.ts";
@@ -315,6 +315,28 @@ function update(rc: RequestContext, deps: Deps): Response {
   return json(200, { ok: true, ...view(deps, ctx, id, bot) });
 }
 
+/**
+ * `POST /api/bots/averaging/close`: `{ ctx, id }`. Close the bot's open trade
+ * at the market now. The bot keeps its switch: a running bot opens its next
+ * trade after its cooldown, so pause it first to stay out.
+ */
+async function closeTrade(rc: RequestContext, deps: Deps): Promise<Response> {
+  const body = parse(rc);
+  if (!body) return badBody();
+  const ctx = scope(deps, body.ctx);
+  if (typeof ctx !== "string") return ctx;
+  const id = String(body.id ?? "");
+  const bot = botsIn(deps.settings.contexts[ctx])[id];
+  if (!bot) return json(404, { ok: false, error: "There is no averaging bot with that id on this market." });
+  const store = dealStoreFor(deps.config.dataFile);
+  const record = store.get(id);
+  if (!record || !dealIsOpen(record)) return json(409, { ok: false, error: "This bot has no trade open right now." });
+  if (record.state === "closing") return json(200, { ok: true, id, state: "closing", note: "The trade is already closing." });
+  const asked = await closeDeal(id, store, Date.now());
+  if (!asked) return json(409, { ok: false, error: `The trade is ${DEAL.words[record.state]}, so it cannot be closed right now.` });
+  return json(200, { ok: true, id, state: store.get(id)?.state ?? "closing" });
+}
+
 /** `POST /api/bots/averaging/delete`: `{ ctx, id }`. Off or paused, with no open trades. */
 function remove(rc: RequestContext, deps: Deps): Response {
   const body = parse(rc);
@@ -349,5 +371,6 @@ export const routes: FamilyRoute[] = [
   { method: "POST", path: "/api/bots/averaging/check", handle: (rc, deps) => check(rc, deps as Deps) },
   { method: "POST", path: "/api/bots/averaging/create", handle: (rc, deps) => create(rc, deps as Deps) },
   { method: "POST", path: "/api/bots/averaging/update", handle: (rc, deps) => update(rc, deps as Deps) },
+  { method: "POST", path: "/api/bots/averaging/close", handle: (rc, deps) => closeTrade(rc, deps as Deps) },
   { method: "POST", path: "/api/bots/averaging/delete", handle: (rc, deps) => remove(rc, deps as Deps) },
 ];
