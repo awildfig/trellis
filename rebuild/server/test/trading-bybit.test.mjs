@@ -83,6 +83,7 @@ describe("connecting an account", () => {
     const context = settings.contexts[account.ctx];
     assert.ok(context, "the account gets its own market");
     for (const slot of Object.values(context.botSlots ?? {})) assert.equal(slot.enabled, false, "a new account never inherits a running bot");
+    assert.equal(context.averagingBots, undefined, "averaging bots stay on the account they were made on");
     assert.ok(JSON.parse(readFileSync(dataFile, "utf8")).accounts.length === 1, "the settings file is saved");
     assert.equal(desk.list().length, 1);
   });

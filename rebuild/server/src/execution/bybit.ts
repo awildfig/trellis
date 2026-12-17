@@ -102,7 +102,11 @@ export interface BybitWallet {
   readonly maintenanceMargin: number | null;
   readonly unrealisedPnl: number | null;
   readonly accountType: string;
-  readonly usdt: { equity: number | null; walletBalance: number | null } | null;
+  readonly usdt: {
+    equity: number | null; walletBalance: number | null;
+    /** Margin held by positions and resting orders, and balance locked by spot orders. */
+    positionIM?: number | null; orderIM?: number | null; locked?: number | null;
+  } | null;
 }
 
 export interface BybitPosition {
@@ -404,7 +408,10 @@ export class BybitVenue implements VenueAdapter {
       maintenanceMargin: asNumber(row.totalMaintenanceMargin),
       unrealisedPnl: asNumber(row.totalPerpUPL),
       accountType: asText(row.accountType) || "UNIFIED",
-      usdt: usdt ? { equity: asNumber(usdt.equity), walletBalance: asNumber(usdt.walletBalance) } : null,
+      usdt: usdt ? {
+        equity: asNumber(usdt.equity), walletBalance: asNumber(usdt.walletBalance),
+        positionIM: asNumber(usdt.totalPositionIM), orderIM: asNumber(usdt.totalOrderIM), locked: asNumber(usdt.locked),
+      } : null,
     };
   }
 

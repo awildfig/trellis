@@ -20,6 +20,8 @@ import { setBotLoopActive } from "./state/document.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
+import { startBotRunner } from "./runtime/bot-runner.ts";
+import { dealStoreFor } from "./runtime/deal-manager.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import {
   contextWatchList,
@@ -188,6 +190,20 @@ const ringSource = !tickSignalFile && liqFeed
 const tickSource = tickSignalFile
   ? fileSnapshotSource(tickSignalFile, (line) => console.log(line))
   : ringSource;
+/**
+ * The bot runner: looks after averaging bots' deals on the exchange. On by
+ * default so a bot that was switched on keeps trading after a restart, and an
+ * open deal is always looked after. `TRELLIS_BOTS=0` turns it off.
+ */
+const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
+  ? null
+  : startBotRunner({
+      settings: () => deps.settings,
+      venueFor: (ctx) => trading.botVenue(ctx),
+      store: dealStoreFor(config.dataFile),
+      log: (line) => console.log(`[bots] ${line}`),
+    });
+
 let scheduler: TickScheduler | null = null;
 if (tickMsRaw) {
   if (Number.isFinite(tickMs) && tickMs >= 1) {
@@ -337,6 +353,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       // ended; then the core is stopped before the process leaves: end its stdin,
       // let it drain, and only then exit.
       scheduler?.stop();
+      stopBots?.();
       clearInterval(homeTopicTimer);
       stopLiqFeed();
       void engine.stop().finally(() => process.exit(0));
