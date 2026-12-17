@@ -54,10 +54,13 @@ This matters more than the list above, so it is not buried:
   `data/manual-orders.json` before it is sent, so a lost answer is looked up
   rather than sent twice. The other exchanges have signed order adapters but
   are not offered for connecting yet.
-- **The bot cannot manage a trade yet.** When the bot loop is switched on (`TRELLIS_TICK_MS`) it
-  can open positions, but it does not yet place a stop-loss or take-profit, set
-  leverage or margin mode, or close what it opened. Do not run the bot loop
-  with real keys.
+- **Bots look after their own trades.** Averaging bots, strategy bots,
+  TradingView signal bots and the liquidation scalper all run on one deal
+  engine (`server/src/runtime/deal-manager.ts`): entry, averaging orders, a
+  stop and target placed on the exchange, close, and the booked result. Grids
+  and the Hedge bot have their own engines. An older scalper loop
+  (`TRELLIS_TICK_MS`) is still in the code but is off and not offered in the
+  app; it opens positions without a stop, so do not switch it on with real keys.
 - **Partial persistence.** Settings, deal books, pending submits, protective
   orders and the encrypted key store are written to `data/` and survive a
   restart. Bots and several saves are not implemented and say so.
@@ -68,10 +71,10 @@ This matters more than the list above, so it is not buried:
   Either way, browser requests are accepted only from the desk's own page.
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
-- **Little live data behind the screens.** The market feeds are off unless
-  `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE` or `TRELLIS_BANDS` is set to `1`, so most trading
-  screens render the API's refusal rather than a chart, an order book or a
-  position.
+- **Live market data is on by default.** The Screener's liquidation feed
+  (Bybit, Binance and OKX public streams) and the pair list start with the
+  server. `TRELLIS_LIQ_FEED=0` or `TRELLIS_UNIVERSE=0` switches one off, and
+  `TRELLIS_OFFLINE=1` switches both off (the tests run that way).
 
 `rebuild/server/README.md` lists what the server implements and what is still
 open.

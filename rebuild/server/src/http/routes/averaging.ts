@@ -8,6 +8,7 @@
  * `domain/lifecycle.ts` like every other bot.
  */
 
+import { liqFeedFacts } from "../../feed/liq.ts";
 import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
@@ -102,6 +103,15 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
   list.push({ id: "margin", ok: true, title: "Margin follows your account",
     detail: `Bybit sets margin mode for the whole account, so the bot trades with whatever the account uses. This bot is set up for ${settings.marginMode} margin; if the account differs, the bot's page says so.` });
+  if (settings.startWhen === "liquidation") {
+    const feed = liqFeedFacts();
+    const health = feed?.health ?? null;
+    list.push(feed
+      ? { id: "start", ok: true, title: "Liquidation feed on",
+          detail: `Opens a trade after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions on ${settings.symbol} are forcibly closed within ${settings.liqWindowSec} seconds.${health && health !== "live" ? " The feed is connecting; the bot waits until it is live." : ""}` }
+      : { id: "start", ok: false, title: "Liquidation feed on",
+          detail: "The liquidation feed is switched off on this install, so this bot would never open a trade. Start Trellis without TRELLIS_OFFLINE or TRELLIS_LIQ_FEED=0." });
+  }
   if (settings.startWhen === "rules") {
     const strategy = strategyById(deps.settings, settings.strategyId);
     const rules = strategy ? strategy.def[settings.side] ?? [] : [];
@@ -214,6 +224,8 @@ async function test(rc: RequestContext, deps: Deps): Promise<Response> {
   const result = await backfill(deps.config.dataFile, settings, { refresh: body.refresh === true });
   const note = settings.startWhen === "alert"
     ? "Alerts can't be replayed on past prices, so this shows the bot opening a trade whenever it is free. Your alerts decide how often it really trades."
+    : settings.startWhen === "liquidation"
+    ? "Past forced closes can't be replayed, so this shows the bot opening a trade whenever it is free. In real trading it waits for a burst, so it trades less often."
     : undefined;
   return json(result.ok ? 200 : 502, { ok: result.ok, error: result.error, backfill: result, summary: summariseAveraging(settings), note });
 }

@@ -124,10 +124,17 @@ const trading = new TradingDesk({
  * TradingView alert opens a trade only when the gate says so.
  */
 const bars = bybitBars();
+/** Set once the liquidation feed is up (or known to be off). */
+let liqFeedOrNull: () => ReturnType<typeof ensureLiqFeed> = () => null;
 const startGate = createStartGate({
   settings: () => deps.settings,
   signals: signalStoreFor(config.dataFile),
   bars,
+  // Read lazily: the feed starts further down, and stays null when switched off.
+  liquidations: () => {
+    const feed = liqFeedOrNull();
+    return feed ? { live: () => feed.facts().health === "live", recent: () => feed.ring.all() } : null;
+  },
 });
 
 const deps: Deps = {
@@ -174,6 +181,7 @@ const market = bandsEnabled() ? new BybitMarketData({ log: (line) => console.log
 const bandWorkers = new Map<string, BandWorker>();
 
 const liqFeed = ensureLiqFeed();
+liqFeedOrNull = () => liqFeed;
 const watchByContext = new Map<string, readonly string[]>();
 function refreshHomeTopics(): void {
   if (!liqFeed) return;
@@ -182,6 +190,10 @@ function refreshHomeTopics(): void {
     if (id.endsWith(":spot")) continue;
     for (const symbol of contextWatchList(deps.settings, id, watchByContext.get(id))) {
       symbols.add(symbol);
+    }
+    // A bot that starts on forced closes must hear them on its own pair.
+    for (const bot of Object.values(((deps.settings.contexts as any)?.[id]?.averagingBots ?? {}) as Record<string, any>)) {
+      if (bot?.settings?.startWhen === "liquidation" && bot.settings.symbol) symbols.add(String(bot.settings.symbol));
     }
   }
   liqFeed.watchHome([...symbols]);
@@ -298,10 +310,14 @@ if (tickMsRaw) {
  * boot and then whenever the context's own `refreshMin` says the carve is stale.
  */
 if (universeEnabled()) {
-  const contextIds = Object.keys(deps.settings.contexts ?? {});
+  // Read live: an account connected after boot gets its pair list without a restart.
+  const contextIds = () => Object.keys(deps.settings.contexts ?? {});
+  const started = new Set<string>();
   const universe = new UniverseWorker({
     settingsFor: () => deps.settings as unknown as Record<string, any>,
     log: (line) => console.log(line),
+    // The same override manual trading uses, so a practice install stays on its practice exchange.
+    ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { baseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}),
   });
   const refreshContext = async (id: string): Promise<void> => {
     const facts = await universe.refresh(id);
@@ -311,12 +327,14 @@ if (universeEnabled()) {
       refreshHomeTopics();
     }
   };
-  for (const id of contextIds) void refreshContext(id);
-  const poll = setInterval(() => {
-    for (const id of contextIds) {
-      if (universe.isStale(id)) void refreshContext(id);
+  const sweep = () => {
+    for (const id of contextIds()) {
+      if (!started.has(id)) { started.add(id); void refreshContext(id); }
+      else if (universe.isStale(id)) void refreshContext(id);
     }
-  }, 30_000);
+  };
+  sweep();
+  const poll = setInterval(sweep, 30_000);
   poll.unref();
 }
 

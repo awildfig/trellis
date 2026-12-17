@@ -55,7 +55,7 @@ async function fixture(mode) {
     HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile,
     TRELLIS_ACCOUNTS: join(root, "absent-accounts.json"),
     TRELLIS_ENGINE_BIN: join(root, "absent-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",
-    TRELLIS_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10",
+    TRELLIS_UNIVERSE: mode === "off" ? "0" : "1", UNIVERSE_MAX: "10", TRELLIS_LIQ_FEED: "0",
   });
 
   const localFetch = globalThis.fetch;

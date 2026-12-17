@@ -71,7 +71,7 @@ const bootScript = `
 async function boot(t, { root, dataFile, accountFile }, withFixtureFeed = false) {
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_ACCOUNTS: accountFile,
+    env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_ACCOUNTS: accountFile, TRELLIS_OFFLINE: "1",
       TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { TRELLIS_TICK_MS: "60000" } : {}) },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });

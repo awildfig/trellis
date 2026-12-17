@@ -19,6 +19,7 @@
  *     and counts a failure; it never invents a universe.
  */
 
+import { liveDataOn } from "./switches.ts";
 import { withBybitBrokerHeaders } from "../bybit-broker.ts";
 
 /* ------------------------------------------------------------------ */
@@ -986,5 +987,5 @@ function redact(error: unknown): string {
 
 /** Is the worker switched on for this process? Off unless asked (`TRELLIS_UNIVERSE=1`). */
 export function universeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.TRELLIS_UNIVERSE ?? "").trim() === "1";
+  return liveDataOn(env.TRELLIS_UNIVERSE, env);
 }

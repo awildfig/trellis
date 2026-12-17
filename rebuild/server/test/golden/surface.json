@@ -7681,6 +7681,8 @@
     "cooldownSec": 0,
     "firstOrderPct": 5,
     "leverage": 1,
+    "liqMinUsd": 25000,
+    "liqWindowSec": 30,
     "marginMode": "isolated",
     "maxTrades": 0,
     "orders": 18,
@@ -7756,9 +7758,48 @@
       {
        "label": "When a TradingView alert arrives",
        "value": "alert"
+      },
+      {
+       "label": "After a burst of forced closes (liquidations)",
+       "value": "liquidation"
       }
      ],
      "path": "<volatile>"
+    },
+    {
+     "group": "start",
+     "help": "How much must be forcibly closed on this pair before the bot trades the bounce. A long bot counts longs being closed; a short bot counts shorts.",
+     "kind": "number",
+     "label": "Forced closes of at least",
+     "max": 100000000,
+     "min": 1000,
+     "path": "<volatile>",
+     "step": 1000,
+     "unit": "USD",
+     "when": {
+      "is": [
+       "liquidation"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "The forced closes are added up over this many seconds.",
+     "integer": true,
+     "kind": "number",
+     "label": "Within",
+     "max": 600,
+     "min": 5,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "s",
+     "when": {
+      "is": [
+       "liquidation"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "start",
@@ -7971,7 +8012,7 @@
     },
     {
      "id": "start",
-     "intro": "Straight away, when your strategy's rules are met, or when a TradingView alert arrives.",
+     "intro": "Straight away, when your strategy's rules are met, when a TradingView alert arrives, or after a burst of forced closes on the pair.",
      "title": "When it opens a trade"
     },
     {
@@ -8013,6 +8054,8 @@
       "cooldownSec": 0,
       "firstOrderPct": 10,
       "leverage": 2,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 30,
@@ -8059,6 +8102,8 @@
       "cooldownSec": 0,
       "firstOrderPct": 10,
       "leverage": 2,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 7,
@@ -8104,6 +8149,8 @@
       "cooldownSec": 0,
       "firstOrderPct": 5,
       "leverage": 1,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 18,
@@ -8149,6 +8196,8 @@
       "cooldownSec": 0,
       "firstOrderPct": 5,
       "leverage": 2.5,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 50,

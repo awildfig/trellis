@@ -300,6 +300,7 @@ export function startView(deps: FamilyDeps, id: string, settings: Body) {
   const mode = startWhenOf(settings);
   if (mode === "now") return { mode, words: "Straight away" };
   if (mode === "alert") return { mode, words: "When a TradingView alert arrives" };
+  if (mode === "liquidation") return { mode, words: "After a burst of forced closes", liquidation: deps.startGate?.liquidationReading?.(id) ?? null };
   const strategy = strategyById(deps.settings, settings.strategyId);
   return { mode, words: "When the strategy's rules are met", strategy: strategy ? { id: strategy.id, name: strategy.name } : null, reading: deps.startGate?.reading(id) ?? null };
 }

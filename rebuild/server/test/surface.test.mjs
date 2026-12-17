@@ -65,6 +65,8 @@ for (const key of Object.keys(env)) {
   // A developer's own switches (feeds, bot loop, engine) must not change the answers.
   if (/^TRELLIS_(TICK|LIQ|UNIVERSE|BANDS|ENGINE|ACCOUNTS|SECRET)/.test(key)) delete env[key];
 }
+// Live market data stays off, so the answers never depend on the network.
+env.TRELLIS_OFFLINE = "1";
 env.TRELLIS_ENGINE_BIN = join(dataDir, "no-engine");
 // Bybit is never reached: a closed local port keeps the answers the same on
 // every machine, wherever Bybit blocks or answers.

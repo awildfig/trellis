@@ -4,6 +4,7 @@ import { PublicLiqStream, messageOf, type FeedHealth, type LiqFeedFacts, type Li
 import { binancePrints, okxPrints, okxSource, type OkxContract } from "./liq-venues.ts";
 import { BYBIT_REST, belongsToMarket, defaultFetchJson, normaliseInstrument, readBybitInstruments, type FetchJson } from "./universe.ts";
 
+import { liveDataOn } from "./switches.ts";
 import {
   LiqRing,
   splitVenueSymbol,
@@ -448,9 +449,9 @@ export class LiqHub {
 
 let shared: LiqHub | null = null;
 
-/** Is the feed switched on for this process? Off unless asked (`TRELLIS_LIQ_FEED=1`). */
+/** Is the feed switched on for this process? On unless `TRELLIS_LIQ_FEED=0` or `TRELLIS_OFFLINE=1`. */
 export function liqFeedEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.TRELLIS_LIQ_FEED ?? "").trim() === "1";
+  return liveDataOn(env.TRELLIS_LIQ_FEED, env);
 }
 
 /** Lazily initialize the public-feed hub when this process has enabled it. */
