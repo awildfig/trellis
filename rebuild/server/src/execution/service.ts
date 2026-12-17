@@ -87,7 +87,7 @@ export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
 export const VENUE_NUMBER_POLICY: Readonly<Record<VenueId, string>> = {
   aster: "precision-render",
   binance: "grid-assert",
-  bitget: "plain-decimal",
+  bitget: "grid-assert",
   bitunix: "plain-decimal",
   blofin: "nearest-lot",
   weex: "plain-decimal",

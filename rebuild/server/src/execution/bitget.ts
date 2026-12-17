@@ -33,7 +33,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit, venueCode } from "./classify.ts";
-import { plainDecimal, stepFromDecimals } from "./format.ts";
+import { gridAssert, plainDecimal, stepFromDecimals } from "./format.ts";
 import {
   hasRepeatedJsonMembers, lowerEcho, matchingOrderEcho, orderEcho, preserveOrderId, stringEcho, withPositionExecution,
 } from "./position-order-read.ts";
@@ -48,6 +48,15 @@ import {
   type Position,
   type PositionOrderRead,
   type PositionSide,
+  type AccountPositionMode,
+  type CredentialCheck,
+  type MarginMode,
+  type OpenOrder,
+  type ProtectionIdentity,
+  type ProtectionIntent,
+  type ProtectionRead,
+  type VenueProtection,
+  type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -136,6 +145,24 @@ interface BitgetMarket {
 export class BitgetVenue implements VenueAdapter {
   readonly venue = "bitget" as const;
   readonly label = "Bitget";
+  /** Bitget's position stop (`pos_loss` / `pos_profit`) closes the whole leg. */
+  readonly protectionStyle = "position" as const;
+  readonly conditionals: VenueProtection = {
+    place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
+    read: (intent, expected) => this.readProtection(intent, expected),
+    cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly setup: VenueSetup = {
+    setLeverage: (symbol, leverage) => this.setLeverage(symbol, leverage),
+    setMarginMode: (symbol, mode) => this.setMarginMode(symbol, mode),
+    setPositionMode: (mode) => this.setPositionMode(mode),
+    verifyCredentials: () => this.verifyCredentials(),
+    openOrders: (symbol) => this.openOrders(symbol),
+    cancelAll: (symbol) => this.cancelAll(symbol),
+  };
+  /** Margin mode per symbol as last confirmed by the exchange. */
+  private readonly marginModes = new Map<string, "isolated" | "crossed">();
+  private hedgeConfirmed = false;
 
   private readonly apiKey: string;
   private readonly apiSecret: string;
@@ -475,12 +502,23 @@ export class BitgetVenue implements VenueAdapter {
       );
     }
     const marginCoin = market.market === "usdc" ? "USDC" : market.market === "inverse" ? market.base : "USDT";
+    let size: string;
+    let marginMode: "isolated" | "crossed";
+    try {
+      size = gridAssert(request.qty, plainDecimal(market.qtyStep), `${request.type} quantity`, request.symbol);
+      if (request.price !== undefined) gridAssert(request.price, plainDecimal(market.priceStep), "price", request.symbol);
+      await this.ensureHedgeMode();
+      marginMode = await this.marginModeOf(request.symbol);
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw VenueSubmitError.beforeOrderDispatch(`bitget: pre-submit refused — ${(error as Error).message}`, error);
+    }
     const body: Record<string, unknown> = {
       symbol: request.symbol,
       productType,
-      marginMode: "crossed",
+      marginMode,
       marginCoin,
-      size: plainDecimal(request.qty),
+      size,
       side: request.positionSide === "long" ? "buy" : "sell",
       tradeSide: closing ? BITGET_TRADE_SIDE.close : BITGET_TRADE_SIDE.open,
       orderType: request.type,
@@ -786,6 +824,237 @@ export class BitgetVenue implements VenueAdapter {
       }
       throw error;
     }
+  }
+
+  /* ------------------------------------------------------ account setup */
+  //
+  // Classic v2 only. A Unified (UTA) account is refused at connect time with a
+  // plain message until its own conformance run passes.
+
+  private accountQuery(symbol?: string): Record<string, string> {
+    return { ...(symbol ? { symbol } : {}), productType: PRODUCT_TYPE.futures, marginCoin: "USDT" };
+  }
+
+  async accountPositionMode(): Promise<AccountPositionMode> {
+    await this.requireClassic();
+    const data = await this.call("GET", "/api/v2/mix/account/accounts", { productType: PRODUCT_TYPE.futures });
+    const row = Array.isArray(data) ? (data as Array<Record<string, unknown>>).find((r) => asText(r?.marginCoin).toUpperCase() === "USDT") : null;
+    const mode = asText(row?.posMode);
+    return mode === "hedge_mode" ? "hedge" : mode === "one_way_mode" ? "one-way" : "unknown";
+  }
+
+  /**
+   * The Classic order body speaks the hedge grammar (`side` from the leg plus
+   * `tradeSide`). In one-way mode the same body would open the opposite side
+   * instead of closing, so any other mode is refused before sending.
+   */
+  private async ensureHedgeMode(): Promise<void> {
+    if (this.hedgeConfirmed) return;
+    const mode = await this.accountPositionMode();
+    if (mode !== "hedge") {
+      throw new VenueSubmitError("rejected", mode === "one-way"
+        ? "bitget: account is in one-way mode; hedge mode is required before any order is sent. Nothing was submitted."
+        : "bitget: account position mode is unreadable; nothing was submitted");
+    }
+    this.hedgeConfirmed = true;
+  }
+
+  private async marginModeOf(symbol: string): Promise<"isolated" | "crossed"> {
+    const known = this.marginModes.get(symbol);
+    if (known) return known;
+    const data = await this.call("GET", "/api/v2/mix/account/account", this.accountQuery(symbol));
+    const mode = asText((data as Record<string, unknown> | null)?.marginMode);
+    if (mode !== "isolated" && mode !== "crossed") throw new Error(`bitget: margin mode for ${symbol} is unreadable`);
+    this.marginModes.set(symbol, mode);
+    return mode;
+  }
+
+  private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
+    await this.requireClassic();
+    const data = await this.call("POST", "/api/v2/mix/account/set-position-mode", {}, {
+      productType: PRODUCT_TYPE.futures, posMode: mode === "hedge" ? "hedge_mode" : "one_way_mode",
+    });
+    const echoed = asText((data as Record<string, unknown> | null)?.posMode);
+    if (echoed && echoed !== (mode === "hedge" ? "hedge_mode" : "one_way_mode")) {
+      throw new VenueOrderUnreadable(`bitget: position mode answer was ${echoed}`);
+    }
+    this.hedgeConfirmed = false;
+    const now = await this.accountPositionMode();
+    if (now !== mode) throw new VenueOrderUnreadable(`bitget: position mode reads ${now} after asking for ${mode}`);
+  }
+
+  private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
+    await this.requireClassic();
+    const wire = mode === "isolated" ? "isolated" : "crossed";
+    await this.call("POST", "/api/v2/mix/account/set-margin-mode", {}, { ...this.accountQuery(symbol), marginMode: wire });
+    this.marginModes.delete(symbol);
+    if ((await this.marginModeOf(symbol)) !== wire) {
+      throw new VenueOrderUnreadable(`bitget: margin mode on ${symbol} did not change to ${wire}`);
+    }
+  }
+
+  /** Isolated hedge accounts keep a leverage per leg, so both legs are set. */
+  private async setLeverage(symbol: string, leverage: number): Promise<void> {
+    await this.requireClassic();
+    await this.ensureMarkets();
+    const max = this.marketOf(symbol).maxLeverage;
+    if (!Number.isInteger(leverage) || leverage < 1 || (max !== null && leverage > max)) {
+      throw new VenueRefusal(`bitget: leverage ${leverage} is outside 1 to ${max ?? "the pair's maximum"} on ${symbol}`);
+    }
+    const isolated = (await this.marginModeOf(symbol)) === "isolated";
+    for (const holdSide of isolated ? ["long", "short"] : [undefined]) {
+      const data = await this.call("POST", "/api/v2/mix/account/set-leverage", {}, {
+        ...this.accountQuery(symbol), leverage: String(leverage), ...(holdSide ? { holdSide } : {}),
+      }) as Record<string, unknown> | null;
+      const echoed = isolated
+        ? firstNumber(data, [holdSide === "long" ? "longLeverage" : "shortLeverage"], Number.NaN)
+        : firstNumber(data, ["crossMarginLeverage"], Number.NaN);
+      if (echoed !== leverage) throw new VenueOrderUnreadable(`bitget: leverage answer did not confirm ${leverage}x on ${symbol}`);
+    }
+  }
+
+  /**
+   * `GET /api/v2/spot/account/info` lists the key's permissions in
+   * `authorities`. Any permission naming withdrawal counts as "can withdraw".
+   */
+  private async verifyCredentials(): Promise<CredentialCheck> {
+    await this.requireClassic();
+    await this.balances();
+    const data = (await this.call("GET", "/api/v2/spot/account/info")) as Record<string, unknown> | null;
+    const authorities = Array.isArray(data?.authorities) ? (data.authorities as unknown[]).map((a) => asText(a).toLowerCase()) : null;
+    const notes: string[] = [];
+    if (this.demo) notes.push("Practice key: it cannot move real money");
+    if (asText(data?.ips)) notes.push("Limited to listed IP addresses");
+    if (!authorities) return { canRead: true, canTrade: null, canWithdraw: this.demo ? false : null, notes: [...notes, "Bitget did not say what this key may do"] };
+    return {
+      canRead: true,
+      canTrade: authorities.some((a) => /trade|^cot$|^cpot$|contract/.test(a)),
+      canWithdraw: this.demo ? false : authorities.some((a) => /withdraw|^wtr$|transfer/.test(a)),
+      notes,
+    };
+  }
+
+  private static leg(value: unknown): PositionSide | null {
+    const text = asText(value).toLowerCase();
+    return text === "long" ? "long" : text === "short" ? "short" : null;
+  }
+
+  private async openOrders(symbol?: string): Promise<OpenOrder[]> {
+    await this.requireClassic();
+    const query = { productType: PRODUCT_TYPE.futures, ...(symbol ? { symbol } : {}) };
+    const plain = (await this.call("GET", "/api/v2/mix/order/orders-pending", query)) as Record<string, unknown> | null;
+    const plans = (await this.call("GET", "/api/v2/mix/order/orders-plan-pending", { ...query, planType: "profit_loss" })) as Record<string, unknown> | null;
+    const rows = (value: Record<string, unknown> | null) =>
+      value === null ? [] : Array.isArray(value.entrustedList) ? value.entrustedList as Array<Record<string, unknown>> :
+        value.entrustedList == null ? [] : (() => { throw new Error("bitget: open orders response is unreadable"); })();
+    const out: OpenOrder[] = [];
+    for (const row of rows(plain)) {
+      out.push({
+        symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: unwrapClientOid(asText(row.clientOid)),
+        side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BitgetVenue.leg(row.posSide), type: asText(row.orderType),
+        qty: firstNumber(row, ["size"], 0), price: asNumber(row.price) || null, triggerPrice: null,
+        reduceOnly: asText(row.tradeSide) === "close" || asText(row.reduceOnly).toUpperCase() === "YES", conditional: false,
+      });
+    }
+    for (const row of rows(plans)) {
+      out.push({
+        symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: unwrapClientOid(asText(row.clientOid)),
+        side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BitgetVenue.leg(row.posSide ?? row.holdSide),
+        type: asText(row.planType), qty: firstNumber(row, ["size"], 0), price: null,
+        triggerPrice: asNumber(row.triggerPrice), reduceOnly: true, conditional: true,
+      });
+    }
+    return out;
+  }
+
+  private async cancelAll(symbol: string): Promise<void> {
+    await this.requireClassic();
+    const scope = this.accountQuery(symbol);
+    // 22001: "No order to cancel". Nothing open counts as done.
+    const tolerate = (error: unknown) => { if (venueCode(error) !== "22001") throw error; };
+    await this.call("POST", "/api/v2/mix/order/batch-cancel-orders", {}, scope).catch(tolerate);
+    await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, { ...scope, planType: "profit_loss" }).catch(tolerate);
+    const left = await this.openOrders(symbol);
+    if (left.length) throw new Error(`bitget: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+  }
+
+  /* -------------------------------------------------------------- stops */
+
+  private static planType(intent: ProtectionIntent): string {
+    return intent.kind === "stop-loss" ? "pos_loss" : "pos_profit";
+  }
+
+  private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
+    let triggerPrice: string;
+    try {
+      await this.requireClassic();
+      await this.ensureMarkets();
+      await this.ensureHedgeMode();
+      const market = this.marketOf(intent.symbol);
+      triggerPrice = gridAssert(intent.triggerPrice, plainDecimal(market.priceStep), "price", intent.symbol);
+      const live = (await this.positions()).find((p) => p.symbol === intent.symbol && p.side === intent.positionSide);
+      if (!live) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      if (Math.abs(live.size - intent.qty) > live.size * 1e-12) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
+      }
+    } catch (error) {
+      throw new VenueSubmitError("rejected", `bitget: protection pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const data = (await this.call("POST", "/api/v2/mix/order/place-tpsl-order", {}, {
+        ...this.accountQuery(intent.symbol),
+        planType: BitgetVenue.planType(intent),
+        triggerPrice,
+        triggerType: "mark_price",
+        holdSide: intent.positionSide,
+        clientOid: intent.clientId,
+      }, true, beforeSend)) as Record<string, unknown> | null;
+      const orderId = asText(data?.orderId);
+      if (!orderId) throw new VenueSubmitError("ambiguous", "bitget: stop acknowledgment omitted orderId");
+      return orderId;
+    } catch (error) {
+      throw this.submitError(error);
+    }
+  }
+
+  private async findPlan(intent: ProtectionIntent, path: string, extra: Record<string, string> = {}): Promise<Record<string, unknown> | null> {
+    const data = (await this.call("GET", path, {
+      productType: PRODUCT_TYPE.futures, symbol: intent.symbol, planType: "profit_loss", ...extra,
+    })) as Record<string, unknown> | null;
+    const rows = data?.entrustedList == null ? [] : data.entrustedList;
+    if (!Array.isArray(rows)) throw new VenueOrderUnreadable("bitget: stop list is unreadable");
+    const matches = (rows as Array<Record<string, unknown>>).filter((row) => unwrapClientOid(asText(row.clientOid)) === intent.clientId);
+    if (matches.length > 1) throw new VenueOrderUnreadable(`bitget: stop ${intent.clientId} appears twice`);
+    return matches[0] ?? null;
+  }
+
+  private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
+    await this.requireClassic();
+    const now = Date.now();
+    const row = await this.findPlan(intent, "/api/v2/mix/order/orders-plan-pending") ??
+      await this.findPlan(intent, "/api/v2/mix/order/orders-plan-history", { startTime: String(now - 90 * 86_400_000), endTime: String(now) });
+    if (!row) return null;
+    const algoId = asText(row.orderId);
+    if (!algoId || (expected && expected.algoId !== algoId) || asText(row.planType) !== BitgetVenue.planType(intent) ||
+        firstNumber(row, ["triggerPrice"], -1) !== intent.triggerPrice) {
+      throw new VenueOrderUnreadable("bitget: stop read omitted or contradicted the owned order");
+    }
+    const state = asText(row.planStatus).toLowerCase();
+    const status: OrderState["status"] = state === "live" || state === "not_trigger" ? "resting"
+      : state === "executed" || state === "triggered" ? "filled"
+      : state === "cancelled" || state === "canceled" || state === "fail_trigger" || state === "expired" ? "gone"
+      : (() => { throw new VenueOrderUnreadable(`bitget: stop status ${state || "<empty>"} is unreadable`); })();
+    return { algoId, state: { status, filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: status === "resting" };
+  }
+
+  private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
+    await this.requireClassic();
+    await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, {
+      ...this.accountQuery(intent.symbol), planType: "profit_loss",
+      orderIdList: [{ orderId: identity.algoId, clientOid: intent.clientId }],
+    });
+    const after = await this.readProtection(intent, identity);
+    if (after && after.state.status === "resting") throw new Error(`bitget: stop ${intent.clientId} is still live after cancel`);
   }
 
   /* ----------------------------------------------------------- account */

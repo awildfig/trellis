@@ -74,9 +74,16 @@ export function runConformance(name, make, options = {}) {
     const { adapter, ledger } = await ready();
     const rules = await adapter.marketRules(SYMBOL);
     assert.ok(rules && rules.qtyStep > 0 && rules.priceStep > 0);
-    const before = ledger.orders.size;
+    const before = ledger.orderSends;
     await assert.rejects(adapter.placeOrder({ symbol: SYMBOL, side: "buy", positionSide: "long", type: "market", qty: offGrid, clientId: clientId() }));
-    assert.equal(ledger.orders.size, before, "an off-grid order reached the exchange");
+    assert.equal(ledger.orderSends, before, "an off-grid size was sent to the exchange instead of being refused first");
+  });
+
+  test(`${name}: refuses to trade in the wrong position mode without sending anything`, async () => {
+    const { adapter, ledger } = make();
+    ledger.positionMode = mode === "hedge" ? "one-way" : "hedge";
+    await assert.rejects(adapter.placeOrder({ symbol: SYMBOL, side: "buy", positionSide: "long", type: "market", qty, clientId: clientId() }));
+    assert.equal(ledger.orderSends, 0, "an order was sent to an account in the wrong position mode");
   });
 
   test(`${name}: market order opens a position the adapter can see`, async () => {

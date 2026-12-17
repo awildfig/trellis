@@ -23,6 +23,8 @@ export function createLedger() {
     requests: [],
     /** Set to true to accept the next order and then lose the answer. */
     dropNextOrderAnswer: false,
+    /** Every order submission that reached the exchange, accepted or not. */
+    orderSends: 0,
     nextId() { seq += 1; return String(seq); },
     positionKey(symbol, leg) { return `${symbol}|${leg}`; },
     position(symbol, leg) { return ledger.positions.get(ledger.positionKey(symbol, leg)) ?? null; },

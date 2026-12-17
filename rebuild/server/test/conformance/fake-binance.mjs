@@ -74,6 +74,7 @@ export function fakeBinance() {
             positionAmt: String(x.side === "long" ? x.size : -x.size), entryPrice: String(x.entry),
             leverage: String(ledger.leverage.get(x.symbol) ?? 20) })));
       case "POST /fapi/v1/order": {
+        ledger.orderSends += 1;
         if (ledger.positionMode === "hedge" && !leg(p.positionSide)) return fail(-4061, "Order's position side does not match user's setting.");
         if (!ledger.onGrid(p.quantity, STEP)) return fail(-1111, "Precision is over the maximum defined for this asset.");
         if (p.newClientOrderId && ledger.byClientId(p.newClientOrderId)) return fail(-4015, "Client order id is not valid.");
