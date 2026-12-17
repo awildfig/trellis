@@ -1,0 +1,576 @@
+/**
+ * The averaging bot: it opens a trade straight away, adds to it at set steps
+ * as the price moves against it, takes profit from the average entry, and
+ * starts again. No signal is needed, so it is always working.
+ *
+ * Meanings this module fixes, because the form, the backtest and the runtime
+ * must agree:
+ *
+ *   - `firstOrderPct` is the margin of the first order as a percent of the
+ *     balance. The position value is that margin times the leverage.
+ *   - `orders` counts every order in a trade, the first one included.
+ *   - The gap to the 2nd order is `priceStepPct` from the first entry; each next
+ *     gap is the one before times `priceStepScale`. Order sizes grow by
+ *     `amountScale` each step.
+ *   - Only `activeOrders` averaging orders rest on the exchange at a time.
+ *   - Take profit and the stop are measured from the average entry. A stop of 0
+ *     is off. Andre chose (17 December 2026) to ship the starters exactly as
+ *     supplied, stop off; the form says plainly what that means.
+ *   - A trailing entry waits for the price to bounce this far from its low
+ *     before an averaging order buys; a trailing take-profit waits for the price
+ *     to fall back this far from its high after the target is reached.
+ */
+
+import type { BuilderField, Problem } from "./bot-builder.ts";
+import { DEAL, step, type DealState } from "./lifecycle.ts";
+
+export interface AveragingSettings {
+  symbol: string;
+  /** `linear` is USDT-margined, `inverse` is coin-margined (BTCUSD). */
+  category: "linear" | "inverse";
+  side: "long" | "short";
+  marginMode: "isolated" | "cross";
+  leverage: number;
+  firstOrderPct: number;
+  amountScale: number;
+  orders: number;
+  activeOrders: number;
+  priceStepPct: number;
+  priceStepScale: number;
+  trailingEntryPct: number;
+  tpPct: number;
+  trailingTpPct: number;
+  stopPct: number;
+  stopType: "market" | "limit";
+  stopLimitPct: number;
+  cooldownSec: number;
+  maxTrades: number;
+}
+
+export type AveragingGroup = "where" | "size" | "average" | "exit";
+
+export const AVERAGING_GROUPS: readonly { id: AveragingGroup; title: string; intro: string }[] = [
+  { id: "where", title: "What it trades", intro: "One pair, one direction." },
+  { id: "size", title: "How much", intro: "The first order and the leverage. Later orders grow from the first." },
+  { id: "average", title: "Averaging", intro: "Orders that add to the trade as the price moves against it, so a smaller bounce reaches the target." },
+  { id: "exit", title: "Profit and stop", intro: "Where each trade takes profit. A stop of 0 means no stop: the trade waits for the price to come back." },
+];
+
+const off = "0 turns it off.";
+
+/** The most orders a trade can use. */
+const MAX_ORDERS = 100;
+
+export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
+  { path: "symbol", group: "where", kind: "pair" as any, label: "Pair", help: "The pair this bot trades, such as SOLUSDT. BTCUSD is the coin-margined contract." },
+  { path: "side", group: "where", kind: "select", label: "Direction", help: "Long buys and averages down; short sells and averages up.",
+    options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }] },
+  { path: "marginMode", group: "where", kind: "select", label: "Margin", help: "Isolated keeps a trade's loss to the margin put into it.",
+    options: [{ value: "isolated", label: "Isolated" }, { value: "cross", label: "Cross" }] },
+  { path: "leverage", group: "size", kind: "number", label: "Leverage", help: "Low leverage keeps the exchange's forced close far away.", unit: "x", min: 1, max: 10, step: 0.1 },
+  { path: "firstOrderPct", group: "size", kind: "number", label: "First order", help: "The first order's margin, as a percent of your balance.", unit: "%", min: 0.1, max: 100, step: 0.1 },
+  { path: "amountScale", group: "size", kind: "number", label: "Each next order", help: "Each order is this many times the one before. 1 keeps them the same.", unit: "x", min: 1, max: 3, step: 0.005 },
+  { path: "orders", group: "average", kind: "number", label: "Orders per trade", help: "Every order a trade can use, the first one included.", min: 1, max: MAX_ORDERS, step: 1, integer: true },
+  { path: "activeOrders", group: "average", kind: "number", label: "Orders waiting at once", help: "How many averaging orders rest on the exchange at a time.", min: 1, max: 20, step: 1, integer: true },
+  { path: "priceStepPct", group: "average", kind: "number", label: "First gap", help: "Distance from the first entry to the second order.", unit: "%", min: 0.1, max: 50, step: 0.01 },
+  { path: "priceStepScale", group: "average", kind: "number", label: "Each next gap", help: "Each gap is this many times the one before. 1 keeps them even.", unit: "x", min: 1, max: 3, step: 0.01 },
+  { path: "trailingEntryPct", group: "average", kind: "number", label: "Trailing entry", help: `Wait for the price to bounce this far from its low before averaging. ${off}`, unit: "%", min: 0, max: 10, step: 0.05, advanced: true },
+  { path: "tpPct", group: "exit", kind: "number", label: "Take profit at", help: "Profit target from the average entry.", unit: "%", min: 0.1, max: 50, step: 0.05 },
+  { path: "trailingTpPct", group: "exit", kind: "number", label: "Trailing take profit", help: `After the target, follow the price and close when it falls back this far. ${off}`, unit: "%", min: 0, max: 10, step: 0.05 },
+  { path: "stopPct", group: "exit", kind: "number", label: "Stop at", help: `Loss from the average entry that closes the trade. ${off}`, unit: "%", min: 0, max: 90, step: 0.1 },
+  { path: "stopType", group: "exit", kind: "select", label: "Stop order", help: "Market closes at once; limit tries for a better price.",
+    options: [{ value: "market", label: "Market" }, { value: "limit", label: "Limit" }], advanced: true },
+  { path: "stopLimitPct", group: "exit", kind: "number", label: "Limit stop allowance", help: "How far past the stop a limit stop may fill.", unit: "%", min: 0, max: 10, step: 0.1, advanced: true,
+    when: { path: "stopType", is: ["limit"] } },
+  { path: "cooldownSec", group: "exit", kind: "number", label: "Pause after a trade", help: `Seconds to wait before the next trade. ${off}`, unit: "s", min: 0, max: 604800, step: 1, integer: true, advanced: true },
+  { path: "maxTrades", group: "exit", kind: "number", label: "Stop after this many trades", help: `The bot switches itself off after this many trades. ${off}`, min: 0, max: 100000, step: 1, integer: true, advanced: true },
+];
+
+const BASE: Omit<AveragingSettings, "symbol" | "category" | "leverage" | "firstOrderPct" | "amountScale" | "orders" | "activeOrders" | "priceStepPct" | "priceStepScale" | "trailingEntryPct" | "tpPct" | "trailingTpPct" | "stopType" | "stopLimitPct"> = {
+  side: "long", marginMode: "isolated", stopPct: 0, cooldownSec: 0, maxTrades: 0,
+};
+
+/**
+ * Andre's four starters (Bot configurations PDF, remade 25 October 2026), with
+ * every value as supplied. The descriptions are written here; the PDF's
+ * performance figures are not used, because the desk measures its own.
+ */
+export const STARTERS: readonly { id: string; name: string; note: string; settings: AveragingSettings }[] = [
+  { id: "hype-long", name: "HYPE steady averager",
+    note: "Long HYPE at 2x. Small first order, up to 30 orders spaced wider as the price falls, profit at 0.75% from the average.",
+    settings: { ...BASE, symbol: "HYPEUSDT", category: "linear", leverage: 2, firstOrderPct: 10, amountScale: 1, orders: 30, activeOrders: 1,
+      priceStepPct: 1.35, priceStepScale: 1.15, trailingEntryPct: 0, tpPct: 0.75, trailingTpPct: 0, stopType: "market", stopLimitPct: 0 } },
+  { id: "btc-long", name: "BTC trailing averager",
+    note: "Long BTC on the coin-margined contract at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
+    settings: { ...BASE, symbol: "BTCUSD", category: "inverse", leverage: 2, firstOrderPct: 10, amountScale: 1.3, orders: 7, activeOrders: 1,
+      priceStepPct: 2.5, priceStepScale: 1.5, trailingEntryPct: 0.4, tpPct: 1, trailingTpPct: 0.4, stopType: "market", stopLimitPct: 0 } },
+  { id: "sol-long", name: "SOL no-leverage ladder",
+    note: "Long SOL at 1x, no borrowing. 18 orders with 10 waiting at once, profit at 1% from the average.",
+    settings: { ...BASE, symbol: "SOLUSDT", category: "linear", leverage: 1, firstOrderPct: 5, amountScale: 1.1, orders: 18, activeOrders: 10,
+      priceStepPct: 1.13, priceStepScale: 1.18, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0, stopType: "limit", stopLimitPct: 2 } },
+  { id: "xrp-long", name: "XRP fine-grid averager",
+    note: "Long XRP at 2.5x. Up to 50 evenly spaced orders 2% apart, profit at 1% with a trailing 0.5%.",
+    settings: { ...BASE, symbol: "XRPUSDT", category: "linear", leverage: 2.5, firstOrderPct: 5, amountScale: 1.035, orders: 50, activeOrders: 1,
+      priceStepPct: 2, priceStepScale: 1.01, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0.5, stopType: "market", stopLimitPct: 0 } },
+];
+
+export function starterSettings(id: string): AveragingSettings | null {
+  const starter = STARTERS.find((item) => item.id === id);
+  return starter ? structuredClone(starter.settings) : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Ladder                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Distance of every order from the first entry, in percent. The first is 0. */
+/** Orders per trade, kept to the form's limit so a bad draft cannot run away. */
+const orderCount = (settings: AveragingSettings) => Math.min(MAX_ORDERS, Math.max(0, Math.floor(Number(settings.orders) || 0)));
+
+export function ladder(settings: AveragingSettings): number[] {
+  const out = [0];
+  let gap = settings.priceStepPct;
+  let distance = 0;
+  for (let i = 1; i < orderCount(settings); i++) {
+    distance += gap;
+    out.push(distance);
+    gap *= settings.priceStepScale;
+  }
+  return out;
+}
+
+/** Margin of every order, as a percent of the balance. */
+export function marginShares(settings: AveragingSettings): number[] {
+  const out: number[] = [];
+  let share = settings.firstOrderPct;
+  for (let i = 0; i < orderCount(settings); i++) {
+    out.push(share);
+    share *= settings.amountScale;
+  }
+  return out;
+}
+
+/**
+ * How far from the average entry an isolated position is force-closed, in
+ * percent, the same way the replay works it out. Coin-margined losses grow
+ * faster as the price falls, so a long is closed nearer; a 1x coin-margined
+ * short is never closed out (null).
+ */
+export function forcedCloseDistancePct(settings: Pick<AveragingSettings, "leverage" | "side" | "category">): number | null {
+  const L = settings.leverage;
+  const m = MAINTENANCE * 100;
+  if (settings.category === "inverse") {
+    if (settings.side === "long") return 100 / (L + 1) - m;
+    return L > 1 ? 100 / (L - 1) - m : null;
+  }
+  return 100 / L - m;
+}
+
+export function validateAveraging(settings: AveragingSettings): Problem[] {
+  const problems: Problem[] = [];
+  for (const field of AVERAGING_FIELDS) {
+    if (field.kind !== "number") continue;
+    if (field.when && !field.when.is.includes((settings as any)[field.when.path])) continue;
+    const value = (settings as any)[field.path];
+    if (typeof value !== "number" || !Number.isFinite(value)) { problems.push({ path: field.path, message: `${field.label} needs a number.` }); continue; }
+    if (field.integer && !Number.isInteger(value)) problems.push({ path: field.path, message: `${field.label} must be a whole number.` });
+    if (field.min !== undefined && value < field.min) problems.push({ path: field.path, message: `${field.label} must be at least ${field.min}.` });
+    if (field.max !== undefined && value > field.max) problems.push({ path: field.path, message: `${field.label} can be at most ${field.max}.` });
+  }
+  if (!/^[A-Z0-9]{2,20}(USDT|USD)$/.test(settings.symbol)) problems.push({ path: "symbol", message: "Choose a pair." });
+  if (settings.activeOrders > Math.max(1, settings.orders - 1) && settings.orders > 1) {
+    problems.push({ path: "activeOrders", message: "Orders waiting at once cannot be more than the averaging orders in a trade." });
+  }
+  if (settings.stopPct > 0 && Number.isFinite(settings.leverage) && settings.leverage >= 1) {
+    const forced = forcedCloseDistancePct(settings);
+    if (forced !== null && settings.stopPct >= forced) {
+      problems.push({ path: "stopPct", message: `At ${settings.leverage}x the exchange closes the trade about ${forced.toFixed(1)}% from the average entry, so the stop must be nearer.` });
+    }
+  }
+  return problems;
+}
+
+/** Plain facts about a set of averaging settings, for the side panel. */
+export function summariseAveraging(settings: AveragingSettings) {
+  const long = settings.side !== "short";
+  const steps = ladder(settings);
+  const shares = marginShares(settings);
+  // A long cannot buy below a price of zero; a short can sell at any height.
+  const placeable = (distance: number) => !long || distance < 100;
+  const reachable = steps.filter(placeable).length;
+  let total = 0;
+  let affordable = 0;
+  for (let i = 0; i < shares.length; i++) {
+    total += shares[i];
+    if (total <= 100 && placeable(steps[i])) affordable = i + 1;
+  }
+  const deepest = steps[Math.max(0, affordable - 1)];
+  const marginAll = shares.slice(0, affordable).reduce((a, b) => a + b, 0);
+  const verb = long ? "Buys" : "Sells";
+  const way = long ? "lower" : "higher";
+  const past = long ? "below" : "above";
+  const fall = long ? "falling" : "rising";
+  const sentences = [
+    `${verb} ${settings.symbol} straight away, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
+    `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
+    reachable < settings.orders ? `Orders beyond ${reachable} would sit below a price of zero and are never placed.` : null,
+    `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,
+    settings.stopPct > 0
+      ? `Stops out at ${settings.stopPct}% from the average.`
+      : `No stop. If the price keeps ${fall} the trade stays open, holding its margin, until it comes back.`,
+  ].filter(Boolean) as string[];
+  return {
+    ordersAffordable: affordable,
+    deepestPct: Number(deepest.toFixed(2)),
+    marginAllPct: Number(marginAll.toFixed(1)),
+    hasStop: settings.stopPct > 0,
+    sentences,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Backtest                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface Candle {
+  readonly t: number;
+  readonly o: number;
+  readonly h: number;
+  readonly l: number;
+  readonly c: number;
+}
+
+export interface BacktestResult {
+  readonly symbol: string;
+  readonly from: number;
+  readonly to: number;
+  readonly days: number;
+  readonly candleMinutes: number;
+  readonly returnPct: number;
+  readonly monthlyPct: number;
+  readonly trades: number;
+  readonly wins: number;
+  readonly stops: number;
+  readonly liquidations: number;
+  readonly maxDrawdownPct: number;
+  readonly maxMarginUsedPct: number;
+  readonly mostOrdersUsed: number;
+  /** Traded value per 1,000 of starting balance, both sides counted. */
+  readonly volumePer1000: number;
+  /** Still open at the end, with its result at the last close. */
+  readonly openAtEnd: { orders: number; resultPct: number } | null;
+  readonly feesPct: number;
+}
+
+const TAKER = 0.055 / 100;
+const MAKER = 0.02 / 100;
+const MAINTENANCE = 0.5 / 100;
+
+/**
+ * Replay settings over candles. Rules, chosen to err against the bot:
+ *
+ *   - The first order fills at the candle's open, as a market order.
+ *   - Inside a candle the price runs open, worst point, best point, close
+ *     (the move against the trade first). Every order and exit is met in the
+ *     order the price reaches it; the target and stop follow the average.
+ *   - A jump between one candle's close and the next open meets anything
+ *     passed at the open.
+ *   - Averaging orders and the target are resting limits (maker fee); the first
+ *     order and stops are market (taker fee). Funding is not counted.
+ *   - A trailing entry arms at its level and fills on a bounce that far from
+ *     the lowest price since. A trailing take-profit closes that far below the
+ *     highest price after the target was reached.
+ *   - An order is skipped when the free balance cannot pay its margin.
+ */
+export function backtest(settings: AveragingSettings, candles: readonly Candle[], candleMinutes: number): BacktestResult {
+  const long = settings.side === "long";
+  const inverse = settings.category === "inverse";
+  const L = settings.leverage;
+  const steps = ladder(settings);
+  const shares = marginShares(settings);
+  const start = 1000;
+  let cash = start; // in the margin currency (coin for inverse, USDT otherwise)
+  let peakEquity = start;
+  let maxDd = 0;
+  let maxMargin = 0;
+  let trades = 0, wins = 0, stops = 0, liqs = 0, mostOrders = 0;
+  let volume = 0; // in USD value
+  let fees = 0;
+  let nextAllowed = -Infinity;
+  let doneTrades = 0;
+  const startPrice = candles[0]?.o ?? 0;
+  const startValueUsd = inverse ? start * startPrice : start; // for volume per 1000
+
+  // Position. `qty` is base units (linear) or USD contracts (inverse).
+  let open = false;
+  let qty = 0, cost = 0, invCost = 0, margin = 0, filled = 0, firstPrice = 0, cycleBalance = start;
+  let trailActive = false, trailPeak = 0;
+  // A stop-limit whose price was jumped past rests on the book until met.
+  let restingExit: number | null = null;
+  // The deal moves through the same machine the runtime uses.
+  let deal: DealState = DEAL.initial;
+  const move = (event: Parameters<typeof step>[2]) => { deal = step(DEAL, deal, event as any); };
+
+  const avg = () => (inverse ? qty / invCost : cost / qty);
+  // Profit in the margin currency at a price.
+  const pnlAt = (price: number) => {
+    if (!open) return 0;
+    if (inverse) return (long ? 1 : -1) * qty * (1 / avg() - 1 / price);
+    return (long ? 1 : -1) * qty * (price - avg());
+  };
+  const valueUsd = (price: number, q: number) => (inverse ? q : q * price);
+
+  const fill = (price: number, share: number, fee: number) => {
+    const m = (cycleBalance * share) / 100;
+    if (m > cash - margin) return false;
+    const valueInMargin = m * L;
+    const q = inverse ? valueInMargin * price : valueInMargin / price;
+    qty += q;
+    cost += q * price;
+    invCost += q / price;
+    margin += m;
+    const f = valueInMargin * fee;
+    cash -= f;
+    fees += f;
+    volume += valueUsd(price, q);
+    filled += 1;
+    return true;
+  };
+
+  const close = (price: number, fee: number, kind: "target" | "stop" | "liq") => {
+    // Isolated: the position's margin is lost. Cross: the whole account backs it.
+    const result = kind === "liq" && settings.marginMode === "isolated" ? -margin : pnlAt(price);
+    const valueInMargin = inverse ? qty / price : qty * price;
+    const f = kind === "liq" ? 0 : valueInMargin * fee;
+    cash += result - f;
+    fees += f;
+    volume += valueUsd(price, qty);
+    trades += 1;
+    doneTrades += 1;
+    if (kind === "target") wins += 1;
+    if (kind === "stop") stops += 1;
+    if (kind === "liq") liqs += 1;
+    mostOrders = Math.max(mostOrders, filled);
+    if (kind === "liq") move("closedOnExchange");
+    else { move("close"); move("done"); }
+    move("rest");
+    open = false;
+    qty = cost = invCost = margin = filled = 0;
+    trailActive = false;
+    restingExit = null;
+  };
+
+  /** Risk at a price the open position passes through. */
+  const measure = (price: number) => {
+    if (!open) return;
+    const equity = cash + pnlAt(price);
+    maxMargin = Math.max(maxMargin, margin / Math.max(1e-9, cash));
+    maxDd = Math.max(maxDd, (peakEquity - equity) / peakEquity);
+  };
+
+  const levelPrice = (index: number) => firstPrice * (long ? 1 - steps[index] / 100 : 1 + steps[index] / 100);
+  const toward = (price: number, pct: number) => price * (long ? 1 - pct / 100 : 1 + pct / 100); // against the trade
+  const away = (price: number, pct: number) => price * (long ? 1 + pct / 100 : 1 - pct / 100); // with the trade
+  // `a` is at or past `b` in the direction against the trade.
+  const worse = (a: number, b: number) => (long ? a <= b : a >= b);
+  const stopPrice = () => (settings.stopPct > 0 ? toward(avg(), settings.stopPct) : null);
+  // Forced close. Isolated: when the loss reaches the position's margin (a
+  // coin-margined loss grows faster on the way down, so it comes sooner).
+  // Cross: when the whole account's equity falls to the maintenance margin.
+  const liqPrice = (): number | null => {
+    const a = avg();
+    if (settings.marginMode === "isolated") {
+      if (inverse) {
+        if (long) return a * (L / (L + 1) + MAINTENANCE);
+        return L > 1 ? a * (L / (L - 1) - MAINTENANCE) : null; // a 1x coin-margined short cannot be closed out
+      }
+      return a * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE);
+    }
+    let price: number;
+    if (inverse) {
+      if (long) price = (qty * (1 + MAINTENANCE)) / (cash + qty / a);
+      else {
+        const d = qty / a - cash;
+        if (d <= 0) return null;
+        price = (qty * (1 - MAINTENANCE)) / d;
+      }
+    } else {
+      price = long ? (qty * a - cash) / (qty * (1 - MAINTENANCE)) : (cash + qty * a) / (qty * (1 + MAINTENANCE));
+    }
+    return price > 0 && Number.isFinite(price) ? price : null;
+  };
+
+  // Per trade: an averaging order the balance cannot pay is not placed again;
+  // a trailing entry, once its level is reached, follows the price until the
+  // bounce.
+  let levelsBlocked = false;
+  let entryArmed = false, entryExtreme = 0;
+  const resetTrade = () => { levelsBlocked = false; entryArmed = false; };
+
+  type Barrier = { price: number; kind: "level" | "arm" | "stop" | "liq" | "trail" | "target" | "trailArm" | "rebound" | "resting" };
+
+  /**
+   * Move the price from `from` to `to`, meeting every order and exit on the
+   * way in the order the price reaches it. With `gap`, nothing could trade in
+   * between, so anything passed is met at `to`. Returns true if the trade closed.
+   */
+  const walk = (from: number, to: number, gap: boolean): boolean => {
+    if (!open || from === to) return false;
+    const against = worse(to, from);
+    let at = from;
+    for (let guard = 0; guard < 1000; guard++) {
+      const barriers: Barrier[] = [];
+      const resting = restingExit !== null;
+      if (against) {
+        if (!resting && !entryArmed && !levelsBlocked && filled < settings.orders && filled < steps.length && (!long || steps[filled] < 100)) {
+          barriers.push({ price: levelPrice(filled), kind: settings.trailingEntryPct ? "arm" : "level" });
+        }
+        const sp = resting ? null : stopPrice();
+        if (sp !== null) barriers.push({ price: sp, kind: "stop" });
+        const lp = liqPrice();
+        if (lp !== null) barriers.push({ price: lp, kind: "liq" });
+        if (trailActive && !resting) barriers.push({ price: toward(trailPeak, settings.trailingTpPct), kind: "trail" });
+      } else {
+        if (resting) barriers.push({ price: restingExit!, kind: "resting" });
+        else {
+          if (!trailActive) barriers.push({ price: away(avg(), settings.tpPct), kind: settings.trailingTpPct > 0 ? "trailArm" : "target" });
+          if (entryArmed) barriers.push({ price: away(entryExtreme, settings.trailingEntryPct), kind: "rebound" });
+        }
+      }
+      // Reached on this move: between where the price is and where it goes.
+      const reached = barriers.filter((b) => (against ? worse(b.price, at) && worse(to, b.price) : worse(at, b.price) && worse(b.price, to)));
+      // Nearest first; on a tie an exit goes before an order.
+      const order = (kind: Barrier["kind"]) => (kind === "level" || kind === "arm" || kind === "rebound" ? 1 : 0);
+      reached.sort((x, y) => Math.abs(x.price - at) - Math.abs(y.price - at) || order(x.kind) - order(y.kind));
+      const first = reached[0];
+      if (!first) break;
+      const price = gap ? to : first.price;
+      if (against) measure(price);
+      switch (first.kind) {
+        case "level":
+          if (fill(price, shares[filled], MAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
+          else levelsBlocked = true;
+          break;
+        case "arm":
+          entryArmed = true;
+          entryExtreme = price;
+          break;
+        case "rebound":
+          entryArmed = false;
+          if (fill(price, shares[filled], MAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
+          else levelsBlocked = true;
+          break;
+        case "stop": {
+          // A stop-limit sells at the market once triggered, never worse than
+          // its limit; past the limit it rests until the price comes back.
+          const limit = settings.stopType === "limit" ? toward(first.price, settings.stopLimitPct) : null;
+          if (limit !== null && worse(price, limit) && price !== limit) { restingExit = limit; break; }
+          close(price, TAKER, "stop");
+          return true;
+        }
+        case "resting":
+          close(price, TAKER, "stop");
+          return true;
+        case "liq":
+          close(price, 0, "liq");
+          return true;
+        case "trail":
+        case "target":
+          close(price, MAKER, "target");
+          return true;
+        case "trailArm":
+          trailActive = true;
+          trailPeak = price;
+          move("targetReached");
+          break;
+      }
+      // After a jump every price passed is met at the far side, so the walk
+      // stays where it started until nothing more was passed.
+      if (!gap) at = price;
+    }
+    if (open) {
+      if (against) {
+        measure(to);
+        if (entryArmed) entryExtreme = long ? Math.min(entryExtreme, to) : Math.max(entryExtreme, to);
+      } else {
+        if (trailActive) trailPeak = long ? Math.max(trailPeak, to) : Math.min(trailPeak, to);
+        // A high on the way counts, so a later fall from it is a dip.
+        peakEquity = Math.max(peakEquity, cash + pnlAt(to));
+      }
+    }
+    return !open;
+  };
+
+  let lastClose: number | null = null;
+  for (const candle of candles) {
+    if (deal === "cooldown" && candle.t >= nextAllowed) move("rest");
+    // A jump between candles: anything passed is met at the open.
+    let closed = lastClose !== null && walk(lastClose, candle.o, true);
+    if (!closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0) {
+      move("enter");
+      open = true;
+      firstPrice = candle.o;
+      cycleBalance = cash;
+      resetTrade();
+      if (fill(candle.o, shares[0], TAKER)) {
+        move("filled");
+        move("protected");
+      } else {
+        move("rejected");
+        open = false;
+      }
+    }
+    // Inside a candle the move against the trade comes first:
+    // open, worst point, best point, close.
+    const worst = long ? candle.l : candle.h;
+    const best = long ? candle.h : candle.l;
+    if (!closed) closed = walk(candle.o, worst, false);
+    if (!closed) closed = walk(worst, best, false);
+    if (!closed) closed = walk(best, candle.c, false);
+    if (closed) nextAllowed = candle.t + candleMinutes * 60_000 + settings.cooldownSec * 1000;
+    lastClose = candle.c;
+    // The worst points were measured on the way; a new high is set at the close.
+    peakEquity = Math.max(peakEquity, cash + (open ? pnlAt(candle.c) : 0));
+    maxDd = Math.max(maxDd, (peakEquity - (cash + (open ? pnlAt(candle.c) : 0))) / peakEquity);
+  }
+
+  const last = candles[candles.length - 1];
+  const endEquity = cash + (open && last ? pnlAt(last.c) : 0);
+  const from = candles[0]?.t ?? 0;
+  const to = last ? last.t + candleMinutes * 60_000 : 0;
+  const days = (to - from) / 86_400_000;
+  const r = (value: number, places = 2) => Number(value.toFixed(places));
+  const returnPct = ((endEquity - start) / start) * 100;
+  return {
+    symbol: settings.symbol,
+    from, to,
+    days: r(days, 1),
+    candleMinutes,
+    returnPct: r(returnPct),
+    monthlyPct: r(days > 0 ? (returnPct / days) * 30 : 0),
+    trades, wins, stops, liquidations: liqs,
+    maxDrawdownPct: r(maxDd * 100),
+    maxMarginUsedPct: r(maxMargin * 100),
+    mostOrdersUsed: Math.max(mostOrders, filled),
+    volumePer1000: r((volume / startValueUsd) * 1000, 0),
+    openAtEnd: open && last ? { orders: filled, resultPct: r((pnlAt(last.c) / Math.max(1e-9, cycleBalance)) * 100) } : null,
+    feesPct: r((fees / start) * 100),
+  };
+}
+
+/** Fill a draft from the page onto a base, keeping only known fields. */
+export function applyAveragingDraft(base: AveragingSettings, draft: unknown): AveragingSettings {
+  const next = structuredClone(base) as any;
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return next;
+  for (const field of AVERAGING_FIELDS) {
+    const value = (draft as any)[field.path];
+    if (value === undefined) continue;
+    if (field.kind === "number") next[field.path] = value === "" || value === null ? null : Number(value);
+    else next[field.path] = String(value).trim();
+  }
+  next.symbol = String(next.symbol ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  next.category = /USD$/.test(next.symbol) && !/USDT$/.test(next.symbol) ? "inverse" : "linear";
+  return next;
+}
+
+export const AVERAGING_DEFAULT: AveragingSettings = structuredClone(STARTERS[2].settings);

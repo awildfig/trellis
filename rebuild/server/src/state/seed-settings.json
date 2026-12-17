@@ -212,7 +212,7 @@
  "bots": [
   {
    "configNamespace": "root",
-   "created": true,
+   "created": false,
    "ctx": "env:futures",
    "enabled": false,
    "id": "bot1",
@@ -430,27 +430,32 @@
    },
    "botSlots": {
     "bot1": {
-     "created": true,
-     "enabled": false,
-     "name": "Liq Scalper"
+     "created": false,
+     "enabled": false
     }
    },
    "entry": {
-    "entrySizeUsd": 20,
-    "leverage": 3,
+    "sizeType": "dollar",
+    "tradeMode": "position",
+    "liqSizeMode": "usd",
     "liqSources": [
      "bybit-usdt"
     ],
-    "longBandPct": 2,
+    "vwmaIncludeForming": false,
+    "pairMode": "auto",
+    "manualPairs": [],
+    "side": "both",
     "maxOpenPairs": 2,
     "maxPerSide": 2,
-    "minLiqUsd": 300,
-    "shortBandPct": 2,
-    "side": "both",
-    "sizeType": "dollar",
-    "vwmaIncludeForming": false,
+    "entrySizeUsd": 20,
+    "leverage": 3,
+    "marginMode": "isolated",
+    "minLiqUsd": 5000,
+    "longBandPct": 1.5,
+    "shortBandPct": 1.5,
+    "vwmaTimeframe": "1m",
     "vwmaPeriod": 5,
-    "vwmaTimeframe": "1m"
+    "minEntryIntervalSec": 0
    },
    "filters": {
     "blacklist": [
@@ -467,29 +472,24 @@
     "minLeverage": 12,
     "minMarketOrderSizeUsd": 5000,
     "minPositionSizeUsd": 15000,
-    "minRolling24hVolumeUsdt": 0,
+    "minRolling24hVolumeUsdt": 20000000,
     "refreshMin": 60
    },
    "strategy": {
-    "baseOrderQuote": 10,
-    "dcaDeviation": 12,
-    "dcaMaxResting": 3,
+    "tpType": "fixed",
     "dcaMode": "static",
-    "dcaMultiplier": 1.5,
-    "dcaNumOrders": 4,
     "dcaSizeType": "pctEntry",
-    "dcaStepScale": 1.9,
-    "firstDcaUsd": 100,
+    "takerFeePct": 0.055,
+    "dcaNumOrders": 2,
     "levels": [
-     12,
-     26,
-     45,
-     70
+     1.5,
+     3
     ],
-    "slPct": 5,
-    "takerFeePct": 0,
-    "tpPct": 0.5,
-    "tpType": "fixed"
+    "firstDcaUsd": 100,
+    "dcaMultiplier": 1,
+    "dcaMaxResting": 2,
+    "tpPct": 0.7,
+    "slPct": 5
    }
   }
  },
