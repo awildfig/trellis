@@ -238,6 +238,14 @@ test("a short's summary counts orders more than 100% above its entry", () => {
   assert.ok(!sum.sentences.some((line) => line.includes("below a price of zero")));
 });
 
+test("with cross margin an open loss leaves less to pay for the next order", () => {
+  const s = { ...STARTERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 40, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
+  const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
+  assert.equal(r.mostOrdersUsed, 1);
+  // Only the first order trades, so the profit is the first order's alone.
+  assert.ok(r.returnPct < 1.3, String(r.returnPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);

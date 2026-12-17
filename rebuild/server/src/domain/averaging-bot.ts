@@ -322,7 +322,10 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
 
   const fill = (price: number, share: number, fee: number) => {
     const m = (cycleBalance * share) / 100;
-    if (m > cash - margin) return false;
+    // Free balance: what is not already posted as margin. With cross margin
+    // an open loss eats into it too, so it counts at the price of this order.
+    const free = cash - margin + (settings.marginMode === "cross" ? Math.min(0, pnlAt(price)) : 0);
+    if (m > free) return false;
     const valueInMargin = m * L;
     const q = inverse ? valueInMargin * price : valueInMargin / price;
     qty += q;
