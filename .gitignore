@@ -4,3 +4,6 @@ data/
 rebuild/engine/trellis-engine
 rebuild/engine/trellis-engine.exe
 /dist/
+# Compiled engine binaries, whatever they are called
+rebuild/engine/*-engine
+rebuild/engine/*-engine.exe
