@@ -614,13 +614,16 @@ export class BybitVenue implements VenueAdapter {
 
   /** Cancel every open USDT perpetual order, or every order on one pair. */
   async cancelAll(symbol?: string): Promise<void> {
-    await this.call("POST", "/v5/order/cancel-all", {
+    const result = await this.call("POST", "/v5/order/cancel-all", {
       category: "linear",
       ...(symbol ? { symbol } : { settleCoin: "USDT" }),
     });
+    // Bybit can answer retCode 0 and still say the cancel failed.
+    if (asText(rowOf(result).success) === "0") {
+      throw new BybitError("/v5/order/cancel-all", -1, "Bybit took the request but did not cancel the orders");
+    }
   }
 
-  /** Closed trades as Bybit booked them, newest first (last 7 days unless a start is given). */
   /**
    * Closed trades, newest first. Follows Bybit's page cursor until `max` rows
    * are read (default 2000), so totals over a period are not cut at one page.

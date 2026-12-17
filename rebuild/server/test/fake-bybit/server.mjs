@@ -49,6 +49,8 @@ function freshState() {
     ignoreAttachedStop: false,
     /** When true, the next market order is accepted, then cancelled without trading. */
     cancelNextMarket: false,
+    /** When true, cancel-all answers retCode 0 with success "0" and cancels nothing. */
+    cancelAllFails: false,
     /** When true, the next market order trades half its size and Bybit cancels the rest. */
     partialNextMarket: false,
     unified: true,
@@ -264,6 +266,7 @@ export async function startFakeBybit(options = {}) {
       return ok({ orderId: o.orderId, orderLinkId: o.orderLinkId });
     }
     if (path === "/v5/order/cancel-all") {
+      if (state.cancelAllFails) return ok({ list: [], success: "0" });
       const list = state.orders.filter((o) => o.orderStatus === "New" && (!params.symbol || o.symbol === params.symbol));
       for (const o of list) o.orderStatus = "Cancelled";
       return ok({ list: list.map((o) => ({ orderId: o.orderId, orderLinkId: o.orderLinkId })) });

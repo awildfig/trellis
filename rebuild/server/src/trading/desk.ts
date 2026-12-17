@@ -1048,6 +1048,17 @@ export class TradingDesk {
         problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);
       }
     }
+    // Bybit cancels in the background, so look again before saying the orders are gone.
+    try {
+      let left = await venue.openOrders();
+      if (left.length) {
+        await this.sleep(1_000);
+        left = await venue.openOrders();
+      }
+      if (left.length) problems.push(`${left.length} open order${left.length === 1 ? " is" : "s are"} still on Bybit. Cancel them from Positions.`);
+    } catch (error) {
+      problems.push(`Could not check that the orders are gone. ${bybitSentence(error)}`);
+    }
     const entry: JournalEntry = { id: this.linkId("a"), at: this.now(), ctx: `${row.id}:futures`, accountId: row.id, kind: "close-all", symbol: "", ...this.fresh(), message: problems.join(" ") || `Closed ${closed.length}` };
     this.advance(entry, problems.length ? "refused" : "done");
     this.snapshots.delete(row.id);
