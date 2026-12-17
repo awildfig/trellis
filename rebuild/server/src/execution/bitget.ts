@@ -33,6 +33,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit, venueCode } from "./classify.ts";
+import { withBitgetBroker } from "../exchange-brokers.ts";
 import { gridAssert, plainDecimal, stepFromDecimals } from "./format.ts";
 import {
   hasRepeatedJsonMembers, lowerEcho, matchingOrderEcho, orderEcho, preserveOrderId, stringEcho, withPositionExecution,
@@ -253,7 +254,7 @@ export class BitgetVenue implements VenueAdapter {
       query: queryString,
       body: bodyString || undefined,
       beforeSend,
-      headers,
+      headers: signed ? withBitgetBroker(headers) : headers,
     });
 
     if (exactOrder && method === "GET" && !answer.bodyUnreadable && answer.text &&

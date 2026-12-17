@@ -34,6 +34,7 @@ import {
   VenueHttpError,
 } from "./wire.ts";
 import { classifySubmit } from "./classify.ts";
+import { withBlofinBroker } from "../exchange-brokers.ts";
 import { gridAssert, nearestLot, plainDecimal } from "./format.ts";
 import {
   type AccountUsage,
@@ -338,7 +339,7 @@ export class BlofinVenue implements VenueAdapter {
     if (request.clientId) body.clientOrderId = this.clientIdOf(request.clientId);
 
     try {
-      const data = await this.call("POST", "/api/v1/trade/order", {}, body, request.beforeSend);
+      const data = await this.call("POST", "/api/v1/trade/order", {}, withBlofinBroker(body), request.beforeSend);
       const event = Array.isArray(data) ? data[0] : data;
       const record = (event && typeof event === "object" ? event : {}) as Record<string, unknown>;
       const code = record.code === undefined || record.code === null ? "" : String(record.code);
@@ -642,7 +643,7 @@ export class BlofinVenue implements VenueAdapter {
       ...(intent.kind === "stop-loss" ? { slTriggerPrice: trigger, slOrderPrice: "-1" } : { tpTriggerPrice: trigger, tpOrderPrice: "-1" }),
     };
     try {
-      const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, body, beforeSend));
+      const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, withBlofinBroker(body), beforeSend));
       if (row.code !== undefined && String(row.code) !== "0") {
         throw new VenueSubmitError("rejected", `blofin: stop refused: ${asText(row.msg)} (${asText(row.code)})`);
       }
