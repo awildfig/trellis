@@ -3001,7 +3001,9 @@ screen({
 
     /* ------------------------------------------------------- positions */
     const posBox = h("div");
-    const posCard = card({ title: "Your positions on this account", aside: h("a.btn.quiet.sm", { href: "#/positions", text: "All positions" }) }, posBox);
+    // Outside the refreshed table, so a close's answer stays after the refresh.
+    const posLog = log();
+    const posCard = card({ title: "Your positions on this account", aside: h("a.btn.quiet.sm", { href: "#/positions", text: "All positions" }) }, posLog.node, posBox);
     const journalBox = h("div");
     const journalCard = card({ title: "Recent orders from this desk" }, journalBox);
 
@@ -3022,8 +3024,8 @@ screen({
           { k: "stop", label: "Stop", num: true, get: (r) => (r.stopLoss ? fmt.price(r.stopLoss) : h("span.down", { text: "None" })) },
           { k: "pnl", label: "Open result", num: true, get: (r) => globalThis.DESK.resultCell(r.unrealisedPnl) },
           { k: "close", label: "", get: (r) => button("Close", async () => {
-            const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } });
-            if (!result.ok) posBox.prepend(refusal(result, "Close"));
+            const result = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } }));
+            posLog.show(result, r.symbol, "closed at market.");
             refreshAccount();
           }, { kind: "ghost", sm: true }) },
         ],
