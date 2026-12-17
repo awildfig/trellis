@@ -2329,7 +2329,6 @@ screen({
       }
       poll();
     };
-    poll();
 
     // Build your own.
     const holder = h("div");
@@ -2370,6 +2369,8 @@ screen({
       h("section", null,
         h("div.sectionhead", null, h("h2", { text: "Build your own" }), kindBar, kindNote),
         holder));
+    // Poll only once the gallery is on the page; the guard above stops it when the page changes.
+    poll();
   },
 });
 </script>

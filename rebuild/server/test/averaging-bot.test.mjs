@@ -83,6 +83,22 @@ test("isolated leverage is force-closed past its margin", () => {
   assert.ok(Math.abs(r.returnPct + 10.06) < 0.1, String(r.returnPct));
 });
 
+test("a forced close met before a deeper averaging order ends the trade", () => {
+  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, tpPct: 1 };
+  const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
+  assert.equal(r.liquidations, 1);
+  assert.equal(r.mostOrdersUsed, 1);
+  assert.ok(r.returnPct < -9, String(r.returnPct));
+});
+
+test("the dip inside a candle that ends at the target still counts", () => {
+  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1 };
+  const r = backtest(s, [candle(0, 100, 101, 50, 101)], 15);
+  assert.equal(r.wins, 1);
+  assert.ok(r.maxDrawdownPct >= 4.9, String(r.maxDrawdownPct));
+  assert.ok(r.maxMarginUsedPct > 9, String(r.maxMarginUsedPct));
+});
+
 test("backfill pages Bybit candles newest-first, sends the right query and caches", async (t) => {
   const dataFile = scratch(t);
   const now = Date.UTC(2026, 11, 17, 12, 0);

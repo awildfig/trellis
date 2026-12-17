@@ -324,6 +324,14 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
     trailActive = false;
   };
 
+  /** Risk at a price the open position passes through. */
+  const measure = (price: number) => {
+    if (!open) return;
+    const equity = cash + pnlAt(price);
+    maxMargin = Math.max(maxMargin, margin / Math.max(1e-9, cash));
+    maxDd = Math.max(maxDd, (peakEquity - equity) / peakEquity);
+  };
+
   const levelPrice = (index: number) => firstPrice * (long ? 1 - steps[index] / 100 : 1 + steps[index] / 100);
 
   for (const candle of candles) {
@@ -348,39 +356,62 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
       const favourable = long ? candle.h : candle.l;
       const worse = (a: number, b: number) => (long ? a <= b : a >= b);
 
-      // Averaging: only `activeOrders` levels rest at a time, but within one
-      // candle each fill releases the next, so walk the ladder.
-      while (filled < settings.orders && filled < steps.length && steps[filled] < 100) {
-        const level = levelPrice(filled);
-        if (!worse(adverse, level)) break;
+      // Walk the price down (up for a short) from the open to the candle's
+      // worst point, meeting each barrier in the order the price reaches it:
+      // the next averaging order, the stop, the forced close. Within one
+      // candle each fill releases the next order and moves the stop and the
+      // forced close with the new average.
+      const better = (a: number, b: number) => (long ? a > b : a < b);
+      const stopPrice = () => settings.stopPct > 0 ? avg() * (long ? 1 - settings.stopPct / 100 : 1 + settings.stopPct / 100) : null;
+      // Forced close when the loss reaches the position's margin. Coin-margined
+      // losses grow faster on the way down, so the price is nearer.
+      const liqPrice = () => settings.marginMode === "isolated" && L > 1
+        ? (inverse
+          ? avg() * (long ? L / (L + 1) + MAINTENANCE : L / Math.max(1e-9, L - 1) - MAINTENANCE)
+          : avg() * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE))
+        : null;
+      let closed = false;
+      for (;;) {
+        const canAverage = filled < settings.orders && filled < steps.length && steps[filled] < 100;
+        const level = canAverage ? levelPrice(filled) : null;
+        const barriers: { price: number; kind: "level" | "stop" | "liq" }[] = [];
+        if (level !== null) barriers.push({ price: level, kind: "level" });
+        const sp = stopPrice();
+        if (sp !== null) barriers.push({ price: sp, kind: "stop" });
+        const lp = liqPrice();
+        if (lp !== null) barriers.push({ price: lp, kind: "liq" });
+        // The first barrier the price meets is the nearest one on its way.
+        const reached = barriers.filter((barrier) => worse(adverse, barrier.price))
+          .sort((x, y) => (better(x.price, y.price) ? -1 : better(y.price, x.price) ? 1 : (x.kind === "level" ? 1 : -1)));
+        const first = reached[0];
+        if (!first) break;
+        if (first.kind === "stop") {
+          // The worst point before the exit counts towards the deepest dip.
+          measure(first.price);
+          const exit = settings.stopType === "limit"
+            ? first.price * (long ? 1 - settings.stopLimitPct / 100 : 1 + settings.stopLimitPct / 100)
+            : first.price;
+          close(exit, TAKER, "stop");
+          closed = true;
+          break;
+        }
+        if (first.kind === "liq") {
+          measure(first.price);
+          close(first.price, 0, "liq");
+          closed = true;
+          break;
+        }
         const price = settings.trailingEntryPct
-          ? level * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100)
-          : level;
+          ? first.price * (long ? 1 + settings.trailingEntryPct / 100 : 1 - settings.trailingEntryPct / 100)
+          : first.price;
         // A trailing entry needs the bounce to happen inside the candle.
         if (settings.trailingEntryPct && !(long ? candle.h >= price : candle.l <= price)) break;
         if (!fill(price, shares[filled], MAKER)) break;
         if (deal === "open") { move("averaged"); move("protected"); }
       }
+      // Still open: the candle's worst point is reached before any target.
+      if (!closed) measure(adverse);
 
-      let closed = false;
-      if (settings.stopPct > 0) {
-        const stopPrice = avg() * (long ? 1 - settings.stopPct / 100 : 1 + settings.stopPct / 100);
-        if (worse(adverse, stopPrice)) {
-          const exit = settings.stopType === "limit"
-            ? stopPrice * (long ? 1 - settings.stopLimitPct / 100 : 1 + settings.stopLimitPct / 100)
-            : stopPrice;
-          close(exit, TAKER, "stop");
-          closed = true;
-        }
-      }
-      if (!closed && settings.marginMode === "isolated" && L > 1) {
-        // Forced close when the loss reaches the position's margin. Coin-margined
-        // losses grow faster on the way down, so the price is nearer.
-        const liq = inverse
-          ? avg() * (long ? L / (L + 1) + MAINTENANCE : L / Math.max(1e-9, L - 1) - MAINTENANCE)
-          : avg() * (long ? 1 - 1 / L + MAINTENANCE : 1 + 1 / L - MAINTENANCE);
-        if (worse(adverse, liq)) { close(liq, 0, "liq"); closed = true; }
-      }
       if (!closed) {
         if (settings.trailingTpPct > 0) {
           if (!trailActive && (long ? favourable >= target : favourable <= target)) {
@@ -399,12 +430,9 @@ export function backtest(settings: AveragingSettings, candles: readonly Candle[]
       }
       if (closed) nextAllowed = candle.t + candleMinutes * 60_000 + settings.cooldownSec * 1000;
     }
-    // Equity at the worst point of the candle.
-    const worst = open ? pnlAt(long ? candle.l : candle.h) : 0;
-    const equity = cash + worst;
-    maxMargin = Math.max(maxMargin, open ? margin / Math.max(1e-9, cash) : 0);
+    // The worst points were measured on the way; a new high is set at the close.
     peakEquity = Math.max(peakEquity, cash + (open ? pnlAt(candle.c) : 0));
-    maxDd = Math.max(maxDd, (peakEquity - equity) / peakEquity);
+    maxDd = Math.max(maxDd, (peakEquity - (cash + (open ? pnlAt(candle.c) : 0))) / peakEquity);
   }
 
   const last = candles[candles.length - 1];
