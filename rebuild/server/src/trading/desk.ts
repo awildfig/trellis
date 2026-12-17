@@ -1059,33 +1059,53 @@ export class TradingDesk {
     } catch (error) {
       problems.push(`Open orders: ${bybitSentence(error)}`);
     }
-    let positions: BybitPosition[] = [];
-    try {
-      positions = await venue.openPositions();
-    } catch (error) {
-      problems.push(`Positions: ${bybitSentence(error)}`);
-    }
-    const closed: string[] = [];
-    for (const position of positions) {
-      try {
-        const result = await this.close({ ctx, symbol: position.symbol, side: position.side });
-        if (result.complete) closed.push(`${position.symbol} ${position.side}`);
-        else if (result.confirmed) problems.push(`${position.symbol} ${position.side}: only ${result.filledQty} of ${result.qty} was closed; the rest is still open.`);
-        else problems.push(`${position.symbol} ${position.side}: the close was sent but not confirmed. Check Positions.`);
-      } catch (error) {
-        problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);
-      }
-    }
-    // Bybit cancels in the background, so look again before saying the orders are gone.
+    // Bybit cancels in the background, and an order can still fill meanwhile.
+    // Wait until no order is left before reading positions, so a late fill is
+    // closed too.
     try {
       let left = await venue.openOrders();
-      if (left.length) {
-        await this.sleep(1_000);
+      for (const wait of [500, 1_500]) {
+        if (!left.length) break;
+        await this.sleep(wait);
         left = await venue.openOrders();
       }
       if (left.length) problems.push(`${left.length} open order${left.length === 1 ? " is" : "s are"} still on Bybit. Cancel them from Positions.`);
     } catch (error) {
       problems.push(`Could not check that the orders are gone. ${bybitSentence(error)}`);
+    }
+    const closed: string[] = [];
+    const tried = new Set<string>();
+    // Two passes: the second closes anything that appeared during the first.
+    for (let pass = 0; pass < 2; pass += 1) {
+      let positions: BybitPosition[] = [];
+      try {
+        positions = await venue.openPositions();
+      } catch (error) {
+        problems.push(`Positions: ${bybitSentence(error)}`);
+        break;
+      }
+      const fresh = positions.filter((position) => !tried.has(`${position.symbol}|${position.side}`));
+      if (!fresh.length) break;
+      for (const position of fresh) {
+        tried.add(`${position.symbol}|${position.side}`);
+        try {
+          const result = await this.close({ ctx, symbol: position.symbol, side: position.side });
+          if (result.complete) closed.push(`${position.symbol} ${position.side}`);
+          else if (result.confirmed) problems.push(`${position.symbol} ${position.side}: only ${result.filledQty} of ${result.qty} was closed; the rest is still open.`);
+          else problems.push(`${position.symbol} ${position.side}: the close was sent but not confirmed. Check Positions.`);
+        } catch (error) {
+          problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);
+        }
+      }
+    }
+    // Last look: anything still open is said plainly.
+    if (!problems.length) {
+      try {
+        const still = await venue.openPositions();
+        if (still.length) problems.push(`${still.length} position${still.length === 1 ? " is" : "s are"} still open on Bybit. Check Positions.`);
+      } catch (error) {
+        problems.push(`Could not check that every position is closed. ${bybitSentence(error)}`);
+      }
     }
     const entry: JournalEntry = { id: this.linkId("a"), at: this.now(), ctx: `${row.id}:futures`, accountId: row.id, kind: "close-all", symbol: "", ...this.fresh(), message: problems.join(" ") || `Closed ${closed.length}` };
     this.advance(entry, problems.length ? "refused" : "done");

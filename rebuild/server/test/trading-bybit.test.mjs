@@ -435,4 +435,14 @@ describe("review fixes", () => {
     assert.equal(result.pending, true);
     assert.equal(desk.journalFor(ctx).find((e) => e.kind === "open").outcome, "placed");
   });
+
+  test("close everything closes a position that a late fill opened", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "limit", price: 3000, sizeMode: "qty", size: 0.1, leverage: 3 })).token);
+    bybit.state.fillOnCancelAll = true;
+    const result = await desk.closeAll(ctx);
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.closed, ["ETHUSDT long"]);
+    assert.equal((await desk.snapshot(ctx, true)).positions.length, 0);
+  });
 });

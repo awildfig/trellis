@@ -53,6 +53,8 @@ function freshState() {
     cancelAllFails: false,
     /** When true, the next single cancel is answered but the order stays open. */
     slowCancel: false,
+    /** When true, cancel-all is answered, then the resting orders fill instead of cancelling. */
+    fillOnCancelAll: false,
     /** When true, the next market order trades half its size and Bybit cancels the rest. */
     partialNextMarket: false,
     unified: true,
@@ -270,6 +272,11 @@ export async function startFakeBybit(options = {}) {
     }
     if (path === "/v5/order/cancel-all") {
       if (state.cancelAllFails) return ok({ list: [], success: "0" });
+      if (state.fillOnCancelAll) {
+        state.fillOnCancelAll = false;
+        for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o);
+        return ok({ list: [], success: "1" });
+      }
       const list = state.orders.filter((o) => o.orderStatus === "New" && (!params.symbol || o.symbol === params.symbol));
       for (const o of list) o.orderStatus = "Cancelled";
       return ok({ list: list.map((o) => ({ orderId: o.orderId, orderLinkId: o.orderLinkId })) });
