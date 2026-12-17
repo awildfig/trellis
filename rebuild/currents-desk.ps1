@@ -32,7 +32,8 @@ foreach ($line in Get-Content $EnvFile) {
   $key, $value = $line -split '=', 2
   $cfg[$key.Trim()] = $value
 }
-$Url = "http://$($cfg.HOST):$($cfg.PORT)"
+$ProbeHost = if ($cfg.HOST -in @("0.0.0.0", "::", "[::]")) { "127.0.0.1" } else { $cfg.HOST }
+$Url = "http://$($ProbeHost):$($cfg.PORT)"
 $TaskName = "currents-desk"
 $Log = Join-Path $cfg.LOGS "desk.log"
 $ErrLog = Join-Path $cfg.LOGS "desk.err.log"
@@ -102,7 +103,7 @@ switch ($Command) {
   }
   "update" {
     $installer = Join-Path $PSScriptRoot "install.ps1"
-    $forward = @{ Download = $true; Prefix = $Prefix; Port = [int]$cfg.PORT; NoOpen = $true }
+    $forward = @{ Download = $true; Prefix = $Prefix; Port = [int]$cfg.PORT; BindHost = $cfg.HOST; NoOpen = $true }
     if ($cfg.SERVICE -eq "none") { $forward.NoTask = $true }
     $i = [array]::IndexOf([string[]]$Rest, "--version"); if ($i -ge 0) { $forward.Version = $Rest[$i + 1] }
     & $installer @forward
