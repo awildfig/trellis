@@ -12,6 +12,8 @@
  * refuse is stored here for now.
  */
 
+import { savedSettings, validate } from "../../domain/bot-builder.ts";
+import { botTradingReady } from "./bot-builder.ts";
 import type { Config } from "../../env.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import {
@@ -217,8 +219,39 @@ export function configPatch(
     return json(400, { error: sentence, ok: false });
   }
 
+  // Bots are created, started and deleted through the bot builder, which runs
+  // the safety checks. A settings save may only switch a bot off, or back on
+  // once trading with exchange-side protection is ready.
+  for (const [id, change] of Object.entries((patch.contexts ?? {}) as Record<string, any>)) {
+    if (change?.averagingBots !== undefined) {
+      return json(400, { ok: false, error: "Use the bot builder to change averaging bots." });
+    }
+    for (const [slotId, slot] of Object.entries((change?.botSlots ?? {}) as Record<string, any>)) {
+      if (slot && typeof slot === "object" && ("created" in slot || "state" in slot)) {
+        return json(400, { ok: false, error: "Use the bot builder to create a bot or change its state." });
+      }
+      const wasOn = settings.contexts?.[id]?.botSlots?.[slotId]?.enabled === true;
+      if (slot?.enabled === true && !wasOn && !botTradingReady) {
+        return json(409, { ok: false, error: "Bots can't be switched on yet: stops are not placed on the exchange." });
+      }
+    }
+  }
+
   const next = structuredClone(settings);
   merge(next, patch, []);
+
+  // A created liquidation scalper's settings go through the same checks as the
+  // bot builder, so a raw settings save cannot remove its stop.
+  for (const id of Object.keys(patch.contexts ?? {})) {
+    const context = next.contexts?.[id];
+    if (context?.botSlots?.bot1?.created !== true) continue;
+    const touched = ["entry", "strategy", "filters"].some((section) => patch.contexts[id]?.[section] !== undefined);
+    if (!touched) continue;
+    const problems = validate(savedSettings(context));
+    if (problems.length) {
+      return json(400, { ok: false, error: problems[0].message, problems });
+    }
+  }
 
   // Publish the draft to live readers only after the atomic file write succeeds.
   try {
