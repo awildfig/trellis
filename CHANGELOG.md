@@ -29,6 +29,7 @@ Everything a user would notice, newest first. Versions follow
 - Both keep running after a restart and check their orders against the exchange
   every few seconds. A grid needs its pair to itself; the Hedge bot can hedge a
   trade a bot opened.
+- Averaging bots no longer open a deal on a pair a grid is trading.
 
 ### Trading on Bybit
 - Accounts lists all seven exchanges with what connecting each one needs and
