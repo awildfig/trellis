@@ -80,6 +80,8 @@ export interface DealVenue {
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
   protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
+  /** Every open position on the account, for the check against the deal book. */
+  positions?(): Promise<{ symbol: string; side: "long" | "short"; size: number }[]>;
   /** The account's margin mode, or null when it cannot be read. */
   marginMode?(): Promise<"isolated" | "cross" | null>;
 }
@@ -105,6 +107,10 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Close was asked for while the entry was still in flight. */
+  closeWanted?: boolean;
+  /** Leverage set on the exchange when the deal opened; its orders are sized with it. */
+  leverage?: number;
   /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
   levelRetries?: Record<number, number>;
   /** Market close orders sent in this deal; each gets its own id. */
@@ -205,6 +211,8 @@ export interface AveragingBotRun {
    * deleted while this round was waiting on the exchange.
    */
   readonly stillOpens?: () => boolean;
+  /** True when another kind of bot (a grid, a hedge bot) owns this pair on this account. */
+  readonly pairTaken?: (symbol: string) => boolean;
 }
 
 /* ------------------------------------------------------------- the tick */
@@ -244,7 +252,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const away = (price: number, pct: number) => price * (long ? 1 + pct / 100 : 1 - pct / 100);
   const steps = ladder(s);
   const shares = marginShares(s);
-  const qtyFor = (share: number, price: number) => onStep((rec.cycleBalance * share / 100) * s.leverage / price, rules.qtyStep);
+  // An open deal keeps the leverage it started with; a new one uses the bot's current setting.
+  const qtyFor = (share: number, price: number, leverage = rec.leverage ?? s.leverage) => onStep((rec.cycleBalance * share / 100) * leverage / price, rules.qtyStep);
   const bigEnough = (qty: number, price: number) => qty >= rules.minQty && (!rules.minNotional || qty * price >= rules.minNotional);
 
   if (rec.state === "cooldown") {
@@ -258,13 +267,13 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
     const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)
       && other.symbol === sym && (other.account ?? "") === (bot.account ?? ""));
-    if (holder) return done(`Another bot has a trade open on ${sym}, so this one waits for it to finish.`);
+    if (holder || bot.pairTaken?.(sym)) return done(`Another bot is trading ${sym} on this account, so this one waits for it to finish.`);
     const pos = await venue.position(sym, rec.side);
     if (pos && pos.size > 0) return done(`A ${pos.side} position on ${sym} is already open and was not opened by this bot, so it waits.`);
     const balance = await venue.balance();
     const price = await venue.price(sym);
     rec.cycleBalance = balance.equity;
-    const qty = qtyFor(shares[0], price);
+    const qty = qtyFor(shares[0], price, s.leverage);
     if (!bigEnough(qty, price)) return done(`The first order would be ${qty} ${sym}, below what the exchange accepts. Raise the first order or the balance.`);
     if ((rec.cycleBalance * shares[0]) / 100 > balance.available) return done("Not enough free balance for the first order.");
     if (venue.marginMode) {
@@ -290,6 +299,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.protectFailures = 0;
     rec.closeAttempts = 0;
     rec.levelRetries = {};
+    rec.leverage = s.leverage;
+    rec.closeWanted = false;
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -323,6 +334,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.filled = 1;
     move("filled");
     actions.push(`entry filled at ${rec.firstPrice}`);
+    if (rec.closeWanted) {
+      rec.closeWanted = false;
+      move("close");
+      actions.push("closing, as asked while the entry was in flight");
+    }
     save();
   }
 
@@ -444,6 +460,14 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const balance = await venue.balance();
     let free = balance.available;
     if (s.trailingEntryPct > 0) {
+      // A trailing entry buys on the bounce, so no level rests on the book: any
+      // left from before the setting changed is cancelled, and the entry waits
+      // until they have left (they stay pending until then).
+      for (const order of mine) {
+        if (order.reduceOnly) continue;
+        await venue.cancel(sym, order.orderId).catch(() => {});
+        actions.push(`cancel ${order.clientId}`);
+      }
       const i = rec.filled;
       if (i < last && (!long || steps[i] < 100) && Object.keys(rec.pending).length === 0) {
         const level = toward(rec.firstPrice, steps[i]);
@@ -501,15 +525,24 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   return done(actions.length ? null : rec.note);
 }
 
-/** A deal that can be told to close now (not still entering, and not already closing). */
+/** A deal that can be told to close now (an entry still in flight closes once it fills). */
 export function dealCanClose(record: DealRecord | null): boolean {
-  return !!record && ["unprotected", "open", "trailing"].includes(record.state);
+  return !!record && ["entering", "unprotected", "open", "trailing"].includes(record.state);
 }
 
 /** Close the bot's open deal at the market: used by Stop and by a failed stop. */
 export async function closeDeal(botId: string, store: DealStore, now: number): Promise<boolean> {
   const rec = store.get(botId);
-  if (!rec || !dealCanClose(rec)) return false;
+  if (!rec) return false;
+  if (rec.state === "entering") {
+    // The entry's outcome is not known yet: remember the ask, and close the
+    // trade the moment the entry is seen to have filled.
+    rec.closeWanted = true;
+    rec.updatedAt = now;
+    store.put(rec);
+    return true;
+  }
+  if (!["unprotected", "open", "trailing"].includes(rec.state)) return false;
   rec.state = step(DEAL, rec.state, "close");
   rec.history = [...rec.history, { state: rec.state, at: now }];
   rec.updatedAt = now;

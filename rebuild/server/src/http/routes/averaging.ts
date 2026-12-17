@@ -20,6 +20,7 @@ import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from
 import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runtime/backfill.ts";
 import { type Check } from "./bot-builder.ts";
 import { runnerActive } from "../../runtime/bot-runner.ts";
+import { botsHalted } from "../../runtime/bot-safety.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -107,6 +108,9 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
       : { id: "start", ok: false, title: "Strategy ready",
           detail: strategy ? `"${strategy.name}" has no ${settings.side} rules, so this bot would never open a trade.` : "Choose a saved strategy, or build one in the Strategy builder.",
           fix: { label: "Open the Strategy builder", href: "#/strategies" } });
+  }
+  if (botsHalted(deps.settings)) {
+    list.push({ id: "halt", ok: false, title: "Bots are not stopped", detail: "All bots were stopped. Press Resume bots on My bots first." });
   }
   if (settings.stopPct > 0 && settings.stopType === "limit") {
     list.push({ id: "stop", ok: false, title: "Stop can be placed",

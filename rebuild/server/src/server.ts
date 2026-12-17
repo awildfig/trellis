@@ -7,6 +7,7 @@
  * client.
  */
 
+import { botsHalted, otherBotsOwn, scalperPairTaken } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { readFileSync } from "node:fs";
@@ -219,6 +220,8 @@ const stopBots = botsOff
       venueFor: (ctx) => trading.botVenue(ctx),
       store: dealStoreFor(config.dataFile),
       gate: startGate,
+      pairTaken: scalperPairTaken(config.dataFile),
+      ownedElsewhere: otherBotsOwn(config.dataFile),
       log: (line) => console.log(`[bots] ${line}`),
     });
 /**
@@ -231,11 +234,13 @@ const stopHedges = botsOff ? null : startHedgeRunner({
   configFor: (ctx) => hedgeConfigOf((deps.settings as any).contexts?.[ctx]?.hedge ?? (deps.settings as any).hedge),
   venueFor: (ctx) => trading.legVenue(ctx),
   store: hedgeStoreFor(config.dataFile),
+  halted: () => botsHalted(deps.settings),
   log: (line) => console.log(`[hedge] ${line}`),
 });
 const stopGrids = botsOff ? null : startGridRunner({
   venueFor: (ctx) => trading.legVenue(ctx),
   store: gridStoreFor(config.dataFile),
+  halted: () => botsHalted(deps.settings),
   log: (line) => console.log(`[grids] ${line}`),
 });
 
