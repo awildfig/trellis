@@ -136,6 +136,19 @@ export function fileDealStore(dataFile: string): DealStore {
   };
 }
 
+const stores = new Map<string, DealStore>();
+/** The one deal store for a data file in this process, shared by the runner and the routes. */
+export function dealStoreFor(dataFile: string): DealStore {
+  let store = stores.get(dataFile);
+  if (!store) { store = fileDealStore(dataFile); stores.set(dataFile, store); }
+  return store;
+}
+
+/** A deal the bot still has on the exchange. */
+export function dealIsOpen(record: DealRecord | null): boolean {
+  return !!record && !["flat", "cooldown", "closed"].includes(record.state);
+}
+
 export function memoryDealStore(): DealStore {
   const deals: Record<string, DealRecord> = {};
   return {

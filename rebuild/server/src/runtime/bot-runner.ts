@@ -12,7 +12,10 @@
 
 import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
 import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
-import { tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
+import { dealIsOpen, tickAveraging, type AveragingBotRun, type DealStore, type DealVenue, type TickReport } from "./deal-manager.ts";
+
+/** True while a runner is going in this process: averaging bots can trade. */
+export let runnerActive = false;
 
 export interface RunnerOptions {
   /** Read live on every round, so switching a bot off takes effect at once. */
@@ -29,8 +32,7 @@ export function averagingRuns(settings: Record<string, any>, store: DealStore): 
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
-      const deal = store.get(id);
-      const dealOpen = !!deal && !["flat", "cooldown"].includes(deal.state);
+      const dealOpen = dealIsOpen(store.get(id));
       if (!opensTrades(state) && !dealOpen) continue;
       const list = out.get(ctx) ?? [];
       list.push({ id, settings: applyAveragingDraft(AVERAGING_DEFAULT, bot.settings ?? {}), opensTrades: opensTrades(state) });
@@ -68,6 +70,7 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
 /** Start the runner. Rounds never overlap. Returns a stop function. */
 export function startBotRunner(options: RunnerOptions & { intervalMs?: number }): () => void {
   let stopped = false;
+  runnerActive = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const round = async () => {
     if (stopped) return;
@@ -78,5 +81,5 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
     }
   };
   timer = setTimeout(round, 0);
-  return () => { stopped = true; if (timer) clearTimeout(timer); };
+  return () => { stopped = true; runnerActive = false; if (timer) clearTimeout(timer); };
 }

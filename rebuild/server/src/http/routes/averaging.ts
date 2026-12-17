@@ -12,14 +12,16 @@ import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { openDeals } from "../../state/deals.ts";
-import { isBotLoopActive } from "../../state/document.ts";
 import {
   AVERAGING_DEFAULT, AVERAGING_FIELDS, AVERAGING_GROUPS, STARTERS, applyAveragingDraft, starterSettings,
   summariseAveraging, validateAveraging, type AveragingSettings,
 } from "../../domain/averaging-bot.ts";
 import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
 import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runtime/backfill.ts";
-import { botTradingReady, type Check } from "./bot-builder.ts";
+import { type Check } from "./bot-builder.ts";
+import { runnerActive } from "../../runtime/bot-runner.ts";
+import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
+import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
 type Body = Record<string, any>;
@@ -90,13 +92,10 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
     ? { id: "market", ok: true, title: "Right market", detail: settings.category === "inverse" ? "Coin-margined contract." : "USDT perpetual." }
     : { id: "market", ok: false, title: "Right market",
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
-  list.push(botTradingReady
-    ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "Averaging orders and the target rest on the exchange and are re-placed after every fill." }
+  list.push(runnerActive
+    ? { id: "orders", ok: true, title: "Orders are managed on the exchange", detail: "The stop and target sit on the position on the exchange, and the next averaging orders rest there, re-placed after every fill." }
     : { id: "orders", ok: false, title: "Orders are managed on the exchange",
-        detail: "Not finished yet. You can create and test this bot now; switching on opens once the desk manages its averaging orders and target on the exchange." });
-  list.push(isBotLoopActive()
-    ? { id: "loop", ok: true, title: "The desk is running bots", detail: "The bot loop is running." }
-    : { id: "loop", ok: false, title: "The desk is running bots", detail: "The bot loop is not running on this desk." });
+        detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start the desk normally (bots are only off when CURRENTS_BOTS=0)." });
   return list;
 }
 
@@ -108,6 +107,18 @@ function view(deps: Deps, ctx: string, id: string, bot: Body) {
     state, stateWords: BOT.words[state], actions: allowed(BOT, state), enabled: state === "running",
     settings, summary: summariseAveraging(settings), problems: validateAveraging(settings),
     checks: averagingChecks(deps, ctx, settings),
+    deal: dealView(deps, id),
+  };
+}
+
+/** Where the bot's current deal is, in words, from the deal store. */
+function dealView(deps: Deps, id: string) {
+  const record = dealStoreFor(deps.config.dataFile).get(id);
+  if (!record) return null;
+  return {
+    state: record.state, words: DEAL.words[record.state], open: dealIsOpen(record),
+    number: record.seq, ordersFilled: record.filled, trades: record.doneTrades,
+    note: record.note, since: record.history.at(-1)?.at ?? record.updatedAt,
   };
 }
 
@@ -255,6 +266,9 @@ function remove(rc: RequestContext, deps: Deps): Response {
     step(BOT, state, "delete");
   } catch {
     return json(409, { ok: false, error: state === "running" ? "Switch the bot off before deleting it." : `This bot is ${BOT.words[state]}, so it cannot be deleted right now.` });
+  }
+  if (dealIsOpen(dealStoreFor(deps.config.dataFile).get(id))) {
+    return json(409, { ok: false, error: "This bot still has a trade open on the exchange. Wait for it to close, then delete it." });
   }
   const open = openDeals(deps.config.dataFile, ctx).filter((row) => row.botId === id);
   if (open.length) return json(409, { ok: false, error: `This bot still has ${open.length} open ${open.length === 1 ? "trade" : "trades"}. Close ${open.length === 1 ? "it" : "them"} first, then delete it.` });

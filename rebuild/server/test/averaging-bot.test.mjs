@@ -15,8 +15,8 @@ import { test } from "node:test";
 import { STARTERS, backtest, ladder, marginShares, summariseAveraging, validateAveraging } from "../src/domain/averaging-bot.ts";
 import { backfill, bybitCandles } from "../src/runtime/backfill.ts";
 import { routes } from "../src/http/routes/averaging.ts";
-import { setBotTradingReady } from "../src/http/routes/bot-builder.ts";
-import { setBotLoopActive } from "../src/state/document.ts";
+import { startBotRunner } from "../src/runtime/bot-runner.ts";
+import { memoryDealStore } from "../src/runtime/deal-manager.ts";
 import { seedSettings } from "../src/state/store.ts";
 
 const CTX = "env:futures";
@@ -310,12 +310,12 @@ test("averaging bots are created from a starter switched off, and follow the bot
   assert.equal(edited.body.settings.tpPct, 1.5);
   assert.equal(edited.body.settings.orders, 18);
 
-  setBotTradingReady(false);
-  setBotLoopActive(true);
-  t.after(() => { setBotTradingReady(false); setBotLoopActive(false); });
+  // Without the bot runner nothing would look after its orders, so it stays off.
   const blocked = await call("POST", "/api/bots/averaging/update", { ctx: CTX, id, enabled: true });
   assert.equal(blocked.status, 409);
-  setBotTradingReady(true);
+  assert.equal(blocked.body.checks.find((c) => c.id === "orders").ok, false);
+  const stop = startBotRunner({ settings: () => deps.settings, venueFor: () => null, store: memoryDealStore(), intervalMs: 3_600_000 });
+  t.after(stop);
   const on = await call("POST", "/api/bots/averaging/update", { ctx: CTX, id, enabled: true });
   assert.equal(on.body.state, "running");
   assert.equal((await call("POST", "/api/bots/averaging/delete", { ctx: CTX, id })).status, 409);
