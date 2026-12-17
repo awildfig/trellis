@@ -252,7 +252,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const away = (price: number, pct: number) => price * (long ? 1 + pct / 100 : 1 - pct / 100);
   const steps = ladder(s);
   const shares = marginShares(s);
-  const qtyFor = (share: number, price: number) => onStep((rec.cycleBalance * share / 100) * (rec.leverage ?? s.leverage) / price, rules.qtyStep);
+  // An open deal keeps the leverage it started with; a new one uses the bot's current setting.
+  const qtyFor = (share: number, price: number, leverage = rec.leverage ?? s.leverage) => onStep((rec.cycleBalance * share / 100) * leverage / price, rules.qtyStep);
   const bigEnough = (qty: number, price: number) => qty >= rules.minQty && (!rules.minNotional || qty * price >= rules.minNotional);
 
   if (rec.state === "cooldown") {
@@ -272,7 +273,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const balance = await venue.balance();
     const price = await venue.price(sym);
     rec.cycleBalance = balance.equity;
-    const qty = qtyFor(shares[0], price);
+    const qty = qtyFor(shares[0], price, s.leverage);
     if (!bigEnough(qty, price)) return done(`The first order would be ${qty} ${sym}, below what the exchange accepts. Raise the first order or the balance.`);
     if ((rec.cycleBalance * shares[0]) / 100 > balance.available) return done("Not enough free balance for the first order.");
     if (venue.marginMode) {

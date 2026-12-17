@@ -617,6 +617,20 @@ test("averaging orders keep the leverage the trade opened with", async () => {
   assert.equal(ex.leverage, 2);
 });
 
+test("a new trade after a leverage change is sized with the new leverage", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0); // 2x: 2 SOL
+  ex.setMark(101.5); // target at 101 fires
+  await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(store.get("avg-1").state, "cooldown");
+  const r = await tickAveraging(bot({ leverage: 4 }), ex, store, 70_000);
+  assert.equal(r.state, "open", JSON.stringify(r));
+  assert.equal(ex.leverage, 4);
+  const size = ex.pos.size;
+  assert.ok(size > 3.9 && size < 4.1, String(size)); // 10% of ~1002 at 4x at 101.5
+});
+
 test("a close asked for while the entry is in flight closes the trade once it fills", async () => {
   const ex = new FakeExchange();
   const store = memoryDealStore();
