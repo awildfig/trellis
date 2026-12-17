@@ -419,8 +419,8 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 /* Live cues: a tint behind a changed value fades by opacity alone; the digits change in one frame. */
 .tint{position:relative;isolation:isolate}
 .tint::before{content:"";position:absolute;inset:0 -2px;z-index:-1;opacity:0;pointer-events:none;background:var(--sky-pale);animation:tint var(--m-event) ease}
-.tint.up::before{background:var(--gain-1)}
-.tint.down::before{background:var(--loss-1)}
+.tint.cue-up::before{background:var(--gain-1)}
+.tint.cue-down::before{background:var(--loss-1)}
 @keyframes tint{0%,30%{opacity:1}100%{opacity:0}}
 /* After a read of the same screen (Reload, Read again, an action), a row that was not
    there before (a table row or a trade in a feed) eases down 6px with a sky tint, and rows that moved glide from where
@@ -1501,11 +1501,11 @@ function changeCues(view, before) {
     if (was === undefined || was === node.textContent) return;
     const a = numberIn(was);
     const b = numberIn(node.textContent);
-    node.classList.remove("tint", "up", "down");
+    node.classList.remove("tint", "cue-up", "cue-down");
     void node.offsetWidth;
     node.classList.add("tint");
-    if (a !== null && b !== null && a !== b) node.classList.add(b > a ? "up" : "down");
-    node.addEventListener("animationend", () => node.classList.remove("tint", "up", "down"), { once: true });
+    if (a !== null && b !== null && a !== b) node.classList.add(b > a ? "cue-up" : "cue-down");
+    node.addEventListener("animationend", () => node.classList.remove("tint", "cue-up", "cue-down"), { once: true });
   });
   tableRows(view).forEach((rows, index) => {
     const at = before.tables[index];
