@@ -67,6 +67,20 @@ test("a bot trade opening, closing and getting its result each make one event", 
   store.put({ ...open, pending: {}, history: [] });
   assert.deepEqual(seen, ["opened"]);
   assert.equal(store.get("avg-1").state, "open");
+
+  // The real store hands back the live record, which a tick changes in place.
+  const live = {};
+  const told = [];
+  const fileLike = watchedDealStore({ get: (id) => live[id] ?? null, put: (r) => { live[r.botId] = r; }, all: () => Object.values(live) }, (event) => told.push(event.kind));
+  fileLike.put({ ...entering, pending: {}, history: [] });
+  const record = fileLike.get("avg-1");
+  Object.assign(record, { state: "open", filled: 1, firstPrice: 150 });
+  fileLike.put(record);
+  assert.deepEqual(told, ["opened"]);
+  record.trades = [{ seq: record.seq, symbol: "SOLUSDT", side: "long", openedAt: 1, closedAt: 2, orders: 1, entry: 150, pnl: null }];
+  record.state = "cooldown";
+  fileLike.put(record);
+  assert.deepEqual(told, ["opened", "closed"]);
 });
 
 test("activity is kept newest first and survives a restart; notes are saved to a file", async (t) => {

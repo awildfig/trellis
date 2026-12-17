@@ -51,15 +51,28 @@ export function dealEvents(before: DealRecord | null, after: DealRecord): DealEv
   return events;
 }
 
-/** A deal store that reports what each save changed. The listener must not throw. */
+/**
+ * A deal store that reports what each save changed. The listener must not throw.
+ *
+ * The file store hands back the live record, which a tick then changes in
+ * place, so the watcher keeps its own copy of each record as it was last read
+ * or saved and compares against that.
+ */
 export function watchedDealStore(store: DealStore, onEvent: (event: DealEvent) => void): DealStore {
+  const seen = new Map<string, DealRecord | null>();
+  const remember = (botId: string, record: DealRecord | null) => { seen.set(botId, record ? structuredClone(record) : null); };
   return {
-    get: (botId) => store.get(botId),
+    get(botId) {
+      const record = store.get(botId);
+      if (!seen.has(botId)) remember(botId, record);
+      return record;
+    },
     all: () => store.all(),
     put(record) {
       let events: DealEvent[] = [];
-      try { events = dealEvents(store.get(record.botId), record); } catch { events = []; }
+      try { events = dealEvents(seen.has(record.botId) ? seen.get(record.botId)! : store.get(record.botId), record); } catch { events = []; }
       store.put(record);
+      remember(record.botId, record);
       for (const event of events) { try { onEvent(event); } catch { /* an alert never stops a bot */ } }
     },
   };
