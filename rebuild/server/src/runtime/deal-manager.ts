@@ -105,6 +105,8 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
+  levelRetries?: Record<number, number>;
   /** Market close orders sent in this deal; each gets its own id. */
   closeAttempts?: number;
   nextAllowed: number;
@@ -227,6 +229,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   // effect from the next deal.
   if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; rec.account = bot.account; }
   const sym = rec.symbol;
+  const levelId = (i: number) => {
+    const retry = rec.levelRetries?.[i] ?? 0;
+    return orderId(bot.id, rec.seq, retry ? `a${i}r${retry}` : `a${i}`);
+  };
+  const retired = (index: number) => { rec.levelRetries = { ...rec.levelRetries, [index]: (rec.levelRetries?.[index] ?? 0) + 1 }; };
   const long = rec.side === "long";
   const buy = long ? "buy" : "sell";
   const sell = long ? "sell" : "buy";
@@ -281,6 +288,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.entryExtreme = null;
     rec.protectFailures = 0;
     rec.closeAttempts = 0;
+    rec.levelRetries = {};
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -329,6 +337,9 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       if (mine.length) {
         const left = (await venue.openOrders(sym)).filter((o) => o.clientId.startsWith(orderId(bot.id, rec.seq, "")));
         if (left.length) return done(`The trade closed; ${left.length} of its orders could not be cancelled yet, trying again.`);
+        // One of them may have filled just before it was cancelled: then the trade goes on.
+        const again = await venue.position(sym, rec.side);
+        if (again && again.size > 0) return done("An averaging order filled as the trade closed, so the bot keeps looking after it.");
       }
       move(rec.state === "closing" ? "done" : "closedOnExchange");
       rec.doneTrades += 1;
@@ -368,7 +379,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       if (found && (found.status === "filled" || (found.status === "gone" && found.filledQty > 0))) {
         rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id];
       }
-      else if (!found || found.status === "gone") delete rec.pending[id];
+      else if (!found || found.status === "gone") { delete rec.pending[id]; if (found) retired(info.index); }
     }
     if (averaged) {
       actions.push(`averaged, ${rec.filled} orders filled`);
@@ -431,7 +442,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
             const qty = qtyFor(shares[i], mark);
             const margin = (rec.cycleBalance * shares[i]) / 100;
             if (bigEnough(qty, mark) && margin <= free) {
-              const id = orderId(bot.id, rec.seq, `a${i}`);
+              const id = levelId(i);
               rec.pending[id] = { index: i, price: null, qty };
               save();
               await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: id });
@@ -448,13 +459,20 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         const price = onStep(toward(rec.firstPrice, steps[i]), rules.priceStep, "nearest");
         const qty = qtyFor(shares[i], price);
         if (!bigEnough(qty, price)) continue;
-        wanted.set(orderId(bot.id, rec.seq, `a${i}`), { index: i, price, qty });
+        wanted.set(levelId(i), { index: i, price, qty });
       }
       // Cancel this deal's resting averaging orders that are no longer wanted.
       for (const order of mine) {
         if (order.reduceOnly || wanted.has(order.clientId)) continue;
-        await venue.cancel(sym, order.orderId).catch(() => {});
+        try { await venue.cancel(sym, order.orderId); } catch { continue; } // still resting: next round tries again
+        const info = rec.pending[order.clientId];
         delete rec.pending[order.clientId];
+        if (info) {
+          // Cancelled: if any of it filled the level is taken, otherwise it may come back under a new id.
+          const found = await venue.lookup(sym, order.clientId);
+          if (found && found.filledQty > 0) { rec.filled = Math.max(rec.filled, info.index + 1); if (rec.state === "open") move("averaged"); }
+          else retired(info.index);
+        }
         actions.push(`cancel ${order.clientId}`);
       }
       for (const [id, want] of wanted) {

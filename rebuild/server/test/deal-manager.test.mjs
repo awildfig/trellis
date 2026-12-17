@@ -427,3 +427,36 @@ test("a bot paused or deleted while a round waits on the exchange sends no entry
   assert.equal(ex.sent.length, 0);
   assert.equal(store.get("avg-1")?.seq ?? 0, 0);
 });
+
+test("an averaging order that fills while the trade's leftovers are cancelled keeps the trade going", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  ex.setMark(120); // target fires
+  const cancel = ex.cancel.bind(ex);
+  ex.cancel = async (sym, id) => { // the averaging order fills just before the cancel lands
+    for (const o of ex.orders.values()) if (o.orderId === id && o.status === "resting") ex.fill(o, o.price);
+    return cancel(sym, id);
+  };
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.notEqual(r.state, "cooldown");
+  assert.ok(ex.pos && ex.pos.size > 0);
+  ex.cancel = cancel;
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "open");
+  assert.ok(ex.pos.stopLoss !== null && ex.pos.takeProfit !== null);
+});
+
+test("an averaging order cancelled unfilled comes back under a new id", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const [first] = await ex.openOrders();
+  ex.orders.get(first.clientId).status = "gone"; // cancelled on the exchange, nothing filled
+  await tickAveraging(bot(), ex, store, 1000);
+  const [again] = await ex.openOrders();
+  assert.ok(again, "the level is placed again");
+  assert.equal(again.price, first.price);
+  assert.notEqual(again.clientId, first.clientId);
+  assert.ok(again.clientId.length <= 36);
+});
