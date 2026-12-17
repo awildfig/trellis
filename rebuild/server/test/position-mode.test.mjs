@@ -91,7 +91,7 @@ test("Binance position mode through a booted server and signed loopback venue", 
   `], {
     cwd: serverDir,
     env: {
-      HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile,
+      HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_OFFLINE: "1",
       TRELLIS_ACCOUNTS: accountFile, TRELLIS_SECRET: STORE_SECRET,
       ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, host])),
       TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0",

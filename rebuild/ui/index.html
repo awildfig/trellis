@@ -2042,7 +2042,7 @@ screen({
         ["Account", accountsMissing ? "No exchange account yet" : context.accountLabel === "env keys" ? "Keys from the server settings file" : context.accountLabel || "No exchange account yet"],
         ["Exchange", context.venue || "None connected"],
         ["Equity", context.equity === null || context.equity === undefined ? nil() : fmt.usdt(context.equity)],
-        ["Price feed", context.feedHealth ? fmt.title(context.feedHealth) : null],
+        ["Liquidation feed", ({ live: "Live", connecting: "Connecting", stale: "Reconnecting", off: "Switched off" })[context.feedHealth] || (context.feedHealth ? fmt.title(context.feedHealth) : null)],
         ["Liquidations seen", fmt.int(context.liqPrints)],
         ["Bots", `${fmt.int(context.botsRunning)} running of ${fmt.int(context.bots)}`],
         ["Deals", fmt.int(context.deals)],
@@ -2676,29 +2676,23 @@ screen({
       { id: "averaging", label: "Averaging bot", note: "Always trading: opens straight away, adds as the price moves against it, takes profit, starts again." },
       { id: "rules", label: "Strategy bot", note: "An averaging bot that waits for your Strategy builder rules before each trade. Build and test the rules first under Strategy builder." },
       { id: "alert", label: "TradingView signal bot", note: "An averaging bot that opens a trade when your TradingView alert arrives, and can close on one too." },
-      { id: "liq-scalper", label: "Liquidation scalper", note: "Waits for a burst of forced closes, trades the bounce, takes a small profit. Every trade has a stop." },
+      { id: "liq-scalper", label: "Liquidation scalper", note: "An averaging bot that waits for a burst of forced closes on its pair, trades the bounce and takes a small profit. It starts with a 5% stop. Make one per pair you want to watch." },
     ];
     const kindNote = h("p.hint");
     function drawBuilder(kind, start) {
       for (const b of kindBar.children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
       kindNote.textContent = kinds.find((k) => k.id === kind).note;
-      if (kind === "liq-scalper") {
-        const doc = scalper.ok && scalper.data ? scalper.data : null;
-        if (!doc) { holder.replaceChildren(refusal(scalper, "Bot builder")); return; }
-        if (doc.bot && doc.bot.created) {
-          holder.replaceChildren(card({ title: doc.bot.name },
-            empty("This market already has its liquidation scalper.", "Each market has one. Open it to change its settings."),
-            h("div.actions", null, h("a.btn.sm", { href: `#/bots/${doc.bot.id}`, text: `Open ${doc.bot.name}` }))));
-          return;
-        }
-        holder.replaceChildren(botBuilder({ ctx: g.ctx, doc, mode: "create", kind,
-          onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
-      } else {
+      {
         const first = (avg.fields.find((f) => f.path === "strategyId") || { options: [] }).options.find((o) => o.value);
         // Signal-led bots start from the desk's new-bot defaults: a 5% stop and 3x.
         const safe = { ...avg.defaults, stopPct: 5, stopType: "market", leverage: 3, ...(start || {}) };
         const preset = kind === "rules" ? { ...safe, startWhen: "rules", strategyId: (start && start.strategyId) || (first ? first.value : "") }
-          : kind === "alert" ? { ...safe, startWhen: "alert" } : start;
+          : kind === "alert" ? { ...safe, startWhen: "alert" }
+          // A scalper: small quick trades after a flush, two averaging orders, a short rest between trades.
+          : kind === "liq-scalper" ? { ...avg.defaults, symbol: "BTCUSDT", side: "long", leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2,
+              priceStepPct: 0.8, priceStepScale: 1.5, trailingEntryPct: 0, tpPct: 0.5, trailingTpPct: 0, stopPct: 5, stopType: "market", cooldownSec: 60,
+              startWhen: "liquidation", liqMinUsd: 100000, liqWindowSec: 30, ...(start || {}) }
+          : start;
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       }
@@ -2921,6 +2915,18 @@ async function startCard(ctx, me) {
         rows,
       }) : null,
       h("div.actions", null, start.strategy ? h("a.btn.quiet.sm", { href: `#/strategies/${encodeURIComponent(start.strategy.id)}`, text: "Edit the strategy" }) : null));
+  }
+  if (start.mode === "liquidation") {
+    const r = start.liquidation;
+    const need = Number(me.settings.liqMinUsd) || 0;
+    return card({ title: "When it opens a trade", sub: `After at least ${fmt.int(need)} USD of ${me.settings.side} positions on ${me.settings.symbol} are forcibly closed within ${me.settings.liqWindowSec} seconds, counted across Bybit, Binance and OKX. One burst opens one trade.` },
+      W.strip([
+        { k: "Forced closes now", v: !r ? "Not checked yet" : `${fmt.int(r.seenUsd)} USD`, d: r ? `of ${fmt.int(r.needUsd)} needed, last ${r.windowSec} s` : "", tone: r && r.met ? "up" : "", lead: true },
+        { k: "Liquidation feed", v: !r ? "Not checked yet" : r.error ? "Not live" : "Live", tone: r && r.error ? "warn" : "" },
+        { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "every few seconds while it is on and free" : "switch it on to check" },
+      ]),
+      r && r.error ? h("p.hint", { text: r.error }) : null,
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/liquidity", text: "Watch forced closes on the Screener" })));
   }
   const alertLog = log();
   const res = await api(`/api/bots/averaging/alerts?ctx=${encodeURIComponent(ctx)}&id=${encodeURIComponent(me.id)}`);
@@ -3997,6 +4003,18 @@ screen({
     const src = sources.ok && sources.data ? sources.data : null;
 
     const selected = src && Array.isArray(src.selected) ? src.selected : [];
+    // The desk sends single liquidations; the table adds them up per pair.
+    const prints = s && Array.isArray(s.rows) ? s.rows : [];
+    const pairs = new Map();
+    for (const row of prints) {
+      const pair = row.symbol || row.pair;
+      if (!pair) continue;
+      const sum = pairs.get(pair) || { pair, count: 0, longUsd: 0, shortUsd: 0 };
+      sum.count += 1;
+      if (row.side === "long") sum.longUsd += Number(row.sizeUsd) || 0; else sum.shortUsd += Number(row.sizeUsd) || 0;
+      pairs.set(pair, sum);
+    }
+    const byPair = [...pairs.values()].sort((a, b) => (b.longUsd + b.shortUsd) - (a.longUsd + a.shortUsd));
 
     root.replaceChildren(
       h("div.hero", null,
@@ -4008,7 +4026,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Liquidations, 5 min" }), h("div.v", null, s ? fmt.int(s.agg5m && s.agg5m.count) : nil())),
         h("div.tile", null, h("div.k", { text: "Longs liquidated" }), h("div.v", null, s ? fmt.big(s.agg5m && s.agg5m.longUsd) : nil()), h("div.d", { text: "Last five minutes" })),
         h("div.tile", null, h("div.k", { text: "Shorts liquidated" }), h("div.v", null, s ? fmt.big(s.agg5m && s.agg5m.shortUsd) : nil()), h("div.d", { text: "Last five minutes" })),
-        h("div.tile", null, h("div.k", { text: "Biggest" }), h("div.v", null, s && s.agg5m && s.agg5m.biggest ? `${s.agg5m.biggest.pair || s.agg5m.biggest.symbol || ""} ${fmt.big(s.agg5m.biggest.usd ?? s.agg5m.biggest.value)}`.trim() : nil("None in the last five minutes."))),
+        h("div.tile", null, h("div.k", { text: "Biggest" }), h("div.v", null, s && s.agg5m && s.agg5m.biggest ? `${s.agg5m.biggest.pair || s.agg5m.biggest.symbol || ""} ${fmt.big(s.agg5m.biggest.sizeUsd ?? s.agg5m.biggest.usd ?? s.agg5m.biggest.value)}`.trim() : nil("None in the last five minutes."))),
       ),
       h("div.cols.split-wide", null,
         card({ title: "Where liquidations come from", sub: "The feeds the screener listens to on this market." },
@@ -4030,8 +4048,20 @@ screen({
               { k: "longUsd", label: "Longs liquidated", num: true, get: (row) => (row.longUsd === undefined ? null : fmt.big(row.longUsd)) },
               { k: "shortUsd", label: "Shorts liquidated", num: true, get: (row) => (row.shortUsd === undefined ? null : fmt.big(row.shortUsd)) },
             ],
-            rows: s.rows || [],
+            rows: byPair,
             empty: { title: "Quiet so far.", sub: "No liquidations since the desk started. Pairs show here the moment one happens." },
+          }),
+          !s || !prints.length ? null : h("div.sectionhead", null, h("h3", { text: "Latest liquidations" }), h("span.k", { text: "Newest first. Times are UTC." })),
+          !s || !prints.length ? null : table({
+            cols: [
+              { k: "ts", label: "At", get: (row) => fmt.short(row.ts) },
+              { k: "symbol", label: "Pair" },
+              { k: "side", label: "Closed", get: (row) => badge(row.side === "long" ? "Longs" : "Shorts", row.side === "long" ? "bad" : "good") },
+              { k: "sizeUsd", label: "Size", num: true, get: (row) => fmt.big(row.sizeUsd) },
+              { k: "price", label: "Price", num: true, get: (row) => fmt.num(row.price) },
+              { k: "src", label: "Feed", get: (row) => feedName(row.src) },
+            ],
+            rows: prints.slice(0, 25),
           }),
         ),
       ),
@@ -4896,11 +4926,8 @@ screen({
     const notifyLog = log();
     const bundleLog = log();
 
-    const form = configForm({
-      entry: settings.entry || {},
-      strategy: settings.strategy || {},
-      filters: settings.filters || {},
-    }, { skip: ["liqSources"] });
+    // Each bot keeps its own trading settings on its own page; what is shared is the pair list.
+    const form = configForm({ filters: settings.filters || {} }, { skip: ["liqSources"] });
 
     const saveDefaults = async () => {
       const built = form.patch();
@@ -4961,11 +4988,11 @@ screen({
           ),
         ),
       ),
-      card({ title: "Liquidation scalper defaults", focal: true, sub: "Entry, exit and pair-filter values a new liquidation scalper starts from. Each bot keeps its own copy, so saving here does not change a bot you already have. Averaging bots, grids and the hedge bot have their own settings on their own screens." },
+      card({ title: "Pairs Trellis watches", focal: true, sub: "The Screener listens for liquidations on these pairs. Trellis builds the list from the filters below and refreshes it by itself. Bots are not limited to it: every bot trades the pair set on its own page." },
         form.node,
         h("div.actions", null,
-          button("Save defaults", saveDefaults, { kind: "primary" }),
-          h("a.btn.quiet", { href: "#/bots", text: "Edit a bot instead" }),
+          button("Save", saveDefaults, { kind: "primary" }),
+          h("a.btn.quiet", { href: "#/liquidity", text: "Open the Screener" }),
         ),
         saveLog.node,
       ),

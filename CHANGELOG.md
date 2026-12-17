@@ -5,6 +5,24 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Screener live, and a liquidation scalper that finishes its trades
+
+- **The Screener works out of the box.** The liquidation feed and the pair list
+  now start with Trellis; nothing has to be switched on. The Screener adds up
+  liquidations per pair and lists the latest ones. `TRELLIS_OFFLINE=1` keeps
+  an install from reaching out.
+- **Liquidation scalper.** A bot can now open its trade "after a burst of forced
+  closes": you set how many dollars must be liquidated on its pair, and within
+  how many seconds. A long bot counts longs being closed, a short bot shorts,
+  across Bybit, Binance and OKX. After that it is the same engine as every
+  averaging bot, so each trade gets its stop and target on the exchange, can be
+  closed from Deals, and shows its result. One burst opens one trade. Its page
+  shows the forced closes it is counting, live.
+- The pair list picks up an account connected after start-up, and follows a
+  practice exchange when the desk is pointed at one.
+- Settings shows the pair filters only; each bot's trading settings live on the
+  bot's own page.
+
 ### Settings, Diagnostics and Help do what they say
 
 - **Discord alerts work.** Paste a Discord webhook address in Settings, press

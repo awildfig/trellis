@@ -135,7 +135,7 @@ export class PublicLiqStream {
     return this.events.get(source) ?? { events: 0, lastAt: null };
   }
 
-  /** `wsHealth()` (`:10698791`): off, connecting, stale or live. */
+  /** The feed's health: off, connecting, stale or live. */
   health(): FeedHealth {
     if (this.phase === "off") return "off";
     if (this.clock() - this.lastMessageAt > this.staleMs && this.phase === "open") return "stale";

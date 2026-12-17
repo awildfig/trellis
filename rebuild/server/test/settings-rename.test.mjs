@@ -83,7 +83,7 @@ function fixture(t) {
 async function boot(t, { root, file }, platform = "win32") {
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: file, TRELLIS_ACCOUNTS: join(root, "no-accounts"),
+    env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: file, TRELLIS_OFFLINE: "1", TRELLIS_ACCOUNTS: join(root, "no-accounts"),
       TRELLIS_ENGINE_BIN: join(root, "no-engine"), TRELLIS_ENGINE_MAX_RESTARTS: "0", TRELLIS_TEST_PLATFORM: platform },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });

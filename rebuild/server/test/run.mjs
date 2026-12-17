@@ -41,6 +41,8 @@ for (const file of files) {
   }
   const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", join(here, file)], {
     cwd: serverDir,
+    // Tests never reach out to an exchange: the live market-data workers stay off.
+    env: { ...process.env, TRELLIS_OFFLINE: process.env.TRELLIS_OFFLINE ?? "1" },
     encoding: "utf8",
     timeout: 180_000,
   });
