@@ -2184,7 +2184,10 @@ screen({
       const open = safe ? safe.openTrades.length : 0;
       const close = open > 0 && confirm(`Stop all bots now. Also close the ${open} open bot ${open === 1 ? "trade" : "trades"} at the market price?\n\nOK closes them. Cancel stops the bots but leaves the open ${open === 1 ? "trade" : "trades"} with ${open === 1 ? "its" : "their"} stop and target on the exchange.`);
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close } });
-      safetyLog.show(res, "Stop all bots", close ? "no bot opens a new trade, and every open bot trade is being closed." : "no bot opens a new trade. Open trades keep their stop and target.");
+      const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
+      safetyLog.show(res, "Stop all bots", close
+        ? (left ? `no bot opens a new trade. ${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "no bot opens a new trade, and every open bot trade is being closed.")
+        : "no bot opens a new trade. Open trades keep their stop and target.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
     const resume = button("Resume bots", async () => {

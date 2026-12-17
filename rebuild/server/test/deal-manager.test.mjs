@@ -632,3 +632,24 @@ test("a pair another kind of bot owns is left to it", async () => {
   assert.match(r.note, /Another bot/);
   assert.equal(ex.sent.length, 0);
 });
+
+test("Stop all bots names scalper trades it cannot close, and the account check counts them as a bot's", async (t) => {
+  const { scalperPairTaken } = await import("../src/runtime/bot-safety.ts");
+  const { writeFileSync, mkdirSync } = await import("node:fs");
+  const { dirname } = await import("node:path");
+  const { dealBookPath } = await import("../src/state/deals.ts");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-scalper-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataFile = join(root, "trellis.json");
+  const book = dealBookPath(dataFile, "env:futures", "bot1");
+  mkdirSync(dirname(book), { recursive: true });
+  writeFileSync(book, JSON.stringify({ open: [{ symbol: "BTCUSDT", state: { side: "short" } }], closed: [] }));
+  const taken = scalperPairTaken(dataFile);
+  assert.equal(taken("env:futures", "BTCUSDT"), true);
+  assert.equal(taken("env:futures", "SOLUSDT"), false);
+  const deps = { settings: { contexts: { "env:futures": {} } }, config: { dataFile } };
+  const route = safetyRoutes.find((r) => r.path === "/api/bots/stop-all");
+  const res = JSON.parse((await route.handle({ url: new URL("http://desk/api/bots/stop-all"), body: JSON.stringify({ close: true }), method: "POST" }, deps)).body);
+  assert.equal(res.notClosed, 1);
+  assert.deepEqual(res.openTrades.map((row) => [row.kind, row.symbol, row.closable]), [["liq-scalper", "BTCUSDT", false]]);
+});

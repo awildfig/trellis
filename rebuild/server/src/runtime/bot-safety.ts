@@ -14,6 +14,7 @@
  */
 
 import type { DealStore } from "./deal-manager.ts";
+import { openDeals } from "../state/deals.ts";
 import { dealIsOpen } from "./deal-manager.ts";
 
 export function botsHalted(settings: Record<string, any> | null | undefined): boolean {
@@ -78,6 +79,26 @@ export async function reconcile(
   }
   latest = { checkedAt, unmanaged, failed };
   return latest;
+}
+
+/**
+ * Trades the liquidation scalper keeps in its own deal books (positions-*.json),
+ * by account: the account check counts their pairs as a bot's, and Stop all
+ * bots reports them.
+ */
+export function scalperTrades(dataFile: string, ctx: string): { botId: string; symbol: string; side: "long" | "short" }[] {
+  try {
+    return openDeals(dataFile, ctx).map((row) => ({
+      botId: row.botId, symbol: String(row.symbol ?? row.pair ?? ""), side: (row.state?.side ?? row.side) === "short" ? "short" as const : "long" as const,
+    })).filter((row) => row.symbol);
+  } catch {
+    return [];
+  }
+}
+
+/** A pair the scalper's books hold on that account. */
+export function scalperPairTaken(dataFile: string): (ctx: string, symbol: string) => boolean {
+  return (ctx, symbol) => scalperTrades(dataFile, ctx).some((row) => row.symbol === symbol);
 }
 
 /** Tests only. */

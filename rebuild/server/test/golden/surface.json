@@ -7617,6 +7617,7 @@
    "failed": [],
    "halted": true,
    "haltedAt": "<volatile>",
+   "notClosed": 0,
    "ok": true,
    "openTrades": [],
    "unmanaged": []

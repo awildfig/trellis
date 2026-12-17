@@ -7,6 +7,7 @@
  * client.
  */
 
+import { scalperPairTaken } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { readFileSync } from "node:fs";
@@ -201,6 +202,7 @@ const stopBots = (process.env.TRELLIS_BOTS ?? "").trim() === "0"
       settings: () => deps.settings,
       venueFor: (ctx) => trading.botVenue(ctx),
       store: dealStoreFor(config.dataFile),
+      pairTaken: scalperPairTaken(config.dataFile),
       log: (line) => console.log(`[bots] ${line}`),
     });
 

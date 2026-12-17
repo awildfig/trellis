@@ -10,7 +10,7 @@
 
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
-import { botsHalted, lastReconciliation } from "../../runtime/bot-safety.ts";
+import { botsHalted, lastReconciliation, scalperTrades } from "../../runtime/bot-safety.ts";
 import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -49,7 +49,13 @@ function view(deps: Deps) {
   return {
     halted: botsHalted(deps.settings),
     haltedAt: botsHalted(deps.settings) ? (deps.settings.botsHaltedAt ?? null) : null,
-    openTrades: open.map((deal) => ({ botId: deal.botId, ctx: deal.account ?? null, symbol: deal.symbol, side: deal.side, state: deal.state })),
+    openTrades: [
+      ...open.map((deal) => ({ botId: deal.botId, ctx: deal.account ?? null, symbol: deal.symbol, side: deal.side, state: deal.state, kind: "averaging", closable: true })),
+      // The liquidation scalper's trades live in its own books; Stop all bots
+      // halts it but cannot close them from here yet.
+      ...Object.keys(deps.settings.contexts ?? {}).flatMap((ctx) => scalperTrades(deps.config.dataFile, ctx)
+        .map((row) => ({ ...row, ctx, state: "open", kind: "liq-scalper", closable: false }))),
+    ],
     unmanaged: check.unmanaged.map((row) => ({ ...row, account: labels.get(row.ctx) ?? row.ctx })),
     checkedAt: Object.values(check.checkedAt).reduce((a, b) => Math.max(a, b), 0) || null,
     failed: Object.entries(check.failed).map(([ctx, reason]) => ({ ctx, account: labels.get(ctx) ?? ctx, reason })),
@@ -70,7 +76,10 @@ async function stopAll(rc: RequestContext, deps: Deps): Promise<Response> {
     const store = dealStoreFor(deps.config.dataFile);
     for (const deal of store.all()) if (await closeDeal(deal.botId, store, now)) closing += 1;
   }
-  return json(200, { ok: true, closing, ...view(deps) });
+  const state = view(deps);
+  // Trades this button cannot close are named, never counted as closed.
+  const notClosed = body.close === true ? state.openTrades.filter((row) => !row.closable).length : 0;
+  return json(200, { ok: true, closing, notClosed, ...state });
 }
 
 function resume(_rc: RequestContext, deps: Deps): Response {
