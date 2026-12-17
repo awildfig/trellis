@@ -27,6 +27,7 @@ import {
   gridRunnerActive, gridStoreFor, heldBySide, newGridRecord, restartGrid, stopGrid, tickGrid, type GridRecord,
 } from "../../runtime/grid-runner.ts";
 import { bybitCandles } from "../../runtime/backfill.ts";
+import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { cleanSymbol, TradeRefusal, type TradingDesk } from "../../trading/desk.ts";
 import type { LegVenue } from "../../runtime/leg-venue.ts";
 
@@ -334,6 +335,9 @@ async function gridCreate(rc: RequestContext, deps: FamilyDeps, body: Body) {
   if (activeGridOn(deps, ctx, spec.symbol)) throw new Refused(409, `A grid is already trading ${spec.symbol} on this account. Stop it first.`);
   const hedge = hedgeStoreFor(deps.config.dataFile).get(hedgeKey(ctx, spec.symbol));
   if (hedge && hedge.state !== "off") throw new Refused(409, `The Hedge bot is watching ${spec.symbol} on this account. A grid needs its pair to itself, so stop hedging it first.`);
+  const botDeal = dealStoreFor(deps.config.dataFile).all()
+    .find((d) => dealIsOpen(d) && d.symbol === spec.symbol && (d.account ?? ctx) === ctx);
+  if (botDeal) throw new Refused(409, `A bot has a deal open on ${spec.symbol} on this account. A grid needs its pair to itself, so grid another pair or wait for the deal to close.`);
   const rules = await venue.rules(spec.symbol);
   if (!rules) throw new Refused(400, `${spec.symbol} is not a pair Bybit trades.`);
   if (rules.maxLeverage && spec.leverage > rules.maxLeverage) throw new Refused(400, `${spec.symbol} allows at most ${rules.maxLeverage}x.`);

@@ -2,7 +2,7 @@
 
 Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
 
-[capture.cjs](screenshots/capture.cjs) produces every image here. Desktop is 1440 x 1000, full page. Phone is 390 x 844, first screen.
+[capture.cjs](screenshots/capture.cjs) produces most images here. The Hedge bot and Grids pictures come from [capture-hedge-grids.cjs](screenshots/capture-hedge-grids.cjs), which runs both bots for real against a practice copy of Bybit. Desktop is 1440 x 1000, full page. Phone is 390 x 844, first screen.
 
 ## In use
 
