@@ -2,13 +2,13 @@ package main
 
 // The `liqEntry` op: the liquidation-print variant of the entry gate.
 //
-// SPEC: spec/entry-gate.md. It answers a different shape from `trigger`
+// It answers a different shape from `trigger`
 // (enter/side/reason/band/sizeVerdict rather than a verdict object), and it
 // disagrees with `trigger` on the units and on the boundary: `entry.*BandPct` is
 // a PERCENT where `trigger.band.long` is a fraction, and the band test refuses
 // *at* the line here (inclusive) while `trigger` enters at it.
 //
-// The request types keep the vendor's names for the same reason trigger.go
+// The request types keep stable names for the same reason trigger.go
 // explains: the decoder's refusals quote them.
 
 import (
@@ -58,7 +58,7 @@ type LiqEntryWireSizeFacts struct {
 
 // LiqEntryWireRequest is the liqEntry body. botId and both revisions are
 // integers; the control plane's encoder sends "bot1", which this decoder
-// refuses (spec/entry-gate.md).
+// refuses.
 type LiqEntryWireRequest struct {
 	ProtocolVersion  int                        `json:"protocolVersion"`
 	AlgorithmVersion int                        `json:"algorithmVersion"`
@@ -98,7 +98,8 @@ type LiqEntryWireSizeVerdict struct {
 }
 
 // LiqEntryWireVerdict is the reply. Note what is missing: no contextKey and no
-// observedAtMs, and `op` sits before `requestId`. The order is measured.
+// observedAtMs, and `op` sits before `requestId`. The order is part of the
+// contract.
 type LiqEntryWireVerdict struct {
 	ProtocolVersion  int                      `json:"protocolVersion"`
 	AlgorithmVersion int                      `json:"algorithmVersion"`
@@ -134,7 +135,7 @@ func (w *worker) handleLiqEntry(j job) {
 	}
 
 	// Every fact is optional to this op; a missing sub-object decodes to zeroes
-	// and the gate then decides on those zeroes (spec/entry-gate.md, "Measured").
+	// and the gate then decides on those zeroes.
 	mark, vwma := 0.0, 0.0
 	if req.Market != nil {
 		mark, vwma = req.Market.Mark.Val, req.Market.Vwma.Val
@@ -149,7 +150,7 @@ func (w *worker) handleLiqEntry(j job) {
 	}
 
 	// The edges use each side's own width: the upper edge is the short side's
-	// band, the lower edge the long side's (probe asym L3 S7).
+	// band, the lower edge the long side's.
 	upper := vwma * (1 + shortBand/100)
 	lower := vwma * (1 - longBand/100)
 	distPct := (mark - vwma) / vwma * 100
@@ -158,8 +159,8 @@ func (w *worker) handleLiqEntry(j job) {
 	// bandSide follows the price against the edges and is null while inside.
 	// The upper test runs FIRST: with a negative vwma the edges invert, and a
 	// mark between them is then classified "short" rather than "inside" — which
-	// is what the shipped core does (probe le-vwmaneg4, mark -95 between
-	// upper -103 and lower -91, answers side "short", not "Inside band").
+	// is deliberate (mark -95 between upper -103 and lower -91 answers
+	// side "short", not "Inside band").
 	judgedSide, judgedBand := "long", longBand
 	if distPct >= 0 {
 		judgedSide, judgedBand = "short", shortBand
@@ -224,7 +225,7 @@ func (w *worker) handleLiqEntry(j job) {
 	}
 
 	// 4. Size. This runs before the venue-readiness probe: a refusal on
-	//    dataReady still carries a computed sizeVerdict (probe badsize+dataready).
+	//    dataReady still carries a computed sizeVerdict.
 	sizeUSD, minLiqUSD, percentile := 0.0, 0.0, 0.0
 	mode := ""
 	thresholdUSD, haveThreshold := 0.0, false

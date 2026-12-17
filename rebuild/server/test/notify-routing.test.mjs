@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync, symlinkSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -25,8 +25,8 @@ const unconfigured = {
 };
 
 function fixture(t, settings) {
-  const root = mkdtempSync(join(tmpdir(), "wh-notify-routing-"));
-  const dataFile = join(root, "liqhunter.json");
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-notify-routing-")));
+  const dataFile = join(root, "desk.json");
   const accountFile = join(root, "accounts.json");
   if (settings !== undefined) writeFileSync(dataFile, JSON.stringify(settings));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -42,8 +42,8 @@ async function boot(t, { root, dataFile, accountFile }) {
   `], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: {
-      HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: dataFile, LIQHUNTER_ACCOUNTS: accountFile,
-      WH_CORE_BIN: join(root, "no-core"), WH_CORE_MAX_RESTARTS: "0",
+      HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile, CURRENTS_ACCOUNTS: accountFile,
+      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0",
       ...Object.fromEntries(Object.values(VENUE_REST_ENV).map((name) => [name, "http://127.0.0.1:1"])),
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],

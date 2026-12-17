@@ -8,8 +8,8 @@
  *      universe`, the watch budget truncates instead of refusing, and a failing
  *      refresh keeps the previous carve and only reports after three in a row.
  *
- * Nothing here touches the network. The live parity run is a separate, opt-in
- * harness (`harness/universe_live.ps1`) because it needs Bybit to answer.
+ * Nothing here touches the network. A live check against Bybit is separate and
+ * opt-in, because it needs Bybit to answer.
  */
 
 import assert from "node:assert/strict";
@@ -224,27 +224,6 @@ ok("with no worker the document keeps what the literal says", () => {
   const doc = buildStateDocument(settings, ctx, "test", join(here, "no-such-data.json"), null, null);
   assert.equal(doc.universeCount, 0);
   assert.deepEqual(doc.watched, []);
-});
-
-// ---------------------------------------------------------------- live capture
-ok("the captured live reference obeys the same split", () => {
-  const capture = join(here, "..", "..", "..", "harness", "fixtures-state", "live-universe", "reference-state.json");
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(capture, "utf8"));
-  } catch {
-    console.log("  skipped: harness/fixtures-state/live-universe/reference-state.json is not present");
-    return;
-  }
-  const state = parsed.state;
-  assert.equal(
-    state.watched.length + state.filteredOut.length + state.notSubscribed.length + state.noLiqCoverage.length,
-    state.universeCount,
-    "the reference's own four lists add up to its universe",
-  );
-  assert.equal(state.watchedCount, state.watched.length);
-  assert.equal(state.nextUniverseRefresh, state.lastUniverseRefresh + state.refreshMin * 60_000);
-  assert.equal(state.refreshFloorMin, 10, "the floor this build clamps to");
 });
 
 console.log(`\n${checks} checks passed`);

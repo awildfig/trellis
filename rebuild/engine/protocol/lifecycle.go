@@ -1,18 +1,16 @@
 // Package protocol: the `lifecycle.tick.decision` wire types.
 //
-// This file is the op's half of the wire inventory: the request, its six phase
+// This file holds the op's wire types: the request, its six phase
 // fact blocks, and the rung/context shapes the shared deal engine receives
-// every tick (ghidra-out/protocol.txt:216-235, 674-756; keys measured against
-// the shipped binary — see spec/bot-engine.md "Measured").
+// every tick.
 //
 // The type *names* are load-bearing: encoding/json quotes them in its decode
 // errors ("... into Go struct field WireLifecycleStopTouchFacts.stopTouch.isOpen
-// of type bool"), so a rebuild that wants byte-identical refusals has to keep
-// the vendor's names and keep them in a package called `protocol`.
+// of type bool"), so stable refusals need stable names, kept in a package
+// called `protocol`.
 package protocol
 
-// LifecycleTickEnvelope is the routing prefix the lifecycle op embeds
-// (ghidra-out/protocol.txt:235).
+// LifecycleTickEnvelope is the routing prefix the lifecycle op embeds.
 type LifecycleTickEnvelope struct {
 	ProtocolVersion  int    `json:"protocolVersion"`
 	AlgorithmVersion int    `json:"algorithmVersion"`
@@ -20,14 +18,14 @@ type LifecycleTickEnvelope struct {
 }
 
 // WireLifecycleTrailState is the trailing-TP state the pre-TP phase sends and
-// returns (ghidra-out/protocol.txt:754).
+// returns.
 type WireLifecycleTrailState struct {
 	ArmedAt WireNumber `json:"armedAt"`
 	Best    WireNumber `json:"best"`
 	Stop    WireNumber `json:"stop"`
 }
 
-// WireLifecyclePreTpFacts is the `preTp` block (ghidra-out/protocol.txt:704).
+// WireLifecyclePreTpFacts is the `preTp` block.
 type WireLifecyclePreTpFacts struct {
 	IsOpen             bool                     `json:"isOpen"`
 	HedgeOpen          bool                     `json:"hedgeOpen"`
@@ -42,8 +40,7 @@ type WireLifecyclePreTpFacts struct {
 	TrailCurrent       *WireLifecycleTrailState `json:"trailCurrent"`
 }
 
-// WireLifecycleStopTouchFacts is the `stopTouch` block
-// (ghidra-out/protocol.txt:717).
+// WireLifecycleStopTouchFacts is the `stopTouch` block.
 type WireLifecycleStopTouchFacts struct {
 	IsOpen          bool        `json:"isOpen"`
 	HedgeOpen       bool        `json:"hedgeOpen"`
@@ -54,8 +51,7 @@ type WireLifecycleStopTouchFacts struct {
 	StopIsTrail     bool        `json:"stopIsTrail"`
 }
 
-// WireLifecycleMonitorTouchFacts is the `monitorTouch` block
-// (ghidra-out/protocol.txt:696).
+// WireLifecycleMonitorTouchFacts is the `monitorTouch` block.
 type WireLifecycleMonitorTouchFacts struct {
 	IsOpen         bool       `json:"isOpen"`
 	HedgeOpen      bool       `json:"hedgeOpen"`
@@ -65,14 +61,12 @@ type WireLifecycleMonitorTouchFacts struct {
 	EffectiveTpPct WireNumber `json:"effectiveTpPct"`
 }
 
-// WireLifecycleDcaAdmissionFacts is the `dcaAdmission` block
-// (ghidra-out/protocol.txt:674).
+// WireLifecycleDcaAdmissionFacts is the `dcaAdmission` block.
 type WireLifecycleDcaAdmissionFacts struct {
 	DcaAllowed *bool `json:"dcaAllowed"`
 }
 
-// WireLifecycleDcaRung is one resolved ladder rung
-// (ghidra-out/protocol.txt:677).
+// WireLifecycleDcaRung is one resolved ladder rung.
 type WireLifecycleDcaRung struct {
 	Kind                 string      `json:"kind"`
 	DistancePct          *WireNumber `json:"distancePct"`
@@ -84,7 +78,7 @@ type WireLifecycleDcaRung struct {
 }
 
 // WireLifecycleTimedRungContext is the deal context the timed-rung decision
-// reads (ghidra-out/protocol.txt:730).
+// reads.
 type WireLifecycleTimedRungContext struct {
 	Now                WireNumber  `json:"now"`
 	OpenedAt           WireNumber  `json:"openedAt"`
@@ -96,8 +90,7 @@ type WireLifecycleTimedRungContext struct {
 	MainNotional       WireNumber  `json:"mainNotional"`
 }
 
-// WireLifecycleTimedRungFacts is the `timedRung` block
-// (ghidra-out/protocol.txt:746).
+// WireLifecycleTimedRungFacts is the `timedRung` block.
 type WireLifecycleTimedRungFacts struct {
 	ResolvedRungs       []WireLifecycleDcaRung        `json:"resolvedRungs"`
 	FiredTimedRungs     []int                         `json:"firedTimedRungs"`
@@ -107,15 +100,14 @@ type WireLifecycleTimedRungFacts struct {
 	Ctx                 WireLifecycleTimedRungContext `json:"ctx"`
 }
 
-// WireLifecycleMarketFallbackFacts is the `marketFallback` block
-// (ghidra-out/protocol.txt:691).
+// WireLifecycleMarketFallbackFacts is the `marketFallback` block.
 type WireLifecycleMarketFallbackFacts struct {
 	Side                 string      `json:"side"`
 	Price                WireNumber  `json:"price"`
 	NextLevelTargetPrice *WireNumber `json:"nextLevelTargetPrice"`
 }
 
-// LifecycleTickDecisionRequest is the op's body (ghidra-out/protocol.txt:216).
+// LifecycleTickDecisionRequest is the op's body.
 type LifecycleTickDecisionRequest struct {
 	LifecycleTickEnvelope
 	ExpiresAtMs    *float64                          `json:"expiresAtMs"`

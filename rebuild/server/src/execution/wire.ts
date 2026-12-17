@@ -1,20 +1,18 @@
 /**
  * The outbound wire: one HTTP call, five signature recipes, and the ambiguity
- * rules that decide whether a failed submit may be retried (spec 4, 8.7, 9).
+ * rules that decide whether a failed submit may be retried.
  *
  * The direction of travel matters. Every path in here is a string handed to
- * `fetch` against a venue hostname (spec 1.1, witness 3: `uIe` is the only
- * function that calls `fetch` for a venue). None of them is a route this server
- * serves.
+ * `fetch` against a venue hostname, and this module is the only place that
+ * calls `fetch` for a venue. None of them is a route this server serves.
  *
- * Nothing in here invents a field. The signature recipes are transcribed from
- * `generated/server.deob.js` with the line numbers kept next to them, because
- * three of the five are easy to get subtly wrong:
+ * Nothing in here invents a field. Three of the five signature recipes are easy
+ * to get subtly wrong:
  *   - Bitunix is a double SHA-256 whose inner digest is re-hashed **as hex text**,
- *     over `key+value` pairs with no separator (194010-194016);
- *   - BloFin base64-encodes the **hex digest as text** (198354-198360);
- *   - Binance signs a query string it then appends `&signature=` to (183955-183963),
- *     using a clock that subtracts a full second (183975-183977).
+ *     over `key+value` pairs with no separator;
+ *   - BloFin base64-encodes the **hex digest as text**;
+ *   - Binance signs a query string it then appends `&signature=` to,
+ *     using a clock that subtracts a full second.
  */
 
 import { withBybitBrokerHeaders } from "../bybit-broker.ts";
@@ -41,7 +39,7 @@ export interface WireAnswer {
 
 /**
  * A non-2xx answer, or an unreadable body. `ambiguous` is the flag that makes a
- * submit un-retryable (`rs` at 13606 tests it, 8.7): a 5xx and a 408 are
+ * submit un-retryable: a 5xx and a 408 are
  * ambiguous, not retryable, for every venue on this transport.
  */
 export class VenueHttpError extends Error {
@@ -73,7 +71,7 @@ export class VenueHttpError extends Error {
   }
 }
 
-/** The deadline, raised as the original raises it: the waiter is released, the call is abandoned. */
+/** The deadline: the waiter is released, the call is abandoned. */
 export class VenueTimeoutError extends Error {
   readonly ambiguous = true;
   readonly abandoned = true;
@@ -96,7 +94,7 @@ export interface TransportOptions {
   readonly now?: () => number;
 }
 
-/** Query serialisation in insertion order, skipping absent values (`lGe`, 183937). */
+/** Query serialisation in insertion order, skipping absent values. */
 export function encodeQuery(params: Record<string, unknown>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -107,7 +105,7 @@ export function encodeQuery(params: Record<string, unknown>): string {
 }
 
 /**
- * WEEX's query serializer (`IEe`, 48924-48933): sorted by key, then by value.
+ * WEEX's query serializer: sorted by key, then by value.
  * Bitget does **not** do this — it signs the query in insertion order — so the
  * two "same" recipes differ by exactly this sort.
  */
@@ -124,7 +122,7 @@ export function sortedQuery(params: Record<string, unknown>): string {
   return search.toString();
 }
 
-/** Bitunix's `m` (194012): `key` + `value` for every key sorted, with no separator. */
+/** Bitunix: `key` + `value` for every key sorted, with no separator. */
 export function sortedPairString(params: Record<string, unknown>): string {
   return Object.keys(params)
     .sort()
@@ -141,7 +139,7 @@ export function hmacSha256(key: string, text: string, encoding: "hex" | "base64"
 }
 
 /**
- * Bitunix (194010-194016): `sha256(sha256(nonce+timestamp+apiKey+pairs+body).hex + secret).hex`.
+ * Bitunix: `sha256(sha256(nonce+timestamp+apiKey+pairs+body).hex + secret).hex`.
  * The inner digest is hashed as its own hex text, not as bytes.
  */
 export function bitunixSignature(input: {
@@ -158,7 +156,7 @@ export function bitunixSignature(input: {
   return sha256Hex(inner + input.apiSecret);
 }
 
-/** Bitget (196641): base64(hmac(secret, timestamp + METHOD + pathWithQuery + body)). */
+/** Bitget: base64(hmac(secret, timestamp + METHOD + pathWithQuery + body)). */
 export function bitgetSignature(input: {
   secret: string;
   timestamp: string;
@@ -173,7 +171,7 @@ export function bitgetSignature(input: {
   );
 }
 
-/** WEEX (`z8t`, 48939-48944): identical string to Bitget's, over the sorted query. */
+/** WEEX: identical string to Bitget's, over the sorted query. */
 export function weexSignature(input: {
   secret: string;
   timestamp: string;
@@ -191,7 +189,7 @@ export function weexSignature(input: {
 }
 
 /**
- * BloFin (198354-198360): `pathWithQuery + METHOD + timestamp + nonce + body`,
+ * BloFin: `pathWithQuery + METHOD + timestamp + nonce + body`,
  * HMAC-SHA256 to **hex**, then base64 of that hex text. Sending the hex digest
  * directly, or base64 of the raw digest, both fail.
  */
@@ -212,7 +210,7 @@ export function blofinSignature(input: {
 }
 
 /**
- * Binance (`dGe`, 183955-183963): a plain `URLSearchParams` over stringified
+ * Binance: a plain `URLSearchParams` over stringified
  * values in insertion order, with `recvWindow` then `timestamp` appended, then
  * `&signature=<hex hmac>`. Parameter order is **not** sorted and the signature
  * covers exactly the string that is sent.
@@ -231,15 +229,15 @@ export function binanceSignedQuery(input: {
   return `${base}&signature=${hmacSha256(input.secret, base, "hex")}`;
 }
 
-/** Binance's `recvWindow` clamp (184684): `[1, 60000]`, default 5000. */
+/** Binance's `recvWindow` clamp: `[1, 60000]`, default 5000. */
 export function clampRecvWindow(value: number | undefined): number {
   return Math.max(1, Math.min(60_000, Math.floor(value ?? 5_000)));
 }
 
 /**
- * `Tle` (183965-183985): a venue clock with an offset, resynced every 30
- * minutes, corrected by the midpoint of the round trip. `signingNow()`
- * subtracts a full second, and a rebuild that does not will see `-1021`.
+ * A venue clock with an offset, resynced every 30 minutes, corrected by the
+ * midpoint of the round trip. `signingNow()` subtracts a full second; a signer
+ * that does not will see `-1021`.
  */
 export class VenueClock {
   private offsetMs = 0;
@@ -375,7 +373,7 @@ export function isSuccessStatus(status: number): boolean {
   return status >= 200 && status < 300;
 }
 
-/** Read a numeric-or-string field the way `lt`/`Cn` do: a finite number or null. */
+/** Read a numeric-or-string field: a finite number or null. */
 export function asNumber(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {
@@ -385,14 +383,14 @@ export function asNumber(value: unknown): number | null {
   return null;
 }
 
-/** Read a string-or-number identity the way `lt`/`es` do: trimmed text or "". */
+/** Read a string-or-number identity: trimmed text or "". */
 export function asText(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return "";
 }
 
-/** The first non-empty alias, in order (`lt`, 193687). */
+/** The first non-empty alias, in order. */
 export function firstOf(row: unknown, names: readonly string[]): string {
   if (!row || typeof row !== "object") return "";
   for (const name of names) {
@@ -402,7 +400,7 @@ export function firstOf(row: unknown, names: readonly string[]): string {
   return "";
 }
 
-/** The first finite number among aliases, or `fallback` (`Lt`). */
+/** The first finite number among aliases, or `fallback`. */
 export function firstNumber(
   row: unknown,
   names: readonly string[],

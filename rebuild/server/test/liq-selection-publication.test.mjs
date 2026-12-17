@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -21,9 +21,9 @@ const usdc = "bybit-usdc";
 const both = [bybit, binance];
 
 function fixture(t, peerSources = both) {
-  const root = mkdtempSync(join(tmpdir(), "wh-liq-selection-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-liq-selection-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const dataFile = join(root, "liqhunter.json");
+  const dataFile = join(root, "desk.json");
   const doc = (liqSources) => ({ entry: { liqSources, pairMode: "manual", manualPairs: [symbol] } });
   writeFileSync(dataFile, JSON.stringify({ contexts: { [main]: doc(both), [peer]: doc(peerSources) } }));
   const { settings, settingsAvailableAtBoot } = loadSettings(dataFile);

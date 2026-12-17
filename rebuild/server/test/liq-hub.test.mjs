@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -250,18 +250,18 @@ test("metadata arriving after shutdown cannot send a subscription", async (t) =>
 });
 
 test("a booted server shows the source catalogue before the first print", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "wh-liq-test-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-liq-test-")));
   const sockets = [];
   const oldWebSocket = globalThis.WebSocket;
   const nativeFetch = globalThis.fetch;
   const override = {
-    PORT: "0", HOST: "127.0.0.1", WH_LIQ_FEED: "1",
-    WH_UNIVERSE: "", WH_TICK_MS: "", WH_BANDS: "",
-    LIQHUNTER_DATA: join(root, "state.json"),
-    LIQHUNTER_PUBLIC_ORIGIN: "", LIQHUNTER_LOGIN_PASSWORD: "", LIQHUNTER_LOGIN_PASSWORD_HASH: "",
-    LIQHUNTER_BYBIT_REST: "https://bybit.example",
-    LIQHUNTER_BINANCE_DAPI: "https://binance.example",
-    LIQHUNTER_OKX_REST: "https://okx.example",
+    PORT: "0", HOST: "127.0.0.1", CURRENTS_LIQ_FEED: "1",
+    CURRENTS_UNIVERSE: "", CURRENTS_TICK_MS: "", CURRENTS_BANDS: "",
+    CURRENTS_DATA: join(root, "state.json"),
+    CURRENTS_PUBLIC_ORIGIN: "", CURRENTS_LOGIN_PASSWORD: "", CURRENTS_LOGIN_PASSWORD_HASH: "",
+    CURRENTS_BYBIT_REST: "https://bybit.example",
+    CURRENTS_BINANCE_DAPI: "https://binance.example",
+    CURRENTS_OKX_REST: "https://okx.example",
   };
   const original = Object.fromEntries(Object.keys(override).map((key) => [key, process.env[key]]));
   Object.assign(process.env, override);

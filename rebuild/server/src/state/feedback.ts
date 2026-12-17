@@ -1,4 +1,4 @@
-/** The local feedback ledger read model (spec/support.md, Local ledger). */
+/** The local feedback ledger read model. */
 
 import { createReadStream } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 
 const KINDS = ["bug", "feature", "idea", "note"];
 const STATUSES = ["new", "planned", "building", "done", "declined"];
-const DIAGNOSTICS_SCHEMA = "wickhunter-bug-report/1";
+const DIAGNOSTICS_SCHEMA = "currents-desk-bug-report/1";
 
 type Update = { ts: number; status: string; note: string };
 type Diagnostics = Record<string, unknown> | unknown[];

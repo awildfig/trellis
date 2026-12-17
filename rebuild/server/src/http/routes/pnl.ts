@@ -2,9 +2,8 @@
  * `GET /api/pnl/trades`: the closed-trade list and the two reports that travel
  * with it.
  *
- * Written from spec/pnl.md. On an install with no exchange read the account
- * caches are empty and the product falls back to the context bot's own closed
- * list (step 3), which is exactly what this route reads from the deal books. If
+ * On an install with no exchange read the account caches are empty and the
+ * list falls back to the context bot's own closed trades, which is exactly what this route reads from the deal books. If
  * there is nothing there either, the honest answer is an empty list with
  * explicit nulls: `fundingExcluded`, `fundingResidual`, `feesExcluded` and
  * `readStatus` stay `null` until the exchange read has run, and the history
@@ -24,7 +23,7 @@ function historyNote(): string {
 const VERIFY_DETAIL =
   "No closed trades are old enough to be stable \u2014 the exchange may still be writing them.";
 
-/** `hA`: the market a row belongs to, from its quote (spec/pnl.md §trades). */
+/** The market a row belongs to, from its quote. */
 function marketOfRow(row: Record<string, any>): string {
   const quote = String(row.quote ?? "").toUpperCase();
   if (quote === "USDC") return "usdc";
@@ -62,7 +61,7 @@ export function pnlTrades(rc: RequestContext, settings: Settings, version: strin
     .map((row) => tradeRow(row, nameOf))
     .filter((row) => marketOfRow(row) === ctx.market);
   const account = accountForContext(settings, ctx.id);
-  // Spec/pnl.md `t9e`: the venue id once there is a row or a read status, else
+  // The venue id once there is a row or a read status, else
   // `local`. With no connected account there is no venue to name.
   const source = trades.length > 0 ? (account?.venue ?? "local") : "local";
 

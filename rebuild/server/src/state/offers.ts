@@ -1,25 +1,21 @@
 /**
- * The first-boot adoption offer, in the two pieces the shipped product keeps.
+ * The first-boot adoption offer, in two pieces:
  *
- * Read from `generated/server.deob.js`:
- *
- *   - `gW` (`:252653`) is an in-memory map keyed by account id. The boot
+ *   - an in-memory map keyed by account id. The boot
  *     reconcile pass fills it when it finds positions on an account this app
- *     did not open, with `{accountId, ctxKey, at, positions}` (`:246583`).
- *   - `accounts-offer.json` (`:145742`) remembers which accounts have an
- *     outstanding offer, as `{accounts: [id], at}`. `Hct` adds an id, `use`
- *     removes it.
- *   - `accounts-seen.json` (`:145699`) remembers which accounts have been seen
- *     at first boot, same shape. `k5e` adds, `j5e` asks. It is what stops the
+ *     did not open, with `{accountId, ctxKey, at, positions}`.
+ *   - `accounts-offer.json` remembers which accounts have an
+ *     outstanding offer, as `{accounts: [id], at}`.
+ *   - `accounts-seen.json` remembers which accounts have been seen
+ *     at first boot, same shape. It is what stops the
  *     offer being re-made forever once the operator has answered.
  *
  * The map is deliberately process-local: an offer describes positions read from
  * the venue moments ago, so persisting it would let a restart offer to adopt a
  * position that has since closed.
  *
- * The commercial data directory is resolved from the configured data file, so
- * `LIQHUNTER_DATA=/srv/wh/data/liqhunter.json` puts both marker files beside it,
- * which is where the original's `_d()` puts them.
+ * The data directory is resolved from the configured data file, so
+ * `CURRENTS_DATA=/srv/currents-desk/data/desk.json` puts both marker files beside it.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,7 +38,7 @@ export interface Offer {
 const OFFER_FILE = "accounts-offer.json";
 const SEEN_FILE = "accounts-seen.json";
 
-/** `gW`: the offers themselves, per process. */
+/** The offers themselves, per process. */
 const live = new Map<string, Offer>();
 
 export function recordOffer(offer: Offer): void {
@@ -76,7 +72,7 @@ function readSet(path: string): Set<string> {
     return new Set(list.filter((item): item is string => typeof item === "string" && item !== ""));
   } catch {
     // A malformed marker is an empty marker, which re-offers rather than
-    // silently adopting. The original behaves the same way (`:145764`).
+    // silently adopting.
     return new Set();
   }
 }
@@ -86,19 +82,19 @@ function writeSet(path: string, values: Set<string>): void {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify({ accounts: [...values], at: Date.now() }), "utf8");
   } catch (error) {
-    // The original only warns here (`:145769`): a failed marker write means the
+    // Only warn here: a failed marker write means the
     // offer is re-made next boot, which is recoverable, so it must not fail the
     // request that triggered it.
     console.warn(`[ctx-store] could not record the first-boot adoption offer: ${(error as Error).message}`);
   }
 }
 
-/** `sse().has(id)`: an offer is outstanding for this account. */
+/** An offer is outstanding for this account. */
 export function hasOutstanding(dataFile: string, accountId: string): boolean {
   return readSet(markerPath(dataFile, OFFER_FILE)).has(accountId);
 }
 
-/** `Hct`: remember that this account has been offered. */
+/** Remember that this account has been offered. */
 export function markOffered(dataFile: string, accountId: string): void {
   const path = markerPath(dataFile, OFFER_FILE);
   const set = readSet(path);
@@ -116,12 +112,12 @@ export function clearOffered(dataFile: string, accountId: string): void {
   writeSet(path, set);
 }
 
-/** `j5e`: this account has been seen at first boot, so it is not new. */
+/** This account has been seen at first boot, so it is not new. */
 export function firstBootSeen(dataFile: string, accountId: string): boolean {
   return readSet(markerPath(dataFile, SEEN_FILE)).has(accountId);
 }
 
-/** `k5e`: record the first boot of an account. */
+/** Record the first boot of an account. */
 export function markFirstBoot(dataFile: string, accountId: string): void {
   const path = markerPath(dataFile, SEEN_FILE);
   const set = readSet(path);

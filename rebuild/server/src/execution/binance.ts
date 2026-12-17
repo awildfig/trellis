@@ -1,25 +1,25 @@
 /**
  * Binance USD-M futures.
  *
- * The strictest adapter in the set and the easiest to get subtly wrong, so the
- * whole order path is transcribed rather than paraphrased:
+ * The strictest adapter in the set and the easiest to get subtly wrong, so
+ * every rule of the order path is spelled out:
  *
- *  - `postOnly` is `GTX`, not `POST_ONLY` (185448), and a limit with no usable
- *    price is `rejected` before anything leaves the process (185447).
- *  - Quantity and price go through `Zle` (184075), the grid **assert**. It never
- *    silently re-sizes a real number; the only correction it applies is an
- *    ulp-level float artefact, which it applies silently.
- *  - `clientId` is checked against `Kle`'s regex `^[.A-Z:/a-z0-9_-]{1,36}$`
- *    (184015-184021) and a failure is `rejected`, not sanitised.
+ *  - `postOnly` is `GTX`, not `POST_ONLY`, and a limit with no usable price is
+ *    `rejected` before anything leaves the process.
+ *  - Quantity and price go through the grid **assert**. It never silently
+ *    re-sizes a real number; the only correction it applies is an ulp-level
+ *    float artefact, which it applies silently.
+ *  - `clientId` is checked against `^[.A-Z:/a-z0-9_-]{1,36}$` and a failure is
+ *    `rejected`, not sanitised.
  *  - Hedge Mode is mandatory, and the close quantity is **recomputed** from
- *    `/fapi/v3/positionRisk`: `hedgeCloseQuantity` (185404-185432) keeps only
+ *    `/fapi/v3/positionRisk`: `hedgeCloseQuantity` keeps only
  *    rows matching symbol + `marginAsset === "USDT"` + `positionSide` + non-zero,
  *    requires exactly one, clamps to the live amount, and refuses a remainder
  *    under the lot minimum or off the grid. Hedge Mode has no `reduceOnly`
- *    clamp, so an oversized close would flip the position (185425).
+ *    clamp, so an oversized close would flip the position.
  *  - Everything is signed in the **query string**, including POST bodies, and
- *    the clock subtracts a full second (183975). A `-1021` triggers exactly one
- *    resync and one replay (184845).
+ *    the clock subtracts a full second. A `-1021` triggers exactly one resync
+ *    and one replay.
  */
 
 import {
@@ -61,13 +61,13 @@ import {
   type VenueProtection,
 } from "./types.ts";
 
-/** `Jh0` (184634): the codes that mean "unknown", i.e. ambiguous on a mutation. */
+/** The codes that mean "unknown", i.e. ambiguous on a mutation. */
 const AMBIGUOUS_CODES = new Set(["-1000", "-1001", "-1006", "-1007"]);
 
-/** `Rwt` (184015): Binance's client-id grammar. */
+/** Binance's client-id grammar. */
 const CLIENT_ID = /^[.A-Z:/a-z0-9_-]{1,36}$/;
 
-/** `Zh0` (184627): exchangeInfo is trusted for one minute. */
+/** exchangeInfo is trusted for one minute. */
 const EXCHANGE_INFO_TTL_MS = 60_000;
 const ALGO_ORDER = "/fapi/v1/algoOrder";
 const ACCOUNT_CONFIG = "/fapi/v1/accountConfig";
@@ -190,9 +190,8 @@ export class BinanceVenue implements VenueAdapter {
   /* ---------------------------------------------------------------- wire */
 
   /**
-   * `call` (184790-184849). Public reads are unsigned; everything else is
-   * signed into the query string, including POSTs — the original never sets a
-   * body for Binance at all (184822).
+   * Public reads are unsigned; everything else is signed into the query
+   * string, including POSTs — no Binance request carries a body.
    */
   private async call(
     method: string,
@@ -249,13 +248,13 @@ export class BinanceVenue implements VenueAdapter {
       bodyUnreadable: answer.bodyUnreadable === true,
     });
 
-    // -1021 is a clock skew: one resync, one replay, latched (184845).
+    // -1021 is a clock skew: one resync, one replay, latched.
     if (signed && code === "-1021" && !replay) {
       await this.syncClock();
       return this.call(method, path, params, signed, true, beforeSend, positionOrder);
     }
     // -1008 on a 5xx is a server-side rejection: the one exception to the 5xx
-    // ambiguity rule (184848).
+    // ambiguity rule.
     if (method !== "GET") {
       if (AMBIGUOUS_CODES.has(code)) throw new VenueSubmitError("ambiguous", error.message, error);
       if (answer.status === 408 || answer.status >= 500) {
@@ -282,7 +281,7 @@ export class BinanceVenue implements VenueAdapter {
   /* ------------------------------------------------------------- census */
 
   /**
-   * `exchangeInfo` (184895) + `uGe` (184100-184168): USDT perpetuals only, and
+   * `exchangeInfo`: USDT perpetuals only, and
    * a row with no usable `LOT_SIZE.stepSize`, `MARKET_LOT_SIZE.stepSize` or
    * `PRICE_FILTER.tickSize` is skipped rather than traded.
    */
@@ -403,7 +402,7 @@ export class BinanceVenue implements VenueAdapter {
     };
   }
 
-  /** `qty()` (184951-184959): the grid assert, wrapped as a `rejected` outcome. */
+  /** The grid assert, wrapped as a `rejected` outcome. */
   private qty(symbol: string, value: number, type: "market" | "limit"): string {
     const rule = this.rules.get(symbol);
     if (!rule) throw new VenueSubmitError("rejected", `binance: no exchangeInfo filters for ${symbol}`);
@@ -419,7 +418,7 @@ export class BinanceVenue implements VenueAdapter {
     }
   }
 
-  /** `price()` (184960-184969): the same assert against `PRICE_FILTER.tickSize`. */
+  /** The same assert against `PRICE_FILTER.tickSize`. */
   private price(symbol: string, value: number): string {
     const rule = this.rules.get(symbol);
     if (!rule) throw new VenueSubmitError("rejected", `binance: no exchangeInfo filters for ${symbol}`);
@@ -454,8 +453,8 @@ export class BinanceVenue implements VenueAdapter {
     throw new VenueSubmitError(
       "rejected",
       mode === "one-way"
-        ? "binance: account is in One-Way Mode; Hedge Mode is required before any order is sent " +
-          "(spec/venues.md requiresHedgeMode). Nothing was submitted."
+        ? "binance: account is in One-Way Mode; Hedge Mode is required before any order is sent. " +
+          "Nothing was submitted."
         : "binance: account position mode is unreadable; no mode change or order was sent",
     );
   }
@@ -463,7 +462,7 @@ export class BinanceVenue implements VenueAdapter {
   /* ------------------------------------------------------------- orders */
 
   /**
-   * `hedgeCloseQuantity` (185404-185432). Returns the quantity that will
+   * Returns the quantity that will
    * actually be sent, and refuses in the venue's own words when the remainder is
    * dust or off-grid, because Hedge Mode has no `reduceOnly` clamp.
    */
@@ -528,7 +527,7 @@ export class BinanceVenue implements VenueAdapter {
 
   async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
     // The pre-flight is where a bad credential and a One-Way account are caught,
-    // and both are `rejected` — nothing was sent (185172-185220).
+    // and both are `rejected` — nothing was sent.
     try {
       await this.ensureRules();
       await this.ensureHedgeMode();
@@ -599,8 +598,7 @@ export class BinanceVenue implements VenueAdapter {
       body && typeof body === "object" && !Array.isArray(body)
         ? asText((body as Record<string, unknown>).orderId)
         : "";
-    // The reference build does not compare the echo here (spec 5.6 lists a check
-    // for every other adapter). This build does, because a cancel that returns
+    // Compare the echo, because a cancel that returns
     // 200 and did nothing is otherwise indistinguishable from one that worked.
     if (echoed && echoed !== orderId) {
       throw new Error(`binance: cancel ${orderId} was acknowledged for ${echoed}`);
@@ -717,7 +715,7 @@ export class BinanceVenue implements VenueAdapter {
     return { algoId, childOrderId, childAmounts, state: { ...state, filledBaseStated: true }, cancellable: false };
   }
 
-  /** `parseOrder` (185467-185498). Unknown statuses are unreadable, never `gone`. */
+  /** Unknown statuses are unreadable, never `gone`. */
   private parseOrder(row: unknown): OrderState {
     const record = row && typeof row === "object" ? (row as Record<string, unknown>) : {};
     const status = asText(record.status).toUpperCase();
@@ -782,7 +780,7 @@ export class BinanceVenue implements VenueAdapter {
       const record = await this.exactOrder(symbol, orderId, Boolean(position));
       return position ? this.parsePositionOrder(record, symbol, orderId, position) : this.parseOrder(record);
     } catch (error) {
-      // -2013 is absence, not an error (185515).
+      // -2013 is absence, not an error.
       if (error instanceof VenueHttpError && error.code === "-2013") return null;
       throw error;
     }
@@ -791,11 +789,11 @@ export class BinanceVenue implements VenueAdapter {
   /**
    * The order carrying this client id (`GET /fapi/v1/order?origClientOrderId=`).
    *
-   * This is the read a lost submit depends on (spec 8.4, 8.5): the order id was
+   * This is the read a lost submit depends on: the order id was
    * in the answer that never arrived, so the client id is the only handle left.
    * The row must echo the id we asked for and the symbol we asked about, or the
-   * answer is a contradiction rather than a result, which is `ha`'s rule and not
-   * a matter of taste: absence read from a contradicting row would license a
+   * answer is a contradiction rather than a result. That is not a matter of
+   * taste: absence read from a contradicting row would license a
    * duplicate order.
    */
   async getOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null> {

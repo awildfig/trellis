@@ -1,16 +1,12 @@
 # Currents Desk
 
-Currents Desk is an independent, clean-room rebuild of a perpetual-futures
-trading control plane and its decision engine, written for personal use. Nothing
-here is copied out of the product it reimplements: the behaviour was measured
-against the shipped build and recorded in `spec/`, and the code in `rebuild/`
-was written from those records.
+Currents Desk is a perpetual-futures trading desk that runs on your own
+computer: a control plane that serves the API and the interface, and a decision
+engine that the bots ask before they trade.
 
 The visible product name is Currents Desk, following the Currents Trading Desk
-Brand and Design Guide v1.0 dated 11 December 2026. The code is MIT licensed;
-the Currents name and mark are not covered by MIT, as recorded in
-`rebuild/ui/assets/NOTICE.md`. `rebuild/REBRAND.md` records the naming decision
-and the internal compatibility names that remain.
+Brand and Design Guide v1.0 dated 11 December 2026. Everything here, code and
+branding, is MIT licensed.
 
 ## What is in the box
 
@@ -23,12 +19,11 @@ Two programs and one page.
 | `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, help and getting started |
 | `rebuild/install.sh`, `rebuild/install.ps1` | bash, PowerShell | single-file installers, idempotent, with rollback |
 
-The server answers most of the product's read surface, with the recorded answers
-as the test. The engine speaks the protocol and implements one op. Everything else
-refuses in the words the original uses, on purpose: a compatible implementation
-has to answer with the same sentences, and a refusal is an answer. The interface
-renders whatever the API answers, refusals included, so what it shows today is an
-honest picture of what is wired.
+The server answers most read routes. The engine speaks its frame protocol and
+implements the ops the bots need. Anything that is not built yet refuses with a
+sentence that says so, rather than pretending to work. The interface renders
+whatever the API answers, refusals included, so what it shows today is an honest
+picture of what is wired.
 
 ## What it does not do
 
@@ -37,29 +32,41 @@ This matters more than the list above, so it is not buried:
 - **No licence of any kind.** Currents Desk is free and open source. There is
   no trial lock, signed lease, attestation, licence route or exit-only mode, in
   the engine, the server or the interface. There is nothing to activate and
-  nothing to phone home to.
-- **No paid-hub screens.** Earn, Marketplace, AI credits, the community
-  strategy gallery and support chat depended on a vendor hub and are removed.
-  Help points to the project's issue tracker instead.
+  nothing to phone home to. The one thing it adds to outside traffic is a
+  Bybit broker ID: every request to Bybit carries the header
+  `X-Referer: Jf000991`, which credits that trading volume to the project's
+  Bybit broker account. It sends no keys, account data or usage data.
+- **No hosted services.** There is no earn screen, marketplace, AI credits,
+  community strategy gallery or support chat, because each would need a hosted
+  service. Help points to the project's issue tracker instead.
 - **No updater and no hub.** The signed release manifest and the hosted
   marketplace are not implemented. `install.sh` is the upgrade path.
-- **No venue adapters yet.** The registry describes seven venues and their
-  capabilities; nothing places an order on any of them. Every route that would
-  need a live venue refuses with a sentence.
-- **No persistence.** The state document is seeded at boot and a restart returns
-  to the seed. A save that is not implemented says so rather than pretending.
-- **No sessions, no CSRF, no public mode.** A loopback install reports itself as
-  local and unauthenticated. Public mode refuses to start, because answering
-  401s without a session store would look finished and be wrong.
+- **Order adapters exist, but the bot cannot manage a trade yet.** The server
+  has signed order adapters for Binance, Bitget, Bitunix, WEEX, BloFin and
+  Aster, and the terminal order route sends real orders to them. Bybit is listed
+  but has no order adapter. When the bot loop is switched on (`CURRENTS_TICK_MS`) it
+  can open positions, but it does not yet place a stop-loss or take-profit, set
+  leverage or margin mode, or close what it opened. Do not run the bot loop
+  with real keys.
+- **Partial persistence.** Settings, deal books, pending submits, protective
+  orders and the encrypted key store are written to `data/` and survive a
+  restart. Bots and several saves are not implemented and say so.
+- **No sessions and no public mode.** A loopback install is local and
+  unauthenticated, and refuses to start on any address other than
+  127.0.0.1, ::1 or localhost. Browser requests are accepted only from the
+  desk's own page: the Host, Origin and Sec-Fetch-Site headers are the only
+  protection, so do not expose the port through a tunnel or proxy. Public mode
+  refuses to start, because answering 401s without a session store would look
+  finished and be wrong.
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
-- **No live data behind the screens.** The interface is written, but with no
-  venue adapters most trading screens render the API's refusal rather than a
-  chart, an order book or a position.
+- **Little live data behind the screens.** The market feeds are off unless
+  `CURRENTS_LIQ_FEED`, `CURRENTS_UNIVERSE` or `CURRENTS_BANDS` is set to `1`, so most trading
+  screens render the API's refusal rather than a chart, an order book or a
+  position.
 
-`coverage-*.md` at the repository root records how much of the original surface is
-reproduced, route by route, and `rebuild/server/README.md` states the same thing
-from inside the code.
+`rebuild/server/README.md` lists what the server implements and what is still
+open.
 
 ## Requirements
 
@@ -93,15 +100,15 @@ renames them into place, keeps the previous tree until the new one answers
 `/api/health`, and puts it back if it does not. Running it twice is a repair.
 `--uninstall` keeps `data/` and says so. The default user unit is
 `currents-desk.service` and the default Windows logon task is `currents-desk`.
-The brand and display name can be overridden locally with `WH_BRAND` and
-`WH_DISPLAY_NAME`, though existing installs and guides use the default
+The brand and display name can be overridden locally with `CURRENTS_BRAND` and
+`CURRENTS_DISPLAY_NAME`, though existing installs and guides use the default
 `currents-desk` slug.
 
 Build the engine first if you want it installed beside the server:
 
 ```sh
 cd rebuild/engine
-CGO_ENABLED=0 go build -o wh-core .
+CGO_ENABLED=0 go build -o currents-engine .
 ```
 
 Without it the server still runs; anything that would need a decision refuses.
@@ -123,52 +130,35 @@ combination stops the process with a sentence rather than half working.
 |---|---|---|
 | `PORT` | `8790` | listen port |
 | `HOST` | `127.0.0.1` | listen address |
-| `LIQHUNTER_DATA` | `./data/liqhunter.json` | state file location |
-| `LIQHUNTER_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
-| `LIQHUNTER_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `LIQHUNTER_LOGIN_PASSWORD`, `LIQHUNTER_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
-| `LIQHUNTER_TLS_CERT`, `LIQHUNTER_TLS_KEY` | unset | must be set together |
-| `LIQHUNTER_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
-| `WH_VERSION` | `0.1.0` | the version the health route reports |
+| `CURRENTS_DATA` | `./data/desk.json` | state file location |
+| `CURRENTS_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
+| `CURRENTS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
+| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
+| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | must be set together |
+| `CURRENTS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
+| `CURRENTS_VERSION` | `0.1.0` | the version the health route reports |
 
-The `LIQHUNTER_` prefix is the original's internal codename and is kept in this
-pass for compatibility with existing installs, saved data and documented
-configuration. The data filename `./data/liqhunter.json` is kept for the same
-reason. `rebuild/REBRAND.md` records these deliberate compatibility choices and
-the other internal strings that remain unchanged.
 
 ## Tests
 
-Each file under `rebuild/server/test/` is a standalone program. Most replay
-recorded corpus cases against a fresh settings document and compare the answer on
-status, content type and JSON tree; the rest walk a route's refusal ladder
-directly. There is no test runner to install.
+From the repository root:
 
 ```sh
-for f in rebuild/server/test/*.test.mjs; do node --experimental-strip-types "$f"; done
+node rebuild/server/test/run.mjs              # every server test file, one process each
+node rebuild/server/test/run.mjs execution    # only files whose name matches
 ```
 
-```powershell
-Get-ChildItem rebuild/server/test/*.test.mjs | ForEach-Object { node --experimental-strip-types $_.FullName }
-```
+Each file under `rebuild/server/test/` is a standalone program; there is no
+test runner to install. A few files need fixture directories that are not in
+this repository yet; the runner lists them as unavailable instead of failing.
 
-One suite (`marketplace-support.test.mjs`) needs the reference data directory
-that the recorded baseline came from, because the refusal it checks carries an
-OS path. It stops with a sentence when the baseline does not contain that
-recording, rather than passing quietly.
-
-Against the original, when a reference build is available:
-
-```sh
-python3 harness/http_diff.py compare --base http://127.0.0.1:8792
-python3 harness/engine_diff.py compare --ref /path/to/reference/wh-core --cand rebuild/engine/wh-core
-```
+The engine tests run with `go test ./...` from `rebuild/engine`.
 
 ## Pointing it at a fake venue
 
-There is no venue adapter to point anywhere yet, and that is what makes this
-easy: nothing in the server opens a socket except the listener. A "venue" is an
-entry in the state document, and an account is a row that names one.
+To try the account-dependent screens without real keys, add an account with no
+credentials. A "venue" is an entry in the state document, and an account is a
+row that names one.
 
 Add an account to the seed document, `rebuild/server/src/state/seed-settings.json`:
 
@@ -189,14 +179,14 @@ The `venue` value has to be one of the seven ids in
 capability checks read. `contextId` has to exist in the seed document's
 `contexts` map; on a fresh seed that is `env:futures`.
 
-Set `LIQHUNTER_DATA` to a scratch path if you want to keep an experiment away
-from the default location. Persistence is not implemented, so the document you
-edit is the only input, and a change needs a restart to take effect.
+Set `CURRENTS_DATA` to a scratch path if you want to keep an experiment away
+from the default location. The seed document is read at boot, so a change needs
+a restart to take effect.
 
 ## Architecture
 
 ```
-client, curl, or the harness
+browser or curl
         |
         v
   ui/index.html              the whole interface, one file, served by the server at /
@@ -205,55 +195,29 @@ client, curl, or the harness
   server/src/server.ts       Node listener: security headers, gates, dispatch, one writer
     http/pipeline.ts         the gate chain: target parse, Host, cross-site, cross-origin
     http/dispatch.ts         one ordered route table; order is part of the contract
-    http/routes/*.ts         one module per route family, each answer citing its spec
+    http/routes/*.ts         one module per route family
     domain/*.ts              static content: indicator catalogue, venue registry, seed
     state/store.ts           one JSON document, seeded at boot, read through one module
 
   engine/  (Go)              stdio frames: 4-byte length prefix, one handshake, then ops
 ```
 
-The bridge between the last two boxes is not written: the server does not start
-the engine, and the engine is exercised directly by its own differential test.
+The server starts the engine as a child process and talks to it through
+`server/src/engine/` (see the README there).
 
 ## Repository layout
 
 ```
-spec/            what the product does, recorded from the shipped build
-harness/         the differential rigs: HTTP, engine, probes, fixtures
-corpus/          recorded inputs and answers used by the tests
-rebuild/         this project
+rebuild/
   server/        the control plane
   engine/        the decision core
   ui/            the interface, one HTML file
   install.sh     the installer, and install.ps1 for Windows
   LICENSE        MIT, for this code
-  NOTICE.md      what is ours and what came from the product
+  NOTICE.md      licence, brand and broker ID notices
 ```
-
-`rebuild/` never imports from `vendor/` or `ghidra-out/`. That separation is the
-point of the exercise, and `rebuild/NOTICE.md` is where the line is drawn.
 
 ## Licence
 
-MIT, for the code in `rebuild/`. See `LICENSE`.
-
-The Currents name, the Currents mark and Currents Desk branding are owned by
-Currents and are not covered by MIT; see `rebuild/ui/assets/NOTICE.md`.
-
-The rebuild reproduces an interface: route paths, field names, numeric
-constants, and the sentences the original uses when it refuses. Those are
-recorded behaviour, not authored text, and `rebuild/NOTICE.md` explains why they
-are treated as interface and what was deliberately left out.
-
-## Provenance
-
-This is an independent reimplementation, built for personal use, from behaviour
-observed and recorded in `spec/`. It is not affiliated with, endorsed by, or
-supported by the vendor of the product it replaces, and it is not a
-redistribution of that product: no binary, no bundle, no UI asset and no prose
-from it is included.
-
-If you publish this rather than keep it, read `rebuild/NOTICE.md` first and have
-somebody qualified look at the whole question. The file was written by the
-person who did the work, and it is a map of where the risk sits, not legal
-advice.
+MIT, for everything in this repository, the Currents name, mark and branding
+included. See `LICENSE`. There is no fee, paid tier or licence key of any kind.

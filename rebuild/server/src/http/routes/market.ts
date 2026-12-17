@@ -109,14 +109,14 @@ export function liqSources(rc: RequestContext, deps: FamilyDeps): Response {
 export function liqScreener(rc: RequestContext, deps: FamilyDeps): Response {
   const gated = gate(rc, deps.settings, "Screener read requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/liq-feeds.md: `?all=1` is the unscoped read, and the shipped build
-  // cannot reach it, because the admin gate answers first. Probed: 404 with no
-  // content-type, which is the dispatcher tail rather than a written refusal.
+  // `?all=1` is the unscoped read, and it is not reachable here, because the
+  // admin gate answers first: 404 with no content-type, which is the dispatcher
+  // tail rather than a written refusal.
   if (rc.url.searchParams.has("all")) return { status: 404, body: "not found", contentType: "" };
   const selected = liquidationReadSources(gated, deps);
-  // Spec/liq-feeds.md: `rows` are the ring filtered by the source set, then
-  // `slice(-250).reverse()` (`:263273`), and `agg5m` is the fixed five minutes
-  // before now (`:263252`). A ring with no row for this context's sources answers
+  // `rows` are the ring filtered by the source set, then
+  // `slice(-250).reverse()`, and `agg5m` is the fixed five minutes
+  // before now. A ring with no row for this context's sources answers
   // the literal below: zeroed aggregate, no rows.
   const feed = ensureLiqFeed();
   const rows = tapeFor(feed, selected);
@@ -133,7 +133,7 @@ export function liqScreener(rc: RequestContext, deps: FamilyDeps): Response {
       watchedContexts: 1,
     });
   }
-  // Spec/liq-feeds.md: the five-minute aggregate is always present, zeroed when
+  // The five-minute aggregate is always present, zeroed when
   // nothing has printed. `watchedContexts` counts contexts in the screener, not
   // pairs, which is why it is 1 on a single-context install.
   return json(200, {
@@ -174,7 +174,7 @@ export function liqPercentiles(rc: RequestContext, deps: FamilyDeps): Response {
 export function pnlSummary(rc: RequestContext, settings: Settings, dataFile: string): Response {
   const gated = gate(rc, settings, "P&L summary read requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/pnl.md: the market query is checked before anything is read, and a
+  // The market query is checked before anything is read, and a
   // mismatch answers with the true market so the caller can correct itself.
   const requested = rc.url.searchParams.get("mkt");
   if (requested && requested !== gated.ctx.market) {
@@ -186,7 +186,7 @@ export function pnlSummary(rc: RequestContext, settings: Settings, dataFile: str
     });
   }
 
-  // The closed rows are this context's own books (spec/pnl.md step 3). The DCA
+  // The closed rows are this context's own books. The DCA
   // histogram and the hold time come from the episode log, which this build
   // does not keep, so they stay zero and null rather than being guessed from the
   // trade rows.
@@ -207,7 +207,7 @@ export function pnlSummary(rc: RequestContext, settings: Settings, dataFile: str
     readStatus,
     source,
     // Every row here is quoted in USDT, which converts one for one, so nothing
-    // is left unpriced (spec/pnl.md, "Money and units").
+    // is left unpriced.
     unpricedTrades: 0,
   });
 }
@@ -215,7 +215,7 @@ export function pnlSummary(rc: RequestContext, settings: Settings, dataFile: str
 export function diagWs(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "WebSocket diagnostic read requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/diagnostics.md: `max` is the ring buffer size the diagnostic keeps.
+  // `max` is the ring buffer size the diagnostic keeps.
   return json(200, {
     ctx: gated.ctx.id,
     dropped: 0,
@@ -229,9 +229,9 @@ export function diagWs(rc: RequestContext, settings: Settings): Response {
 export function gridsPairs(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Grid pair load requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/grids.md: leverage per pair comes from the venue's instrument table. The
+  // Leverage per pair comes from the venue's instrument table. The
   // note is not an error message, it is the explanation the UI prints instead of
-  // a guessed number, so a rebuild must keep it word for word.
+  // a guessed number, so keep it word for word.
   return json(200, {
     lev: {},
     levNote:
@@ -247,7 +247,7 @@ export function gridEditability(rc: RequestContext, settings: Settings): Respons
   const gateOr = gate(rc, settings, "Grid editability load requires an exact ctx.", "reason");
   if (!answered(gateOr)) return gateOr;
   const gridId = rc.url.searchParams.get("gridId") ?? "";
-  // Spec/grids.md: an unknown grid is a 404 with the id and the context in the
+  // An unknown grid is a 404 with the id and the context in the
   // sentence, which is how the UI tells "not here" from "not anywhere".
   return json(404, {
     ok: false,
@@ -284,8 +284,8 @@ export async function positionModeRead(rc: RequestContext, { settings, execution
   if (result?.kind === "binance") {
     const { mode, changed } = result;
     const refusal = mode === "hedge" ? null : mode === "one-way"
-      ? "Binance is in One-Way Mode. Wick Hunter requires Hedge Mode before sending orders."
-      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Wick Hunter can send orders.";
+      ? "Binance is in One-Way Mode. Currents Desk requires Hedge Mode before sending orders."
+      : "Binance did not report a recognisable position mode for this account. Binance must confirm Hedge Mode before Currents Desk can send orders.";
     return json(200, {
       ok: true, ctx, venue: "Binance", supported: true, mode, changed, refusal,
       note: "Changing the position mode is refused by the venue while any position or pending order is open, and it applies to every USDT-M pair on the account.",
@@ -395,7 +395,7 @@ export function hedgeAttachTpOwners(rc: RequestContext, settings: Settings): Res
 export function hedgeAttachStatus(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Hedge Bot status requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/hedge-attach-routes.md: the Hedge Bot is a compiled service that this
+  // The Hedge Bot is a compiled service that this
   // build does not run, and the status route is where the UI learns that. It is
   // a 503 with the sentence, not an empty status object that would render as
   // "available, nothing attached".
@@ -425,7 +425,7 @@ export function olbValues(rc: RequestContext, settings: Settings): Response {
 export function olbChart(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Optimized chart requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/bands.md: the chart belongs to an Optimized Liquidation bot, and a
+  // The chart belongs to an Optimized Liquidation bot, and a
   // context without one says exactly that instead of drawing an empty chart.
   if (!rc.url.searchParams.get("pair")) {
     return json(400, { error: "name a pair", ok: false });
@@ -437,7 +437,7 @@ export function pairInfo(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Pair info load requires an exact ctx.");
   if (!answered(gated)) return gated;
   const symbol = (rc.url.searchParams.get("symbol") ?? "").toUpperCase();
-  // Spec/misc-routes.md: the answer names the symbol and the market, so the UI
+  // The answer names the symbol and the market, so the UI
   // can tell the user which universe is missing rather than showing a blank.
   const venue = tradedVenue(settings, gated.ctx);
   if (!venue) {
@@ -452,8 +452,8 @@ export function pairInfo(rc: RequestContext, settings: Settings): Response {
 export function strategyLoad(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Strategy Builder load requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // Spec/bot-config.md: the slot answers its stored configuration, or the seed
-  // while nothing has been saved. The double underscore is the original's
+  // The slot answers its stored configuration, or the seed
+  // while nothing has been saved. The double underscore is the
   // marker for "never saved", and the UI tests it literally.
   return json(200, { ...strategySeed, ctx: gated.ctx.id, ok: true });
 }
@@ -465,7 +465,7 @@ export function state(
   dataFile: string,
   core?: CoreFacts | null,
 ): Response {
-  // Spec/state.md: the two refusals are different statuses, because "you did
+  // The two refusals are different statuses, because "you did
   // not name a context" and "that context is gone" are different problems for
   // the UI. The envelope is fixed and ordered; there is no partial document.
   const raw = rc.url.searchParams.get("ctx");
@@ -480,7 +480,7 @@ export function state(
       ctx: raw,
     });
   }
-  // The feed is opt-in (`WH_LIQ_FEED=1`). Asking here is what starts it, and the
+  // The feed is opt-in (`CURRENTS_LIQ_FEED=1`). Asking here is what starts it, and the
   // facts are handed to the document the same way the universe's are, so the
   // document stays a pure function of its arguments.
   ensureLiqFeed();
