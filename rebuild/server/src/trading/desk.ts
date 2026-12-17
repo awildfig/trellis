@@ -997,7 +997,9 @@ export class TradingDesk {
         entry.message = "The close was sent and Bybit has it, but the fill was not confirmed yet. Check Positions.";
         this.journal(entry);
       }
-      return { orderId, symbol, side, qty, filledQty: filled?.filledBase ?? null, avgPrice: filled?.avgPrice ?? null, confirmed: Boolean(filled) };
+      // Complete only when the whole asked amount traded; a part fill leaves some open.
+      const complete = Boolean(filled) && (filled as { filledBase: number }).filledBase >= Number(qty) * (1 - 1e-9);
+      return { orderId, symbol, side, qty, filledQty: filled?.filledBase ?? null, avgPrice: filled?.avgPrice ?? null, confirmed: Boolean(filled), complete };
     });
   }
 
@@ -1038,7 +1040,8 @@ export class TradingDesk {
     for (const position of positions) {
       try {
         const result = await this.close({ ctx, symbol: position.symbol, side: position.side });
-        if (result.confirmed) closed.push(`${position.symbol} ${position.side}`);
+        if (result.complete) closed.push(`${position.symbol} ${position.side}`);
+        else if (result.confirmed) problems.push(`${position.symbol} ${position.side}: only ${result.filledQty} of ${result.qty} was closed; the rest is still open.`);
         else problems.push(`${position.symbol} ${position.side}: the close was sent but not confirmed. Check Positions.`);
       } catch (error) {
         problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);

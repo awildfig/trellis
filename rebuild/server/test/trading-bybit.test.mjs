@@ -374,4 +374,23 @@ describe("review fixes", () => {
     assert.deepEqual(result.closed, []);
     assert.equal(result.problems.length, 1);
   });
+
+  test("close everything reports a close that only partly traded", async () => {
+    const { desk, ctx } = await connected();
+    await desk.place((await desk.preview({ ctx, symbol: "BTCUSDT", side: "long", type: "market", sizeMode: "qty", size: 0.01, leverage: 3 })).token);
+    bybit.state.partialNextMarket = true;
+    const result = await desk.closeAll(ctx);
+    assert.deepEqual(result.closed, []);
+    assert.match(result.problems.join(" "), /only 0.005 of 0.01 was closed/);
+    assert.equal((await desk.snapshot(ctx, true)).positions.length, 1);
+  });
+
+  test("a Bybit plan shows the size and price the adapter sends", async () => {
+    const { stageNumber } = await import("../src/execution/service.ts");
+    const qty = stageNumber({ venue: "bybit", value: 0.0029, what: "quantity", symbol: "BTCUSDT", step: 0.001, stepText: "0.001" });
+    const price = stageNumber({ venue: "bybit", value: 100000.04, what: "price", symbol: "BTCUSDT", step: 0.1, stepText: "0.10" });
+    assert.equal(qty.text, "0.002");
+    assert.equal(price.text, "100000.00");
+    assert.equal(qty.changed, true);
+  });
 });

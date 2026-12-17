@@ -49,6 +49,8 @@ function freshState() {
     ignoreAttachedStop: false,
     /** When true, the next market order is accepted, then cancelled without trading. */
     cancelNextMarket: false,
+    /** When true, the next market order trades half its size and Bybit cancels the rest. */
+    partialNextMarket: false,
     unified: true,
     nextOrderId: 1,
   };
@@ -238,6 +240,13 @@ export async function startFakeBybit(options = {}) {
       if (params.orderType === "Market" && state.cancelNextMarket) {
         state.cancelNextMarket = false;
         order.orderStatus = "Cancelled";
+      } else if (params.orderType === "Market" && state.partialNextMarket) {
+        state.partialNextMarket = false;
+        const asked = order.qty;
+        order.qty = String(round(Number(asked) / 2, PAIRS[order.symbol].step));
+        if (!fill(order)) return err(110017, "current position is zero, cannot fix reduce-only order qty");
+        order.qty = asked;
+        order.orderStatus = "PartiallyFilledCanceled";
       } else if (params.orderType === "Market") {
         if (!fill(order)) return err(110017, "current position is zero, cannot fix reduce-only order qty");
       }

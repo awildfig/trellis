@@ -44,6 +44,7 @@ import {
   type VenueId,
   VenueSubmitError,
 } from "./index.ts";
+import { onStep } from "./bybit.ts";
 import { classifySubmit } from "./classify.ts";
 import {
   armPositionResult, binanceLegacyCollision, bitgetTerminalRepair, canRecheckWeexTerminalPair, checkPositionResult,
@@ -349,6 +350,20 @@ export function stageNumber(options: {
         rounded !== value
           ? `${venue}: ${what} ${value} is ${step} per lot, and the venue is asked for ${text}`
           : null,
+    };
+  }
+  if (policy === "step-floor") {
+    // Bybit: a size is floored onto the step and a price goes to the nearest
+    // tick, with the same function the adapter uses, so plan and wire agree.
+    const text = onStep(value, stepText, what === "quantity" ? "down" : "nearest");
+    if (what === "quantity" && !(Number(text) > 0)) {
+      throw new ExecutionRefusal(400, `${venue}: ${what} ${value} rounds to zero on the ${stepText} step for ${symbol}. Nothing was sent.`);
+    }
+    return {
+      value: Number(text),
+      text,
+      changed: Number(text) !== value,
+      note: Number(text) !== value ? `${venue}: ${what} ${value} is sent as ${text}, on the ${stepText} step` : null,
     };
   }
   const text = plainDecimal(value);
