@@ -155,7 +155,7 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
 
   <section class="card focal" aria-labelledby="title">
     <h1 id="title">Sign in</h1>
-    <p class="sub" id="sub">Checking how sign-in works on this server…</p>
+    <p class="sub" id="sub">Checking how sign-in works on this desk.</p>
     <div id="sessionBox"></div>
     <form id="form" hidden>
       <label for="password">Password</label>
@@ -165,20 +165,20 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
       </div>
     </form>
     <div id="outcome" aria-live="polite"></div>
-    <p class="hint">This page and the console read the same routes. A server on this computer answers local requests without a session, so this page says so instead of showing a password box that cannot work.</p>
+    <p class="hint">A desk running on this computer answers this computer without a password, so this page says so instead of showing a password box that cannot work.</p>
   </section>
 
   <section class="card" aria-labelledby="runTitle">
-    <h1 id="runTitle">First run</h1>
-    <p class="sub">The same steps the console shows, read from the routes that own them.</p>
+    <h1 id="runTitle">Getting started</h1>
+    <p class="sub">The same steps the desk shows on its Getting started page.</p>
     <ul class="list" id="steps"></ul>
     <div class="actions">
-      <a class="btn ghost" href="/#/login">Open the console checklist</a>
+      <a class="btn ghost" href="/#/login">Open the full checklist</a>
       <a class="btn ghost" href="/#/dashboard">Go to the dashboard</a>
     </div>
   </section>
 
-  <div class="foot" id="foot">Reading this server…</div>
+  <div class="foot" id="foot">Reading the desk server.</div>
 </main>
 
 <script type="module">
@@ -211,7 +211,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(path, init);
   } catch (error) {
-    return { path, method: init.method, status: 0, ok: false, message: "The server did not answer: the request failed before a response arrived.", data: null, text: "", kind: "offline" };
+    return { path, method: init.method, status: 0, ok: false, message: "The desk server did not answer. Check that it is running, then try again.", data: null, text: "", kind: "offline" };
   }
   const type = response.headers.get("content-type") || "";
   let data = null;
@@ -222,18 +222,18 @@ async function api(path, options = {}) {
   if (response.ok) return result;
   if (!type) {
     result.kind = "tail";
-    result.message = `This build's control plane does not serve ${init.method} ${path}: the dispatcher answered its plain tail, 404 "not found".`;
+    result.message = "This part of the desk is not available on this install yet.";
     return result;
   }
   if (data && typeof data === "object") {
     const parts = [];
     for (const field of ["error", "reason", "message"]) if (typeof data[field] === "string") parts.push(data[field]);
     if (Array.isArray(data.errors)) for (const item of data.errors) if (typeof item === "string") parts.push(item);
-    result.message = parts.join(" ") || `${init.method} ${path} was refused with ${response.status}.`;
+    result.message = parts.join(" ") || `The desk server turned this down (code ${response.status}).`;
     return result;
   }
   result.kind = /^not found$/i.test(body.trim()) ? "denied" : "text";
-  result.message = body.trim() || `${init.method} ${path} was refused with ${response.status}.`;
+  result.message = body.trim() || `The desk server turned this down (code ${response.status}).`;
   return result;
 }
 
@@ -241,9 +241,9 @@ function refusal(result, what) {
   const status = result.status === 0 ? "no answer" : `HTTP ${result.status}`;
   const tone = result.status === 0 || result.status >= 500 ? "bad" : "warn";
   return node("div", { cls: "refusal" + (tone === "warn" ? " warn" : ""), role: "alert" },
-    node("div", { cls: "head" }, node("span", { cls: "badge " + tone, text: status }), node("strong", { text: what })),
+    node("div", { cls: "head" }, node("span", { cls: "badge " + tone, text: tone === "bad" ? "Not working" : "Not available" }), node("strong", { text: what })),
     node("p", { text: result.message }),
-    node("code", { text: `${result.method} ${result.path}` }),
+    node("details", null, node("summary", { text: "Technical details" }), node("code", { text: `${result.method} ${result.path}, ${status}` })),
   );
 }
 
@@ -257,8 +257,8 @@ function kv(pairs) {
 
 function badge(text, tone) { return node("span", { cls: "badge " + (tone || ""), text }); }
 
-const [session, health, accounts, license] = await Promise.all([
-  api("/api/auth/session"), api("/api/health"), api("/api/accounts"), api("/api/license"),
+const [session, health, accounts] = await Promise.all([
+  api("/api/auth/session"), api("/api/health"), api("/api/accounts"),
 ]);
 const state = accounts.ok && accounts.data ? accounts.data : null;
 const stateDoc = state && state.primaryContext
@@ -275,22 +275,22 @@ const bots = document_ && Array.isArray(document_.bots)
   : [];
 
 el("foot").textContent = health.ok
-  ? `build ${health.data.version}, ${session.ok && session.data && session.data.localOnly ? "local only, no login" : "session read ok"}`
-  : "the health route did not answer";
+  ? `Currents Desk ${health.data.version}, ${session.ok && session.data && session.data.localOnly ? "this computer only, no sign-in" : "server answering"}`
+  : "The desk server did not answer.";
 
 const box = el("sessionBox");
 if (!session.ok) {
-  el("sub").textContent = "The session route was refused, so this page cannot tell how sign-in works on this server.";
-  box.append(refusal(session, "Session read"));
+  el("sub").textContent = "The desk server did not say how sign-in works, so this page cannot show the password box.";
+  box.append(refusal(session, "Sign-in"));
 } else {
   const data = session.data;
   el("sub").textContent = data.enabled === false
-    ? "This server answers requests from this computer only and has no session store, so there is no password to enter."
-    : "Enter the dashboard password set on this server.";
+    ? "This desk only answers this computer, so there is no password to enter."
+    : "Enter the desk password set on this server.";
   box.append(kv([
-    ["Signed in", data.authed ? "yes" : "no"],
-    ["Password sign-in", data.enabled === false ? "no" : "yes"],
-    ["Local only", data.localOnly ? "yes" : "no"],
+    ["Signed in", data.authed ? "Yes" : "No"],
+    ["Password needed", data.enabled === false ? "No" : "Yes"],
+    ["This computer only", data.localOnly ? "Yes" : "No"],
   ]));
   if (data.enabled !== false) el("form").hidden = false;
 }
@@ -299,13 +299,13 @@ el("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = el("submit");
   submit.disabled = true;
-  submit.textContent = "Signing in…";
+  submit.textContent = "Signing in";
   const result = await api("/api/auth/login", { method: "POST", body: { password: el("password").value } });
   outcome.replaceChildren(result.ok
     ? node("div", { cls: "refusal success" },
-        node("strong", { text: "The server accepted the sign-in." }),
-        node("p", { text: "Open the console to continue." }),
-        node("a", { cls: "btn ghost", href: "/#/dashboard", text: "Open the console" }))
+        node("strong", { text: "You are signed in." }),
+        node("p", { text: "Open the desk to carry on." }),
+        node("a", { cls: "btn ghost", href: "/#/dashboard", text: "Open the desk" }))
     : refusal(result, "Sign in"));
   submit.disabled = false;
   submit.textContent = "Sign in";
@@ -314,13 +314,13 @@ el("form").addEventListener("submit", async (event) => {
 const stepsData = [
   {
     done: health.ok,
-    text: health.ok ? `Desk server reachable, version ${health.data.version}.` : `Desk server unreachable: ${health.message}`,
+    text: health.ok ? `The desk server is answering, version ${health.data.version}.` : "The desk server did not answer. Check that it is running.",
   },
   {
     done: Boolean(session.ok),
     text: session.ok && session.data.enabled === false
-      ? "No login exists on this install; the session route reports local only."
-      : "Session read answered.",
+      ? "No password needed: this desk only answers this computer."
+      : "Sign-in is set up.",
   },
   {
     done: Boolean(state && (state.accounts || []).length),
@@ -329,19 +329,13 @@ const stepsData = [
       : "No exchange account is connected, so nothing can be traded yet.",
   },
   {
-    done: Boolean(license.ok && license.data.valid),
-    text: license.ok && license.data.valid
-      ? "Licence valid."
-      : (license.ok && license.data.banner ? license.data.banner : "The licence could not be read."),
-  },
-  {
     done: bots.some((bot) => bot.created),
-    text: `${bots.filter((bot) => bot.created).length} of ${bots.length} bot registrations are created on this market.`,
+    text: `${bots.filter((bot) => bot.created).length} of ${bots.length} bots are set up on this market.`,
   },
 ];
 
 for (const step of stepsData) {
-  steps.append(node("li", null, badge(step.done ? "done" : "open", step.done ? "good" : "warn"), node("span", { text: step.text })));
+  steps.append(node("li", null, badge(step.done ? "Done" : "To do", step.done ? "good" : "warn"), node("span", { text: step.text })));
 }
 </script>
 </body>

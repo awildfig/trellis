@@ -206,38 +206,22 @@ test("a core that will not run leaves the client degraded, never guessing", asyn
   assert.equal(client.status().state, "stopped");
 });
 
-/* 4 ------------------------------------------------ lease refusal, reported */
+/* 4 ------------------------------------------------ op refusal, reported */
 
-test("a lease.install refusal is returned and recorded, not hidden", async (t) => {
+test("a refused op is returned and recorded, not hidden", async (t) => {
   const client = newClient();
   t.after(() => client.stop());
 
+  // Currents Desk has no licence: the old lease op is now an op the core does
+  // not know, and the refusal is a value the caller can read.
   const reply = await client.call("lease.install", { token: "nope" });
+  assert.equal(reply.code, "unknown_op");
 
-  // A refusal is a result frame, so it is a value, not an exception...
-  assert.equal(reply.accepted, false);
-  assert.equal(reply.reason, "lease token failed verification: format");
-  assert.deepEqual(Object.keys(reply), [
-    "protocolVersion", "algorithmVersion", "requestId", "op", "accepted", "reason",
-  ]);
-  assert.equal(reply.op, "lease.install");
-
-  // ...and it is visible in the status object, so an operator can see why the
-  // engine is unlicensed without re-reading the response.
+  // ...and it is visible in the status object, so an operator can see why.
   const refusal = client.status().lastRefusal;
   assert.equal(refusal?.op, "lease.install");
-  assert.equal(refusal?.reply.accepted, false);
-  assert.equal(refusal?.reply.reason, "lease token failed verification: format");
-
-  // The malformed-document sentence is the measured one, detail included.
-  const attest = await client.call("attest.install", {});
-  assert.equal(attest.code, "malformed");
-  assert.equal(
-    attest.detail,
-    "integrity document is not valid JSON: unexpected end of JSON input",
-  );
-  assert.equal(client.status().lastRefusal?.reply.detail, attest.detail);
-  // Still serving: an unlicensed engine is a state, not a broken link.
+  assert.equal(refusal?.reply.code, "unknown_op");
+  // Still serving: a refusal is a state, not a broken link.
   assert.equal(client.status().state, "ready");
 });
 

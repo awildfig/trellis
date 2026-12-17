@@ -106,6 +106,14 @@ const SKIP = {
   "support-faq-GET": "implemented in src/http/routes/general.ts (supportFaq), out of this module's scope",
   "market-cap-audit-GET":
     "the unknown-route tail: 404, no content-type, body `not found`; no route needed",
+  // Currents Desk is free and open source with no licence. These answers were
+  // licence refusals in the reference and now say what is true instead, so they
+  // intentionally differ from the recording; support.test checks them directly.
+  "support-chat-GET": "no licence: the answer intentionally differs from the reference",
+  "support-chat-POST": "no licence: the answer intentionally differs from the reference",
+  "support-release-channel-refresh-POST": "no licence: the answer intentionally differs from the reference",
+  "support-revert-GET": "no licence: the answer intentionally differs from the reference",
+  "support-revert-POST": "no licence: the answer intentionally differs from the reference",
 };
 
 function mediaType(contentType) {
