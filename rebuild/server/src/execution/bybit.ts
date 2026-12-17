@@ -863,6 +863,10 @@ export class BybitVenue implements VenueAdapter {
       }
       const leg = await this.protectionLeg(intent);
       if (!leg.row) throw new VenueRefusal(`no open ${intent.positionSide} position on ${intent.symbol}`);
+      // The stop covers the whole position, so it must be the size that was confirmed.
+      if (Math.abs(leg.row.size - intent.qty) > leg.row.size * 1e-9) {
+        throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current position size ${leg.row.size}`);
+      }
       positionIdx = leg.positionIdx;
     } catch (error) {
       throw VenueSubmitError.beforeOrderDispatch(`bybit: stop refused before sending — ${(error as Error).message}`, error);
