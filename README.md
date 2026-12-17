@@ -10,7 +10,7 @@ Trellis can sign and send real orders to real exchanges with your API keys. It i
 
 ## Screenshots
 
-Trellis while it is trading. These use made-up sample data, so none of the figures are real results. The Terminal, Positions and Accounts pictures come from a practice copy of Bybit that `docs/screenshots/capture-trading.cjs` runs; the Hedge bot and Grids pictures show both bots trading on that practice copy (`docs/screenshots/capture-hedge-grids.cjs`). Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+Trellis while it is trading. These use made-up sample data, so none of the figures are real results. The Dashboard, My bots, Deals, Create a bot, One bot, Screener, Settings, Diagnostics and Help pictures show bots trading on a practice copy of Bybit with practice liquidations (`docs/screenshots/capture-bots.cjs`); the Terminal, Positions and Accounts pictures come from the same practice copy (`docs/screenshots/capture-trading.cjs`); the Hedge bot and Grids pictures show both bots trading on that practice copy (`docs/screenshots/capture-hedge-grids.cjs`). Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 | | |
 | --- | --- |
@@ -18,7 +18,7 @@ Trellis while it is trading. These use made-up sample data, so none of the figur
 | **Terminal** [![Terminal](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | **Create a bot** [![Create a bot](docs/screenshots/create-desktop.png)](docs/screenshots/create-desktop.png) |
 | **Deals** [![Deals](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | **Positions and P&L** [![Positions and P&L](docs/screenshots/positions-desktop.png)](docs/screenshots/positions-desktop.png) |
 | **Accounts** [![Accounts](docs/screenshots/accounts-desktop.png)](docs/screenshots/accounts-desktop.png) | **Your first trade** [![Your first trade](docs/screenshots/first-trade-desktop.png)](docs/screenshots/first-trade-desktop.png) |
-| **One bot** [![One bot](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
+| **Liquidation scalper** [![Liquidation scalper](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
 | **Strategy builder** [![Strategy builder](docs/screenshots/strategies-desktop.png)](docs/screenshots/strategies-desktop.png) | **TradingView signal bot** [![TradingView signal bot](docs/screenshots/signal-bot-desktop.png)](docs/screenshots/signal-bot-desktop.png) |
 | **Hedge bot** [![Hedge bot](docs/screenshots/hedge-desktop.png)](docs/screenshots/hedge-desktop.png) | **Grids** [![Grids](docs/screenshots/grids-desktop.png)](docs/screenshots/grids-desktop.png) |
 
