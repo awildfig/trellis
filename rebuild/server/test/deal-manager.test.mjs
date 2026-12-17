@@ -244,13 +244,18 @@ test("the runner ticks running bots and looks after open deals of paused ones", 
   assert.match(results.get("avg-1").error, /no exchange key/);
 });
 
-test("the Bybit view sends plain decimal text, one-way positions, and removes a stop with 0", async () => {
+test("the Bybit view sends plain decimal text, books each deal on its side, and removes a stop with 0", async () => {
   const calls = [];
   const fake = {
     async marketRules() { return { qtyStep: 0.1, priceStep: 0.001, minQty: 0.1, minNotional: 5 }; },
     async wallet() { return { equity: 900, available: 800, usdt: { equity: 1000, walletBalance: 1000 } }; },
     async setLeverage(...a) { calls.push(["lev", ...a]); },
-    async openPositions() { return [{ symbol: "SOLUSDT", side: "long", positionIdx: 0, size: 2, avgPrice: 100, markPrice: 101, stopLoss: null, takeProfit: 101 }]; },
+    async openPositions(symbol) {
+      return symbol === "HEDGEUSDT"
+        ? [{ symbol, side: "long", positionIdx: 1, size: 3, avgPrice: 10, markPrice: 10, stopLoss: 9, takeProfit: null },
+           { symbol, side: "short", positionIdx: 2, size: 5, avgPrice: 11, markPrice: 10, stopLoss: 12, takeProfit: null }]
+        : [{ symbol: "SOLUSDT", side: "long", positionIdx: 0, size: 2, avgPrice: 100, markPrice: 101, stopLoss: null, takeProfit: 101 }];
+    },
     async openOrders() { return [
       { orderId: "1", orderLinkId: "tr-x-1-a1", side: "buy", price: 98, qty: 2, reduceOnly: false, stopOrderType: "" },
       { orderId: "2", orderLinkId: "", side: "sell", price: null, qty: 2, reduceOnly: true, stopOrderType: "TakeProfit" },
@@ -265,10 +270,81 @@ test("the Bybit view sends plain decimal text, one-way positions, and removes a 
   assert.deepEqual(await v.balance(), { equity: 1000, available: 800 });
   assert.equal(await v.price("SOLUSDT"), 101);
   assert.equal((await v.openOrders("SOLUSDT")).length, 1);
-  await v.place({ symbol: "SOLUSDT", side: "buy", type: "limit", qty: 2.04, price: 97.99999, clientId: "tr-x-1-a2" });
+  await v.place({ symbol: "SOLUSDT", leg: "long", side: "buy", type: "limit", qty: 2.04, price: 97.99999, clientId: "tr-x-1-a2" });
   assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", side: "buy", type: "limit", qty: "2.0", price: "98.000", positionIdx: 0, orderLinkId: "tr-x-1-a2" });
-  await v.protect({ symbol: "SOLUSDT", stopLoss: null, takeProfit: 101.0004 });
+  await v.protect({ symbol: "SOLUSDT", leg: "long", stopLoss: null, takeProfit: 101.0004 });
   assert.deepEqual(calls.at(-1)[1], { symbol: "SOLUSDT", positionIdx: 0, stopLoss: "0", takeProfit: "101.000" });
-  await assert.rejects(v.place({ symbol: "HEDGEUSDT", side: "buy", type: "market", qty: 1, clientId: "tr-x-1-e" }), /hedge mode/);
+  assert.equal((await v.position("SOLUSDT", "long")).size, 2);
+  // Two-sided (hedge) mode: a short deal is the sell side, positionIdx 2.
+  assert.equal((await v.position("HEDGEUSDT", "short")).size, 5);
+  assert.equal((await v.position("HEDGEUSDT", "long")).size, 3);
+  await v.place({ symbol: "HEDGEUSDT", leg: "short", side: "buy", type: "market", qty: 5, clientId: "tr-x-1-x1", reduceOnly: true });
+  assert.equal(calls.at(-1)[1].positionIdx, 2);
+  await v.protect({ symbol: "HEDGEUSDT", leg: "long", stopLoss: 9 });
+  assert.deepEqual(calls.at(-1)[1], { symbol: "HEDGEUSDT", positionIdx: 1, stopLoss: "9.000" });
   assert.equal((await v.lookup("SOLUSDT", "tr-x-1-e")).status, "partial");
+});
+
+test("the trade ends only once its resting orders are really gone", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal((await ex.openOrders()).length, 1);
+  const cancel = ex.cancel.bind(ex);
+  ex.cancel = async () => { throw new Error("exchange busy"); };
+  ex.setMark(120); // target fires; the averaging order is still resting
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.match(r.note, /could not be cancelled/);
+  ex.cancel = cancel;
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(r.state, "cooldown");
+  assert.deepEqual(await ex.openOrders(), []);
+});
+
+test("a close that only partly fills is followed by a new close with its own id", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  const place = ex.place.bind(ex);
+  let halve = true;
+  ex.place = async (order) => {
+    if (order.reduceOnly && halve) {
+      halve = false;
+      ex.sent.push(order);
+      const o = { ...order, orderId: `o${++ex.seq}`, status: "cancelled", filledQty: ex.pos.size / 2, avgPrice: ex.mark };
+      ex.orders.set(order.clientId, o);
+      ex.pos.size = ex.pos.size / 2;
+      return { orderId: o.orderId };
+    }
+    return place(order);
+  };
+  closeDeal("avg-1", store, 500);
+  let r = await tickAveraging(bot(), ex, store, 1000);
+  assert.equal(r.state, "closing");
+  assert.ok(ex.pos && ex.pos.size === 1);
+  r = await tickAveraging(bot(), ex, store, 2000);
+  assert.equal(ex.pos, null);
+  const closes = ex.sent.filter((o) => o.reduceOnly).map((o) => o.clientId);
+  assert.equal(closes.length, 2);
+  assert.notEqual(closes[0], closes[1]);
+  r = await tickAveraging(bot(), ex, store, 3000);
+  assert.equal(r.state, "cooldown");
+});
+
+test("changing the direction in settings does not flip an open trade", async () => {
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  await tickAveraging(bot(), ex, store, 0);
+  assert.equal(ex.pos.side, "long");
+  let r = await tickAveraging(bot({ side: "short" }), ex, store, 1000);
+  assert.equal(r.state, "open");
+  assert.equal(ex.pos.side, "long");
+  assert.equal(ex.pos.stopLoss, 90); // still below the entry, as for a long
+  assert.ok((await ex.openOrders()).every((o) => o.side === "buy"));
+  ex.setMark(120);
+  r = await tickAveraging(bot({ side: "short" }), ex, store, 2000);
+  assert.equal(r.state, "cooldown");
+  r = await tickAveraging(bot({ side: "short" }), ex, store, 70_000);
+  assert.equal(ex.pos.side, "short"); // the next trade follows the new setting
 });

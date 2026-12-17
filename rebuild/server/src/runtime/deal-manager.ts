@@ -71,13 +71,15 @@ export interface DealVenue {
   /** USDT the account holds (equity) and could post as new margin (available). */
   balance(): Promise<{ equity: number; available: number }>;
   setLeverage(symbol: string, leverage: number): Promise<void>;
-  position(symbol: string): Promise<DealPosition | null>;
+  /** The position on this deal's side (in two-sided mode, that leg alone). */
+  position(symbol: string, leg: "long" | "short"): Promise<DealPosition | null>;
   openOrders(symbol: string): Promise<DealOrder[]>;
-  place(order: { symbol: string; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean }): Promise<{ orderId: string }>;
+  /** `leg` is the deal's direction, so two-sided accounts book it on the right side. */
+  place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean }): Promise<{ orderId: string }>;
   lookup(symbol: string, clientId: string): Promise<DealLookup | null>;
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
-  protect(input: { symbol: string; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
+  protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
 }
 
 /* ------------------------------------------------------------ the record */
@@ -100,6 +102,8 @@ export interface DealRecord {
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** Market close orders sent in this deal; each gets its own id. */
+  closeAttempts?: number;
   nextAllowed: number;
   doneTrades: number;
   startedAt: number;
@@ -195,7 +199,6 @@ export interface AveragingBotRun {
 
 export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, store: DealStore, now: number): Promise<TickReport> {
   const s = bot.settings;
-  const long = s.side === "long";
   const symbol = s.symbol;
   const actions: string[] = [];
   const rec: DealRecord = store.get(bot.id) ?? {
@@ -210,8 +213,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   };
   const save = () => { rec.updatedAt = now; store.put(rec); };
   const done = (note: string | null = rec.note): TickReport => { rec.note = note; save(); return { state: rec.state, actions, note }; };
-  if (rec.symbol !== symbol && rec.state === "flat") { rec.symbol = symbol; rec.side = s.side; }
+  // A deal keeps the pair and direction it opened with; changed settings take
+  // effect from the next deal.
+  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; }
   const sym = rec.symbol;
+  const long = rec.side === "long";
   const buy = long ? "buy" : "sell";
   const sell = long ? "sell" : "buy";
 
@@ -232,7 +238,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   if (rec.state === "flat") {
     if (!bot.opensTrades) return done(null);
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
-    const pos = await venue.position(sym);
+    const pos = await venue.position(sym, rec.side);
     if (pos && pos.size > 0) return done(`A ${pos.side} position on ${sym} is already open and was not opened by this bot, so it waits.`);
     const balance = await venue.balance();
     const price = await venue.price(sym);
@@ -253,12 +259,13 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.entryArmed = false;
     rec.entryExtreme = null;
     rec.protectFailures = 0;
+    rec.closeAttempts = 0;
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
     save(); // written before sending: a crash leaves "entering", never a lost order
     try {
-      await venue.place({ symbol: sym, side: buy, type: "market", qty, clientId: orderId(bot.id, rec.seq, "e") });
+      await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: orderId(bot.id, rec.seq, "e") });
       actions.push(`entry ${buy} ${qty}`);
     } catch (error) {
       if (!isAmbiguous(error)) {
@@ -270,7 +277,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   }
 
   if (rec.state === "entering") {
-    const pos = await venue.position(sym);
+    const pos = await venue.position(sym, rec.side);
     const entry = await venue.lookup(sym, orderId(bot.id, rec.seq, "e"));
     if (entry && (entry.status === "filled" || entry.status === "partial") && entry.filledQty > 0) {
       rec.firstPrice = entry.avgPrice || pos?.avgPrice || 0;
@@ -290,11 +297,18 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   }
 
   if (rec.state === "unprotected" || rec.state === "open" || rec.state === "trailing" || rec.state === "closing") {
-    const pos = await venue.position(sym);
+    const pos = await venue.position(sym, rec.side);
     const mine = (await venue.openOrders(sym)).filter((o) => o.clientId.startsWith(orderId(bot.id, rec.seq, "")));
     if (!pos || pos.size <= 0) {
-      // The exchange closed it: stop, target, forced close, or by hand.
-      for (const order of mine) { await venue.cancel(sym, order.orderId).catch(() => {}); actions.push(`cancel ${order.clientId}`); }
+      // The exchange closed it: stop, target, forced close, or by hand. The
+      // deal ends only once none of its orders is left to reopen it.
+      for (const order of mine) {
+        try { await venue.cancel(sym, order.orderId); actions.push(`cancel ${order.clientId}`); } catch { /* checked below */ }
+      }
+      if (mine.length) {
+        const left = (await venue.openOrders(sym)).filter((o) => o.clientId.startsWith(orderId(bot.id, rec.seq, "")));
+        if (left.length) return done(`The trade closed; ${left.length} of its orders could not be cancelled yet, trying again.`);
+      }
       move(rec.state === "closing" ? "done" : "closedOnExchange");
       rec.doneTrades += 1;
       rec.nextAllowed = now + s.cooldownSec * 1000;
@@ -303,10 +317,21 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     }
 
     if (rec.state === "closing") {
-      if (!mine.some((o) => o.reduceOnly)) {
-        const tag = `x${rec.history.length}`;
-        await venue.place({ symbol: sym, side: sell, type: "market", qty: pos.size, clientId: orderId(bot.id, rec.seq, tag), reduceOnly: true });
+      if (mine.some((o) => o.reduceOnly)) return done();
+      // Settle the last close order before sending another, each with a new id.
+      const attempts = rec.closeAttempts ?? 0;
+      if (attempts > 0) {
+        const last = await venue.lookup(sym, orderId(bot.id, rec.seq, `x${attempts}`));
+        if (last && last.status === "resting") return done();
+      }
+      for (const order of mine) await venue.cancel(sym, order.orderId).catch(() => {});
+      rec.closeAttempts = attempts + 1;
+      save();
+      try {
+        await venue.place({ symbol: sym, leg: rec.side, side: sell, type: "market", qty: pos.size, clientId: orderId(bot.id, rec.seq, `x${rec.closeAttempts}`), reduceOnly: true });
         actions.push(`close ${pos.size}`);
+      } catch (error) {
+        if (!isAmbiguous(error)) return done(`The close was refused: ${(error as Error).message}. Trying again.`);
       }
       return done();
     }
@@ -330,7 +355,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     const wantTarget = s.trailingTpPct > 0 ? null : onStep(away(pos.avgPrice, s.tpPct), rules.priceStep, "nearest");
     if (!near(pos.stopLoss, wantStop, rules.priceStep) || !near(pos.takeProfit, wantTarget, rules.priceStep)) {
       try {
-        await venue.protect({ symbol: sym, stopLoss: wantStop, takeProfit: wantTarget });
+        await venue.protect({ symbol: sym, leg: rec.side, stopLoss: wantStop, takeProfit: wantTarget });
         actions.push(`protect stop ${wantStop ?? "none"} target ${wantTarget ?? "none"}`);
         rec.protectFailures = 0;
       } catch (error) {
@@ -358,10 +383,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         rec.trailPeak = long ? Math.max(rec.trailPeak ?? mark, mark) : Math.min(rec.trailPeak ?? mark, mark);
         if (long ? mark <= toward(rec.trailPeak, s.trailingTpPct) : mark >= toward(rec.trailPeak, s.trailingTpPct)) {
           move("close");
-          for (const order of mine) await venue.cancel(sym, order.orderId).catch(() => {});
-          await venue.place({ symbol: sym, side: sell, type: "market", qty: pos.size, clientId: orderId(bot.id, rec.seq, "t"), reduceOnly: true });
           actions.push(`trailing exit at ${mark}`);
-          return done();
+          return tickAveraging(bot, venue, (save(), store), now).then((r) => ({ ...r, actions: [...actions, ...r.actions] }));
         }
       }
     }
@@ -386,7 +409,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
               const id = orderId(bot.id, rec.seq, `a${i}`);
               rec.pending[id] = { index: i, price: null, qty };
               save();
-              await venue.place({ symbol: sym, side: buy, type: "market", qty, clientId: id });
+              await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: id });
               actions.push(`averaging ${i + 1} on the bounce at ${mark}`);
             }
             rec.entryArmed = false;
@@ -416,7 +439,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         rec.pending[id] = want;
         save();
         try {
-          await venue.place({ symbol: sym, side: buy, type: "limit", qty: want.qty, price: want.price, clientId: id });
+          await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "limit", qty: want.qty, price: want.price, clientId: id });
           free -= margin;
           actions.push(`averaging ${want.index + 1} at ${want.price}`);
         } catch (error) {

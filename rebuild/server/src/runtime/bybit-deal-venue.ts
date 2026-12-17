@@ -1,5 +1,7 @@
 /**
- * The deal manager's view of a Bybit account: one-way USDT perpetuals.
+ * The deal manager's view of a Bybit account: USDT perpetuals in one-way or
+ * two-sided (hedge) mode. In two-sided mode a long deal lives on the buy side
+ * (positionIdx 1) and a short deal on the sell side (positionIdx 2).
  *
  * Written against the shape of `BybitVenue` and `BybitPublic` rather than
  * importing them, so the deal manager stays independent of the adapter's
@@ -40,12 +42,8 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
     stepsOf.set(symbol, out);
     return out;
   };
-  // The deal manager runs one-way positions only.
-  const oneWay = async (symbol: string) => {
-    if ((await venue.symbolPositionMode(symbol)) !== "one-way") {
-      throw Object.assign(new Error(`${symbol} is in hedge mode on Bybit; switch it to one-way for bots`), { outcome: "rejected" });
-    }
-  };
+  const indexFor = async (symbol: string, leg: "long" | "short"): Promise<0 | 1 | 2> =>
+    (await venue.symbolPositionMode(symbol)) === "hedge" ? (leg === "long" ? 1 : 2) : 0;
   return {
     rules,
     async price(symbol) {
@@ -60,8 +58,9 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       return { equity: w.usdt?.equity ?? w.equity ?? 0, available: w.available ?? 0 };
     },
     setLeverage: (symbol, leverage) => venue.setLeverage(symbol, leverage),
-    async position(symbol): Promise<DealPosition | null> {
-      const pos = (await venue.openPositions(symbol)).find((p) => p.symbol === symbol && p.size > 0);
+    async position(symbol, leg): Promise<DealPosition | null> {
+      const idx = await indexFor(symbol, leg);
+      const pos = (await venue.openPositions(symbol)).find((p) => p.symbol === symbol && p.size > 0 && (idx === 0 || p.positionIdx === idx));
       return pos ? { side: pos.side, size: pos.size, avgPrice: pos.avgPrice, stopLoss: pos.stopLoss, takeProfit: pos.takeProfit } : null;
     },
     async openOrders(symbol): Promise<DealOrder[]> {
@@ -70,7 +69,7 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         .map((o) => ({ orderId: o.orderId, clientId: o.orderLinkId, side: o.side, price: o.price, qty: o.qty, reduceOnly: o.reduceOnly }));
     },
     async place(order) {
-      await oneWay(order.symbol);
+      const positionIdx = await indexFor(order.symbol, order.leg);
       const r = await rules(order.symbol);
       if (!r) throw Object.assign(new Error(`${order.symbol} is not a Bybit USDT perpetual`), { outcome: "rejected" });
       return venue.createOrder({
@@ -79,7 +78,7 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         type: order.type,
         qty: text(order.qty, r.qtyStep),
         ...(order.type === "limit" && order.price !== undefined ? { price: text(order.price, r.priceStep) } : {}),
-        positionIdx: 0,
+        positionIdx,
         orderLinkId: order.clientId,
         ...(order.reduceOnly ? { reduceOnly: true } : {}),
       });
@@ -91,12 +90,12 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       return { orderId: found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
     cancel: (symbol, orderId) => venue.cancelOrder(symbol, orderId),
-    async protect({ symbol, stopLoss, takeProfit }) {
+    async protect({ symbol, leg, stopLoss, takeProfit }) {
       const r = await rules(symbol);
       const step = r?.priceStep ?? 0.0001;
       await venue.setTradingStop({
         symbol,
-        positionIdx: 0,
+        positionIdx: await indexFor(symbol, leg),
         // "0" removes a stop or target on Bybit.
         ...(stopLoss !== undefined ? { stopLoss: stopLoss === null ? "0" : text(stopLoss, step) } : {}),
         ...(takeProfit !== undefined ? { takeProfit: takeProfit === null ? "0" : text(takeProfit, step) } : {}),
