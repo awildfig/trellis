@@ -7,8 +7,7 @@
  * order carries no broker attribution until an ID is filled in. Every ID that
  * is filled in is disclosed in the README.
  *
- * How each exchange carries it (from the exchanges' public API documents,
- * cross-checked against CCXT, MIT):
+ * How each exchange carries it (from the exchanges' public API documents):
  *  - Bitget: the `X-CHANNEL-API-CODE` request header on every signed call.
  *  - BloFin: the `brokerId` field in the order body.
  *  - Binance: a client order id prefixed `x-<ID>`. Not wired yet, because the

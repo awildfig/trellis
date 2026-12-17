@@ -3,9 +3,9 @@
 // translates its exchange's public API onto this book, so the conformance
 // suite can check the same facts on every adapter.
 //
-// Written from each exchange's public API documents. Exchange quirks and error
-// codes were cross-checked against CCXT (MIT, https://github.com/ccxt/ccxt),
-// which is credited here and not used as a dependency.
+// Written from each exchange's public API documents. Shapes not confirmed
+// against a live exchange are checked on a demo account (or a small real
+// trade where there is no demo) before the exchange leaves "Coming later".
 
 export const SYMBOL = "BTCUSDT";
 export const MARK = 50_000;
