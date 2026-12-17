@@ -23,52 +23,28 @@ node --experimental-strip-types src/server.ts
 (`rebuild/server/src/http/routes/general.ts`, `uiDocument`), so an edit is
 visible on reload.
 
-### Why this is one document and not a directory of assets
+### Why this is one document
 
-The dispatcher serves exactly two documents: `/` and `/earn` (and
-`/earn` answers JSON, not a page). Every other path — `/assets/app.js`,
-`/login.html`, `/favicon.ico` — falls to the tail, `404 not found` with no
-content-type:
+The page is one self-contained document: theme and layout in one `<style>`
+block, the fetch client and router in `<script type="module" id="core">`, one
+`<script type="module" data-screen="…">` block per screen, each calling
+`DESK.screen({…})`, and `DESK.start()` last. Inline module scripts run in
+document order, so the core registers `globalThis.DESK` before any screen reads
+it. There is no build step.
 
-```
-$ curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8792/assets/app.js
-404
-```
-
-A `<script src>` or `<link rel="stylesheet">` pointing anywhere would therefore
-fail on the machine this ships to, and a failed subresource is a console error.
-So the shell is self-contained by design:
-
-| Piece | Where it lives |
-|---|---|
-| Theme and layout (all CSS) | one `<style>` block in `index.html` |
-| The fetch client, render states, config editor | `<script type="module" id="core">` |
-| The router | `route()` / `currentScreen()` in that same core module |
-| One module per screen | one `<script type="module" data-screen="…">` block per screen, each calling `DESK.screen({…})` |
-| Boot | the last module, `DESK.start()` |
-
-Inline module scripts execute in document order, so the core registers the
-runtime on `globalThis.DESK` before any screen reads it, and `start()` runs after
-every screen has registered. That keeps the one-module-per-screen structure
-without a single network request.
-
-`assets/` holds only a note (see `assets/README.md`).
+The only other files the page loads are under `assets/`, served by the
+`GET /assets/…` route (`general.uiAsset`): the brand fonts in `assets/fonts/`
+(Fraunces and Bricolage Grotesque, SIL Open Font License, self-hosted so the page
+makes no outside request) and the mark. The route serves only known file types
+from inside that folder. The screen crawl (`ui/test/smoke.cjs`) fails on any
+request to another origin.
 
 ### `login.html`
 
-A standalone sign-in / first-run page with the same wording and the same three
-routes. It is written to be served by whatever static host the installer uses
-beside the server. The control plane does not serve it (only `/` is a
-document route), so on this machine the same panel is at `#/login`; the page
-below says so.
-
-To load `login.html` against the API during development, serve the
-directory from any static host that proxies `/api/*` to the control plane:
-
-```powershell
-# any static host on 127.0.0.1:8813 that proxies /api/* to 127.0.0.1:8792
-# (a 40-line node script is enough; it is not part of this directory)
-```
+The sign-in page, served at `/login`. On a desk installed for one computer it
+says there is no password and links to the desk. On a server desk, a signed-out
+visitor to `/` is sent here; it shows only the password box, and after sign-in it
+opens the dashboard.
 
 ## Screens, routes and the API behind them
 

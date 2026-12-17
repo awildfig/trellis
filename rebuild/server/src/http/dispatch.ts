@@ -23,6 +23,7 @@ import * as config from "./routes/config.ts";
 import * as opsExtra from "./routes/ops-extra.ts";
 import * as terminalStrategy from "./routes/terminal-strategy.ts";
 import * as accountsAuth from "./routes/accounts-auth.ts";
+import * as auth from "./auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
 import * as botBuilder from "./routes/bot-builder.ts";
 import * as averaging from "./routes/averaging.ts";
@@ -99,6 +100,9 @@ export const routes: Route[] = [
   { method: "PATCH", path: "/api/config", handle: (ctx, deps) =>
     config.configPatch(ctx, deps.settings, deps.config, deps.onSettingsPublished) },
   { method: "GET", path: "/", handle: (ctx, deps) => general.uiDocument(ctx, deps) },
+  { method: "GET", path: "/login", handle: (ctx, deps) => general.loginPage(ctx, deps) },
+  { method: "POST", path: "/api/auth/login", handle: (ctx, deps) => auth.login(ctx, deps.config, ctx.remote ?? "") },
+  { method: "POST", path: "/api/auth/logout", handle: (ctx, deps) => auth.logout(ctx, deps.config) },
 
   // Operational families. Exact method and path each, so their internal order
   // does not matter; they sit before the deny branch and the tail.
@@ -149,6 +153,11 @@ export async function dispatch(ctx: RequestContext, deps: Deps): Promise<Respons
   }
   if (ctx.method === "POST" && ctx.url.pathname.startsWith("/api/tv/")) {
     return wildcards.tvWebhook(ctx, deps);
+  }
+  // Fonts and the mark are served from this machine so the page makes no
+  // outside requests and the Content-Security-Policy can stay 'self'.
+  if ((ctx.method === "GET" || ctx.method === "HEAD") && ctx.url.pathname.startsWith("/assets/")) {
+    return general.uiAsset(ctx, deps);
   }
   return tailNotFound();
 }

@@ -52,3 +52,68 @@ jobs:
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
       - name: Open every screen
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node rebuild/ui/test/smoke.cjs
+
+  package:
+    name: Build the release archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: rebuild/engine/go.mod
+      - name: Build every target
+        run: bash rebuild/release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  install:
+    needs: package
+    uses: ./.github/workflows/install-test.yml
+    with:
+      artifact: ci-dist
+
+  docker:
+    name: Server container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t currents-desk:ci .
+      - name: Start it in server mode and sign in
+        run: |
+          set -e
+          docker run -d --name desk -p 127.0.0.1:8790:8790 \
+            -e CURRENTS_PUBLIC_ORIGIN=http://localhost:8790 -e CURRENTS_ALLOW_INSECURE_HTTP=1 currents-desk:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8790/api/health && break; sleep 1; done
+          echo
+          password="$(docker logs desk 2>&1 | sed -n 's/.*First sign-in password: \([^ ]*\).*/\1/p')"
+          test -n "$password"
+          # Signed out: the page sends you to sign in.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8790/)" = 302
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8790/api/accounts)" = 401
+          # Sign in and use it.
+          curl -fsS -c jar -H 'Origin: http://localhost:8790' -H 'content-type: application/json' \
+            -d "{\"password\":\"$password\"}" http://localhost:8790/api/auth/login
+          curl -fsS -b jar -o /dev/null http://localhost:8790/api/accounts
+          # Change the password from inside the container.
+          docker exec desk desk-password --random | grep -q "New sign-in password"
+          test "$(docker inspect -f '{{.State.Health.Status}}' desk)" != unhealthy
+          docker exec desk sh -c 'test -s /data/install.secret && test -s /data/login.hash'
+      - name: Container log
+        if: always()
+        run: |
+          docker logs desk 2>&1 | sed 's/password: .*/password: (hidden)/' | tail -n 40
+
+  packages:
+    needs: package
+    uses: ./.github/workflows/package.yml
+    with:
+      artifact: ci-dist

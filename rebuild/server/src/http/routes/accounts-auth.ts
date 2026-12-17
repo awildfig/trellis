@@ -18,6 +18,7 @@
  */
 
 import { json, type RequestContext, type Response } from "../pipeline.ts";
+import { changePassword } from "../auth.ts";
 import { accounts as accountsOf, type Settings } from "../../state/store.ts";
 import { clearOffered, peekOffer, takeOffer } from "../../state/offers.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -316,20 +317,6 @@ function accountsUpdate(rc: RequestContext, settings: Settings): Response {
   return json(501, { error: "account edit not implemented", ok: false });
 }
 
-/** `POST /api/auth/password`. */
-function authPassword(_rc: RequestContext, mode: string): Response {
-  // In loopback mode there is no login at all, so there is no password to
-  // change. The refusal names the mode instead of asking for a credential the
-  // install does not have.
-  if (mode === "loopback") {
-    return json(409, { error: "login is disabled because this server is loopback-only", ok: false });
-  }
-  // Public mode needs the credential record, the session store and the
-  // revoke-on-change rule. Answering 200 without them would report a password
-  // change that never happened; answering 409 would be a lie about the mode.
-  return json(501, { error: "password change not implemented", ok: false });
-}
-
 /** The slot ids the default seed carries. */
 const SLOT_IDS = new Set(["bot1", "bot2", "bot3", "bot4", "bot5", "bot6", "bot90"]);
 
@@ -446,7 +433,7 @@ export const routes: FamilyRoute[] = [
   { method: "POST", path: "/api/accounts/trade-mode", handle: (rc, deps) => accountsTradeMode(rc, deps.settings) },
   { method: "POST", path: "/api/accounts/update", handle: (rc, deps) => accountsUpdate(rc, deps.settings) },
 
-  { method: "POST", path: "/api/auth/password", handle: (rc, deps) => authPassword(rc, deps.config.mode) },
+  { method: "POST", path: "/api/auth/password", handle: (rc, deps) => changePassword(rc, deps.config, rc.remote ?? "") },
 
 
   {

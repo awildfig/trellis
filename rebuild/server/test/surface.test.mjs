@@ -86,7 +86,9 @@ try {
   // GETs first, so every read sees the untouched seed; then the writes.
   const ordered = [...routes].sort((a, b) => (a.method === "GET" ? 0 : 1) - (b.method === "GET" ? 0 : 1));
   for (const route of ordered) {
-    if (route.path === "/") continue;
+    // Page documents are checked by the screen crawl; their bytes differ by
+    // line endings between a Windows and a Unix checkout.
+    if (route.path === "/" || route.path === "/login") continue;
     const name = `${route.method} ${route.path}`;
     const url = `${base}${route.path}${route.method === "GET" ? `?ctx=${encodeURIComponent(CTX)}` : ""}`;
     const res = await fetch(url, {

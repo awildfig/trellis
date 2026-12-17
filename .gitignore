@@ -3,3 +3,4 @@ data/
 *.log
 rebuild/engine/currents-engine
 rebuild/engine/currents-engine.exe
+/dist/

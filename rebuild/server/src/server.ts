@@ -8,6 +8,9 @@
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer as createTlsServer } from "node:https";
+import { readFileSync } from "node:fs";
+import { authGate, ensurePassword } from "./http/auth.ts";
 import { loadConfig } from "./env.ts";
 import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./http/pipeline.ts";
 import { dispatch, type Deps } from "./http/dispatch.ts";
@@ -35,6 +38,17 @@ const unsupported = unsupportedGates(config);
 if (unsupported) {
   console.error(`[boot] ${unsupported}`);
   process.exit(1);
+}
+if (config.mode === "public") {
+  // First start of a server install with no password anywhere: make one and
+  // show it once. `currents-desk password` (or Settings) changes it.
+  const first = ensurePassword(config);
+  if (first) {
+    console.log("[auth] ============================================================");
+    console.log(`[auth] First sign-in password: ${first}`);
+    console.log("[auth] It is shown only this once. Change it with: currents-desk password");
+    console.log("[auth] ============================================================");
+  }
 }
 
 /**
@@ -263,25 +277,47 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+/**
+ * Who is asking, for sign-in attempt limits. Behind a reverse proxy on this
+ * machine or a private network (Caddy, nginx, Docker), the proxy's own address is
+ * the same for everyone, so its X-Forwarded-For is used instead; from anywhere
+ * else that header is ignored, because a client can write anything in it.
+ */
+function remoteAddress(req: IncomingMessage): string {
+  const direct = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+  const privateHop = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/i.test(direct);
+  const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim();
+  return privateHop && forwarded ? forwarded : direct;
+}
+
+const tlsFiles = process.env.CURRENTS_TLS_CERT?.trim() && process.env.CURRENTS_TLS_KEY?.trim()
+  ? { cert: readFileSync(process.env.CURRENTS_TLS_CERT.trim()), key: readFileSync(process.env.CURRENTS_TLS_KEY.trim()) }
+  : null;
+const strictTransport = config.publicOrigin?.protocol === "https:";
+
+const handler = async (req: IncomingMessage, res: ServerResponse) => {
   let answer;
   try {
     const body = await readBody(req);
     const request = toRequest(req);
-    const gate = runGates(request, config, body);
-    answer = gate.kind === "answer" ? gate.response : await dispatch(gate.ctx, deps);
+    const gate = runGates(request, config, body, remoteAddress(req));
+    if (gate.kind === "answer") answer = gate.response;
+    else answer = authGate(gate.ctx, config) ?? (await dispatch(gate.ctx, deps));
   } catch (err) {
     answer = text(400, err instanceof Error ? err.message : "malformed request");
   }
   const final = applySecurityHeaders(answer);
   const headers: Record<string, string> = { ...(final.headers ?? {}) };
+  if (strictTransport) headers["strict-transport-security"] = "max-age=31536000";
   if (final.contentType) headers["content-type"] = final.contentType;
   res.writeHead(final.status, headers);
   res.end(req.method === "HEAD" ? undefined : final.body);
-});
+};
+const server = tlsFiles ? createTlsServer(tlsFiles, handler) : createServer(handler);
 
 server.listen(config.port, config.host, () => {
-  console.log(`[server] listening on http://${config.host}:${config.port} mode=${config.mode}`);
+  console.log(`[server] listening on ${tlsFiles ? "https" : "http"}://${config.host}:${config.port} mode=${config.mode}`);
+  if (config.publicOrigin) console.log(`[server] open it at ${config.publicOrigin.origin}`);
   console.log(`[server] data ${config.dataFile}`);
 });
 
