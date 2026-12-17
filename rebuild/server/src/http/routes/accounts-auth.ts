@@ -386,7 +386,7 @@ function settingsImportBundle(rc: RequestContext, settings: Settings, version: s
   if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) {
     return json(409, { error: "no settings bundle was supplied", ok: false });
   }
-  if (bundle.kind !== "liqhunter-settings") {
+  if (bundle.kind !== "currents-settings") {
     return json(409, {
       error: `this file is not a Currents Desk settings bundle (kind ${JSON.stringify(bundle.kind)})`,
       ok: false,

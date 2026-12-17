@@ -51,7 +51,7 @@ async function waitForHealth(base, child) {
   const serverDir = join(__dirname, "..", "..", "server");
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir,
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", LIQHUNTER_DATA: join(dataDir, "desk.json") },
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", CURRENTS_DATA: join(dataDir, "desk.json") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";

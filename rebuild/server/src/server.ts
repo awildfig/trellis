@@ -65,18 +65,18 @@ engine.ready().then(
 );
 
 /**
- * The execution service. Built once, from the key store (`LIQHUNTER_ACCOUNTS`,
- * `LIQHUNTER_SECRET`) and the `LIQHUNTER_<VENUE>_REST` overrides, so a route
+ * The execution service. Built once, from the key store (`CURRENTS_ACCOUNTS`,
+ * `CURRENTS_SECRET`) and the `CURRENTS_<VENUE>_REST` overrides, so a route
  * that prices or sends an order is reading the same facts an operator's install
  * would. It is constructed whether or not any key is stored: a store that will
  * not open refuses at the first order with its own sentence, which is better
  * than a boot that dies on a missing file.
  *
- * `WH_ORDER_TIMEOUT_MS` is the caller's budget for one venue request, which
+ * `CURRENTS_ORDER_TIMEOUT_MS` is the caller's budget for one venue request, which
  * spec/execution.md 8.7 says exists (the transport adds its own 5000 ms on top).
  * It is a rebuild-side name because the reference never exposes it as a setting.
  */
-const orderTimeoutMs = Number((process.env.WH_ORDER_TIMEOUT_MS ?? "").trim());
+const orderTimeoutMs = Number((process.env.CURRENTS_ORDER_TIMEOUT_MS ?? "").trim());
 const accounts = loadAccountStore({ dataFile: config.dataFile });
 const execution = new ExecutionService({
   accounts,
@@ -106,23 +106,23 @@ try {
 
 /**
  * The decision tick loop (`src/runtime/tick.ts`). Opt-in on purpose: with
- * `WH_TICK_MS` unset the server runs no bot at all, which is the server the
+ * `CURRENTS_TICK_MS` unset the server runs no bot at all, which is the server the
  * differential corpus compares. When it is set, the loop reads the same settings
  * document every route reads and places orders through the same execution
  * service, so a tick cannot answer a route differently; it only acts on signals,
  * and with no feed on it supplies none.
  */
-const tickMsRaw = (process.env.WH_TICK_MS ?? "").trim();
+const tickMsRaw = (process.env.CURRENTS_TICK_MS ?? "").trim();
 const tickMs = Number(tickMsRaw);
 /**
- * The snapshot file an install without a feed worker reads (`WH_TICK_SIGNAL_FILE`).
+ * The snapshot file an install without a feed worker reads (`CURRENTS_TICK_SIGNAL_FILE`).
  * It is only consulted when the loop is on, and it changes nothing about the
  * loop's own contract: every tick still goes through `runTick`, the same gates
  * and the same execution service a route uses.
  */
-const tickSignalFile = (process.env.WH_TICK_SIGNAL_FILE ?? "").trim();
+const tickSignalFile = (process.env.CURRENTS_TICK_SIGNAL_FILE ?? "").trim();
 /**
- * The market read the band warm loop needs (`WH_BANDS=1`). Null when the loop
+ * The market read the band warm loop needs (`CURRENTS_BANDS=1`). Null when the loop
  * is off, which is what keeps every offline check offline.
  */
 const market = bandsEnabled() ? new BybitMarketData({ log: (line) => console.log(line) }) : null;
@@ -147,7 +147,7 @@ const homeTopicTimer = liqFeed ? setInterval(refreshHomeTopics, 30_000) : undefi
 homeTopicTimer?.unref();
 
 /**
- * Where the loop's facts come from. `WH_TICK_SIGNAL_FILE` wins when it is set,
+ * Where the loop's facts come from. `CURRENTS_TICK_SIGNAL_FILE` wins when it is set,
  * because naming a file is a deliberate act; otherwise a live feed means the
  * ring, and with neither the loop keeps the empty default and decides nothing.
  */
@@ -184,12 +184,12 @@ if (tickMsRaw) {
       ...(tickSource ? { source: tickSource } : {}),
     });
   } else {
-    console.error(`[tick] WH_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
+    console.error(`[tick] CURRENTS_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
   }
 }
 
 /**
- * The universe worker (`WH_UNIVERSE=1`): the pairs this install watches.
+ * The universe worker (`CURRENTS_UNIVERSE=1`): the pairs this install watches.
  *
  * Off by default, on purpose. The corpus and every test run offline, and a
  * rebuild that reached out to a venue on boot would answer the same routes with
@@ -220,7 +220,7 @@ if (universeEnabled()) {
 }
 
 /**
- * The band warm loops (`WH_BANDS=1`).
+ * The band warm loops (`CURRENTS_BANDS=1`).
  *
  * One cache per context, because the key is built from that context's settings
  * and a settings edit must re-warm only the bot it touched. The loops start

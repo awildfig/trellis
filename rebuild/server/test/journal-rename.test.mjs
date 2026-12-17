@@ -13,9 +13,9 @@ const childScript = `
   import { join, resolve } from "node:path";
   import { pathToFileURL } from "node:url";
 
-  Object.defineProperty(process, "platform", { value: process.env.WH_PLATFORM });
-  const root = process.env.WH_ROOT;
-  let mode = process.env.WH_MODE;
+  Object.defineProperty(process, "platform", { value: process.env.CURRENTS_PLATFORM });
+  const root = process.env.CURRENTS_ROOT;
+  let mode = process.env.CURRENTS_MODE;
   const dataFile = join(root, "config.json");
   const journal = join(root, "pending-submits.json");
   const peer = { slot: "peer", clientId: "peer-client", symbol: "PAPERUSDT", kind: "en", at: 1 };
@@ -57,11 +57,11 @@ const childScript = `
   const first = run("hold");
   const retainedPeer = JSON.parse(first.bytes).submits.peer;
   let recovered = null, blockedAtRelease = null, afterRelease = null;
-  if (process.env.WH_MODE === "transient") {
+  if (process.env.CURRENTS_MODE === "transient") {
     const state = run("held");
     const released = run("release");
     recovered = { held: state, released, final: bytes(), owner, peer: JSON.parse(bytes()).submits.peer };
-  } else if (process.env.WH_MODE === "exhausted") {
+  } else if (process.env.CURRENTS_MODE === "exhausted") {
     mode = "clean";
     const retried = run("hold");
     const state = run("held");
@@ -77,11 +77,11 @@ const childScript = `
 `;
 
 function runCase(t, platform, mode) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-journal-rename-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-journal-rename-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const child = spawnSync(process.execPath, ["--input-type=module", "--eval", childScript], {
     cwd: serverRoot,
-    env: { ...process.env, WH_PLATFORM: platform, WH_MODE: mode, WH_ROOT: root },
+    env: { ...process.env, CURRENTS_PLATFORM: platform, CURRENTS_MODE: mode, CURRENTS_ROOT: root },
     encoding: "utf8",
     timeout: 30_000,
   });

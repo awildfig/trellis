@@ -3,9 +3,9 @@
  * row.
  *
  * This is the first test in the tree that crosses all three finished halves at
- * once. It spawns the real `rebuild/engine/wh-core` (no fake core), points the
+ * once. It spawns the real `rebuild/engine/currents-engine` (no fake core), points the
  * rebuilt execution service at `harness/fake-venue/server.mjs` through the host
- * override an operator actually uses (`LIQHUNTER_BINANCE_REST`, spec/execution.md
+ * override an operator actually uses (`CURRENTS_BINANCE_REST`, spec/execution.md
  * 4.1), and drives `runTick` directly. Nothing is stubbed between the print and
  * the row:
  *
@@ -66,7 +66,7 @@ let accountsFile;
 const roots = [];
 
 function tempRoot(label) {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-tick-${label}-`)));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `cd-tick-${label}-`)));
   roots.push(dir);
   return dir;
 }
@@ -156,11 +156,11 @@ function liqPrint(at, overrides = {}) {
 /** A fresh case: its own data file, deal book and execution service. */
 function harness({ entry, settings, fetch } = {}) {
   const root = tempRoot("case");
-  const dataFile = join(root, "liqhunter.json");
+  const dataFile = join(root, "desk.json");
   const execution = new ExecutionService({
     accounts: new AccountStore({ path: accountsFile, secret: SECRET }),
     dataFile,
-    env: { ...process.env, LIQHUNTER_BINANCE_REST: venueUrl },
+    env: { ...process.env, CURRENTS_BINANCE_REST: venueUrl },
     requestTimeoutMs: 5000,
     fetch,
   });

@@ -46,9 +46,9 @@ forward.
 | `GET /api/state` (`spec/state.md`) | done: 128-key document, both refusals, live scope keys |
 | `PATCH /api/config` (`spec/config.md`) | the pipeline, merge rules and the two credential refusals; the per-field validator ladders in `spec/bot-config.md` are still a work list |
 | `GET /api/pnl/trades` (`spec/pnl.md`) | done for the empty-store case, nulls not zeros |
-| The key store (`spec/accounts.md`, "Keys at rest") | done: `LIQHUNTER_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
+| The key store (`spec/accounts.md`, "Keys at rest") | done: `CURRENTS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
 | `POST /api/terminal/order/plan` and `/api/terminal/order` (`spec/misc-routes.md`) | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are proven end to end against the fake venue; see `spec/execution.md` 11 |
-| The decision tick (`src/runtime/tick.ts`, `spec/entry-gate.md`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `WH_TICK_MS`; the signal source is a seam, because this slice has no feed |
+| The decision tick (`src/runtime/tick.ts`, `spec/entry-gate.md`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `CURRENTS_TICK_MS`; the signal source is a seam, because this slice has no feed |
 | The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
 | Static UI, login page, sessions, CSRF | not yet: public mode refuses to boot with a sentence saying so |
 
@@ -75,13 +75,13 @@ told to trade.
 It is off unless asked for:
 
 ```powershell
-$env:WH_TICK_MS = "1000"      # one tick per second, per context with a bot1 slot
+$env:CURRENTS_TICK_MS = "1000"      # one tick per second, per context with a bot1 slot
 node --experimental-strip-types src/server.ts
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `WH_TICK_MS` | unset (off) | milliseconds between ticks; unset means the server runs no bot at all |
+| `CURRENTS_TICK_MS` | unset (off) | milliseconds between ticks; unset means the server runs no bot at all |
 
 Default off is deliberate. The HTTP differential compares a server that must stay
 quiet, and a tick that places orders during the capture would make the answer
@@ -134,7 +134,7 @@ Still open in the rebuild, named:
   there is no market-data feed in this slice, and a limit ticket is priced from
   its own price;
 - the market feed behind a tick: the print ring, the band cache and the marks are
-  a snapshot this slice cannot yet fill, so `WH_TICK_MS` runs a loop over empty
+  a snapshot this slice cannot yet fill, so `CURRENTS_TICK_MS` runs a loop over empty
   facts until that reader exists;
 - the percentile table (`spec/bot-liq-scalper.md` §1.4), so `liqSizeThreshold` is
   always null and a percentile-sized entry is refused by the core rather than

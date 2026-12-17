@@ -18,7 +18,7 @@ const different = order("0.6", "54", "90");
 const progress = (fill) => ({ observedBase: fill.base, observedBaseText: fill.execution.base, observedQuoteText: fill.execution.quote });
 
 function fixture(t, leg, { clientFill = unreadableValuation, fill, floor = progress(exact), read = exact }) {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-bitget-terminal-")));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-bitget-terminal-")));
   t.after(() => { resetHolds(); rmSync(dir, { recursive: true, force: true }); });
   const file = join(dir, "config.json"), journal = join(dir, "pending-submits.json");
   const positionEntry = { context, accountId: "env", botId: "bot1", market: "futures", venue: "bitget", qty: 1,

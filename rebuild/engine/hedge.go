@@ -27,7 +27,7 @@ import (
 
 const (
 	// hedgePrefix is the version-2 closed-history digest domain separator.
-	hedgeClosedPrefix = "wh-hedge-closed/1\n"
+	hedgeClosedPrefix = "cd-hedge-closed/1\n"
 
 	// hedgeMemoryGapPct is how far a stop has to sit beyond the mark before a
 	// trail will move it (0.5%): a memory stop needs room to breathe.

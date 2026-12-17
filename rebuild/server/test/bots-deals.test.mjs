@@ -259,8 +259,8 @@ const closeRow = {
   },
 };
 
-const closeRoot = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-deals-")));
-const closeData = join(closeRoot, "data", "liqhunter.json");
+const closeRoot = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-deals-")));
+const closeData = join(closeRoot, "data", "desk.json");
 const closeBook = join(closeRoot, "data", "ctx", "env_futures", "positions-bot1.json");
 const closeConfig = { ...config, dataFile: closeData };
 

@@ -1,4 +1,4 @@
-// Command wh-core is a clean-room rebuild of the Wick Hunter decision core's
+// Command currents-engine is the Currents Desk decision engine's
 // stdio transport. Transport, gates and the op router live here; each op's
 // decision logic lives in its own file (bands.go, trigger.go, liqentry.go,
 // hedge.go, lifecycle.go).
@@ -108,7 +108,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("wh-core %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
+		fmt.Printf("currents-engine %s protocol=%d algorithm=%d\n", buildString, protocolVersion, algorithmVersion)
 		return
 	}
 	if opts.workers < 1 {

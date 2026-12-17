@@ -10,7 +10,7 @@
  *
  *   - **Off unless asked.** Nothing dials until a caller calls `candles` or
  *     `tickers`; the module has no timer of its own. The server only constructs
- *     it behind `WH_BANDS=1`, so the corpus and every test stay offline.
+ *     it behind `CURRENTS_BANDS=1`, so the corpus and every test stay offline.
  *   - **A failure is reported, never thrown into a clock.** `tickers` keeps its
  *     last good snapshot when a read fails, and `candles` rejects with the real
  *     reason so the cache can record it on the pair.

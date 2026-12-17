@@ -34,7 +34,7 @@ jobs:
       - name: Build the engine
         working-directory: rebuild/engine
         shell: bash
-        run: CGO_ENABLED=0 go build -o wh-core$([ "$RUNNER_OS" = "Windows" ] && echo .exe) .
+        run: CGO_ENABLED=0 go build -o currents-engine$([ "$RUNNER_OS" = "Windows" ] && echo .exe) .
       - name: Server tests
         run: node rebuild/server/test/run.mjs
 

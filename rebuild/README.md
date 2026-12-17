@@ -9,8 +9,7 @@ endorsed by that product's vendor.
 The visible product name is Currents Desk, following the Currents Trading Desk
 Brand and Design Guide v1.0 dated 11 December 2026. The code is MIT licensed;
 the Currents name and mark are not covered by MIT, as recorded in
-`rebuild/ui/assets/NOTICE.md`. `rebuild/REBRAND.md` records the naming decision
-and the internal compatibility names that remain.
+`rebuild/ui/assets/NOTICE.md`.
 
 ## What is in the box
 
@@ -49,7 +48,7 @@ This matters more than the list above, so it is not buried:
 - **Order adapters exist, but the bot cannot manage a trade yet.** The server
   has signed order adapters for Binance, Bitget, Bitunix, WEEX, BloFin and
   Aster, and the terminal order route sends real orders to them. Bybit is listed
-  but has no order adapter. When the bot loop is switched on (`WH_TICK_MS`) it
+  but has no order adapter. When the bot loop is switched on (`CURRENTS_TICK_MS`) it
   can open positions, but it does not yet place a stop-loss or take-profit, set
   leverage or margin mode, or close what it opened. Do not run the bot loop
   with real keys.
@@ -66,7 +65,7 @@ This matters more than the list above, so it is not buried:
 - **No liquidation history.** The print archive only fills from a live feed.
   There is no endpoint to backfill it, so a fresh install starts empty.
 - **Little live data behind the screens.** The market feeds are off unless
-  `WH_LIQ_FEED`, `WH_UNIVERSE` or `WH_BANDS` is set to `1`, so most trading
+  `CURRENTS_LIQ_FEED`, `CURRENTS_UNIVERSE` or `CURRENTS_BANDS` is set to `1`, so most trading
   screens render the API's refusal rather than a chart, an order book or a
   position.
 
@@ -106,15 +105,15 @@ renames them into place, keeps the previous tree until the new one answers
 `/api/health`, and puts it back if it does not. Running it twice is a repair.
 `--uninstall` keeps `data/` and says so. The default user unit is
 `currents-desk.service` and the default Windows logon task is `currents-desk`.
-The brand and display name can be overridden locally with `WH_BRAND` and
-`WH_DISPLAY_NAME`, though existing installs and guides use the default
+The brand and display name can be overridden locally with `CURRENTS_BRAND` and
+`CURRENTS_DISPLAY_NAME`, though existing installs and guides use the default
 `currents-desk` slug.
 
 Build the engine first if you want it installed beside the server:
 
 ```sh
 cd rebuild/engine
-CGO_ENABLED=0 go build -o wh-core .
+CGO_ENABLED=0 go build -o currents-engine .
 ```
 
 Without it the server still runs; anything that would need a decision refuses.
@@ -136,19 +135,14 @@ combination stops the process with a sentence rather than half working.
 |---|---|---|
 | `PORT` | `8790` | listen port |
 | `HOST` | `127.0.0.1` | listen address |
-| `LIQHUNTER_DATA` | `./data/liqhunter.json` | state file location |
-| `LIQHUNTER_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
-| `LIQHUNTER_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `LIQHUNTER_LOGIN_PASSWORD`, `LIQHUNTER_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
-| `LIQHUNTER_TLS_CERT`, `LIQHUNTER_TLS_KEY` | unset | must be set together |
-| `LIQHUNTER_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
-| `WH_VERSION` | `0.1.0` | the version the health route reports |
+| `CURRENTS_DATA` | `./data/desk.json` | state file location |
+| `CURRENTS_PUBLIC_ORIGIN` | unset | the origin a browser will use; sets public mode |
+| `CURRENTS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
+| `CURRENTS_LOGIN_PASSWORD`, `CURRENTS_LOGIN_PASSWORD_HASH` | unset | presence alone selects public mode |
+| `CURRENTS_TLS_CERT`, `CURRENTS_TLS_KEY` | unset | must be set together |
+| `CURRENTS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
+| `CURRENTS_VERSION` | `0.1.0` | the version the health route reports |
 
-The `LIQHUNTER_` prefix is the original's internal codename and is kept in this
-pass for compatibility with existing installs, saved data and documented
-configuration. The data filename `./data/liqhunter.json` is kept for the same
-reason. `rebuild/REBRAND.md` records these deliberate compatibility choices and
-the other internal strings that remain unchanged.
 
 ## Tests
 
@@ -174,7 +168,7 @@ Against the original, when a reference build is available:
 
 ```sh
 python3 harness/http_diff.py compare --base http://127.0.0.1:8792
-python3 harness/engine_diff.py compare --ref /path/to/reference/wh-core --cand rebuild/engine/wh-core
+python3 harness/engine_diff.py compare --ref /path/to/reference/currents-engine --cand rebuild/engine/currents-engine
 ```
 
 ## Pointing it at a fake venue
@@ -202,7 +196,7 @@ The `venue` value has to be one of the seven ids in
 capability checks read. `contextId` has to exist in the seed document's
 `contexts` map; on a fresh seed that is `env:futures`.
 
-Set `LIQHUNTER_DATA` to a scratch path if you want to keep an experiment away
+Set `CURRENTS_DATA` to a scratch path if you want to keep an experiment away
 from the default location. Persistence is not implemented, so the document you
 edit is the only input, and a change needs a restart to take effect.
 

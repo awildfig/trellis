@@ -9,7 +9,7 @@
  * layer, and it is what `spec/execution.md` sections 4.1, 7.3 and 8.3-8.4
  * describe:
  *
- *   - the base host per venue comes from `LIQHUNTER_<VENUE>_REST`, falling back
+ *   - the base host per venue comes from `CURRENTS_<VENUE>_REST`, falling back
  *     to the venue's own host (4.1). That is how a demo host, or the fake venue
  *     in `harness/fake-venue`, is selected;
  *   - credentials come from the key store by account id, never from the
@@ -73,14 +73,14 @@ import {
   AccountKeyError, AccountStore, unknownAccountMessage, type AccountCredentials, type AccountStoreFile, type StoredAccount,
 } from "../state/account-store.ts";
 
-/** `LIQHUNTER_<VENUE>_REST`, one per venue (spec/execution.md 4.1). */
+/** `CURRENTS_<VENUE>_REST`, one per venue (spec/execution.md 4.1). */
 export const VENUE_REST_ENV: Readonly<Record<VenueId, string>> = {
-  aster: "LIQHUNTER_ASTER_REST",
-  binance: "LIQHUNTER_BINANCE_REST",
-  bitget: "LIQHUNTER_BITGET_REST",
-  bitunix: "LIQHUNTER_BITUNIX_REST",
-  blofin: "LIQHUNTER_BLOFIN_REST",
-  weex: "LIQHUNTER_WEEX_REST",
+  aster: "CURRENTS_ASTER_REST",
+  binance: "CURRENTS_BINANCE_REST",
+  bitget: "CURRENTS_BITGET_REST",
+  bitunix: "CURRENTS_BITUNIX_REST",
+  blofin: "CURRENTS_BLOFIN_REST",
+  weex: "CURRENTS_WEEX_REST",
 };
 
 /**

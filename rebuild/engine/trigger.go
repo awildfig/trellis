@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"whcore/protocol"
+	"currentsengine/protocol"
 )
 
 // OlbTriggerBandFacts is the `band` object of a trigger request

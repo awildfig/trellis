@@ -17,8 +17,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$here")"
-brand="${WH_BRAND:-currents-desk}"
-display="${WH_DISPLAY_NAME:-Currents Desk}"
+brand="${CURRENTS_BRAND:-currents-desk}"
+display="${CURRENTS_DISPLAY_NAME:-Currents Desk}"
 version=""
 stage_only=0
 
@@ -50,7 +50,7 @@ find "$stage/server" "$stage/ui" -maxdepth 1 -type f -name "*.log" -delete 2>/de
 # The core, under the name install.sh looks for. Build it when a Go toolchain is
 # present so the archive cannot quietly carry a stale binary.
 engine=""
-for candidate in "$here/engine/wh-core-linux-amd64" "$here/engine/wh-core" "$here/engine/bin/engine"; do
+for candidate in "$here/engine/currents-engine-linux-amd64" "$here/engine/currents-engine" "$here/engine/bin/engine"; do
   [ -f "$candidate" ] && engine="$candidate" && break
 done
 if command -v go >/dev/null 2>&1; then

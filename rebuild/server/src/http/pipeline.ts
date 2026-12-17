@@ -75,7 +75,7 @@ function hostnameOf(value: string): string {
  */
 export function unsupportedGates(config: Config): string | null {
   if (config.mode === "public") {
-    return "public mode needs sessions, CSRF and the login page, which this build does not have yet; run without LIQHUNTER_LOGIN_PASSWORD and without LIQHUNTER_PUBLIC_ORIGIN";
+    return "public mode needs sessions, CSRF and the login page, which this build does not have yet; run without CURRENTS_LOGIN_PASSWORD and without CURRENTS_PUBLIC_ORIGIN";
   }
   return null;
 }

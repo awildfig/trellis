@@ -5,11 +5,11 @@
  * the three consequences an operator meets. This module is that file and that
  * cipher, and nothing else:
  *
- *   - `data/accounts.json`, overridable with `LIQHUNTER_ACCOUNTS`, roots at
+ *   - `data/accounts.json`, overridable with `CURRENTS_ACCOUNTS`, roots at
  *     `{salt, activeId, accounts: [...]}`;
  *   - each row stores `apiKeyEnc`, `apiSecretEnc`, `apiPassphraseEnc`, never the
  *     plaintext;
- *   - `key = scryptSync(LIQHUNTER_SECRET, salt, 32)`, `iv` is 12 random bytes,
+ *   - `key = scryptSync(CURRENTS_SECRET, salt, 32)`, `iv` is 12 random bytes,
  *     the cipher is `aes-256-gcm` and a sealed value is `{iv, tag, data}` in hex.
  *
  * Why this lives beside `store.ts` rather than inside it: the settings document
@@ -20,8 +20,8 @@
  * The refusal sentences are the reference's, verbatim, because they are what the
  * Accounts screen prints:
  *
- *   - no secret: `LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys`
- *   - a key that will not open: `stored key unreadable (LIQHUNTER_SECRET changed?)`
+ *   - no secret: `CURRENTS_SECRET not set - cannot encrypt/decrypt account keys`
+ *   - a key that will not open: `stored key unreadable (CURRENTS_SECRET changed?)`
  *   - an id with no row: the loud `unknown account id …` sentence, which exists
  *     because a context asking for one account and receiving another would trade
  *     the wrong book.
@@ -72,8 +72,8 @@ export interface AccountCredentials {
 export const DEFAULT_ACCOUNTS_FILE = join("data", "accounts.json");
 
 /** The two sentences an operator will recognise from the UI. */
-export const NO_SECRET = "LIQHUNTER_SECRET not set - cannot encrypt/decrypt account keys";
-export const UNREADABLE_KEY = "stored key unreadable (LIQHUNTER_SECRET changed?)";
+export const NO_SECRET = "CURRENTS_SECRET not set - cannot encrypt/decrypt account keys";
+export const UNREADABLE_KEY = "stored key unreadable (CURRENTS_SECRET changed?)";
 
 /** A refusal raised while reading a key, carrying the sentence the UI shows. */
 export class AccountKeyError extends Error {
@@ -264,12 +264,12 @@ export function loadAccountStore(options: {
   env?: NodeJS.ProcessEnv;
 } = {}): AccountStore {
   const env = options.env ?? process.env;
-  const configured = (env.LIQHUNTER_ACCOUNTS ?? "").trim();
+  const configured = (env.CURRENTS_ACCOUNTS ?? "").trim();
   // Beside the data file when nothing names a path, which is where the installer
   // puts both (`rebuild/install.ps1`).
   const beside = options.dataFile ? join(dirname(options.dataFile), basename(DEFAULT_ACCOUNTS_FILE)) : DEFAULT_ACCOUNTS_FILE;
   return new AccountStore({
     path: configured || beside,
-    secret: (env.LIQHUNTER_SECRET ?? "").trim(),
+    secret: (env.CURRENTS_SECRET ?? "").trim(),
   });
 }

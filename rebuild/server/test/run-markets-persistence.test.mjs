@@ -22,8 +22,8 @@ async function boot(t, root, dataFile) {
     process.send(server.address());
   `], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: dataFile, LIQHUNTER_ACCOUNTS: join(root, "no-accounts"),
-      WH_CORE_BIN: join(root, "no-engine"), WH_CORE_MAX_RESTARTS: "0" },
+    env: { HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile, CURRENTS_ACCOUNTS: join(root, "no-accounts"),
+      CURRENTS_ENGINE_BIN: join(root, "no-engine"), CURRENTS_ENGINE_MAX_RESTARTS: "0" },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const exited = once(child, "exit");
@@ -64,7 +64,7 @@ async function boot(t, root, dataFile) {
 for (const initialPlan of [undefined, { env: ["futures"], peer: ["spot"] }]) {
   test(`run-markets publishes only after persistence with an ${initialPlan ? "existing" : "absent"} map`,
     { timeout: 30_000 }, async (t) => {
-      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-run-markets-")));
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-run-markets-")));
       t.after(() => rmSync(root, { recursive: true, force: true }));
       const dataFile = join(root, "settings.json");
       const original = { contexts: { [context]: { entry: { liqSources: ["bybit-usdt"] } } },

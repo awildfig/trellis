@@ -91,7 +91,7 @@ export const REFRESH_JITTER_MS = 1_000;
  * from the machine's RAM (`LHt`); a rebuild that warms lazily has to make the
  * same choice somewhere, and it makes it here, per pair, with a sentence rather
  * than by quietly computing a band over a short window. 12,000 covers the
- * shipped default (7 days at 1m is 10,080) and 41 days at 5m; `WH_BANDS_MAX_CANDLES`
+ * shipped default (7 days at 1m is 10,080) and 41 days at 5m; `CURRENTS_BANDS_MAX_CANDLES`
  * raises it on a big machine, and the 90-day 1m case stays refused with its
  * sentence rather than fetched 129,600 rows at a time.
  */
@@ -168,7 +168,7 @@ export function bandSettings(
   const cap = options.maxCandles ?? DEFAULT_MAX_CANDLES;
   const targetRefusal =
     target > cap
-      ? `the ${lookback}-day lookback at ${timeframe} needs ${target} candles per pair, above this build's ${cap}-candle cap; shorten the lookback, choose a longer timeframe, or raise WH_BANDS_MAX_CANDLES`
+      ? `the ${lookback}-day lookback at ${timeframe} needs ${target} candles per pair, above this build's ${cap}-candle cap; shorten the lookback, choose a longer timeframe, or raise CURRENTS_BANDS_MAX_CANDLES`
       : null;
 
   return {

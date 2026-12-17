@@ -2,7 +2,7 @@
  * The opt-in tick loop.
  *
  * `runTick` decides one context once; something has to call it on a clock. This
- * file is that caller, and it is deliberately the only thing `WH_TICK_MS`
+ * file is that caller, and it is deliberately the only thing `CURRENTS_TICK_MS`
  * starts: with the variable unset the server behaves exactly as it did before,
  * which matters because the HTTP differential compares a server that must stay
  * quiet (`harness/verify.ps1`).
@@ -13,7 +13,7 @@
  * (`ringSnapshotSource`), which is what a live feed uses; and a file
  * (`fileSnapshotSource`), for an install pointed at a local venue.
  *
- * `WH_TICK_SIGNAL_FILE` is the one source an install can select without a feed
+ * `CURRENTS_TICK_SIGNAL_FILE` is the one source an install can select without a feed
  * worker: a JSON document in the shape of `TickSnapshot`, re-read on every tick.
  * It exists so a shipped artifact can be driven end to end by the harness (and
  * by an operator pointing an install at a local venue); with the variable unset

@@ -19,9 +19,9 @@ const bootScript = `
   import { syncBuiltinESMExports } from "node:module";
   import { mock } from "node:test";
 
-  Object.defineProperty(process, "platform", { value: process.env.WH_TEST_PLATFORM });
+  Object.defineProperty(process, "platform", { value: process.env.CURRENTS_TEST_PLATFORM });
   const { writeFileSync: write, renameSync: rename, readFileSync: read } = fs;
-  const target = process.env.LIQHUNTER_DATA;
+  const target = process.env.CURRENTS_DATA;
   const other = target + ".other";
   const trace = [];
   let mode = "clean";
@@ -71,7 +71,7 @@ const bootScript = `
 `;
 
 function fixture(t) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-settings-rename-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-settings-rename-")));
   const file = join(root, "settings.json");
   const before = JSON.stringify({ entry: { entrySizeUsd: 100 }, strategy: { takerFeePct: 0.055 },
     contexts: { [context]: { entry: {} } }, bots: [{ id: "bot1", ctx: context }] });
@@ -83,8 +83,8 @@ function fixture(t) {
 async function boot(t, { root, file }, platform = "win32") {
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: file, LIQHUNTER_ACCOUNTS: join(root, "no-accounts"),
-      WH_CORE_BIN: join(root, "no-engine"), WH_CORE_MAX_RESTARTS: "0", WH_TEST_PLATFORM: platform },
+    env: { HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: file, CURRENTS_ACCOUNTS: join(root, "no-accounts"),
+      CURRENTS_ENGINE_BIN: join(root, "no-engine"), CURRENTS_ENGINE_MAX_RESTARTS: "0", CURRENTS_TEST_PLATFORM: platform },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const exited = once(child, "exit");

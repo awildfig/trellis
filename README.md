@@ -35,7 +35,6 @@ There is no licence check anywhere: no key, lease, account or outside service is
 
 - [rebuild/README.md](rebuild/README.md): what the rebuild does, what it deliberately does not do, and how to run or install it.
 - [rebuild/NOTICE.md](rebuild/NOTICE.md): what is original to this rebuild and which interface details came from the product.
-- [rebuild/REBRAND.md](rebuild/REBRAND.md): the Currents Desk naming decision, the brand surfaces adopted and the internal compatibility strings that remain.
 - [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md): the Currents brand assets and their licence.
 - `rebuild/server`: TypeScript control plane on Node 22.13 or newer.
 - `rebuild/engine`: Go decision core, standard library only.
@@ -46,7 +45,6 @@ There is no licence check anywhere: no key, lease, account or outside service is
 
 Signed off for the verified scope of this rebuild at the revision above. This is not a 10/10 parity claim and is not approved for live trading, venue orders or production deployment. Much of the original control surface is implemented or refuses in the recorded interface wording; several trading, account, protection and venue paths remain incomplete. Read the "What it does not do" section in [rebuild/README.md](rebuild/README.md) before running it.
 
-Some internal strings still use inherited names from the signed-off snapshot for compatibility. See [rebuild/REBRAND.md](rebuild/REBRAND.md) for the remaining technical naming.
 
 ## Quick start
 

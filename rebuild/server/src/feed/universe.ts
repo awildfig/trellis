@@ -13,7 +13,7 @@
  *
  * Two properties matter more than the code:
  *
- *   - **Off by default.** Nothing here runs unless `WH_UNIVERSE=1`, and every
+ *   - **Off by default.** Nothing here runs unless `CURRENTS_UNIVERSE=1`, and every
  *     request goes through an injected fetch function. The HTTP differential
  *     corpus therefore stays offline and deterministic.
  *   - **Facts, not guesses.** A failed fetch leaves the previous carve in place
@@ -986,7 +986,7 @@ function redact(error: unknown): string {
   );
 }
 
-/** Is the worker switched on for this process? Off unless asked (`WH_UNIVERSE=1`). */
+/** Is the worker switched on for this process? Off unless asked (`CURRENTS_UNIVERSE=1`). */
 export function universeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.WH_UNIVERSE ?? "").trim() === "1";
+  return (env.CURRENTS_UNIVERSE ?? "").trim() === "1";
 }

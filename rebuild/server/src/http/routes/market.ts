@@ -480,7 +480,7 @@ export function state(
       ctx: raw,
     });
   }
-  // The feed is opt-in (`WH_LIQ_FEED=1`). Asking here is what starts it, and the
+  // The feed is opt-in (`CURRENTS_LIQ_FEED=1`). Asking here is what starts it, and the
   // facts are handed to the document the same way the universe's are, so the
   // document stays a pure function of its arguments.
   ensureLiqFeed();

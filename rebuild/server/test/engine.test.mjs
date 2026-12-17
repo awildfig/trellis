@@ -6,7 +6,7 @@
  *     node --test rebuild/server/test/engine.test.mjs
  *
  * There is no fake core anywhere in this file. Every case spawns
- * `rebuild/engine/wh-core` itself — the arm of the rebuild that answers decision
+ * `rebuild/engine/currents-engine` itself — the arm of the rebuild that answers decision
  * ops — and speaks the real wire to it: 4-byte big-endian length prefix, JSON
  * body, reply matched by `requestId` (spec/protocol.md §1). The numbers asserted
  * for `bands` were measured from the reference worker with the same six-candle
@@ -111,7 +111,7 @@ async function waitFor(predicate, timeoutMs, label) {
 
 /* 1 ------------------------------------------------------- a real round trip */
 
-test("a bands call completes end to end against the rebuilt wh-core", async (t) => {
+test("a bands call completes end to end against the rebuilt currents-engine", async (t) => {
   assert.ok(existsSync(BINARY), `the rebuilt core is missing at ${BINARY}; build it first`);
 
   const client = newClient();
@@ -167,7 +167,7 @@ test("an unknown op is refused with the core's own sentence", async (t) => {
 /* 3 ------------------------------------------------------------ degraded path */
 
 test("a core that will not run leaves the client degraded, never guessing", async () => {
-  const missing = join(tmpdir(), "wh-core-that-does-not-exist", "wh-core");
+  const missing = join(tmpdir(), "currents-engine-that-does-not-exist", "currents-engine");
   const client = new EngineClient(
     loadEngineConfig({
       binary: missing,

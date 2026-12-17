@@ -46,11 +46,11 @@ So the shell is self-contained by design:
 | Theme and layout (all CSS) | one `<style>` block in `index.html` |
 | The fetch client, render states, config editor | `<script type="module" id="core">` |
 | The router | `route()` / `currentScreen()` in that same core module |
-| One module per screen | one `<script type="module" data-screen="…">` block per screen, each calling `WH.screen({…})` |
-| Boot | the last module, `WH.start()` |
+| One module per screen | one `<script type="module" data-screen="…">` block per screen, each calling `DESK.screen({…})` |
+| Boot | the last module, `DESK.start()` |
 
 Inline module scripts execute in document order, so the core registers the
-runtime on `globalThis.WH` before any screen reads it, and `start()` runs after
+runtime on `globalThis.DESK` before any screen reads it, and `start()` runs after
 every screen has registered. That keeps the one-module-per-screen structure
 without a single network request.
 

@@ -57,7 +57,7 @@
  *    the credential validator (`GIe`, 209371), not by the digest. It is accepted
  *    and validated here because the operator has to supply it and a wrong one
  *    means the wrong account, but it does not change a byte of the signature;
- *  - the reference's `LIQHUNTER_ASTER_NON_ASCII_SIGNING=encoded` escape hatch is
+ *  - the reference's `CURRENTS_ASTER_NON_ASCII_SIGNING=encoded` escape hatch is
  *    not rebuilt. Its default is `"off"` (183610-183616), which is the branch
  *    implemented here: a parameter key or value outside `oGe` is refused. The
  *    escape hatch depends on `ja(r, { maxCodePoints: 64 })`, a canonicaliser

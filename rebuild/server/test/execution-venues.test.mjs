@@ -84,7 +84,7 @@ function writeStore(path, venue) {
 }
 
 async function boot(venue, venueUrl) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-venue-${venue.id}-`)));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `cd-venue-${venue.id}-`)));
   const accountsFile = join(root, "accounts.json");
   writeStore(accountsFile, venue);
   const port = await freePort();
@@ -95,19 +95,19 @@ async function boot(venue, venueUrl) {
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      LIQHUNTER_DATA: join(root, "liqhunter.json"),
-      LIQHUNTER_ACCOUNTS: accountsFile,
-      LIQHUNTER_SECRET: SECRET,
-      LIQHUNTER_BINANCE_REST: venueUrl,
-      LIQHUNTER_BITGET_REST: venueUrl,
-      LIQHUNTER_BITUNIX_REST: venueUrl,
-      LIQHUNTER_WEEX_REST: venueUrl,
-      LIQHUNTER_BLOFIN_REST: venueUrl,
-      LIQHUNTER_ASTER_REST: venueUrl,
-      WH_ORDER_TIMEOUT_MS: "1000",
-      WH_CORE_BIN: join(root, "no-such-core"),
-      WH_CORE_MAX_RESTARTS: "0",
-      WH_LIQ_FEED: "",
+      CURRENTS_DATA: join(root, "desk.json"),
+      CURRENTS_ACCOUNTS: accountsFile,
+      CURRENTS_SECRET: SECRET,
+      CURRENTS_BINANCE_REST: venueUrl,
+      CURRENTS_BITGET_REST: venueUrl,
+      CURRENTS_BITUNIX_REST: venueUrl,
+      CURRENTS_WEEX_REST: venueUrl,
+      CURRENTS_BLOFIN_REST: venueUrl,
+      CURRENTS_ASTER_REST: venueUrl,
+      CURRENTS_ORDER_TIMEOUT_MS: "1000",
+      CURRENTS_ENGINE_BIN: join(root, "no-such-core"),
+      CURRENTS_ENGINE_MAX_RESTARTS: "0",
+      CURRENTS_LIQ_FEED: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

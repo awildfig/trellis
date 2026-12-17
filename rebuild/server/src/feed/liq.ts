@@ -281,12 +281,12 @@ export class LiqHub {
     this.log = options.log ?? console.log;
     this.ring = new LiqRing({ monotonicNow: options.monotonicNow });
     const common = { ring: this.ring, connect: options.connect, log: this.log, now: options.now };
-    const linearUrl = env.LIQHUNTER_BYBIT_WS?.trim() || BYBIT_LIQ_SOCKET;
+    const linearUrl = env.CURRENTS_BYBIT_WS?.trim() || BYBIT_LIQ_SOCKET;
     this.home = new BybitLiqFeed({ ...common, url: linearUrl });
     this.bybitUsdc = new BybitLiqFeed({ ...common, url: linearUrl, source: "bybit-usdc", quote: "USDC" });
     this.bybitInverse = new BybitLiqFeed({
       ...common,
-      url: env.WH_BYBIT_INVERSE_WS?.trim() || "wss://stream.bybit.com/v5/public/inverse",
+      url: env.CURRENTS_BYBIT_INVERSE_WS?.trim() || "wss://stream.bybit.com/v5/public/inverse",
       source: "bybit-inverse",
       quote: "USD",
     });
@@ -306,7 +306,7 @@ export class LiqHub {
     };
     const okx = new PublicLiqStream({
       ...common, source: "okx",
-      urls: [env.LIQHUNTER_OKX_WS?.trim() || "wss://ws.okx.com/ws/v5/public"],
+      urls: [env.CURRENTS_OKX_WS?.trim() || "wss://ws.okx.com/ws/v5/public"],
       topics: ["SWAP"],
       subscription: (op, topics, id) =>
         JSON.stringify({ id, op, args: topics.map((instType) => ({ channel: "liquidation-orders", instType })) }),
@@ -323,8 +323,8 @@ export class LiqHub {
     });
     this.streams = new Map([
       [BYBIT_LIQ_SOURCE, this.home], ["bybit-usdc", this.bybitUsdc], ["bybit-inverse", this.bybitInverse],
-      ["binance-usdt", binance("binance-usdt", "fstream.binance.com", env.LIQHUNTER_BINANCE_FWS?.trim())],
-      ["binance-inverse", binance("binance-inverse", "dstream.binance.com", env.LIQHUNTER_BINANCE_DWS?.trim())],
+      ["binance-usdt", binance("binance-usdt", "fstream.binance.com", env.CURRENTS_BINANCE_FWS?.trim())],
+      ["binance-inverse", binance("binance-inverse", "dstream.binance.com", env.CURRENTS_BINANCE_DWS?.trim())],
       ["okx", okx],
     ]);
   }
@@ -334,7 +334,7 @@ export class LiqHub {
     this.running = true;
     const generation = ++this.generation;
     for (const stream of this.streams.values()) stream.start();
-    const bybitBase = this.env.LIQHUNTER_BYBIT_REST?.trim() || BYBIT_REST;
+    const bybitBase = this.env.CURRENTS_BYBIT_REST?.trim() || BYBIT_REST;
     for (const [market, category, feed] of [
       ["usdc", "linear", this.bybitUsdc],
       ["inverse", "inverse", this.bybitInverse],
@@ -351,7 +351,7 @@ export class LiqHub {
       });
     }
     this.refresh(generation, "binance-inverse", async () => {
-      const base = this.env.LIQHUNTER_BINANCE_DAPI?.trim() || "https://dapi.binance.com";
+      const base = this.env.CURRENTS_BINANCE_DAPI?.trim() || "https://dapi.binance.com";
       const reply = await this.readPublic(`${base}/dapi/v1/exchangeInfo`);
       const sizes = new Map<string, number>();
       for (const row of Array.isArray(reply?.symbols) ? reply.symbols : []) {
@@ -366,7 +366,7 @@ export class LiqHub {
       };
     });
     this.refresh(generation, "okx", async () => {
-      const base = this.env.LIQHUNTER_OKX_REST?.trim() || "https://www.okx.com";
+      const base = this.env.CURRENTS_OKX_REST?.trim() || "https://www.okx.com";
       const reply = await this.readPublic(`${base}/api/v5/public/instruments?instType=SWAP`);
       if (!Array.isArray(reply?.data)) throw new Error("no contract values received");
       const contracts = new Map<string, OkxContract>();
@@ -449,9 +449,9 @@ export class LiqHub {
 
 let shared: LiqHub | null = null;
 
-/** Is the feed switched on for this process? Off unless asked (`WH_LIQ_FEED=1`). */
+/** Is the feed switched on for this process? Off unless asked (`CURRENTS_LIQ_FEED=1`). */
 export function liqFeedEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.WH_LIQ_FEED ?? "").trim() === "1";
+  return (env.CURRENTS_LIQ_FEED ?? "").trim() === "1";
 }
 
 /** Lazily initialize the public-feed hub when this process has enabled it. */

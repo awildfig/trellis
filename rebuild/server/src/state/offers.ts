@@ -18,7 +18,7 @@
  * position that has since closed.
  *
  * The commercial data directory is resolved from the configured data file, so
- * `LIQHUNTER_DATA=/srv/wh/data/liqhunter.json` puts both marker files beside it,
+ * `CURRENTS_DATA=/srv/currents-desk/data/desk.json` puts both marker files beside it,
  * which is where the original's `_d()` puts them.
  */
 

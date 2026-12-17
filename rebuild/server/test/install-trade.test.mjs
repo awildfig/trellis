@@ -103,7 +103,7 @@ test("the release archive installs, talks to a venue, and uninstalls", async (t)
   console.log(`  archive: ${archive}`);
 
   const venue = await startFakeVenue();
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-g6-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-g6-")));
   const extracted = join(root, "archive");
   const prefix = join(root, "prefix");
   mkdirSync(extracted, { recursive: true });
@@ -175,16 +175,16 @@ test("the release archive installs, talks to a venue, and uninstalls", async (t)
     cwd: appDir,
     env: {
       ...process.env,
-      LIQHUNTER_DATA: dataFile,
-      LIQHUNTER_ACCOUNTS: accountsFile,
-      LIQHUNTER_SECRET: SECRET,
-      LIQHUNTER_BINANCE_REST: venue.url,
-      LIQHUNTER_BITGET_REST: venue.url,
-      LIQHUNTER_BITUNIX_REST: venue.url,
-      LIQHUNTER_WEEX_REST: venue.url,
-      LIQHUNTER_BLOFIN_REST: venue.url,
-      LIQHUNTER_ASTER_REST: venue.url,
-      WH_ORDER_TIMEOUT_MS: "2000",
+      CURRENTS_DATA: dataFile,
+      CURRENTS_ACCOUNTS: accountsFile,
+      CURRENTS_SECRET: SECRET,
+      CURRENTS_BINANCE_REST: venue.url,
+      CURRENTS_BITGET_REST: venue.url,
+      CURRENTS_BITUNIX_REST: venue.url,
+      CURRENTS_WEEX_REST: venue.url,
+      CURRENTS_BLOFIN_REST: venue.url,
+      CURRENTS_ASTER_REST: venue.url,
+      CURRENTS_ORDER_TIMEOUT_MS: "2000",
       ...(IS_WIN
         ? {}
         : {
@@ -192,8 +192,8 @@ test("the release archive installs, talks to a venue, and uninstalls", async (t)
             HOST: "127.0.0.1",
             // install.sh puts the core inside the app tree and points the unit
             // at it; started by hand, the same path has to be named.
-            WH_CORE_BIN: join(appDir, "engine"),
-            WH_CORE_MAX_RESTARTS: "0",
+            CURRENTS_ENGINE_BIN: join(appDir, "engine"),
+            CURRENTS_ENGINE_MAX_RESTARTS: "0",
           }),
     },
     stdio: ["ignore", "pipe", "pipe"],

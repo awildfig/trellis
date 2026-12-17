@@ -11,7 +11,7 @@
  * one pass a second, is a full universe in about two and a half minutes - inside
  * the five-minute refresh window, with room for the failures.
  *
- * Off unless `WH_BANDS=1`. With the flag unset nothing here is constructed, so
+ * Off unless `CURRENTS_BANDS=1`. With the flag unset nothing here is constructed, so
  * the corpus, every test and a fresh install keep the literal zeros they were
  * verified against.
  */
@@ -124,21 +124,21 @@ export class BandWorker {
   }
 }
 
-/** `WH_BANDS=1` switches the loop on. Anything else leaves it off. */
+/** `CURRENTS_BANDS=1` switches the loop on. Anything else leaves it off. */
 export function bandsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.WH_BANDS ?? "").trim() === "1";
+  return (env.CURRENTS_BANDS ?? "").trim() === "1";
 }
 
-/** `WH_BANDS_MAX_CANDLES` raises the per-pair window cap on a big machine. */
+/** `CURRENTS_BANDS_MAX_CANDLES` raises the per-pair window cap on a big machine. */
 export function maxCandlesFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = (env.WH_BANDS_MAX_CANDLES ?? "").trim();
+  const raw = (env.CURRENTS_BANDS_MAX_CANDLES ?? "").trim();
   const value = Number(raw);
   return Number.isFinite(value) && value >= 50 ? Math.floor(value) : DEFAULT_MAX_CANDLES;
 }
 
-/** `WH_BANDS_PER_PASS` trades boot latency for venue pressure. */
+/** `CURRENTS_BANDS_PER_PASS` trades boot latency for venue pressure. */
 export function perPassFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = (env.WH_BANDS_PER_PASS ?? "").trim();
+  const raw = (env.CURRENTS_BANDS_PER_PASS ?? "").trim();
   const value = Number(raw);
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 4;
 }

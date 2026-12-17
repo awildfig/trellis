@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"whcore/protocol"
+	"currentsengine/protocol"
 )
 
 // Circle-free aliases keep the math readable while the wire types live in the
@@ -35,7 +35,7 @@ const (
 	// sentinel is the "no band computed" value (0x617db8).
 	sentinel = 1.0
 	// windowPrefix is the version-2 digest domain separator.
-	windowPrefix = "wh-bands-window/1\n"
+	windowPrefix = "cd-bands-window/1\n"
 	// maxCachedWindows / maxCachedCandles bound the delta cache. The original
 	// uses a byte-budgeted LRU whose exact limits were not probed (spec §10).
 	maxCachedWindows = 64

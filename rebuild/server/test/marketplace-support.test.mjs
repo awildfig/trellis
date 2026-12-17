@@ -54,7 +54,7 @@ function recordedDataDir() {
   return null;
 }
 
-const REFERENCE_DATA_DIR = recordedDataDir() ?? realpathSync.native(mkdtempSync(join(tmpdir(), "wh-support-")));
+const REFERENCE_DATA_DIR = recordedDataDir() ?? realpathSync.native(mkdtempSync(join(tmpdir(), "cd-support-")));
 if (!recordedDataDir()) {
   // The baseline normalised the reference's own install path to `<path>` (both
   // `reason` and `error` are text fields, and the recorder collapses paths so
@@ -85,7 +85,7 @@ function denormalise(value) {
 }
 
 const config = {
-  dataFile: join(REFERENCE_DATA_DIR, "liqhunter.json"),
+  dataFile: join(REFERENCE_DATA_DIR, "desk.json"),
   host: "127.0.0.1",
   port: 8792,
   publicOrigin: null,

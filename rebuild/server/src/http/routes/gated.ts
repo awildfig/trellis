@@ -8,7 +8,7 @@
  * gate rather than the family — and because the sweep's ledger names them as a
  * group.
  *
- *   `GET|POST /api/accounts`            spot is dropped unless LIQHUNTER_SPOT_OFFER_TEST=1
+ *   `GET|POST /api/accounts`            spot is dropped unless CURRENTS_SPOT_OFFER_TEST=1
  *   `GET|POST /api/marketplace/local/catalogue`
  *                                       the local caller's licence gate answers first
  *   `POST /api/weex/canary`             the handler's first statement is a hard 404
@@ -50,7 +50,7 @@ const DECLARED_MARKETS: Readonly<Record<string, readonly string[]>> = {
  */
 function offeredMarkets(venueId: string): string[] {
   const declared = DECLARED_MARKETS[venueId] ?? [];
-  return process.env.LIQHUNTER_SPOT_OFFER_TEST === "1"
+  return process.env.CURRENTS_SPOT_OFFER_TEST === "1"
     ? [...declared]
     : declared.filter((market) => market !== "spot");
 }
@@ -92,7 +92,7 @@ function readObjectBody(rc: RequestContext): BodyRead {
 
 /** `o20()`: the hosted account limit, null when the env var is unset. */
 function hostedAccountLimit(): number | null {
-  const raw = (process.env.LIQHUNTER_HOSTED_MAX_ACCOUNTS ?? "").trim();
+  const raw = (process.env.CURRENTS_HOSTED_MAX_ACCOUNTS ?? "").trim();
   if (!raw) return null;
   const limit = Number(raw);
   return Number.isFinite(limit) ? limit : null;
@@ -234,7 +234,7 @@ function asterCredentials(body: Record<string, any>): CredentialRefusal | null {
  *
  * Not implemented: the credential validation (step 11 onward). On a reference
  * copy with an empty key pair it is not even answerable without the install's
- * secret — it throws at the encrypt step, `{"error":"Error: LIQHUNTER_SECRET not
+ * secret — it throws at the encrypt step, `{"error":"Error: CURRENTS_SECRET not
  * set — cannot decrypt…"}` or a `TypeError` about a missing `data` argument
  * depending on whether the secret is set — and with keys present it asks the
  * venue (`Bybit rejected these API credentials.`, `errorKind: credentials`).

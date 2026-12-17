@@ -46,12 +46,12 @@ function fixture(t, {
   seed = true, botId = BOT, phase = "reconcile", change = () => {}, outcome = "fill",
   pairs = [SYMBOL], maxOpenPairs = 8, onVerdict = () => {},
 } = {}) {
-  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "wh-entry-booking-")));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "cd-entry-booking-")));
   t.after(() => {
     resetHolds();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const dataFile = join(dir, "liqhunter.json");
+  const dataFile = join(dir, "desk.json");
   const path = dealBookPath(dataFile, CONTEXT, botId);
   const ledger = join(dir, "pending-submits.json");
   const scope = { dataFile, context: CONTEXT, botId };

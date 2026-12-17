@@ -18,7 +18,7 @@ const stops = [20, 40, 50, 60, 75, 80, 90, 95, 99];
 const noAggregate = { biggest: null, count: 0, longUsd: 0, shortUsd: 0 };
 
 function fixture(t, initial = {}, accountDocument) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-liq-default-read-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-liq-default-read-")));
   const dataFile = join(root, "settings.json");
   const accountFile = join(root, "accounts.json");
   const entry = { pairMode: "manual", manualPairs: [symbol] };
@@ -35,7 +35,7 @@ const bootScript = `
   import { once } from "node:events";
   import { mock } from "node:test";
   let now = ${epoch}, attached, hub;
-  if (process.env.WH_TICK_MS) {
+  if (process.env.CURRENTS_TICK_MS) {
     Date.now = () => now;
     const liqUrl = new URL("./src/feed/liq.ts", import.meta.url);
     const schedulerUrl = new URL("./src/runtime/scheduler.ts", import.meta.url);
@@ -71,8 +71,8 @@ const bootScript = `
 async function boot(t, { root, dataFile, accountFile }, withFixtureFeed = false) {
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { HOST: "127.0.0.1", PORT: "0", LIQHUNTER_DATA: dataFile, LIQHUNTER_ACCOUNTS: accountFile,
-      WH_CORE_BIN: join(root, "no-core"), WH_CORE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { WH_TICK_MS: "60000" } : {}) },
+    env: { HOST: "127.0.0.1", PORT: "0", CURRENTS_DATA: dataFile, CURRENTS_ACCOUNTS: accountFile,
+      CURRENTS_ENGINE_BIN: join(root, "no-core"), CURRENTS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { CURRENTS_TICK_MS: "60000" } : {}) },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const exited = once(child, "exit");

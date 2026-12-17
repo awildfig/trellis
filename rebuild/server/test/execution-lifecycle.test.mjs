@@ -5,8 +5,8 @@
  * adapter by hand and hands it a base URL, which proves the wire and nothing
  * about the product. This file boots `src/server.ts` as its own process, points
  * it at the fake venue through the host overrides an operator actually uses
- * (`LIQHUNTER_<VENUE>_REST`, spec/execution.md 4.1), gives it an account through
- * the key store at `LIQHUNTER_ACCOUNTS` sealed with `LIQHUNTER_SECRET`
+ * (`CURRENTS_<VENUE>_REST`, spec/execution.md 4.1), gives it an account through
+ * the key store at `CURRENTS_ACCOUNTS` sealed with `CURRENTS_SECRET`
  * (spec/accounts.md), and then drives `POST /api/terminal/order/plan` and
  * `POST /api/terminal/order` over HTTP. Nothing here calls an adapter.
  *
@@ -46,9 +46,9 @@ import { heldSubmit, holdSubmit, releaseSubmit, resetHolds } from "../src/execut
 import { AccountStore, NO_SECRET, UNREADABLE_KEY, sealCredential } from "../src/state/account-store.ts";
 
 test("a late response cannot clear a newer hold even when the client order ID is reused", (t) => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-held-order-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-held-order-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = join(root, "liqhunter.json");
+  const path = join(root, "desk.json");
   const slot = "env|ticket|BTCUSDT";
   const order = { slot, clientId: "first", symbol: "BTCUSDT", kind: "mo", at: Date.now() };
   const first = holdSubmit(path, order);
@@ -85,7 +85,7 @@ function freePort() {
 }
 
 function tempRoot(label) {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `wh-g3-${label}-`)));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `cd-g3-${label}-`)));
   roots.push(dir);
   return dir;
 }
@@ -139,7 +139,7 @@ async function waitForHealth(base, child, logs) {
  * rather than as a live one.
  */
 async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } = {}) {
-  const dataFile = join(root, "liqhunter.json");
+  const dataFile = join(root, "desk.json");
   const accountsFile = join(root, "accounts.json");
   if (!existsSync(accountsFile)) writeAccountStore(accountsFile, { id: "env", venueId });
   const port = await freePort();
@@ -150,23 +150,23 @@ async function boot(label, venueId, { root = tempRoot(label), host = venueUrl } 
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      LIQHUNTER_DATA: dataFile,
-      LIQHUNTER_ACCOUNTS: accountsFile,
-      LIQHUNTER_SECRET: SECRET,
-      LIQHUNTER_BINANCE_REST: host,
-      LIQHUNTER_BITGET_REST: host,
-      LIQHUNTER_BITUNIX_REST: host,
-      LIQHUNTER_WEEX_REST: host,
-      LIQHUNTER_BLOFIN_REST: host,
-      LIQHUNTER_ASTER_REST: host,
-      WH_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
-      WH_TICK_MS: "",
-      WH_UNIVERSE: "0",
-      WH_BANDS: "0",
+      CURRENTS_DATA: dataFile,
+      CURRENTS_ACCOUNTS: accountsFile,
+      CURRENTS_SECRET: SECRET,
+      CURRENTS_BINANCE_REST: host,
+      CURRENTS_BITGET_REST: host,
+      CURRENTS_BITUNIX_REST: host,
+      CURRENTS_WEEX_REST: host,
+      CURRENTS_BLOFIN_REST: host,
+      CURRENTS_ASTER_REST: host,
+      CURRENTS_ORDER_TIMEOUT_MS: String(TIMEOUT_MS),
+      CURRENTS_TICK_MS: "",
+      CURRENTS_UNIVERSE: "0",
+      CURRENTS_BANDS: "0",
       // No decision core on this box: the engine is not what this gate measures,
       // and a spawn failure is logged rather than fatal (src/server.ts).
-      WH_CORE_BIN: join(root, "no-such-core"),
-      WH_CORE_MAX_RESTARTS: "0",
+      CURRENTS_ENGINE_BIN: join(root, "no-such-core"),
+      CURRENTS_ENGINE_MAX_RESTARTS: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -18,7 +18,7 @@ import { seedSettings } from "../src/state/store.ts";
 
 const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "currents-no-licence-")));
 const config = {
-  dataFile: join(dir, "liqhunter.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
+  dataFile: join(dir, "desk.json"), host: "127.0.0.1", port: 8792, publicOrigin: null,
   mode: "loopback", version: "0.1.0", hasCredential: false, allowInsecureHttp: false, gridCreateEnabled: false,
 };
 const deps = { settings: seedSettings(), config };

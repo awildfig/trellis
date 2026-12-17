@@ -2,7 +2,7 @@
 # Single-file installer for the rebuild.
 #
 #   ./install.sh                     install to ~/.local/share/currents-desk and start it
-#   ./install.sh --prefix /opt/wh    install somewhere else
+#   ./install.sh --prefix /opt/currents-desk    install somewhere else
 #   ./install.sh --no-service        install the files, do not create a unit
 #   ./install.sh --uninstall         stop, remove the unit, keep the data directory
 #
@@ -19,14 +19,14 @@
 # prefix that needs it.
 set -euo pipefail
 
-BRAND="${WH_BRAND:-currents-desk}"
-DISPLAY_NAME="${WH_DISPLAY_NAME:-Currents Desk}"
-PREFIX="${WH_PREFIX:-$HOME/.local/share/$BRAND}"
-PORT="${WH_PORT:-8790}"
-HOST="${WH_HOST:-127.0.0.1}"
+BRAND="${CURRENTS_BRAND:-currents-desk}"
+DISPLAY_NAME="${CURRENTS_DISPLAY_NAME:-Currents Desk}"
+PREFIX="${CURRENTS_PREFIX:-$HOME/.local/share/$BRAND}"
+PORT="${CURRENTS_PORT:-8790}"
+HOST="${CURRENTS_HOST:-127.0.0.1}"
 MODE="install"
 SERVICE=1
-NODE_BIN="${WH_NODE:-node}"
+NODE_BIN="${CURRENTS_NODE:-node}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,7 +43,7 @@ done
 APP="$PREFIX/app"
 DATA="$PREFIX/data"
 UNIT_NAME="$BRAND.service"
-UNIT_DIR="${WH_UNIT_DIR:-$HOME/.config/systemd/user}"
+UNIT_DIR="${CURRENTS_UNIT_DIR:-$HOME/.config/systemd/user}"
 SRC="$(cd "$(dirname "$0")" && pwd)/server"
 
 say() { printf '  %s\n' "$*"; }
@@ -111,7 +111,7 @@ command -v "$NODE_BIN" >/dev/null 2>&1 || fail "node is not on PATH. Install Nod
 [ -f "$SRC/src/server.ts" ] || fail "the server source is incomplete (no src/server.ts)."
 
 ENGINE_BUILT=0
-for candidate in "$SRC/../engine/bin/engine" "$SRC/../engine/wh-core" "$SRC/../engine/wh-core-linux-amd64" "$SRC/../engine/engine"; do
+for candidate in "$SRC/../engine/bin/engine" "$SRC/../engine/currents-engine" "$SRC/../engine/currents-engine-linux-amd64" "$SRC/../engine/engine"; do
   if [ -f "$candidate" ]; then
     ENGINE_PATH="$candidate"
     ENGINE_BUILT=1
@@ -165,8 +165,8 @@ Type=simple
 WorkingDirectory=$APP
 Environment=PORT=$PORT
 Environment=HOST=$HOST
-Environment=LIQHUNTER_DATA=$DATA/state.json
-Environment=WH_CORE_BIN=$APP/engine
+Environment=CURRENTS_DATA=$DATA/state.json
+Environment=CURRENTS_ENGINE_BIN=$APP/engine
 ExecStart=$NODE_BIN --experimental-strip-types $APP/src/server.ts
 Restart=on-failure
 RestartSec=2
@@ -177,10 +177,10 @@ UNIT
     say "unit written to $UNIT_DIR/$UNIT_NAME"
     start_unit
   else
-    say "no systemd here: start it with PORT=$PORT WH_CORE_BIN=$APP/engine node --experimental-strip-types $APP/src/server.ts"
+    say "no systemd here: start it with PORT=$PORT CURRENTS_ENGINE_BIN=$APP/engine node --experimental-strip-types $APP/src/server.ts"
   fi
 else
-  say "no service requested; start it with PORT=$PORT WH_CORE_BIN=$APP/engine node --experimental-strip-types $APP/src/server.ts"
+  say "no service requested; start it with PORT=$PORT CURRENTS_ENGINE_BIN=$APP/engine node --experimental-strip-types $APP/src/server.ts"
   # Nothing verifies the new tree without a service to start it, so the previous
   # copy is not worth keeping: an unverified rollback target is clutter.
   rm -rf "$APP.prev"

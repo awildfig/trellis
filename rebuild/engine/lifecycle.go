@@ -26,7 +26,7 @@ import (
 	"strconv"
 	"strings"
 
-	"whcore/protocol"
+	"currentsengine/protocol"
 )
 
 type (

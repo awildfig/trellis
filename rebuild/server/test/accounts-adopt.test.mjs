@@ -21,8 +21,8 @@ import { join } from "node:path";
 import { routes } from "../src/http/routes/accounts-auth.ts";import { clearOffered, hasOutstanding, markOffered, peekOffer, recordOffer, resetOffers } from "../src/state/offers.ts";
 import { seedSettings } from "../src/state/store.ts";
 
-const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "wh-adopt-")));
-const config = { dataFile: join(dir, "data", "liqhunter.json") };
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-adopt-")));
+const config = { dataFile: join(dir, "data", "desk.json") };
 const settings = seedSettings();
 
 /** The route row, so the test drives the same handler dispatch would. */

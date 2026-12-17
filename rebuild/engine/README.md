@@ -1,4 +1,4 @@
-# wh-core (rebuild): transport + the `bands` op
+# currents-engine (rebuild): transport + the `bands` op
 
 A standalone Go module (standard library only) that speaks the decision core's
 stdio protocol and implements the `bands` op exactly as `spec/bands.md` describes.
@@ -8,7 +8,7 @@ part was derived from, and `go.mod` has no dependencies.
 ```sh
 # build the target the harness expects
 cd rebuild/engine
-GOOS=linux GOARCH=amd64 go build -o wh-core .
+GOOS=linux GOARCH=amd64 go build -o currents-engine .
 ```
 
 ## Flags
@@ -23,7 +23,7 @@ messages depend on it:
 | `-deadline-ms` | 5000 | a request that sat in the queue past this is refused with the queue-wait `deadline_exceeded` |
 | `-shutdown-grace-ms` | 2000 | SIGTERM/SIGINT grace before exiting anyway |
 | `-work-delay-ms` | 0 | TEST-ONLY delay after the worker-start deadline checks |
-| `-version` | | print `wh-core <build> protocol=1 algorithm=1` and exit 0 |
+| `-version` | | print `currents-engine <build> protocol=1 algorithm=1` and exit 0 |
 
 Admitted requests enter a single first-in, first-out queue. Envelope, deadline
 validation, already elapsed caller deadlines and queue overflow can produce
@@ -51,11 +51,3 @@ On Windows the signal checks send Ctrl+Break to the worker's process group.
   free and open source; `lease.install` and `attest.install` answer
   `unknown_op`.
 
-## Verifying against the original
-
-```sh
-python3 harness/engine_diff.py compare \
-    --ref ~/wh/bin/wh-core-nogates --cand rebuild/engine/wh-core
-```
-
-57 fixtures / 62 replies, all identical at the time of writing.
