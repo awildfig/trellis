@@ -79,7 +79,7 @@ const KEY_NEEDS: Record<string, string> = {
 
 export function setup(preview = false): Record<string, unknown> {
   return {
-    // True only when the install was started with the preview switch.
+    // False only when the install was started with `TRELLIS_PREVIEW_EXCHANGES=0`.
     previewExchanges: preview,
     // Read from the exchange catalogue: an exchange is ready once its
     // `comingLater` flag is removed after a check on the real exchange.
