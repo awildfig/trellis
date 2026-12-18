@@ -74,6 +74,50 @@ export interface OtherHost {
   maxOrderUsdt(): number | null;
 }
 
+/**
+ * Bring waiting journal rows up to date with the exchange: a resting order
+ * that has since filled or been cancelled there, and an order whose answer
+ * was lost. Rows still resting on the exchange are left alone. At most five
+ * a turn, least recently looked at first, so one unreadable order never
+ * holds up the rest.
+ */
+export async function otherFollowUp(
+  adapter: VenueAdapter, host: OtherHost, waiting: OtherEntry[], resting: ReadonlySet<string>, lookedAt: Map<string, number>,
+): Promise<void> {
+  const due = waiting
+    .filter((entry) => !entry.orderId || !resting.has(entry.orderId))
+    .map((entry, index) => ({ entry, index, last: lookedAt.get(entry.id) ?? 0 }))
+    .sort((a, b) => a.last - b.last || a.index - b.index)
+    .slice(0, 5);
+  for (const { entry } of due) {
+    lookedAt.set(entry.id, host.now());
+    try {
+      let state;
+      if (entry.orderId) {
+        state = await adapter.getOrder(entry.symbol, entry.orderId);
+      } else {
+        const found = await adapter.getOrderByClientId?.(entry.symbol, entry.id, undefined, entry.at);
+        if (found) {
+          entry.orderId = found.orderId;
+          state = found.state;
+        }
+      }
+      if (!state) continue;
+      if (state.status === "filled" || (state.status === "gone" && state.filledBase > 0)) {
+        entry.filledQty = state.filledBase;
+        entry.avgPrice = state.avgPrice;
+        host.advance(entry, "filled");
+      } else if (state.status === "gone") {
+        host.advance(entry, "cancelled");
+      } else if (entry.outcome === "unknown") {
+        host.advance(entry, "placed");
+      }
+    } catch {
+      // try again on the next read
+    }
+  }
+}
+
 /** Our own order id: letters and digits only, which every one of these exchanges takes. */
 export function otherOrderId(kind: string, now: number): string {
   return `cd${kind}${now.toString(36)}${randomBytes(4).toString("hex")}`;
