@@ -118,7 +118,7 @@ async function read(venue: LegVenue, symbol: string): Promise<Seen> {
 
 /** Settle one in-flight order by its id. */
 async function settle(venue: LegVenue, symbol: string, clientId: string, sentAt: number, now: number) {
-  const found = await venue.lookup(symbol, clientId);
+  const found = await venue.lookup(symbol, clientId, sentAt > 0 ? sentAt : undefined);
   if (!found) return now - sentAt > LOST_AFTER_MS ? ({ kind: "lost" } as const) : ({ kind: "wait" } as const);
   if (found.status === "filled" || (found.status === "gone" && found.filledQty > 0)) {
     return { kind: "filled", qty: found.filledQty, price: found.avgPrice, orderId: found.orderId } as const;

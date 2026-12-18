@@ -285,8 +285,12 @@ export interface VenueAdapter {
    * makes an ambiguous submit *unresolvable* rather than guessed at. That
    * distinction is what keeps a lost answer from becoming a duplicate order, so
    * it belongs in the type.
+   *
+   * `sentAfter` is when the caller sent the order (ms), when it knows. An
+   * exchange that can only search its history by time starts there, so an
+   * order that rested for days is still found after a long pause.
    */
-  getOrderByClientId?(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null>;
+  getOrderByClientId?(symbol: string, clientId: string, position?: PositionOrderRead, sentAfter?: number): Promise<ClientIdLookup | null>;
 
   positions(): Promise<Position[]>;
   balances(): Promise<AccountUsage>;

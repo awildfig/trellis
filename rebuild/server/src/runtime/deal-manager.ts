@@ -76,7 +76,7 @@ export interface DealVenue {
   openOrders(symbol: string): Promise<DealOrder[]>;
   /** `leg` is the deal's direction, so two-sided accounts book it on the right side. */
   place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean }): Promise<{ orderId: string }>;
-  lookup(symbol: string, clientId: string): Promise<DealLookup | null>;
+  lookup(symbol: string, clientId: string, sentAfter?: number): Promise<DealLookup | null>;
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
   protect(input: { symbol: string; leg: "long" | "short"; stopLoss?: number | null; takeProfit?: number | null }): Promise<void>;
@@ -367,7 +367,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 
   if (rec.state === "entering") {
     const pos = await venue.position(sym, rec.side);
-    const entry = await venue.lookup(sym, orderId(bot.id, rec.seq, "e"));
+    const entry = await venue.lookup(sym, orderId(bot.id, rec.seq, "e"), rec.openedAt || undefined);
     if (entry && (entry.status === "filled" || entry.status === "partial") && entry.filledQty > 0) {
       rec.firstPrice = entry.avgPrice || pos?.avgPrice || 0;
     } else if (pos && pos.size > 0) {
@@ -421,7 +421,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       // Settle the last close order before sending another, each with a new id.
       const attempts = rec.closeAttempts ?? 0;
       if (attempts > 0) {
-        const last = await venue.lookup(sym, orderId(bot.id, rec.seq, `x${attempts}`));
+        const last = await venue.lookup(sym, orderId(bot.id, rec.seq, `x${attempts}`), rec.openedAt || undefined);
         if (last && last.status === "resting") return done();
       }
       for (const order of mine) await venue.cancel(sym, order.orderId).catch(() => {});
@@ -441,7 +441,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     let averaged = false;
     for (const [id, info] of Object.entries(rec.pending)) {
       if (open.has(id)) continue;
-      const found = await venue.lookup(sym, id);
+      const found = await venue.lookup(sym, id, rec.openedAt || undefined);
       // A level counts as taken once anything of it filled, even if the rest was
       // cancelled (a market order's unfilled part, or a resting order we pulled).
       if (found && (found.status === "filled" || (found.status === "gone" && found.filledQty > 0))) {

@@ -152,6 +152,37 @@ test("a key the exchange says can withdraw is refused and nothing is kept", asyn
 const GRID_SPEC = { symbol: SYMBOL, lower: 47_500, upper: 52_500, levels: 5, spacing: "arithmetic", direction: "neutral", orderQuote: 500, leverage: 3, stopPct: 3 };
 const restingOf = (ledger) => [...ledger.orders.values()].filter((o) => o.status === "resting").map((o) => `${o.side}@${o.price}`).sort();
 
+test("weex: a grid order that rested for days is still found after a long pause", async (t) => {
+  const { desk, fakes } = deskFor(t);
+  const { account } = await desk.connect(keys("weex"));
+  const ledger = fakes.weex.ledger;
+  const view = desk.gridVenue(account.ctx);
+  ledger.setMark(SYMBOL, 50_500);
+  await view.useHedgeMode();
+  await view.place({ symbol: SYMBOL, side: "buy", leg: "long", type: "limit", price: 48_750, qty: 0.01, clientId: "tg-g1-1" });
+  // Three days pass with Trellis switched off, and the order fills meanwhile.
+  const sentAt = Date.now() - 3 * 86_400_000;
+  for (const o of ledger.orders.values()) o.createdAt = sentAt;
+  ledger.setMark(SYMBOL, 48_500);
+  // A grid's id carries no time, so without the send time only the last day is searched.
+  assert.equal(await view.lookup(SYMBOL, "tg-g1-1"), null);
+  const found = await view.lookup(SYMBOL, "tg-g1-1", sentAt);
+  assert.equal(found?.status, "filled", "found by the time it was sent, so it is never placed twice");
+  assert.equal(found.filledQty, 0.01);
+});
+
+test("binance: a stop already resting on a pair is seen when asking whether the pair is free", async (t) => {
+  const { desk, fakes } = deskFor(t);
+  const { account } = await desk.connect(keys("binance"));
+  fakes.binance.ledger.setMark(SYMBOL, 50_000);
+  const deal = desk.botVenue(account.ctx);
+  await deal.setLeverage(SYMBOL, 3);
+  await deal.place({ symbol: SYMBOL, side: "buy", leg: "long", type: "market", qty: 0.01, clientId: "tr-aaaaaaaa-1-e" });
+  await deal.protect({ symbol: SYMBOL, leg: "long", stopLoss: 45_000 });
+  const orders = await desk.gridVenue(account.ctx).openOrders(SYMBOL);
+  assert.ok(orders.some((o) => o.triggerPrice === 45_000), "the stop is listed");
+});
+
 for (const venue of Object.keys(FAKES)) {
   test(`${venue}: a grid rests its orders, books a round trip, and stops clean`, async (t) => {
     const { desk, fakes } = deskFor(t);

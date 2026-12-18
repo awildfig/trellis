@@ -70,9 +70,9 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
         .map((p) => ({ side: p.side, size: p.size, avgPrice: p.avgEntry, liqPrice: null }));
     },
     async openOrders(symbol): Promise<LegOrder[]> {
+      // Stops and targets are listed too. A grid picks out its own orders by
+      // their id, and "is this pair free?" has to see every order resting on it.
       return (await setup.openOrders(symbol))
-        // Stops and targets belong to whoever placed them (a bot's trade), never to a grid.
-        .filter((o) => !o.conditional)
         .map((o) => ({
           orderId: o.orderId, clientId: ids.back(o.clientId), side: o.side, leg: o.positionSide,
           price: o.price, triggerPrice: o.triggerPrice, qty: o.qty, filled: 0, reduceOnly: o.reduceOnly,
@@ -91,8 +91,8 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
       });
       return { orderId: placed.orderId };
     },
-    async lookup(symbol, clientId): Promise<LegLookup | null> {
-      const found = await adapter.getOrderByClientId!(symbol, ids.out(clientId));
+    async lookup(symbol, clientId, sentAt): Promise<LegLookup | null> {
+      const found = await adapter.getOrderByClientId!(symbol, ids.out(clientId), undefined, sentAt);
       if (!found) return null;
       const s = found.state.status;
       const status: LegLookup["status"] = s === "filled" ? "filled" : s === "partial" ? "partial" : s === "resting" ? "resting" : "gone";
