@@ -2863,7 +2863,7 @@ screen({
       addLog.node,
     );
 
-    const exchangeCard = card({ title: "Exchanges", sub: "Each exchange is switched on once it passes the same checks Bybit did." },
+    const exchangeCard = card({ title: "Exchanges", sub: "Bybit is ready. The others are in preview: checked against practice copies and their real price feeds, not yet with a real key." },
       table({
         cols: [
           { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
@@ -2876,9 +2876,9 @@ screen({
     );
 
     /* ---------------------------------------------- preview exchanges */
-    // Shown only when this install was started with the preview switch: the
-    // other exchanges have been checked against practice copies, not yet
-    // against the exchanges themselves.
+    // The other exchanges, in preview: checked against practice copies and
+    // their real public price reads, not yet with a real key. Hidden only when
+    // the install was started with TRELLIS_PREVIEW_EXCHANGES=0.
     const previews = exchanges.filter((row) => row.preview);
     let previewCard = null;
     if (previews.length) {
@@ -2908,7 +2908,7 @@ screen({
       pick.addEventListener("change", paint);
       paint();
       previewCard = card({ title: "Connect another exchange", aside: badge("Preview", "warn"),
-        sub: "Checked against practice copies only, not yet against the exchanges themselves. Bots can run on these accounts; trading by hand follows. Use a key that cannot withdraw, and start small." },
+        sub: "Binance, Bitget, Bitunix, BloFin, Aster and WEEX. Bots, grids and trading by hand all work here; the Hedge bot stays on Bybit. Not yet checked with a real key, so use demo money where the exchange has it, a key that cannot withdraw, and start small." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "pvExchange", text: "Exchange" }), pick),
           h("div.field", null, h("label", { for: "pvKind", text: "Which money" }), money),
