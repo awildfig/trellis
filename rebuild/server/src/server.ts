@@ -280,7 +280,7 @@ const stopHedges = botsOff ? null : startHedgeRunner({
   log: runnerLog("hedge"),
 });
 const stopGrids = botsOff ? null : startGridRunner({
-  venueFor: (ctx) => trading.legVenue(ctx),
+  venueFor: (ctx) => trading.gridVenue(ctx),
   store: gridStoreFor(config.dataFile),
   halted: () => botsHalted(deps.settings),
   log: runnerLog("grids"),

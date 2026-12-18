@@ -20,6 +20,7 @@
  */
 
 import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
+import { adapterLegVenue } from "../runtime/adapter-leg-venue.ts";
 import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
 import type { DealVenue } from "../runtime/deal-manager.ts";
 import { bybitLegVenue } from "../runtime/bybit-leg-venue.ts";
@@ -714,6 +715,21 @@ export class TradingDesk {
     }
     const { kind, venue } = found;
     return bybitLegVenue(venue, async (symbol) => (await this.market(kind).ticker(symbol))?.mark ?? null);
+  }
+
+  /**
+   * Grids' view of an account: Bybit, or one of the other six in preview.
+   * The Hedge bot keeps to `legVenue` (Bybit), because the other exchanges'
+   * stops close a whole side of a pair, not one hedge step.
+   */
+  gridVenue(ctx: string): LegVenue | null {
+    try {
+      const other = this.other(ctx);
+      if (other) return adapterLegVenue(other.adapter, other.mark);
+    } catch {
+      return null;
+    }
+    return this.legVenue(ctx);
   }
 
   /* --------------------------------------------------------- live reads */

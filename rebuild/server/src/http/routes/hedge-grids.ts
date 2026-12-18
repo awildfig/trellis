@@ -82,7 +82,17 @@ function symbolOf(value: unknown): string {
 
 function venueOf(deps: FamilyDeps, ctx: string): LegVenue {
   const venue = deps.trading?.legVenue(ctx) ?? null;
-  if (!venue) throw new Refused(409, "Connect a Bybit account on the Accounts screen first. The Hedge bot and Grids trade on it.");
+  if (!venue) {
+    if (deps.trading?.gridVenue(ctx)) throw new Refused(409, "The Hedge bot works on Bybit accounts so far. On this exchange a stop closes a whole side of a pair, not one hedge step, so hedging here is not switched on.");
+    throw new Refused(409, "Connect a Bybit account on the Accounts screen first. The Hedge bot and Grids trade on it.");
+  }
+  return venue;
+}
+
+/** Grids also run on the exchanges in preview: they need resting limit orders only. */
+function gridVenueOf(deps: FamilyDeps, ctx: string): LegVenue {
+  const venue = deps.trading?.gridVenue(ctx) ?? null;
+  if (!venue) throw new Refused(409, "Connect an account on the Accounts screen first. Grids trade on it.");
   return venue;
 }
 
@@ -161,7 +171,9 @@ async function hedgeStatus(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const records = hedgeStoreFor(deps.config.dataFile).all().filter((r) => r.ctx === ctx && (r.state !== "off" || r.closed.length));
   const reason = !hedgeRunnerActive
     ? "Bots are switched off on this install, so nothing would look after a hedge."
-    : !venue ? "Connect a Bybit account on the Accounts screen to start hedging." : null;
+    : !venue ? (deps.trading?.gridVenue(ctx)
+      ? "The Hedge bot works on Bybit accounts so far. This exchange is not switched on for hedging."
+      : "Connect a Bybit account on the Accounts screen to start hedging.") : null;
   return {
     ctx, ready: reason === null, reason, config: configView(cfg),
     hedges: await Promise.all(records.map((r) => hedgeView(r, cfg, venue))),
@@ -281,7 +293,7 @@ function gridView(record: GridRecord) {
 
 function gridList(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const ctx = ctxOf(rc, body, deps);
-  const venue = deps.trading?.legVenue(ctx) ?? null;
+  const venue = deps.trading?.gridVenue(ctx) ?? null;
   const reason = !gridRunnerActive
     ? "Bots are switched off on this install, so nothing would look after a grid."
     : !venue ? "Connect a Bybit account on the Accounts screen to start a grid." : null;
@@ -331,7 +343,7 @@ async function gridCreate(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const ctx = ctxOf(rc, body, deps);
   const spec = specFrom(body, deps);
   if (!gridRunnerActive) throw new Refused(409, "Bots are switched off on this install, so nothing would look after this grid.");
-  const venue = venueOf(deps, ctx);
+  const venue = gridVenueOf(deps, ctx);
   if (activeGridOn(deps, ctx, spec.symbol)) throw new Refused(409, `A grid is already trading ${spec.symbol} on this account. Stop it first.`);
   const hedge = hedgeStoreFor(deps.config.dataFile).get(hedgeKey(ctx, spec.symbol));
   if (hedge && hedge.state !== "off") throw new Refused(409, `The Hedge bot is watching ${spec.symbol} on this account. A grid needs its pair to itself, so stop hedging it first.`);
