@@ -2318,8 +2318,8 @@ const { h, api, card, badge, refusal, empty, button, log, fmt, screen, needConte
 /**
  * The bot builder, shared by "Create a bot" and a bot's own page.
  *
- * The form is drawn from GET /api/bots/builder (labels, help, limits, groups),
- * and every change is checked by POST /api/bots/preflight, which also answers
+ * The form is drawn from GET /api/bots/averaging (labels, help, limits, groups),
+ * and every change is checked by POST /api/bots/averaging/check, which also answers
  * the "What this means" figures. The page never computes risk itself, so the
  * figures here are the ones the server enforces.
  */
@@ -2350,11 +2350,10 @@ function backfillFigures(r) {
 globalThis.DESK.backfillFigures = backfillFigures;
 
 const KINDS = {
-  "liq-scalper": { check: "/api/bots/preflight", create: "/api/bots/create", update: "/api/bots/update", name: "Liquidation scalper" },
   averaging: { check: "/api/bots/averaging/check", create: "/api/bots/averaging/create", update: "/api/bots/averaging/update", name: "Averaging bot" },
 };
 
-function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "liq-scalper", start }) {
+function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start }) {
   const K = KINDS[kind];
   const presets = doc.presets || [];
   let settings = structuredClone(mode === "edit" && bot ? bot.settings : start || (presets[0] && presets[0].settings) || doc.defaults);
@@ -2615,10 +2614,7 @@ screen({
   async render(root, g) {
     if (!needContext(root)) return;
     const W = globalThis.DESK;
-    const [scalper, averaging] = await Promise.all([
-      api(`/api/bots/builder?ctx=${encodeURIComponent(g.ctx)}`),
-      api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`),
-    ]);
+    const averaging = await api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`);
     const hero = h("div.hero.compact", null,
       h("div", null, h("h1", { text: "Create a bot" }),
         h("p", { text: `Four steps from an idea to a running bot on ${W.market()}. Pick a ready-made bot below, or build your own further down.` })),
@@ -3127,78 +3123,49 @@ async function renderAveraging(root, g, id) {
   );
 }
 
+/**
+ * An old one-per-account scalper slot, from before liquidation scalpers were
+ * averaging bots. It can only be switched off and deleted; a new one is made
+ * under Create a bot.
+ */
 async function renderScalper(root, g, d, bot, back) {
   const W = globalThis.DESK;
   const ctx = g.ctx;
-  const result = await api(`/api/bots/builder?ctx=${encodeURIComponent(ctx)}`);
-  if (!result.ok || !result.data || !result.data.bot) {
-    root.replaceChildren(card({ title: "This bot did not load", focal: true }, refusal(result, "Bot builder")));
-    return;
-  }
-  const doc = result.data;
-  const me = doc.bot;
-  if (!me.created) {
-    root.replaceChildren(
-      h("div.hero", null, h("div", null, h("h1", { text: "No liquidation scalper here yet" }), h("p", { text: `Create one for ${W.market()} to start.` })), h("div.spacer"), back),
-      card({ title: "Not set up", focal: true }, empty("This market has no liquidation scalper.", "Create one, pick a starting point, and check what it means before it trades."),
-        h("div.actions", null, h("a.btn.sm", { href: "#/create", text: "Create a bot" }))));
-    return;
-  }
   const actionLog = log();
-  const toggle = async () => {
-    const res = await api("/api/bots/update", { method: "POST", body: { id: me.id, ctx, enabled: !me.enabled } });
-    if (!res.ok && res.data && Array.isArray(res.data.checks)) {
-      actionLog.node.replaceChildren(h("p.okline", null, badge("Not yet", "warn"), h("span", { text: "Not switched on. These need to be ready first:" })),
-        h("ul.list.checks", null, res.data.checks.filter((c) => !c.ok).map((c) => h("li", null, badge("Needed", "warn"), h("span", null, h("strong", { text: c.title }), h("span.k", { text: " " + c.detail }))))));
-      return;
-    }
-    actionLog.show(res, me.enabled ? "Switch off" : "Switch on", me.enabled ? "the bot is off. Open trades are still looked after." : "the bot is on.");
+  const off = button("Switch off", async () => {
+    const res = await api("/api/bots/update", { method: "POST", body: { id: bot.id, ctx, enabled: false } });
+    actionLog.show(res, "Switch off", "the bot is off. Open trades are still looked after.");
     if (res.ok) setTimeout(() => W.refresh(), 400);
-  };
+  }, { kind: "primary", sm: true });
   let armed = false;
   const del = button("Delete bot", async () => {
     if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete bot"; }, 4000); return; }
-    const res = await api("/api/bots/delete", { method: "POST", body: { id: me.id, ctx } });
+    const res = await api("/api/bots/delete", { method: "POST", body: { id: bot.id, ctx } });
     actionLog.show(res, "Delete", "the bot is deleted.");
     if (res.ok) setTimeout(() => { location.hash = "#/bots"; W.refresh(); }, 500);
   }, { kind: "danger", sm: true });
-
-  const ready = me.checks.every((c) => c.ok);
-  const controls = card({
-    title: me.name,
-    aside: h("div.actions", null,
-      me.enabled ? badge("Switched on", "good") : badge("Switched off", "mute"),
-      bot.running ? badge("Running", "good") : null),
-  },
-    W.botFacts(d, bot),
-    h("div.actions", null,
-      button(me.enabled ? "Switch off" : "Switch on", toggle, { kind: me.enabled ? "ghost" : "primary", sm: true }),
-      del,
-      !me.enabled && !ready ? h("span.k", { text: "Switching on needs every check under the form to pass." }) : null),
-    actionLog.node);
-
   const mine = W.botTrades(d, bot);
-  const trades = card({ title: "Trades", sub: "What this bot holds now and what it closed, after fees." },
-    table({
-      cols: [
-        { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-        { k: "side", label: "Side", get: W.sideWord },
-        { k: "entry", label: "Entry", num: true, get: (row) => (row.entry ?? row.avgEntry) == null ? null : fmt.price(row.entry ?? row.avgEntry) },
-        { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
-      ],
-      rows: mine.open,
-      empty: { title: "No open trades.", sub: "A trade shows here as soon as this bot's entry fills." },
-    }),
-    h("div.tradesfeed", null, W.botFeed(d, bot, 6)));
-
   root.replaceChildren(
     h("div.hero.compact", null,
-      h("div", null, h("h1", { text: me.name }), h("p", { text: `Liquidation scalper on ${W.market()}.` })),
+      h("div", null, h("h1", { text: bot.name || "Liquidation scalper" }), h("p", { text: `An older scalper on ${W.market()}. It is retired: switch it off, close its trades and delete it.` })),
       h("div.spacer"), back),
-    W.botJourney(me.enabled ? 5 : ready ? 4 : 3),
-    W.botNextStep(me.checks, me.enabled),
-    h("div.cols", null, controls, trades),
-    W.botBuilder({ ctx, doc, mode: "edit", bot: me, onSaved: () => setTimeout(() => W.refresh(), 400) }),
+    h("div.cols", null,
+      card({ title: "Retired bot", focal: true, aside: bot.enabled ? badge("Switched on", "warn") : badge("Switched off", "mute") },
+        W.botFacts(d, bot),
+        h("p.hint", { text: "Today's liquidation scalper is an averaging bot with its stop and target on the exchange. Make one per pair you want to watch." }),
+        h("div.actions", null, bot.enabled ? off : null, del, h("a.btn.quiet.sm", { href: "#/create/kind/liq-scalper", text: "Make a new liquidation scalper" })),
+        actionLog.node),
+      card({ title: "Trades", sub: "What this bot holds now, after fees." },
+        table({
+          cols: [
+            { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
+            { k: "side", label: "Side", get: W.sideWord },
+            { k: "entry", label: "Entry", num: true, get: (row) => (row.entry ?? row.avgEntry) == null ? null : fmt.price(row.entry ?? row.avgEntry) },
+            { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
+          ],
+          rows: mine.open,
+          empty: { title: "No open trades.", sub: "Nothing left for this bot to look after." },
+        }))),
   );
 }
 
@@ -3284,10 +3251,6 @@ screen({
         button(bot.enabled ? "Switch off" : "Switch on", async () => {
           actionLog.show(await api("/api/bots/update", { method: "POST", body: { id, ctx, enabled: !bot.enabled } }), bot.enabled ? "Switch off" : "Switch on", bot.enabled ? "the bot is off." : "the bot is on.");
         }, { kind: "ghost", sm: true }),
-        button("Check these settings", async () => {
-          const draft = form ? form.patch().patch : {};
-          actionLog.show(await api("/api/bots/preflight", { method: "POST", body: { ctx, type: bot.type, patch: draft } }), "Check", "nothing is in the way.");
-        }, { kind: "quiet", sm: true }),
         bot.type === "tv-signal" ? button("Make a new TradingView secret", async () => {
           actionLog.show(await api("/api/bots/tv-secret/rotate", { method: "POST", body: { id, confirmation: "ROTATE" } }), "New secret", "made. Copy it from Technical details and update your TradingView alerts.");
         }, { kind: "quiet", sm: true }) : null,

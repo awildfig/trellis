@@ -60,9 +60,9 @@ This matters more than the list above, so it is not buried:
   TradingView signal bots, the liquidation scalper and the liquidation bands
   bot all run on one deal engine (`server/src/runtime/deal-manager.ts`): entry, averaging orders, a
   stop and target placed on the exchange, close, and the booked result. Grids
-  and the Hedge bot have their own engines. An older scalper loop
-  (`TRELLIS_TICK_MS`) is still in the code but is off and not offered in the
-  app; it opens positions without a stop, so do not switch it on with real keys.
+  and the Hedge bot have their own engines. The older one-per-account scalper
+  loop is retired: the server never starts it, and an old one can only be
+  switched off and deleted.
 - **Everything is kept on disk.** Settings, bots, deal books, grids, hedges,
   pending submits, protective orders and the encrypted key store are written to
   the data folder and survive a restart.

@@ -21,7 +21,6 @@ import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./
 import { dispatch, type Deps } from "./http/dispatch.ts";
 import { loadSettings } from "./state/store.ts";
 import { freezeRestoredDeals } from "./state/deals.ts";
-import { setBotLoopActive } from "./state/document.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
@@ -34,18 +33,11 @@ import { hedgeStoreFor, startHedgeRunner } from "./runtime/hedge-runner.ts";
 import { gridStoreFor, startGridRunner } from "./runtime/grid-runner.ts";
 import { hedgeConfigOf } from "./domain/hedge-engine.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
-import {
-  contextWatchList,
-  fileSnapshotSource,
-  ringSnapshotSource,
-  startTickScheduler,
-  type TickScheduler,
-} from "./runtime/scheduler.ts";
+import { contextWatchList } from "./runtime/scheduler.ts";
 import { UniverseWorker, universeEnabled } from "./feed/universe.ts";
 import { setUniverseFacts } from "./state/runtime.ts";
 import { ensureLiqFeed, stopLiqFeed } from "./feed/liq.ts";
 import { BybitMarketData } from "./feed/market.ts";
-import { BandWorker, bandsEnabled, perPassFromEnv } from "./runtime/bands.ts";
 import { botBandsOn, createBotBands, setBotBands, type BotBandSource } from "./runtime/bot-bands.ts";
 
 const config = loadConfig();
@@ -148,7 +140,6 @@ const startGate = createStartGate({
 
 const deps: Deps = {
   config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate,
-  onSettingsPublished: (previous, current) => ringSource?.settingsPublished(previous, current),
 };
 
 /**
@@ -166,26 +157,10 @@ try {
 }
 
 /**
- * The decision tick loop (`src/runtime/tick.ts`). Opt-in on purpose: with
- * `TRELLIS_TICK_MS` unset the server runs no bot at all. When it is set, the loop reads the same settings
- * document every route reads and places orders through the same execution
- * service, so a tick cannot answer a route differently; it only acts on signals,
- * and with no feed on it supplies none.
+ * The Bybit candle read the band bots need. Null when bands are off, which is
+ * what keeps every offline check offline.
  */
-const tickMsRaw = (process.env.TRELLIS_TICK_MS ?? "").trim();
-const tickMs = Number(tickMsRaw);
-/**
- * The snapshot file an install without a feed worker reads (`TRELLIS_TICK_SIGNAL_FILE`).
- * It is only consulted when the loop is on, and it changes nothing about the
- * loop's own contract: every tick still goes through `runTick`, the same gates
- * and the same execution service a route uses.
- */
-const tickSignalFile = (process.env.TRELLIS_TICK_SIGNAL_FILE ?? "").trim();
-/**
- * The market read the band warm loop needs (`TRELLIS_BANDS=1`). Null when the loop
- * is off, which is what keeps every offline check offline.
- */
-const market = bandsEnabled() || botBandsOn()
+const market = botBandsOn()
   ? new BybitMarketData({ log: (line) => console.log(line), ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { baseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}) })
   : null;
 /**
@@ -195,8 +170,6 @@ const market = bandsEnabled() || botBandsOn()
  */
 botBandSource = createBotBands({ engine, fetchCandles: market ? market.fetcher() : null });
 setBotBands(botBandSource);
-/** One band cache per context, filled by its own warm loop. */
-const bandWorkers = new Map<string, BandWorker>();
 
 const liqFeed = ensureLiqFeed();
 liqFeedOrNull = () => liqFeed;
@@ -220,28 +193,6 @@ refreshHomeTopics();
 const homeTopicTimer = liqFeed ? setInterval(refreshHomeTopics, 30_000) : undefined;
 homeTopicTimer?.unref();
 
-/**
- * Where the loop's facts come from. `TRELLIS_TICK_SIGNAL_FILE` wins when it is set,
- * because naming a file is a deliberate act; otherwise a live feed means the
- * ring, and with neither the loop keeps the empty default and decides nothing.
- */
-const ringSource = !tickSignalFile && liqFeed
-  ? ringSnapshotSource(() => liqFeed, {
-      venue: (context) => {
-        const account = accounts.find(ExecutionService.accountOfContext(context));
-        return account ? AccountStore.venueOf(account) : undefined;
-      },
-      watched: (context) => watchByContext.get(context) ?? [],
-      // The band records and the venue's own price are the two facts the ring
-      // cannot hold: one comes from the core, the other from the tickers read.
-      bands: (context) => bandWorkers.get(context)?.snapshot() ?? {},
-      marks: () => market?.lastTickers()?.marks ?? {},
-      volume24h: () => market?.lastTickers()?.volume24h ?? {},
-    })
-  : undefined;
-const tickSource = tickSignalFile
-  ? fileSnapshotSource(tickSignalFile, (line) => console.log(line))
-  : ringSource;
 /**
  * The bot runner: looks after averaging bots' deals on the exchange. On by
  * default so a bot that was switched on keeps trading after a restart, and an
@@ -299,26 +250,6 @@ const stopGrids = botsOff ? null : startGridRunner({
   log: runnerLog("grids"),
 });
 
-let scheduler: TickScheduler | null = null;
-if (tickMsRaw) {
-  if (Number.isFinite(tickMs) && tickMs >= 1) {
-    setBotLoopActive(true);
-    scheduler = startTickScheduler({
-      tickMs: Math.floor(tickMs),
-      settings: deps.settings,
-      dataFile: config.dataFile,
-      engine,
-      execution,
-      // The snapshot's source, in the operator's order of preference: a file if
-      // one was named (an install pointed at a local venue), else the ring when
-      // the feed is on, else nothing at all.
-      ...(tickSource ? { source: tickSource } : {}),
-    });
-  } else {
-    console.error(`[tick] TRELLIS_TICK_MS must be a positive number of milliseconds, got ${tickMsRaw}; no ticks will run`);
-  }
-}
-
 /**
  * The universe worker (`TRELLIS_UNIVERSE=1`): the pairs this install watches.
  *
@@ -356,27 +287,6 @@ if (universeEnabled()) {
   poll.unref();
 }
 
-/**
- * The band warm loops (`TRELLIS_BANDS=1`).
- *
- * One cache per context, because the key is built from that context's settings
- * and a settings edit must re-warm only the bot it touched. The loops start
- * whether or not the feed is on: a bands-only run is how an operator checks that
- * a pair can produce a band without waiting for a liquidation.
- */
-if (bandsEnabled() && market) {
-  for (const id of Object.keys(deps.settings.contexts ?? {})) {
-    const worker = new BandWorker({
-      engine,
-      fetchCandles: market.fetcher(),
-      settingsFor: () => (deps.settings.contexts ?? {})[id] as Record<string, any> | undefined,
-      maxPerPass: perPassFromEnv(),
-      log: (line) => console.log(line),
-    });
-    bandWorkers.set(id, worker);
-    worker.start(() => contextWatchList(deps.settings, id, watchByContext.get(id)));
-  }
-}
 
 function toRequest(req: IncomingMessage): Request {
   const host = req.headers.host ?? `${config.host}:${config.port}`;
@@ -450,10 +360,9 @@ server.listen(config.port, config.host, () => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     server.close(() => {
-      // The loop stops first, so no tick starts an order while the core is being
+      // The runners stop first, so nothing starts an order while the core is being
       // ended; then the core is stopped before the process leaves: end its stdin,
       // let it drain, and only then exit.
-      scheduler?.stop();
       stopBots?.();
       stopHedges?.();
       stopGrids?.();

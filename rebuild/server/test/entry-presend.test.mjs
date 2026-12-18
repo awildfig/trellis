@@ -10,15 +10,10 @@ import { heldSubmit, holdSubmit, resetHolds } from "../src/execution/holds.ts";
 import { ExecutionService, submitSlot } from "../src/execution/service.ts";
 import { VenueSubmitError } from "../src/execution/types.ts";
 import { dispatch } from "../src/http/dispatch.ts";
-import { setBotTradingReady } from "../src/http/routes/bot-builder.ts";
 import { runGates } from "../src/http/pipeline.ts";
 import { PrintClaims, runTick } from "../src/runtime/tick.ts";
 import { contextsToTick, startTickScheduler } from "../src/runtime/scheduler.ts";
 import { loadSettings, saveSettings } from "../src/state/store.ts";
-
-// These checks are about the scheduler, with exchange-side protection in place,
-// so a settings save may switch a slot back on.
-setBotTradingReady(true);
 
 const CONTEXT = "env:futures";
 const PEER = "peer:futures";
@@ -324,7 +319,6 @@ for (const scenario of [
   { name: "same value", patch: enableSlot },
   { name: "sibling", target: PEER, peerSlot: true, patch: disableSlot },
   { name: "failed save", failed: true, patch: disableSlot },
-  { name: "re-enabled before check", patch: disableSlot, restore: enableSlot },
   { name: "truthy slot without enabled", slot: { created: true }, patch: { entry: { side: "both" } } },
 ]) {
   test("scheduled control: " + scenario.name, async (t) => {
@@ -367,21 +361,10 @@ test("a sibling hold and an existing attempt's lookup survive a later slot chang
   h.readAfterRestart();
 });
 
-test("re-enabling a scheduled slot requires a distinct fresh print", async (t) => {
+test("a settings save cannot switch a retired slot back on", async (t) => {
   const h = fixture(t, { slot: { enabled: true }, patch: disableSlot }, "callback");
-  const schedule = h.scheduler();
-  const first = h.print(0);
-  await schedule(first);
-  h.checkHoldState(1, 0);
-  await schedule(first);
-  assert.equal(h.reached.filter((at) => at === "snapshot:" + CONTEXT).length, 1);
-  assert.equal((await h.request("PATCH", CONTEXT, enableSlot)).status, 200);
-  h.advance(20);
-  await schedule(first);
-  assert.equal(h.decisions.length, 1);
-  await schedule(h.print(20));
-  assert.equal(h.decisions.length, 2);
-  h.checkHoldState(2, 1);
+  await h.scheduler()(h.print(0));
+  assert.equal((await h.request("PATCH", CONTEXT, enableSlot)).status, 410);
 });
 
 const raisedVolumeFloor = { filters: { minRolling24hVolumeUsdt: 2_000_000 } };

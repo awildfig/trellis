@@ -18,7 +18,6 @@ import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
 import { indicatorCatalogue } from "../../domain/indicators.ts";
 import { botBands } from "../../runtime/bot-bands.ts";
-import { botTradingReady } from "./bot-builder.ts";
 import { hedgeRunnerActive } from "../../runtime/hedge-runner.ts";
 import { gridRunnerActive } from "../../runtime/grid-runner.ts";
 
@@ -43,7 +42,6 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
     ok: true,
     features: {
       bands: botBands()?.enabled === true,
-      botTrading: botTradingReady,
       manualTrading: true,
       hedge: hedgeRunnerActive,
       grids: gridRunnerActive,
