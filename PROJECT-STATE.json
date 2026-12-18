@@ -23,11 +23,10 @@
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
   "inFlight": [
-    { "pr": 36, "branch": "claude/other-exchange-charts", "what": "Terminal chart and order book from the account's own exchange", "owner": "another session" },
-    { "pr": 37, "branch": "claude/audit-fixes", "what": "New-bot defaults 5% stop and 3x; README catch-up; also carries the bands clock fix already on main (rebase first)", "owner": "another session" }
+    { "pr": 36, "branch": "claude/other-exchange-charts", "what": "Terminal chart and order book from the account's own exchange", "owner": "thread 'Finish remaining Trellis v1 work'" }
   ],
   "next": [
-    "Land PRs 36 and 37 (if their owner is idle > 2 h)",
+    "Land PR 36 (PR 37 merged: new-bot defaults, README, bands clock)",
     "Remove legacy slot-bot path + botTradingReady + TRELLIS_TICK_MS loop together",
     "Hedge bot on the six (decision card first)",
     "Closed-trade history on the six",
