@@ -19,7 +19,7 @@ Critical path: finish cloud-buildable work -> refresh the release draft -> live 
 | G-08 | `rebuild/README.md` truth | IN_PROGRESS (PR 37) | Every claim matches code |
 | G-20 | New-bot defaults 5% stop, 3x, 20 USDT, created off | IN_PROGRESS (PR 37) | A test creates a default bot and asserts the values |
 | G-05a | Terminal chart and order book from the account's own exchange | IN_PROGRESS (PR 36) | Terminal shows the selected exchange's prices |
-| G-13 / G-19 | Remove the legacy slot-bot route family, the `botTradingReady` flag and the `TRELLIS_TICK_MS` loop **together**. Never just set the flag true (it would claim stops are on the exchange for a path that places none) | READY after PR 37 | No code path opens a position without a stop; `/api/features` truthful; golden surface updated and reviewed |
+| G-13 / G-19 | Remove the legacy slot-bot route family, the `botTradingReady` flag and the `TRELLIS_TICK_MS` loop **together**. Never just set the flag true (it would claim stops are on the exchange for a path that places none) | DONE 18 Dec | No code path opens a position without a stop; `/api/features` truthful; golden surface updated and reviewed |
 | G-04 | Hedge bot on the six other exchanges (needs per-step reduce-only trigger orders in each adapter) | OWNER decision first (all seven, or Bybit-only for v1; recommend all seven), then READY | A whole hedge cycle passes on all six conformance fakes |
 | G-05b | Closed-trade history on the six | READY | Closed deals book exchange-reported P&L on the fakes |
 | G-06 | Broker IDs for Bitget, BloFin, Binance (Binance needs a shorter client id first) | OWNER supplies IDs | IDs on every order where supported; disclosed in README |

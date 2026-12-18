@@ -32,7 +32,6 @@
   },
   "inFlight": [],
   "next": [
-    "Remove legacy slot-bot path + botTradingReady + TRELLIS_TICK_MS loop together",
     "Hedge bot on the six (decision card first)",
     "Closed-trade history on the six",
     "Stop-limit stops, liq_* in rules, dead need-tests",

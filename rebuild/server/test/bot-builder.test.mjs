@@ -1,6 +1,6 @@
 /**
  * The bot builder: settings rules, the "What this means" figures, and the
- * create / update / check / delete routes against a scratch data file.
+ * retired old-scalper routes (switch off and delete only) against a scratch data file.
  *
  * `node --experimental-strip-types test/bot-builder.test.mjs` from `rebuild/server`.
  */
@@ -14,10 +14,8 @@ import { test } from "node:test";
 import {
   DEFAULTS, applyDraft, orderSizes, summarise, template, validate,
 } from "../src/domain/bot-builder.ts";
-import { routes, setBotTradingReady } from "../src/http/routes/bot-builder.ts";
+import { routes } from "../src/http/routes/bot-builder.ts";
 import { configPatch } from "../src/http/routes/config.ts";
-import { contextsToTick } from "../src/runtime/scheduler.ts";
-import { setBotLoopActive } from "../src/state/document.ts";
 import { seedSettings } from "../src/state/store.ts";
 
 const CTX = "env:futures";
@@ -114,125 +112,63 @@ test("the figures add up", () => {
   assert.equal(summary.sentences.length, 4);
 });
 
-test("a fresh install has no bot created or switched on, so the loop ticks nothing", () => {
+test("a fresh install has no old scalper slot created or switched on", () => {
   const settings = seedSettings();
   assert.equal(settings.contexts[CTX].botSlots.bot1.created, false);
   assert.equal(settings.contexts[CTX].botSlots.bot1.enabled, false);
-  assert.deepEqual(contextsToTick(settings), []);
   assert.deepEqual(validate(applyDraft(template(), {})), []);
 });
 
-test("create needs an account, writes the bot switched off, and refuses a second one", async (t) => {
-  const none = harness(t, { account: false });
-  const refused = await none.call("POST", "/api/bots/create", { ctx: CTX });
-  assert.equal(refused.status, 400);
-  assert.match(refused.body.error, /No exchange account/);
+/** An install that still has an old scalper slot from before it was retired. */
+function oldSlot(deps, enabled) {
+  deps.settings.contexts[CTX].botSlots.bot1 = { created: true, enabled, state: enabled ? "running" : "off", name: "Old scalper" };
+}
 
-  const { call, deps, dataFile } = harness(t);
-  const made = await call("POST", "/api/bots/create", { ctx: CTX, name: "  My   scalper ", preset: "steady" });
-  assert.equal(made.status, 200, JSON.stringify(made.body));
-  assert.equal(made.body.enabled, false);
-  assert.equal(made.body.name, "My scalper");
-  assert.deepEqual(deps.settings.contexts[CTX].botSlots.bot1, { created: true, enabled: false, state: "off", name: "My scalper" });
-  assert.equal(deps.settings.contexts[CTX].entry.maxOpenPairs, 4);
-  assert.equal(deps.settings.contexts[CTX].strategy.slPct, 5);
-  const onDisk = JSON.parse(readFileSync(dataFile, "utf8"));
-  assert.equal(onDisk.contexts[CTX].botSlots.bot1.created, true);
-  assert.deepEqual(contextsToTick(deps.settings), []);
-
-  const again = await call("POST", "/api/bots/create", { ctx: CTX });
-  assert.equal(again.status, 409);
-
-  const other = await call("POST", "/api/bots/create", { ctx: CTX, type: "grid" });
-  assert.equal(other.status, 400);
-});
-
-test("create refuses bad settings and names the field", async (t) => {
+test("making, reading or checking an old scalper slot is refused and points to Create a bot", async (t) => {
   const { call, deps } = harness(t);
-  const result = await call("POST", "/api/bots/create", { ctx: CTX, settings: { strategy: { slPct: 0 } } });
-  assert.equal(result.status, 400);
-  assert.ok(result.body.problems.some((p) => p.path === "strategy.slPct"));
+  for (const [method, path, body] of [
+    ["GET", `/api/bots/builder?ctx=${encodeURIComponent(CTX)}`],
+    ["POST", "/api/bots/create", { ctx: CTX }],
+    ["POST", "/api/bots/preflight", { ctx: CTX, settings: {} }],
+  ]) {
+    const result = await call(method, path, body);
+    assert.equal(result.status, 410, path);
+    assert.match(result.body.error, /retired.*Create a bot/, path);
+  }
   assert.equal(deps.settings.contexts[CTX].botSlots.bot1.created, false);
 });
 
-test("update saves settings and names, and switching on is refused until every check passes", async (t) => {
-  const { call, deps } = harness(t);
-  await call("POST", "/api/bots/create", { ctx: CTX });
-
-  const saved = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, name: "Night shift", settings: { strategy: { tpPct: 1.2 } } });
-  assert.equal(saved.status, 200);
-  assert.equal(deps.settings.contexts[CTX].strategy.tpPct, 1.2);
-  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.name, "Night shift");
-
-  const bad = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, settings: { strategy: { slPct: 40 } } });
-  assert.equal(bad.status, 400);
-  assert.equal(deps.settings.contexts[CTX].strategy.slPct, 5);
-
-  setBotTradingReady(false);
-  setBotLoopActive(true);
-  t.after(() => { setBotTradingReady(false); setBotLoopActive(false); });
-  const blocked = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
-  assert.equal(blocked.status, 409);
-  assert.match(blocked.body.error, /stops are placed on the exchange/);
-  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, false);
-
-  setBotTradingReady(true);
-  const on = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
-  assert.equal(on.status, 200, JSON.stringify(on.body));
-  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, true);
-  assert.deepEqual(contextsToTick(deps.settings), [CTX]);
-  deps.settings.botsHalted = true; // Stop all bots halts the scalper loop too
-  assert.deepEqual(contextsToTick(deps.settings), []);
-  delete deps.settings.botsHalted;
-
-  // Pausing is never blocked, even when checks would fail.
-  setBotTradingReady(false);
+test("an old slot can be switched off but never on or changed", async (t) => {
+  const { call, deps, dataFile } = harness(t);
+  oldSlot(deps, true);
+  for (const body of [
+    { id: "bot1", ctx: CTX, enabled: true },
+    { id: "bot1", ctx: CTX, settings: { strategy: { tpPct: 1.2 } } },
+    { id: "bot1", ctx: CTX, name: "New name" },
+  ]) {
+    const refused = await call("POST", "/api/bots/update", body);
+    assert.equal(refused.status, 410, JSON.stringify(body));
+  }
   const running = await call("POST", "/api/bots/delete", { id: "bot1", ctx: CTX });
   assert.equal(running.status, 409);
   const off = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: false });
-  assert.equal(off.status, 200);
+  assert.equal(off.status, 200, JSON.stringify(off.body));
   assert.equal(off.body.state, "paused");
-  assert.deepEqual(contextsToTick(deps.settings), []);
-  // A paused bot resumes through the same checks.
-  const resumed = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
-  assert.equal(resumed.status, 409);
+  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, false);
+  assert.equal(JSON.parse(readFileSync(dataFile, "utf8")).contexts[CTX].botSlots.bot1.enabled, false);
+  const again = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
+  assert.equal(again.status, 410);
 });
 
-test("switching on is refused without a stored key", async (t) => {
-  const { call } = harness(t, { keys: false });
-  await call("POST", "/api/bots/create", { ctx: CTX });
-  setBotTradingReady(true);
-  setBotLoopActive(true);
-  t.after(() => { setBotTradingReady(false); setBotLoopActive(false); });
-  const result = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: true });
-  assert.equal(result.status, 409);
-  assert.equal(result.body.checks.find((c) => c.id === "account").ok, false);
-});
-
-test("preflight checks a draft without saving it", async (t) => {
-  const { call, deps } = harness(t);
-  const result = await call("POST", "/api/bots/preflight", { ctx: CTX, settings: { entry: { leverage: 30 } } });
-  assert.equal(result.status, 200);
-  assert.equal(result.body.ready, false);
-  assert.ok(result.body.problems.some((p) => p.path === "entry.leverage"));
-  assert.equal(deps.settings.contexts[CTX].botSlots.bot1.created, false);
-});
-
-test("builder read serves the form and the bot's saved settings", async (t) => {
+test("switching off a market with no old slot says there is none", async (t) => {
   const { call } = harness(t);
-  const before = await call("GET", `/api/bots/builder?ctx=${encodeURIComponent(CTX)}`);
-  assert.equal(before.body.bot.created, false);
-  assert.ok(before.body.fields.length > 10);
-  assert.equal(before.body.presets.length, 3);
-  await call("POST", "/api/bots/create", { ctx: CTX, settings: { strategy: { tpPct: 0.9 } } });
-  const after = await call("GET", `/api/bots/builder?ctx=${encodeURIComponent(CTX)}`);
-  assert.equal(after.body.bot.created, true);
-  assert.equal(after.body.bot.settings.strategy.tpPct, 0.9);
+  const result = await call("POST", "/api/bots/update", { id: "bot1", ctx: CTX, enabled: false });
+  assert.equal(result.status, 404);
 });
 
-test("delete clears the slot", async (t) => {
+test("delete clears an old slot that is off", async (t) => {
   const { call, deps } = harness(t);
-  await call("POST", "/api/bots/create", { ctx: CTX });
+  oldSlot(deps, false);
   const gone = await call("POST", "/api/bots/delete", { id: "bot1", ctx: CTX });
   assert.equal(gone.status, 200);
   assert.equal(deps.settings.contexts[CTX].botSlots.bot1.created, false);
@@ -258,16 +194,15 @@ test("the bot and deal machines refuse moves they do not list", async () => {
 });
 
 test("a settings save cannot create, start or change the state of a bot", async (t) => {
-  const { call, deps } = harness(t);
-  await call("POST", "/api/bots/create", { ctx: CTX });
+  const { deps } = harness(t);
+  oldSlot(deps, false);
   const patch = (body) => {
     const response = configPatch({ url: new URL(`http://desk/api/config?ctx=${CTX}`), body: JSON.stringify(body), method: "PATCH" }, deps.settings, deps.config);
     return { status: response.status, body: JSON.parse(response.body) };
   };
   const on = patch({ contexts: { [CTX]: { botSlots: { bot1: { enabled: true } } } } });
-  assert.equal(on.status, 409);
+  assert.equal(on.status, 410);
   assert.equal(deps.settings.contexts[CTX].botSlots.bot1.enabled, false);
-  assert.deepEqual(contextsToTick(deps.settings), []);
   assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot1: { state: "running" } } } } }).status, 400);
   assert.equal(patch({ contexts: { [CTX]: { botSlots: { bot2: { created: true } } } } }).status, 400);
   assert.equal(patch({ contexts: { [CTX]: { averagingBots: { x: { enabled: true } } } } }).status, 400);

@@ -9,8 +9,11 @@ Everything a user would notice, newest first. Versions follow
 
 - A bot built from scratch now starts with the agreed new-bot defaults: a 5%
   stop and 3x leverage (it used to start with no stop at 1x).
-- The old one-per-account scalper page now sends you to today's liquidation
-  scalper under Create a bot.
+- The old one-per-account scalper is retired. Its loop opened positions without
+  a stop, so the server no longer starts it. An install that still has one can
+  switch it off and delete it; making or changing one points you to the
+  liquidation scalper under Create a bot, which keeps its stop and target on the
+  exchange.
 - The server README no longer describes things that changed (exchanges,
   updates, saving, trying it on the practice exchange).
 
