@@ -10,6 +10,8 @@ import { TradingDesk } from "../src/trading/desk.ts";
 import { AccountStore } from "../src/state/account-store.ts";
 import { memoryDealStore, tickAveraging, closeDeal } from "../src/runtime/deal-manager.ts";
 import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { memoryStore } from "../src/runtime/json-store.ts";
+import { newGridRecord, stopGrid, tickGrid } from "../src/runtime/grid-runner.ts";
 import { markPriceReader } from "../src/execution/public-mark.ts";
 import { SYMBOL, MARK } from "./conformance/ledger.mjs";
 import { BinanceVenue } from "../src/execution/binance.ts";
@@ -133,3 +135,51 @@ test("a key the exchange says can withdraw is refused and nothing is kept", asyn
   await assert.rejects(desk.connect({ ...keys("bitget"), passphrase: "" }), (error) => error.code === "passphrase-missing");
   await assert.rejects(desk.connect({ ...keys("weex"), kind: "demo" }), (error) => error.code === "no-demo");
 });
+
+const GRID_SPEC = { symbol: SYMBOL, lower: 47_500, upper: 52_500, levels: 5, spacing: "arithmetic", direction: "neutral", orderQuote: 500, leverage: 3, stopPct: 3 };
+const restingOf = (ledger) => [...ledger.orders.values()].filter((o) => o.status === "resting").map((o) => `${o.side}@${o.price}`).sort();
+
+for (const venue of Object.keys(FAKES)) {
+  test(`${venue}: a grid rests its orders, books a round trip, and stops clean`, async (t) => {
+    const { desk, fakes } = deskFor(t);
+    const { account } = await desk.connect(keys(venue));
+    const ledger = fakes[venue].ledger;
+    const view = desk.gridVenue(account.ctx);
+    assert.ok(view, "grids have a view of this account");
+    assert.equal(desk.legVenue(account.ctx), null, "the Hedge bot stays on Bybit");
+    const store = memoryStore();
+    let now = 1_000;
+    ledger.setMark(SYMBOL, 50_500);
+    const record = newGridRecord(account.ctx, GRID_SPEC, "", now);
+    await tickGrid(record, view, store, (now += 10_000));
+    assert.equal(record.state, "running", record.note ?? "");
+    await tickGrid(record, view, store, (now += 10_000));
+    // Lines 47.5k 48.75k 50k 51.25k 52.5k at 50.5k: two buys below, one sell above.
+    assert.deepEqual(restingOf(ledger), ["buy@47500", "buy@48750", "sell@52500"]);
+
+    // Down through 48.75k: the buy fills and its exit rests at 50k.
+    ledger.setMark(SYMBOL, 48_500);
+    await tickGrid(record, view, store, (now += 10_000));
+    assert.ok(restingOf(ledger).includes("sell@50000"), `exit placed: ${restingOf(ledger)}`);
+    // Back up through 50k: a round trip is booked and the entry goes back.
+    ledger.setMark(SYMBOL, 50_200);
+    await tickGrid(record, view, store, (now += 10_000));
+    assert.equal(record.trips, 1);
+    assert.ok(record.profit > 0);
+    await tickGrid(record, view, store, (now += 10_000));
+    assert.ok(restingOf(ledger).includes("buy@48750"), `entry back: ${restingOf(ledger)}`);
+
+    // Hold a position, then stop: its orders come off and what it holds is closed.
+    ledger.setMark(SYMBOL, 48_500);
+    await tickGrid(record, view, store, (now += 10_000));
+    stopGrid(record, store, now, "You stopped it.");
+    for (let i = 0; i < 3; i++) await tickGrid(record, view, store, (now += 10_000));
+    assert.equal(record.state, "stopped", record.note ?? "");
+    assert.deepEqual(restingOf(ledger), []);
+    assert.equal(ledger.position(SYMBOL, "long"), null);
+
+    // A hedge stop for one step is refused in words, never placed as something else.
+    await assert.rejects(view.place({ symbol: SYMBOL, side: "buy", leg: "short", type: "market", qty: 0.001, reduceOnly: true,
+      trigger: { price: 51_000, direction: "rise" }, clientId: "th-abc-1" }), /one step of a hedge/);
+  });
+}

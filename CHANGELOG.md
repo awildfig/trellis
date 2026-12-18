@@ -15,6 +15,9 @@ Everything a user would notice, newest first. Versions follow
 - On those exchanges a trade's stop and target are separate orders. Trellis
   remembers the ones it placed (so a restart does not place a second), and
   takes the leftover one off the exchange when the trade ends.
+- Grids also run on those six exchanges in the preview. The Hedge bot stays on
+  Bybit: elsewhere a stop closes a whole side of a pair, not one hedge step,
+  so hedging there is refused in words rather than done differently.
 - Fixed: the "stop could not be placed" warning never reached Discord or the
   activity list, because the trade had already moved on to closing.
 
