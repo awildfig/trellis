@@ -77,14 +77,19 @@ const KEY_NEEDS: Record<string, string> = {
   aster: "API wallet keys",
 };
 
-export function setup(): Record<string, unknown> {
+export function setup(preview = false): Record<string, unknown> {
   return {
+    // True only when the install was started with the preview switch.
+    previewExchanges: preview,
     // Read from the exchange catalogue: an exchange is ready once its
     // `comingLater` flag is removed after a check on the real exchange.
     exchanges: venues.map((venue: any) => ({
       id: venue.id,
       label: venue.label,
-      ready: venue.comingLater !== true,
+      ready: venue.comingLater !== true || preview,
+      // Checked against a practice copy only, not yet against the exchange itself.
+      preview: venue.comingLater === true && preview,
+      needsPassphrase: ["bitget", "blofin", "weex", "aster"].includes(venue.id),
       hasDemo: venue.hasDemo === true,
       keyNeeds: KEY_NEEDS[venue.id] ?? "key and secret",
       note: venue.note,
@@ -103,7 +108,7 @@ const accountsCreate = wrap(async (rc, desk) => {
   const body = bodyOf(rc);
   const exchange = body.exchange ?? body.venue ?? "";
   const kind = body.kind === "real" || body.env === "mainnet" || body.env === "real" ? "real" : "demo";
-  return desk.connect({ exchange, kind, label: body.label, apiKey: body.apiKey, apiSecret: body.apiSecret });
+  return desk.connect({ exchange, kind, label: body.label, apiKey: body.apiKey, apiSecret: body.apiSecret, passphrase: body.passphrase ?? body.apiPassphrase });
 });
 
 const accountsRemove = async (rc: RequestContext, deps: FamilyDeps): Promise<Response> => {
@@ -113,7 +118,7 @@ const accountsRemove = async (rc: RequestContext, deps: FamilyDeps): Promise<Res
     if (!id) throw new TradeRefusal(400, "no-account", "Name the account to disconnect.");
     const busy = runningOnAccount(deps.config.dataFile, deps.settings, id);
     if (busy.length) {
-      throw new TradeRefusal(409, "account-in-use", `This account still has ${busy.length === 1 ? "something" : `${busy.length} things`} running: ${busy.join(", ")}. Switch ${busy.length === 1 ? "it" : "them"} off first, so nothing is left on Bybit with no one looking after it.`);
+      throw new TradeRefusal(409, "account-in-use", `This account still has ${busy.length === 1 ? "something" : `${busy.length} things`} running: ${busy.join(", ")}. Switch ${busy.length === 1 ? "it" : "them"} off first, so nothing is left on the exchange with no one looking after it.`);
     }
     await desk(deps).remove(id);
     return json(200, { ok: true, removed: id });
@@ -249,7 +254,7 @@ const closeAll = wrap(async (rc, desk) => {
 });
 
 export const routes: FamilyRoute[] = [
-  { method: "GET", path: "/api/trade/setup", handle: () => json(200, { ok: true, ...setup() }) },
+  { method: "GET", path: "/api/trade/setup", handle: (_rc, deps) => json(200, { ok: true, ...setup(deps.trading?.previewExchanges === true) }) },
   { method: "POST", path: "/api/accounts", handle: accountsCreate },
   { method: "POST", path: "/api/accounts/remove", handle: accountsRemove },
   { method: "GET", path: "/api/trade/account", handle: account },

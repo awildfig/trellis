@@ -27,7 +27,7 @@ export function sentenceFor(event: DealEvent, botName: string): string {
       ? `${botName} closed its ${trade}. The result follows once the exchange has booked it.`
       : `${botName} closed its ${trade}: ${signed(event.pnl)}.`;
     case "result": return `${botName}'s ${trade} was booked at ${signed(event.pnl ?? 0)}.`;
-    case "unprotected": return `${botName}'s ${trade} has no stop on the exchange yet. Trellis keeps trying; check it on Positions.`;
+    case "unprotected": return `${botName}'s ${trade} could not get its stop placed on the exchange after three tries, so Trellis is closing the trade. Check it on Positions.`;
   }
 }
 
@@ -38,7 +38,10 @@ export function dealEvents(before: DealRecord | null, after: DealRecord): DealEv
   const wasOpen = !!before && before.seq === after.seq && ["open", "trailing", "unprotected", "closing"].includes(before.state);
   const isOpen = ["open", "trailing", "unprotected"].includes(after.state);
   if (isOpen && !wasOpen && after.filled > 0) events.push({ ...base, kind: "opened", price: after.firstPrice || undefined });
-  if (after.state === "unprotected" && before?.state !== "unprotected" && (after.protectFailures ?? 0) >= 3 && (before?.protectFailures ?? 0) < 3) {
+  // The third failed try moves the trade from unprotected to closing in the same save.
+  const sameTrade = !!before && before.seq === after.seq;
+  if (sameTrade && before!.state === "unprotected" && after.state === "closing"
+    && (after.protectFailures ?? 0) >= 3 && (before!.protectFailures ?? 0) < 3) {
     events.push({ ...base, kind: "unprotected" });
   }
   const known = new Map((before?.trades ?? []).map((trade) => [trade.seq, trade]));

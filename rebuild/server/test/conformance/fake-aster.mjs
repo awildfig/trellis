@@ -25,6 +25,7 @@ export function fakeAster() {
     ledger.requests.push({ method, path, params: p });
     const key = `${method} ${path}`;
     const open = () => [...ledger.orders.values()].filter((o) => o.status === "resting" && (!p.symbol || o.symbol === p.symbol));
+    if (path === "/fapi/v1/premiumIndex") return ledger.marks.has(p.symbol) ? reply({ symbol: p.symbol, markPrice: String(ledger.marks.get(p.symbol)), time: Date.now() }) : fail(-1121, "Invalid symbol.");
     if (!["/fapi/v3/time", "/fapi/v3/exchangeInfo"].includes(path) && !p.signature) return fail(-1022, "Signature for this request is not valid.");
     switch (key) {
       case "GET /fapi/v3/time": return reply({ serverTime: Date.now() });
