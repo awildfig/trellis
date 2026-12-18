@@ -3990,11 +3990,9 @@ screen({
       const info = await api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`);
       priceStrip.replaceChildren();
       if (info.ok) {
-        // On another exchange the order uses that exchange's own price; the chart and book stay Bybit's.
+        // On another exchange the chart, book and price are that exchange's own.
         const elsewhere = info.data.exchange && info.data.exchange !== "Bybit" ? info.data.exchange : null;
-        chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: elsewhere
-          ? ` ${elsewhere} USDT perpetual. Chart and order book show Bybit's prices; your order uses ${elsewhere}'s.`
-          : " Bybit USDT perpetual" }));
+        chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: ` ${elsewhere || "Bybit"} USDT perpetual` }));
         ticker = info.data.ticker;
         rules = info.data.rules;
         const t = ticker || {};

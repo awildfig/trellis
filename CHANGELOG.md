@@ -10,6 +10,9 @@ Everything a user would notice, newest first. Versions follow
 - Binance, Bitget, Bitunix, BloFin, Aster and WEEX can now be connected in
   Accounts in every install, marked "Preview" until each has been checked with
   a real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them.
+- The Terminal's chart and order book now show the account's own exchange
+  (checked against Bitget, Bitunix, BloFin, Aster and WEEX's real public data
+  on 18 Dec 2026). BloFin's book is shown in coins, not contracts.
 
 ### Groundwork for the other six exchanges
 
@@ -27,7 +30,7 @@ Everything a user would notice, newest first. Versions follow
 - Trading by hand works on those six in the preview too: preview, place with
   a stop and target, move them, close half or all, cancel, close everything.
   A limit order cannot carry a stop there; it is set from Positions once the
-  order fills. The Terminal's chart and order book stay Bybit's and say so.
+  order fills.
 - First check against the real exchanges (18 Dec 2026, public reads only, no
   key): prices and pair rules read correctly from Bitget, Bitunix, BloFin
   (live and demo), Aster and WEEX. WEEX's price address was wrong and is

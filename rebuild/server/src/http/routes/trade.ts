@@ -176,7 +176,16 @@ const marketInfo = wrap(async (rc, desk) => {
 const book = wrap(async (rc, desk) => {
   const symbol = cleanSymbol(rc.url.searchParams.get("symbol"));
   const depth = Number(rc.url.searchParams.get("depth") ?? 12);
-  return { book: await desk.market(kindOf(desk, rc)).book(symbol, Number.isFinite(depth) ? depth : 12) };
+  const want = Number.isFinite(depth) ? depth : 12;
+  const other = desk.otherPublic(rc.url.searchParams.get("ctx"));
+  if (other) {
+    try {
+      return { book: await other.market.book(symbol, want), exchange: other.label };
+    } catch (error) {
+      throw new TradeRefusal(503, "book-unread", `${other.label}'s order book did not load: ${(error as Error).message}.`);
+    }
+  }
+  return { book: await desk.market(kindOf(desk, rc)).book(symbol, want), exchange: "Bybit" };
 });
 
 /** `GET /api/kline/<symbol>?tf=5m`: candles, oldest first. No account needed. */
@@ -187,8 +196,19 @@ export async function kline(rc: RequestContext, deps: FamilyDeps): Promise<Respo
     const tf = rc.url.searchParams.get("tf") ?? "5m";
     if (!INTERVALS[tf]) throw new TradeRefusal(400, "bad-timeframe", `Pick a candle length: ${Object.keys(INTERVALS).join(", ")}.`);
     const limit = Number(rc.url.searchParams.get("limit") ?? 200);
-    const candles = await d.market(kindOf(d, rc)).candles(symbol, tf, Number.isFinite(limit) ? limit : 200);
-    return json(200, { ok: true, symbol, tf, candles: candles.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]) });
+    const want = Number.isFinite(limit) ? limit : 200;
+    const other = d.otherPublic(rc.url.searchParams.get("ctx"));
+    let candles;
+    if (other) {
+      try {
+        candles = await other.market.candles(symbol, tf, want);
+      } catch (error) {
+        throw new TradeRefusal(503, "candles-unread", `${other.label}'s candles did not load: ${(error as Error).message}.`);
+      }
+    } else {
+      candles = await d.market(kindOf(d, rc)).candles(symbol, tf, want);
+    }
+    return json(200, { ok: true, symbol, tf, exchange: other ? other.label : "Bybit", candles: candles.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]) });
   } catch (error) {
     return refusal(error);
   }

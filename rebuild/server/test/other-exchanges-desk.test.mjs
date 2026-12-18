@@ -334,3 +334,17 @@ test("a lost answer on another exchange is looked up by its id, never sent twice
   assert.ok(placed.orderId);
   assert.equal((await desk.snapshot(account.ctx, true)).positions.length, 1);
 });
+
+test("the Terminal's chart and book come from the account's own exchange", async (t) => {
+  const { desk } = deskFor(t);
+  const { account } = await desk.connect(keys("blofin"));
+  // A Bybit or unknown account has no other exchange to read.
+  assert.equal(desk.otherPublic("nobody:futures"), null);
+  assert.equal(desk.otherPublic(null), null);
+  const other = desk.otherPublic(account.ctx);
+  assert.equal(other.exchange, "blofin");
+  assert.equal(other.label, "BloFin");
+  // The same reader is kept for the account's exchange and money kind.
+  assert.equal(desk.otherPublic(account.ctx).market, other.market);
+  assert.equal(typeof other.market.book, "function");
+});
