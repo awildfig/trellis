@@ -67,7 +67,9 @@ export function fakeBitget() {
         ledger.orderSends += 1;
         if (!ledger.onGrid(p.size, STEP)) return fail("40808", "Parameter verification exception size checkScale error");
         if (p.clientOid && ledger.byClientId(p.clientOid)) return fail("40757", "Duplicate clientOid");
-        const leg = p.side === "buy" ? (p.tradeSide === "close" ? "short" : "long") : (p.tradeSide === "close" ? "long" : "short");
+        // Hedge mode on Bitget names the position, not the trade: buy is the long
+        // side whether opening or closing it, sell is the short side.
+        const leg = p.side === "buy" ? "long" : "short";
         const side = p.tradeSide === "close" ? (leg === "long" ? "sell" : "buy") : p.side;
         const order = ledger.place({ symbol: p.symbol, clientId: p.clientOid, side, positionSide: leg, tradeSide: p.tradeSide,
           type: p.orderType, qty: Number(p.size), price: p.price ? Number(p.price) : undefined, marginMode: p.marginMode });
