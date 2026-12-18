@@ -1,0 +1,98 @@
+# Verification and acceptance
+
+Local verification is the gate (GitHub-hosted runners are not available; see [INFRASTRUCTURE](../operations/INFRASTRUCTURE.md)). Run `bash scripts/verify-local.sh` and report its result line.
+
+## Definition of done
+
+Trellis v1 is done when all of these are true, with evidence:
+
+1. `bash scripts/verify-local.sh` passes on final `main`: engine vet, test and build; server tests 0 failed; screen crawl "ok 17 screens".
+2. Every row of the live matrix (section B) has passed on Bybit Demo on the owner's own computer, with screenshots in `docs/screenshots/live/`.
+3. The six other exchanges have each passed the live matrix with a demo or real key, or the owner has decided which stay "Preview" for v1.
+4. Every bot kind the landing page sells is switched on in `main` and has a live check.
+5. No screen shows a control that cannot work; READMEs match the code.
+6. Git history scrubbed of the old product names (owner approved in principle; confirm at the moment); GitHub About text updated.
+7. Release v1.0.0 rebuilt from final `main` and published on the owner's go, as a normal (not pre-) release.
+
+## Practice exchange recipe
+
+Verified 18 Dec 2026 on `0451731`. Run from the repository root:
+
+```sh
+(cd rebuild/engine && CGO_ENABLED=0 go build -o trellis-engine .)
+node rebuild/server/test/fake-bybit/server.mjs 9911 &          # practice Bybit
+cd rebuild/server && TRELLIS_OFFLINE=1 TRELLIS_BYBIT_REST=http://127.0.0.1:9911 \
+  PORT=8791 node --experimental-strip-types src/server.ts &
+# open http://127.0.0.1:8791, Accounts > Bybit, key FAKEKEY0000000001,
+# secret FAKESECRET00000000000000000000001 (public test values, practice copy only)
+```
+
+Expected: the account connects with equity 10000. Practice liquidation feed: `node rebuild/server/test/fake-liq/server.mjs <port>` and start the desk with `TRELLIS_BYBIT_WS=ws://127.0.0.1:<port>`. The other six exchanges have practice copies in `rebuild/server/test/conformance/fake-*.mjs` (point the desk at one with `TRELLIS_<EXCHANGE>_REST`). Stop the processes you started when done.
+
+
+Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-bybit` / conformance fakes.
+
+## A. Automated (cloud)
+
+| Test ID | Requirement | Procedure | Expected | Evidence | Status |
+|---|---|---|---|---|---|
+| A-01 | Engine correct | `cd rebuild/engine && go vet ./... && go test ./...` | ok | handover log 18 Dec | PASS 18 Dec |
+| A-00 | Everything local | `bash scripts/verify-local.sh` | "Result: PASS" | 18 Dec on 0451731 (49 s) | PASS 18 Dec |
+| A-02 | Server behaviour | build engine (`CGO_ENABLED=0 go build -o trellis-engine .`), then `node rebuild/server/test/run.mjs` from repo root | 0 failed; 4 "need" | 52/0/4 on 0451731 | PASS 18 Dec |
+| A-03 | Every screen renders | `node rebuild/ui/test/smoke.cjs` (Playwright preinstalled in cloud) | "ok 17 screens"; offline 503 warnings on Terminal only | evidence | PASS 18 Dec |
+| A-04 | API surface unchanged unless intended | `node rebuild/server/test/surface.test.mjs` (`--update` after an intended change, review diff) | ok | part of A-02 | PASS 18 Dec |
+| A-05 | Install/uninstall on 3 OSes | CI `install-test.yml` | green | CI on main | PARTIAL |
+| A-06 | Packages build | CI `package.yml` | .deb/.exe green, .dmg queued at capture | same | PARTIAL |
+| A-07 | Server mode sign-in | CI "Server container" | green | same | PASS 18 Dec |
+| A-08 | Practice Bybit connect | [Practice exchange recipe](#practice-exchange-recipe); `POST /api/accounts` with practice key | `connection: connected`, equity 10000 | Re-run by handover agent 18 Dec | PASS 18 Dec |
+| A-09 | Conformance on all six fakes | part of A-02 (`conformance-*.test.mjs`, `adapter-deal-venue.test.mjs`) | ok | A-02 | PASS 18 Dec |
+| A-10 | No old names in tree | `git grep -niE` with the old-name pattern (kept out of this public file) | empty | 18 Dec grep | PASS 18 Dec |
+| A-11 | No old names in history | `git log --all --oneline -i -G` with the same pattern | empty | 6 commits found | FAIL (planned P6) |
+| A-12 | Broker header on every Bybit call | `grep -rn Jf000991 rebuild/server/src`; fake-bybit refuses calls without `X-Referer` | present | 18 Dec grep | PASS (C) |
+
+## B. Live matrix (the owner's computer, Bybit Demo first, then each other exchange)
+
+All NOT_RUN. Each row: screenshot + exchange order id + note. Use demo money; trade-only keys.
+
+| Test ID | Requirement | Procedure | Expected |
+|---|---|---|---|
+| L-01 | Install | Install from the fresh draft archive (or one-liner after publish) on the Mac | Desk opens at http://127.0.0.1:8790 |
+| L-02 | Connect | Accounts > Bybit Demo > paste trade-only key | Connected, real demo balance shown |
+| L-03 | Withdraw-key refusal | Paste a key with withdraw permission (live account only; demo cannot tell) | Refused with a sentence |
+| L-04 | Manual market order with stop and target | Terminal preview, place 1 small order | Fill; stop/target visible on Bybit Demo's position; Positions shows it |
+| L-05 | Limit order, cancel | Place limit away from price, cancel | Order appears then disappears on Bybit |
+| L-06 | Close, halve, move stop | From Positions | Exchange matches |
+| L-07 | Broker attribution | Check Bybit broker reporting (the owner) or request headers in logs | `X-Referer: Jf000991` |
+| L-08 | Averaging bot | Start a starter bot at minimum size | Deal opens, averaging orders, stop (if set) on exchange, closes, result booked |
+| L-09 | Strategy bot | Rule that is true now | Opens per rule |
+| L-10 | TradingView signal bot | Server mode or tunnel; send a TradingView alert | Alert "taken", deal opens |
+| L-11 | Liquidation scalper | Live liquidation feed | Starts on a burst |
+| L-12 | Liquidation bands bot | Band warm-up then trigger | Bands screen shows real band; deal on trigger |
+| L-13 | Grid | Small grid on a liquid pair | Orders on exchange, cells cycle |
+| L-14 | Hedge bot | Attach to a losing manual trade | Hedge leg opens and unwinds |
+| L-15 | Stop all bots | Press with "close everything" | All flat, nothing new opens |
+| L-16 | Restart safety | Kill the desk mid-deal, restart | Deal re-adopted, no duplicate order, stop still on exchange |
+| L-17 | Reconcile | Open a position on Bybit's site directly | Desk lists it as owned by no bot within 30 s |
+| L-18 | Disconnect guard | Try to disconnect with a bot running | Refused |
+| L-19 | Discord alert | Configure webhook | Trade alert arrives |
+| L-20 | Server install | `install.sh --server` or Docker on a VPS with HTTPS | Password sign-in; all above work remotely |
+| L-21..L-26 | Each other exchange (Binance, Bitget, BloFin demos; Bitunix, Aster, WEEX per the owner's decision) | L-02, L-04, L-06, L-08, L-13, L-15, L-16 on each | Same as Bybit; correct own prices on Terminal |
+| L-27 | Starter replay on real data | Bot builder replay on the owner's computer (Bybit candles reachable) | Real 90-day result shown |
+
+## C. Known defects with reproduction
+
+1. **`botTrading` flag false** (G-19): boot `TRELLIS_OFFLINE=1 PORT=8791 node --experimental-strip-types src/server.ts`, `curl 127.0.0.1:8791/api/features` -> `"botTrading":false` while bots can run.
+2. **Stale README** (G-08): read `rebuild/README.md` bullets "Manual trading works on Bybit only" and "Partial persistence", and section "Pointing it at a fake venue".
+3. **Stop-limit refused** (G-12): create a bot with stopType limit and stopPct > 0, start it: deal manager answers "Stop-limit stops are not placed on the exchange yet."
+4. **Stale release draft** (G-02): `gh api repos/awildfig/trellis/releases --jq '.[0].assets[]|.name+" "+.updated_at'` shows 17 Dec times.
+
+## D. Final release checklist
+
+- [ ] All P2 PRs merged; main CI fully green **including macOS** install and .dmg jobs (for merges, queued macOS jobs may be skipped per D-29; for the release they must pass)
+- [ ] Live matrix B passed on Bybit Demo; exchanges' status agreed with the owner
+- [ ] READMEs and CHANGELOG match the code; screenshots re-captured (including live ones)
+- [ ] Broker IDs: Bybit present; others filled or noted as absent in README
+- [ ] History scrubbed (A-11 empty); About text fixed; vulnerability reporting on
+- [ ] Release rebuilt from final main; the owner says publish; published as normal release
+- [ ] One-liner verified on the owner's computer from the published release
+- [ ] Landing page claims verified; the owner's go to index
