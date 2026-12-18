@@ -1,18 +1,26 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-18T09:30:00Z",
+  "updated": "2026-12-18T09:45:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
-  "checkpoint": { "commit": "c15b029", "tag": null, "note": "tag pushes are refused from cloud sessions; recorded by commit" },
+  "checkpoint": {
+    "commit": "c15b029",
+    "tag": null,
+    "note": "tag pushes are refused from cloud sessions; recorded by commit"
+  },
   "projectMachineState": "EXECUTION_READY",
   "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
     "at": "c15b029",
-    "serverTests": { "passed": 52, "failed": 0, "need": 4 },
+    "serverTests": {
+      "passed": 52,
+      "failed": 0,
+      "need": 4
+    },
     "screens": "ok 17 screens",
     "releaseArchivesLocal": "PASS",
     "liveChecks": "NOT_RUN"
@@ -22,11 +30,8 @@
     "remoteCI": "extra evidence only; never wait on it",
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
-  "inFlight": [
-    { "pr": 36, "branch": "claude/other-exchange-charts", "what": "Terminal chart and order book from the account's own exchange", "owner": "thread 'Finish remaining Trellis v1 work'" }
-  ],
+  "inFlight": [],
   "next": [
-    "Land PR 36 (PR 37 merged: new-bot defaults, README, bands clock)",
     "Remove legacy slot-bot path + botTradingReady + TRELLIS_TICK_MS loop together",
     "Hedge bot on the six (decision card first)",
     "Closed-trade history on the six",
@@ -40,6 +45,16 @@
     "GitHub About text and private vulnerability reporting",
     "Go for history scrub, publish, landing-page indexing"
   ],
-  "release": { "v1.0.0": "draft, assets stale (17 Dec); never publish without the owner's go" },
-  "brokerIds": { "bybit": "Jf000991 (mandatory)", "bitget": "empty slot", "blofin": "empty slot", "binance": "not wired", "bitunix": "no per-order field", "aster": "no per-order field", "weex": "no per-order field" }
+  "release": {
+    "v1.0.0": "draft, assets stale (17 Dec); never publish without the owner's go"
+  },
+  "brokerIds": {
+    "bybit": "Jf000991 (mandatory)",
+    "bitget": "empty slot",
+    "blofin": "empty slot",
+    "binance": "not wired",
+    "bitunix": "no per-order field",
+    "aster": "no per-order field",
+    "weex": "no per-order field"
+  }
 }
