@@ -2688,7 +2688,7 @@ screen({
       kindNote.textContent = kinds.find((k) => k.id === kind).note;
       {
         const first = (avg.fields.find((f) => f.path === "strategyId") || { options: [] }).options.find((o) => o.value);
-        // Signal-led bots start from the desk's new-bot defaults: a 5% stop and 3x.
+        // Every bot built from scratch starts from the desk's new-bot defaults: a 5% stop and 3x.
         const safe = { ...avg.defaults, stopPct: 5, stopType: "market", leverage: 3, ...(start || {}) };
         const preset = kind === "rules" ? { ...safe, startWhen: "rules", strategyId: (start && start.strategyId) || (first ? first.value : "") }
           : kind === "alert" ? { ...safe, startWhen: "alert" }
@@ -2699,7 +2699,8 @@ screen({
           : kind === "bands" ? { ...avg.defaults, symbol: "BTCUSDT", side: "long", leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2,
               priceStepPct: 1, priceStepScale: 1.5, trailingEntryPct: 0, tpPct: 0.6, trailingTpPct: 0, stopPct: 5, stopType: "market", cooldownSec: 60,
               startWhen: "bands", liqMinUsd: 50000, liqWindowSec: 30, bandTimeframe: "5m", bandLookbackDays: 7, bandRisk: 2, ...(start || {}) }
-          : start;
+          // A plain averaging bot gets the same new-bot defaults: a 5% stop and 3x.
+          : safe;
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       }
@@ -2713,7 +2714,9 @@ screen({
     // "#/create/strategy/<id>" comes from the Strategy builder's "Make a bot with it".
     const hashParts = location.hash.replace(/^#\/?/, "").split("/").map((part) => decodeURIComponent(part));
     const wanted = hashParts[1] === "strategy" ? hashParts[2] : null;
+    const wantedKind = hashParts[1] === "kind" && kinds.some((k) => k.id === hashParts[2]) ? hashParts[2] : null;
     if (wanted) drawBuilder("rules", { strategyId: wanted });
+    else if (wantedKind) drawBuilder(wantedKind);
     else drawBuilder("averaging");
 
     root.replaceChildren(hero, botJourney(1), gallery,
@@ -3227,6 +3230,9 @@ screen({
     }
 
     const ctx = g.ctx;
+    // The older one-per-account scalper slot: a saved one keeps its page; an empty
+    // one sends you to today's liquidation scalper, an averaging bot like the others.
+    if (bot.type === "liq-scalper" && !bot.created) { location.replace("#/create/kind/liq-scalper"); return; }
     if (bot.type === "liq-scalper") return renderScalper(root, g, d, bot, back);
     const settings = d.settings || {};
     const contextSettings = (settings.contexts && settings.contexts[ctx]) || {};

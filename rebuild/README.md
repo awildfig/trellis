@@ -42,9 +42,11 @@ This matters more than the list above, so it is not buried:
 - **No hosted services.** There is no earn screen, marketplace, AI credits,
   community strategy gallery or support chat, because each would need a hosted
   service. Help points to the project's issue tracker instead.
-- **No updater and no hub.** The signed release manifest and the hosted
-  marketplace are not implemented. `install.sh` is the upgrade path.
-- **Manual trading works on Bybit only.** Connect a Bybit Demo or Bybit
+- **No automatic updates and no hub.** Nothing updates by itself, and there is
+  no hosted marketplace. `trellis update` downloads the latest release, checks
+  it against its published SHA-256 list, swaps it in and rolls back if it does
+  not start.
+- **Manual trading is fully checked on Bybit.** Connect a Bybit Demo or Bybit
   account on the Accounts screen; the key is checked with Bybit first, and a
   key that can withdraw is refused. The Terminal previews every order before
   it is sent, sets leverage, and attaches a stop and target to the position.
@@ -52,18 +54,18 @@ This matters more than the list above, so it is not buried:
   account connections are state machines with named states and allowed moves
   (`server/src/trading/lifecycle.ts`), and every order is written to
   `data/manual-orders.json` before it is sent, so a lost answer is looked up
-  rather than sent twice. The other exchanges have signed order adapters but
-  are not offered for connecting yet.
+  rather than sent twice. The six other exchanges work the same way in
+  preview (below).
 - **Bots look after their own trades.** Averaging bots, strategy bots,
-  TradingView signal bots and the liquidation scalper all run on one deal
-  engine (`server/src/runtime/deal-manager.ts`): entry, averaging orders, a
+  TradingView signal bots, the liquidation scalper and the liquidation bands
+  bot all run on one deal engine (`server/src/runtime/deal-manager.ts`): entry, averaging orders, a
   stop and target placed on the exchange, close, and the booked result. Grids
   and the Hedge bot have their own engines. An older scalper loop
   (`TRELLIS_TICK_MS`) is still in the code but is off and not offered in the
   app; it opens positions without a stop, so do not switch it on with real keys.
-- **Partial persistence.** Settings, deal books, pending submits, protective
-  orders and the encrypted key store are written to `data/` and survive a
-  restart. Bots and several saves are not implemented and say so.
+- **Everything is kept on disk.** Settings, bots, deal books, grids, hedges,
+  pending submits, protective orders and the encrypted key store are written to
+  the data folder and survive a restart.
 - **Two ways to run it.** Installed for one computer, it listens only on
   127.0.0.1 with no sign-in, and refuses any other address. Installed as a
   server (`--server`, or Docker), it needs a password for every page and call;
@@ -188,34 +190,25 @@ this repository yet; the runner lists them as unavailable instead of failing.
 
 The engine tests run with `go test ./...` from `rebuild/engine`.
 
-## Pointing it at a fake venue
+## Pointing it at a practice exchange
 
-To try the account-dependent screens without real keys, add an account with no
-credentials. A "venue" is an entry in the state document, and an account is a
-row that names one.
+To try every screen without real keys, run the practice Bybit that the tests
+use and point the server at it. It keeps orders, positions and balances in
+memory and never reaches a real exchange.
 
-Add an account to the seed document, `rebuild/server/src/state/seed-settings.json`:
-
-```json
-"accounts": [
-  { "id": "fake-1", "venue": "bybit", "contextId": "env:futures", "label": "Fake Bybit" }
-]
+```sh
+cd rebuild/server
+node test/fake-bybit/server.mjs 8799 &
+TRELLIS_OFFLINE=1 TRELLIS_BYBIT_REST=http://127.0.0.1:8799 \
+  TRELLIS_DATA=/tmp/trellis-try/trellis.json node --experimental-strip-types src/server.ts
 ```
 
-Restart the server. `GET /api/accounts` now lists one account, `activeId` is
-that account's id, and the routes that check for a connected account take the
-other branch: `POST /api/bots/create` moves from the "no exchange account"
-refusal to the "not implemented" one. No credentials are read, nothing is
-signed, and no request leaves the machine.
-
-The `venue` value has to be one of the seven ids in
-`rebuild/server/src/domain/venues.ts`, because the registry is what the
-capability checks read. `contextId` has to exist in the seed document's
-`contexts` map; on a fresh seed that is `env:futures`.
-
-Set `TRELLIS_DATA` to a scratch path if you want to keep an experiment away
-from the default location. The seed document is read at boot, so a change needs
-a restart to take effect.
+In Accounts, connect Bybit, Demo, with key `FAKEKEY0000000001` and secret
+`FAKESECRET00000000000000000000001`. To see liquidations too, start
+`test/fake-liq/server.mjs 8797`, drop `TRELLIS_OFFLINE=1`, and add
+`TRELLIS_BYBIT_WS=ws://127.0.0.1:8797`; push one with
+`curl -X POST 127.0.0.1:8797/push -d '{"s":"ETHUSDT","S":"Buy","v":"20","p":"3000"}'`.
+`docs/screenshots/capture-bots.cjs` does all of this and takes the screenshots.
 
 ## Architecture
 

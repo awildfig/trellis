@@ -5,6 +5,15 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Fixes
+
+- A bot built from scratch now starts with the agreed new-bot defaults: a 5%
+  stop and 3x leverage (it used to start with no stop at 1x).
+- The old one-per-account scalper page now sends you to today's liquidation
+  scalper under Create a bot.
+- The server README no longer describes things that changed (exchanges,
+  updates, saving, trying it on the practice exchange).
+
 ### Liquidation bands bot
 
 - A new way for a bot to open a trade: after a burst of forced closes that
