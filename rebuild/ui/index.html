@@ -1030,6 +1030,9 @@ function button(label, handler, options = {}) {
 
 /* ----------------------------------------------------------- formatting - */
 const NOT_READ = "Not read";
+/** An exchange's name as people know it, from an account read or its id. */
+globalThis.exchangeName = (account) => ({ bybit: "Bybit", binance: "Binance", bitget: "Bitget", bitunix: "Bitunix", blofin: "BloFin", aster: "Aster", weex: "WEEX" })[
+  String((account && account.exchange) || account || "").toLowerCase()] || "the exchange";
 const usdFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 2 });
 const numFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const usdtFormat = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1708,7 +1711,7 @@ async function loadChrome() {
     gateway.ctx = (known ? picked : null) || accounts.data.primaryContext || (list[0] && list[0].ctx) || null;
   }
   const tradeRow = accounts.ok && accounts.data && Array.isArray(accounts.data.accounts)
-    ? accounts.data.accounts.find((row) => `${row.id}:futures` === gateway.ctx && row.exchange === "bybit")
+    ? accounts.data.accounts.find((row) => `${row.id}:futures` === gateway.ctx)
     : null;
   [gateway.state, gateway.trade] = await Promise.all([
     gateway.ctx ? api(`/api/state?ctx=${encodeURIComponent(gateway.ctx)}`) : null,
@@ -1752,7 +1755,7 @@ function renderChrome() {
     if (trade.ok) {
       const a = trade.data.account;
       if (a.kind === "real") addFact("Real money", "warn");
-      addFact("Connected to Bybit", "live", `Read at ${fmt.clock(a.readAt)}`);
+      addFact(`Connected to ${globalThis.exchangeName(a)}`, "live", `Read at ${fmt.clock(a.readAt)}`);
       addFact(`Equity ${fmt.usdt(a.wallet.equity)}`, "mute");
       if (a.positions.some((p) => !p.stopLoss)) addFact("A position has no stop", "warn");
     } else {
@@ -3511,7 +3514,7 @@ screen({
     ]);
     const hero = h("div.hero", null, h("div", null,
       h("h1", { text: "Positions and P&L" }),
-      h("p", { text: "Everything open on the account, including positions opened on Bybit itself, read live from Bybit." })));
+      h("p", { text: `Everything open on the account, including positions opened on ${globalThis.exchangeName(read.ok ? read.data.account : "bybit")} itself, read live from there.` })));
     if (!read.ok) {
       root.replaceChildren(hero, card({ title: "Open positions", focal: true }, refusal(read, "Reading the account")));
       return;
@@ -3550,7 +3553,7 @@ screen({
         const result = await api("/api/trade/protect", { method: "POST", body: {
           ctx, symbol: row.symbol, side: row.side, stop: stop.value === "" ? 0 : Number(stop.value), target: target.value === "" ? 0 : Number(target.value),
         } });
-        actionLog.show(result, `Stop and target on ${row.symbol}`, "saved on Bybit.");
+        actionLog.show(result, `Stop and target on ${row.symbol}`, `saved on ${globalThis.exchangeName(a)}.`);
         if (result.ok) again();
       }, { kind: "ghost", sm: true }));
       return wrap;
@@ -3594,7 +3597,7 @@ screen({
       actionLog.node,
     );
 
-    const orderCard = card({ title: "Waiting orders", sub: "Limit orders on Bybit that have not filled yet." },
+    const orderCard = card({ title: "Waiting orders", sub: `Orders on ${globalThis.exchangeName(a)} that have not filled yet.` },
       table({
         cols: [
           { k: "symbol", label: "Pair" },
@@ -3613,7 +3616,7 @@ screen({
         empty: { title: "No waiting orders." },
       }));
 
-    const closedCard = card({ title: "Closed trades", sub: "As Bybit booked them, last seven days, after fees." },
+    const closedCard = card({ title: "Closed trades", sub: a.exchange && a.exchange !== "bybit" ? `Closed trades are not read from ${globalThis.exchangeName(a)} yet.` : "As Bybit booked them, last seven days, after fees." },
       closed.ok ? table({
         cols: [
           { k: "closedAt", label: "Closed (UTC)", get: (t) => fmt.short(t.closedAt) },
@@ -3629,7 +3632,7 @@ screen({
       }) : refusal(closed, "Closed trades"));
 
     root.replaceChildren(hero, tilesRow, positionCard, h("div.cols", null, orderCard, closedCard),
-      h("p.hint", { text: `Read from Bybit at ${fmt.clock(a.readAt)}. Margin mode: ${a.marginMode === "ISOLATED_MARGIN" ? "isolated" : a.marginMode === "PORTFOLIO_MARGIN" ? "portfolio" : "cross"}.` }));
+      h("p.hint", { text: (a.exchange && a.exchange !== "bybit") ? `Read from ${globalThis.exchangeName(a)} at ${fmt.clock(a.readAt)}.` : `Read from Bybit at ${fmt.clock(a.readAt)}. Margin mode: ${a.marginMode === "ISOLATED_MARGIN" ? "isolated" : a.marginMode === "PORTFOLIO_MARGIN" ? "portfolio" : "cross"}.` }));
   },
 });
 </script>
@@ -3851,7 +3854,7 @@ screen({
             const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : "Filled", "good"),
               h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : "Sent to Bybit. The fill is not confirmed yet, so check Positions before trading this pair again." }))];
             if (o.protection && !o.protection.ok) {
-              lines.push(h("div.dangerline", null, h("strong", { text: "No stop on Bybit. " }), plain(o.protection.message),
+              lines.push(h("div.dangerline", null, h("strong", { text: `No stop on ${globalThis.exchangeName(acct)}. ` }), plain(o.protection.message),
                 button("Close it now", async () => {
                   const closed = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: p.symbol, side: p.side } }));
                   // Keep the warning and this button while anything is still open.
@@ -3860,7 +3863,7 @@ screen({
                   refreshAccount();
                 }, { kind: "danger", sm: true })));
             } else if (o.protection) {
-              lines.push(h("p.hint", { text: `Stop ${o.protection.stop ? fmt.price(o.protection.stop) : "none"} and target ${o.protection.target ? fmt.price(o.protection.target) : "none"} are on Bybit.` }));
+              lines.push(h("p.hint", { text: `Stop ${o.protection.stop ? fmt.price(o.protection.stop) : "none"} and target ${o.protection.target ? fmt.price(o.protection.target) : "none"} are on ${globalThis.exchangeName(acct)}.` }));
             }
             placeLog.node.replaceChildren(...lines);
             refreshAccount();
@@ -3987,6 +3990,11 @@ screen({
       const info = await api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`);
       priceStrip.replaceChildren();
       if (info.ok) {
+        // On another exchange the order uses that exchange's own price; the chart and book stay Bybit's.
+        const elsewhere = info.data.exchange && info.data.exchange !== "Bybit" ? info.data.exchange : null;
+        chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: elsewhere
+          ? ` ${elsewhere} USDT perpetual. Chart and order book show Bybit's prices; your order uses ${elsewhere}'s.`
+          : " Bybit USDT perpetual" }));
         ticker = info.data.ticker;
         rules = info.data.rules;
         const t = ticker || {};

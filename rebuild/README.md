@@ -79,7 +79,7 @@ This matters more than the list above, so it is not buried:
   Aster and WEEX are built and pass the same checks against practice copies,
   but none has been checked against the exchange itself yet, so they are not
   shown. `TRELLIS_PREVIEW_EXCHANGES=1` lets a developer connect one and run
-  bots on it (trading by hand there comes later); it is marked "Preview"
+  bots and grids on it and trade by hand (the Hedge bot stays on Bybit); it is marked "Preview"
   everywhere, and it is at your own risk.
 
 `rebuild/server/README.md` lists what the server implements and what is still
