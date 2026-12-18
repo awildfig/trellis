@@ -23,7 +23,9 @@
      "id": "bybit",
      "keyNeeds": "key and secret",
      "label": "Bybit",
+     "needsPassphrase": false,
      "note": "USDT perpetual contracts are the only instrument traded in this build.",
+     "preview": false,
      "ready": true
     },
     {
@@ -31,7 +33,9 @@
      "id": "bitunix",
      "keyNeeds": "key and secret",
      "label": "Bitunix",
+     "needsPassphrase": false,
      "note": "USDT-margined futures only, and only on the main Bitunix account.",
+     "preview": false,
      "ready": false
     },
     {
@@ -39,7 +43,9 @@
      "id": "bitget",
      "keyNeeds": "key, secret, passphrase",
      "label": "Bitget",
+     "needsPassphrase": true,
      "note": "USDT futures on Classic and Unified Bitget accounts are supported here.",
+     "preview": false,
      "ready": false
     },
     {
@@ -47,7 +53,9 @@
      "id": "binance",
      "keyNeeds": "key and secret",
      "label": "Binance",
+     "needsPassphrase": false,
      "note": "USDT perpetuals only; check regional availability before connecting an account.",
+     "preview": false,
      "ready": false
     },
     {
@@ -55,7 +63,9 @@
      "id": "aster",
      "keyNeeds": "API wallet keys",
      "label": "Aster",
+     "needsPassphrase": true,
      "note": "USDT perpetuals only, on the main Aster account.",
+     "preview": false,
      "ready": false
     },
     {
@@ -63,7 +73,9 @@
      "id": "weex",
      "keyNeeds": "key, secret, passphrase",
      "label": "WEEX",
+     "needsPassphrase": true,
      "note": "USDT perpetuals on the main account only.",
+     "preview": false,
      "ready": false
     },
     {
@@ -71,11 +83,14 @@
      "id": "blofin",
      "keyNeeds": "key, secret, passphrase",
      "label": "BloFin",
+     "needsPassphrase": true,
      "note": "this build does not offer it, so no new BloFin account can be added.",
+     "preview": false,
      "ready": false
     }
    ],
-   "ok": true
+   "ok": true,
+   "previewExchanges": false
   }
  },
  "GET /api/trade/account": {

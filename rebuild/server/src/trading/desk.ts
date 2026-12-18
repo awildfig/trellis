@@ -19,6 +19,7 @@
  * the path it took, and only the listed moves are allowed.
  */
 
+import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
 import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
 import type { DealVenue } from "../runtime/deal-manager.ts";
 import { bybitLegVenue } from "../runtime/bybit-leg-venue.ts";
@@ -39,7 +40,12 @@ import {
 } from "../execution/bybit.ts";
 import { BybitPublic } from "../execution/bybit-public.ts";
 import { BYBIT_DEMO, BYBIT_MAINNET } from "../execution/bybit.ts";
-import { VenueSubmitError, type PositionSide } from "../execution/types.ts";
+import type { MarkReader } from "../execution/public-mark.ts";
+import { VenueSubmitError, type CredentialCheck, type PositionSide, type VenueAdapter } from "../execution/types.ts";
+import {
+  buildAdapter, buildMark, dropProtectionBook, fileProtectionBook, isOtherVenue, needsPassphrase, otherSentence,
+  readOtherAccount, venueHasDemo, venueLabel, type OtherCredentials, type OtherVenue,
+} from "./other-venues.ts";
 import type { FetchLike } from "../execution/wire.ts";
 import { AccountStore, type AccountStoreFile, type StoredAccount } from "../state/account-store.ts";
 import { saveSettings, type Settings } from "../state/store.ts";
@@ -69,6 +75,8 @@ export interface ConnectRequest {
   readonly label?: string;
   readonly apiKey: string;
   readonly apiSecret: string;
+  /** Bitget, BloFin and WEEX keys come with one; on Aster this box holds the main wallet address. */
+  readonly passphrase?: string;
 }
 
 export interface KeyCheck {
@@ -80,7 +88,7 @@ export interface KeyCheck {
 export interface AccountSnapshot {
   readonly accountId: string;
   readonly ctx: string;
-  readonly exchange: "bybit";
+  readonly exchange: string;
   readonly kind: AccountKind;
   readonly label: string;
   readonly readAt: number;
@@ -162,6 +170,17 @@ export interface TradingDeskOptions {
   readonly sleep?: (ms: number) => Promise<void>;
   /** The bot that owns a position (its name), or null when no bot does. */
   readonly ownerOf?: (ctx: string, symbol: string, side: PositionSide) => string | null;
+  /**
+   * Lets the six exchanges still being checked be connected
+   * (`TRELLIS_PREVIEW_EXCHANGES=1`). Off in a normal install: they have only
+   * been checked against practice copies.
+   */
+  readonly previewExchanges?: boolean;
+  /** Test hook: where each of the other exchanges is (`TRELLIS_BINANCE_REST` and so on). Real installs leave it unset. */
+  readonly otherBaseUrls?: Partial<Record<OtherVenue, string>>;
+  /** Test hooks: how another exchange's adapter and price read are built. */
+  readonly adapterFor?: (venue: OtherVenue, credentials: OtherCredentials, env: "mainnet" | "demo") => VenueAdapter;
+  readonly markFor?: (venue: OtherVenue, env: "mainnet" | "demo") => MarkReader;
 }
 
 const PREVIEW_TTL_MS = 2 * 60_000;
@@ -227,6 +246,10 @@ export class TradingDesk {
   private readonly busy = new Set<string>();
   private readonly publics = new Map<string, BybitPublic>();
   private readonly ownerOf: TradingDeskOptions["ownerOf"];
+  private readonly previewOn: boolean;
+  private readonly adapterFor: NonNullable<TradingDeskOptions["adapterFor"]>;
+  private readonly markFor: NonNullable<TradingDeskOptions["markFor"]>;
+  private readonly others = new Map<string, { binding: string; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook }>();
 
   constructor(options: TradingDeskOptions) {
     this.accounts = options.accounts;
@@ -237,6 +260,19 @@ export class TradingDesk {
     this.baseUrl = options.bybitBaseUrl;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.ownerOf = options.ownerOf;
+    this.previewOn = options.previewExchanges === true;
+    const build = (venue: OtherVenue) => ({
+      ...(this.fetchFn ? { fetch: this.fetchFn } : {}),
+      ...(options.otherBaseUrls?.[venue] ? { baseUrl: options.otherBaseUrls[venue] } : {}),
+      now: this.now,
+    });
+    this.adapterFor = options.adapterFor ?? ((venue, credentials, env) => buildAdapter(venue, credentials, env, build(venue)));
+    this.markFor = options.markFor ?? ((venue, env) => buildMark(venue, env, build(venue)));
+  }
+
+  /** Whether the exchanges still being checked can be connected in this install. */
+  get previewExchanges(): boolean {
+    return this.previewOn;
   }
 
   /** Public prices: from the Demo host for a Demo account, the main host otherwise. */
@@ -318,6 +354,7 @@ export class TradingDesk {
 
   private async connectNow(request: ConnectRequest): Promise<{ account: Record<string, unknown>; check: KeyCheck }> {
     const exchange = String(request.exchange ?? "").trim().toLowerCase();
+    if (isOtherVenue(exchange) && this.previewOn) return this.connectOther(exchange, request);
     if (exchange !== "bybit") {
       throw new TradeRefusal(409, "exchange-not-ready", "Only Bybit can be connected in this version. Other exchanges follow once each one passes the same checks.");
     }
@@ -378,6 +415,148 @@ export class TradingDesk {
     return { account: this.publicRow(row), check };
   }
 
+  /**
+   * Connect one of the six exchanges still being checked. Same promises as
+   * Bybit: the key is checked with the exchange before it is kept, and a key
+   * the exchange says can withdraw is refused.
+   */
+  private async connectOther(exchange: OtherVenue, request: ConnectRequest): Promise<{ account: Record<string, unknown>; check: KeyCheck }> {
+    const name = venueLabel(exchange);
+    const kind: AccountKind = request.kind === "real" ? "real" : "demo";
+    if (kind === "demo" && !venueHasDemo(exchange)) {
+      throw new TradeRefusal(400, "no-demo", `${name} has no practice-money mode. Choose a real account, and start small.`);
+    }
+    const credentials: OtherCredentials = {
+      apiKey: String(request.apiKey ?? "").trim(),
+      apiSecret: String(request.apiSecret ?? "").trim(),
+      passphrase: String(request.passphrase ?? "").trim(),
+    };
+    const usable = (text: string) => text.length >= 6 && text.length <= 256 && !/\s/.test(text);
+    if (!usable(credentials.apiKey)) throw new TradeRefusal(400, "key-shape", `That does not look like a ${name} key. Copy it again from ${name}, without spaces.`);
+    if (!usable(credentials.apiSecret)) throw new TradeRefusal(400, "secret-shape", `That does not look like a ${name} secret. Copy it again; most exchanges show it only once, so you may need a new key.`);
+    if (needsPassphrase(exchange) && !credentials.passphrase) {
+      throw new TradeRefusal(400, "passphrase-missing", exchange === "aster"
+        ? "Aster also needs the address of the wallet you sign in to Aster with."
+        : `${name} keys come with a passphrase you chose when making the key. Enter it too.`);
+    }
+    const env = kind === "demo" ? "demo" : "mainnet";
+    const fingerprint = createHash("sha256").update(`${exchange}:${kind}:${credentials.apiKey}`).digest("hex").slice(0, 16);
+    const file = this.accounts.read();
+    if (file.accounts.some((row) => row.keyFingerprint === fingerprint)) {
+      throw new TradeRefusal(409, "key-already-connected", "This key is already connected.");
+    }
+
+    const connection: Tracked<ConnectionState> = begin(CONNECTION, this.now());
+    let verdict: CredentialCheck;
+    let equity: number | null = null;
+    try {
+      let adapter: VenueAdapter;
+      try {
+        adapter = this.adapterFor(exchange, credentials, env);
+      } catch (error) {
+        throw new TradeRefusal(400, "key-shape", otherSentence(name, error).replace(`${name} said: `, ""));
+      }
+      if (!adapter.setup) throw new TradeRefusal(409, "exchange-not-ready", `${name} cannot be connected yet.`);
+      try {
+        verdict = await adapter.setup.verifyCredentials();
+      } catch (error) {
+        throw new TradeRefusal(409, "key-refused", `${name} did not accept this key. ${otherSentence(name, error)}`);
+      }
+      if (!verdict.canRead) throw new TradeRefusal(409, "key-refused", `${name} did not let this key read the account. Check the key, the secret${needsPassphrase(exchange) ? " and the passphrase" : ""}.`);
+      if (verdict.canWithdraw === true) {
+        throw new TradeRefusal(409, "key-can-withdraw", `This key can withdraw money, so the desk will not keep it. Make a new key on ${name} with withdrawals switched off.`);
+      }
+      if (verdict.canTrade === false) {
+        throw new TradeRefusal(409, "key-cannot-trade", `This key cannot place futures orders. On ${name}, give the key permission to trade futures.`);
+      }
+      try {
+        const usage = await adapter.balances();
+        equity = usage.equityUsd ?? usage.walletBalanceUsd ?? null;
+      } catch (error) {
+        throw new TradeRefusal(409, "key-refused", `The futures account could not be read with this key. ${otherSentence(name, error)}`);
+      }
+    } catch (error) {
+      move(CONNECTION, connection, "refused", this.now());
+      throw error;
+    }
+    move(CONNECTION, connection, "connected", this.now());
+
+    const notes = [...verdict.notes];
+    if (verdict.canWithdraw === null) {
+      notes.push(`${name} does not tell the desk whether this key can withdraw. Check on ${name} that withdrawals are switched off for it.`);
+    }
+    notes.push(`Bots trade ${name} in two-sided (hedge) mode. The desk switches the account to it before a bot's first order.`);
+    notes.push(`${name} is a preview here: it has been checked against a practice copy, not yet against ${name} itself.`);
+    const check: KeyCheck = { permissionsChecked: verdict.canWithdraw !== null && verdict.canTrade !== null, notes, equity };
+
+    const id = `${exchange}-${kind}-${randomBytes(3).toString("hex")}`;
+    const label = String(request.label ?? "").trim().slice(0, 40) || (kind === "demo" ? `${name} Demo` : name);
+    const now = this.now();
+    let row: StoredAccount;
+    try {
+      row = {
+        id,
+        exchange,
+        label,
+        env,
+        markets: ["futures"],
+        apiKeyEnc: this.accounts.seal(file.salt, credentials.apiKey),
+        apiSecretEnc: this.accounts.seal(file.salt, credentials.apiSecret),
+        ...(credentials.passphrase ? { apiPassphraseEnc: this.accounts.seal(file.salt, credentials.passphrase) } : {}),
+        keyTail: credentials.apiKey.slice(-4),
+        keyFingerprint: fingerprint,
+        connectedAt: now,
+        keyCheck: { at: now, permissionsChecked: check.permissionsChecked, notes },
+        connection,
+      };
+    } catch (error) {
+      throw new TradeRefusal(500, "key-store", `The key could not be locked away on this computer: ${(error as Error).message}`);
+    }
+    this.accounts.write({ ...file, activeId: file.activeId ?? id, accounts: [...file.accounts, row] });
+    this.mirror(row);
+    return { account: this.publicRow(row), check };
+  }
+
+  /** Whether the desk works with this stored account: Bybit always, the others only in preview. */
+  private handles(row: StoredAccount | null | undefined): boolean {
+    if (!row || !row.apiKeyEnc || !row.apiSecretEnc) return false;
+    const venue = AccountStore.venueOf(row);
+    return venue === "bybit" || (this.previewOn && isOtherVenue(venue));
+  }
+
+  /**
+   * An account on one of the other six exchanges, with its adapter, price
+   * read and remembered stops; null when the context is not such an account
+   * or the preview switch is off.
+   */
+  private other(ctx: string): { row: StoredAccount; exchange: OtherVenue; kind: AccountKind; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook } | null {
+    if (!this.previewOn) return null;
+    const accountId = accountOf(ctx);
+    const file = this.accounts.read();
+    const row = this.accounts.find(accountId, file);
+    const exchange = row ? AccountStore.venueOf(row) : "";
+    if (!row || !isOtherVenue(exchange) || !row.apiKeyEnc) return null;
+    const kind: AccountKind = row.env === "demo" ? "demo" : "real";
+    const binding = JSON.stringify([file.salt, row.env, row.apiKeyEnc, row.apiSecretEnc, row.apiPassphraseEnc ?? null]);
+    const cached = this.others.get(accountId);
+    if (cached && cached.binding === binding) return { row, exchange, kind, ...cached };
+    let credentials;
+    try {
+      credentials = this.accounts.credentialsFor(accountId, file);
+    } catch (error) {
+      throw new TradeRefusal(409, "key-unreadable", `The stored key could not be opened: ${(error as Error).message}. Remove the account and connect it again.`);
+    }
+    const env = kind === "demo" ? "demo" : "mainnet";
+    const built = {
+      binding,
+      adapter: this.adapterFor(exchange, credentials, env),
+      mark: this.markFor(exchange, env),
+      book: fileProtectionBook(this.dataFile, accountId),
+    };
+    this.others.set(accountId, built);
+    return { row, exchange, kind, ...built };
+  }
+
   /** The settings document's copy of an account, so every screen sees it. Keys never go here. */
   private mirror(row: StoredAccount): void {
     const settings = this.settings;
@@ -385,7 +564,7 @@ export class TradingDesk {
     const list = Array.isArray(settings.accounts) ? settings.accounts.filter((item: any) => item?.id !== row.id) : [];
     list.push({
       id: row.id,
-      venue: "bybit",
+      venue: AccountStore.venueOf(row) || "bybit",
       contextId: ctx,
       label: row.label,
       env: row.env,
@@ -429,13 +608,15 @@ export class TradingDesk {
     if (this.settings.contexts) delete this.settings.contexts[`${accountId}:futures`];
     saveSettings(this.dataFile, this.settings);
     this.venues.delete(accountId);
+    this.others.delete(accountId);
     this.snapshots.delete(accountId);
+    if (row && isOtherVenue(AccountStore.venueOf(row))) dropProtectionBook(this.dataFile, accountId);
   }
 
   private publicRow(row: StoredAccount): Record<string, unknown> {
     return {
       id: row.id,
-      exchange: "bybit",
+      exchange: AccountStore.venueOf(row) || "bybit",
       kind: row.env === "demo" ? "demo" : "real",
       label: row.label,
       ctx: `${row.id}:futures`,
@@ -461,24 +642,27 @@ export class TradingDesk {
     this.accounts.write({ ...file, accounts: file.accounts.map((item) => item.id === accountId ? { ...item, connection } : item) });
   }
 
-  /** Bybit accounts this desk holds keys for. */
+  /** The accounts this desk holds keys for and works with. */
   list(): Record<string, unknown>[] {
     return this.accounts.list()
-      .filter((row) => AccountStore.venueOf(row) === "bybit" && row.apiKeyEnc && row.apiSecretEnc)
+      .filter((row) => this.handles(row))
       .map((row) => this.publicRow(row));
   }
 
-  /** Whether a context belongs to a Bybit account with stored keys. */
+  /** Whether a context belongs to an account the desk holds keys for and works with. */
   ownsContext(ctx: string | null | undefined): boolean {
     if (!ctx) return false;
-    const row = this.accounts.find(accountOf(ctx));
-    return Boolean(row && AccountStore.venueOf(row) === "bybit" && row.apiKeyEnc);
+    return this.handles(this.accounts.find(accountOf(ctx)));
   }
 
   private account(ctx: string): { row: StoredAccount; kind: AccountKind; venue: BybitVenue } {
     const accountId = accountOf(ctx);
     const file = this.accounts.read();
     const row = this.accounts.find(accountId, file);
+    if (row && this.previewOn && isOtherVenue(AccountStore.venueOf(row)) && row.apiKeyEnc) {
+      const name = venueLabel(AccountStore.venueOf(row));
+      throw new TradeRefusal(409, "exchange-not-ready", `Trading by hand is not switched on for ${name} yet. Bots can run on this account; the Terminal follows.`);
+    }
     if (!row || AccountStore.venueOf(row) !== "bybit" || !row.apiKeyEnc) {
       throw new TradeRefusal(409, "no-account", "Connect a Bybit account on the Accounts screen first.");
     }
@@ -505,6 +689,8 @@ export class TradingDesk {
   botVenue(ctx: string): DealVenue | null {
     let found;
     try {
+      const other = this.other(ctx);
+      if (other) return adapterDealVenue(other.adapter, other.mark, other.book);
       found = this.account(ctx);
     } catch {
       return null;
@@ -532,7 +718,44 @@ export class TradingDesk {
 
   /* --------------------------------------------------------- live reads */
 
+  /** The same read for an account on one of the other six exchanges. */
+  private async otherSnapshot(found: NonNullable<ReturnType<TradingDesk["other"]>>, fresh: boolean): Promise<AccountSnapshot> {
+    const { row, exchange, kind, adapter, mark, book } = found;
+    const cached = this.snapshots.get(row.id);
+    if (!fresh && cached && this.now() - cached.at < SNAPSHOT_TTL_MS) return cached.value;
+    const name = venueLabel(exchange);
+    const value = (async () => {
+      try {
+        const read = await readOtherAccount(adapter, mark, book, name);
+        if (connectionOf(row).state === "key-problem") this.moveConnection(row.id, "connected");
+        return {
+          accountId: row.id,
+          ctx: `${row.id}:futures`,
+          exchange,
+          kind,
+          label: String(row.label ?? name),
+          readAt: this.now(),
+          wallet: read.wallet,
+          marginMode: null,
+          positions: read.positions.map((position) => ({
+            ...position,
+            owner: this.ownerOf?.(`${row.id}:futures`, position.symbol, position.side) ?? "Outside the desk",
+            protectedBy: { stop: position.stopLoss !== null, target: position.takeProfit !== null },
+          })),
+          orders: read.orders,
+        };
+      } catch (error) {
+        this.snapshots.delete(row.id);
+        throw new TradeRefusal(503, "account-unread", `Could not read the account. ${otherSentence(name, error)}`);
+      }
+    })();
+    this.snapshots.set(row.id, { at: this.now(), value });
+    return value;
+  }
+
   async snapshot(ctx: string, fresh = false): Promise<AccountSnapshot> {
+    const other = this.other(ctx);
+    if (other) return this.otherSnapshot(other, fresh);
     const { row, kind, venue } = this.account(ctx);
     const cached = this.snapshots.get(row.id);
     if (!fresh && cached && this.now() - cached.at < SNAPSHOT_TTL_MS) return cached.value;
@@ -691,6 +914,8 @@ export class TradingDesk {
   }
 
   async closedTrades(ctx: string): Promise<BybitClosedTrade[]> {
+    // The other exchanges' closed-trade history is not read yet; bots keep their own results.
+    if (this.other(ctx)) return [];
     const { venue } = this.account(ctx);
     try {
       // Every close of the last seven days, so the weekly total and win rate are whole.
