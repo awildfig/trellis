@@ -75,8 +75,11 @@ export interface LegVenue {
   legs(symbol: string): Promise<Leg[]>;
   openOrders(symbol: string): Promise<LegOrder[]>;
   place(order: LegOrderRequest): Promise<{ orderId: string }>;
-  /** The order carrying our id, or null when the exchange has never seen it. */
-  lookup(symbol: string, clientId: string): Promise<LegLookup | null>;
+  /**
+   * The order carrying our id, or null when the exchange has never seen it.
+   * `sentAt` is when it was sent, for exchanges that search their history by time.
+   */
+  lookup(symbol: string, clientId: string, sentAt?: number): Promise<LegLookup | null>;
   cancel(symbol: string, orderId: string): Promise<void>;
 }
 

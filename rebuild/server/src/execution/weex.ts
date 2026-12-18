@@ -904,7 +904,7 @@ export class WeexVenue implements VenueAdapter {
    * that hits the page cap without a match refuses to call the order gone,
    * because a truncated read is not evidence.
    */
-  async getOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null> {
+  async getOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead, sentAfter?: number): Promise<ClientIdLookup | null> {
     const wanted = this.clientIdOf(clientId);
     const upper = this.symbolOf(symbol);
     if (position) {
@@ -926,7 +926,11 @@ export class WeexVenue implements VenueAdapter {
 
     const now = Date.now();
     const minted = mintedAtOf(clientId);
-    const from = minted !== null ? minted - 10 * 60_000 : now - 24 * 3_600_000;
+    // An id with no time in it (a grid's, a bot's) can belong to an order that
+    // rested for days. The caller's own send time then says where to start;
+    // the last 24 hours is only the fallback when nobody knows.
+    const known = sentAfter !== undefined && sentAfter > 0 && sentAfter <= now ? sentAfter : null;
+    const from = minted !== null ? minted - 10 * 60_000 : known !== null ? known - 10 * 60_000 : now - 24 * 3_600_000;
     const { rows, truncated } = await this.orderHistoryRows(upper, from, now + 60_000);
     for (const row of rows) if (carries(row)) return lookupOf(row);
     if (truncated) {

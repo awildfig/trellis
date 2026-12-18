@@ -74,7 +74,10 @@ export function fakeWeex() {
         return ok(Number(p.page ?? 0) > 0 ? [] : rows.map(orderRow));
       }
       case "GET /capi/v3/order/history":
-        return ok(Number(p.page ?? 0) > 0 ? [] : [...ledger.orders.values()].filter((o) => o.status !== "resting" && o.symbol === p.symbol).map(orderRow));
+        // History is searched by time, as on the exchange: an order placed before `startTime` is not listed.
+        return ok(Number(p.page ?? 0) > 0 ? [] : [...ledger.orders.values()].filter((o) => o.status !== "resting" && o.symbol === p.symbol
+          && (p.startTime === undefined || o.createdAt >= Number(p.startTime))
+          && (p.endTime === undefined || o.createdAt <= Number(p.endTime))).map(orderRow));
       case "DELETE /capi/v3/allOpenOrders": {
         const rows = [...ledger.orders.values()].filter((o) => o.status === "resting" && (!p.symbol || o.symbol === p.symbol));
         for (const o of rows) o.status = "gone";
