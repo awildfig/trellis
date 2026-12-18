@@ -28,6 +28,7 @@ export function fakeBitget() {
     const p = await paramsOf(url, init);
     ledger.requests.push({ method, path, params: p });
     const key = `${method} ${path}`;
+    if (path === "/api/v2/mix/market/symbol-price") return ledger.marks.has(p.symbol) ? ok([{ symbol: p.symbol, price: String(ledger.marks.get(p.symbol)), indexPrice: String(ledger.marks.get(p.symbol)), markPrice: String(ledger.marks.get(p.symbol)), ts: String(Date.now()) }]) : fail("40034", "Parameter does not exist");
     const publicPath = path.startsWith("/api/v2/public/") || path.startsWith("/api/v2/mix/market/") || path === "/api/v3/account/settings";
     if (!publicPath && !init.headers?.["ACCESS-SIGN"]) return fail("40006", "Invalid ACCESS_KEY", 401);
     switch (key) {

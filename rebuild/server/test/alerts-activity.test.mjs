@@ -58,6 +58,10 @@ test("a bot trade opening, closing and getting its result each make one event", 
   const booked = { ...closed, trades: [{ ...closed.trades[0], pnl: -3.25 }] };
   assert.deepEqual(dealEvents(closed, booked).map((e) => [e.kind, e.pnl]), [["result", -3.25]]);
   assert.deepEqual(dealEvents(booked, booked), []);
+  // The third failed try at the stop moves the trade to closing in the same save.
+  const bare = { ...open, state: "unprotected", protectFailures: 2 };
+  assert.deepEqual(dealEvents({ ...bare, protectFailures: 1 }, bare), []);
+  assert.deepEqual(dealEvents(bare, { ...bare, state: "closing", protectFailures: 3 }).map((e) => e.kind), ["unprotected"]);
   assert.equal(sentenceFor({ kind: "closed", botId: "avg-1", symbol: "SOLUSDT", side: "long", pnl: 6.1 }, "SOL ladder"), "SOL ladder closed its SOLUSDT long: +6.10 USDT.");
   assert.match(sentenceFor({ kind: "result", botId: "avg-1", symbol: "SOLUSDT", side: "long", pnl: -3.25 }, "SOL ladder"), /\u22123\.25 USDT/);
 

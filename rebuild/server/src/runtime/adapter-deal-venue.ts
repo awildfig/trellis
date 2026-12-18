@@ -115,6 +115,18 @@ export function adapterDealVenue(
     book.put(key, { clientId, algoId, triggerPrice: price, qty: size });
   };
 
+  /**
+   * These adapters trade in two-sided (hedge) mode only, so the account is
+   * put in it before a trade's first order. Asked once; an exchange that
+   * cannot switch (open positions, or no way to switch at all) says so in its
+   * own words and the order is not sent.
+   */
+  let hedged: Promise<void> | null = null;
+  const twoSided = (): Promise<void> => {
+    hedged ??= setup.setPositionMode("hedge").catch((error) => { hedged = null; throw error; });
+    return hedged;
+  };
+
   return {
     rules,
     async price(symbol) {
@@ -130,7 +142,16 @@ export function adapterDealVenue(
     setLeverage: (symbol, leverage) => setup.setLeverage(symbol, leverage),
     async position(symbol, leg): Promise<DealPosition | null> {
       const pos = await held(symbol, leg);
-      if (!pos) return null;
+      if (!pos) {
+        // The trade is over (closed here, or its stop or target fired). Its
+        // other stop or target is a separate order that the exchange keeps,
+        // and it would act on the next trade: take it off. One that will not
+        // come off stays remembered, so the next read tries again.
+        for (const kind of ["stop-loss", "take-profit"] as const) {
+          try { await replace(symbol, leg, kind, null, 0); } catch { /* tried again on the next read */ }
+        }
+        return null;
+      }
       const r = await rules(symbol);
       const step = r?.qtyStep ?? 0;
       const [stop, target] = await Promise.all([live(symbol, leg, "stop-loss", pos.size, step), live(symbol, leg, "take-profit", pos.size, step)]);
@@ -142,6 +163,7 @@ export function adapterDealVenue(
         .map((o) => ({ orderId: o.orderId, clientId: ids.back(o.clientId), side: o.side, price: o.price, qty: o.qty, reduceOnly: o.reduceOnly }));
     },
     async place(order) {
+      if (!order.reduceOnly) await twoSided();
       const placed = await adapter.placeOrder({
         symbol: order.symbol, side: order.side, positionSide: order.leg, type: order.type, qty: order.qty,
         ...(order.type === "limit" && order.price !== undefined ? { price: order.price } : {}),

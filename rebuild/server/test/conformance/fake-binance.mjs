@@ -30,6 +30,7 @@ export function fakeBinance() {
     const method = (init.method ?? "GET").toUpperCase();
     const p = await paramsOf(url, init);
     ledger.requests.push({ method, path, params: p });
+    if (path === "/fapi/v1/premiumIndex") return ledger.marks.has(p.symbol) ? reply({ symbol: p.symbol, markPrice: String(ledger.marks.get(p.symbol)), time: Date.now() }) : fail(-1121, "Invalid symbol.");
     if (path !== "/fapi/v1/time" && path !== "/fapi/v1/exchangeInfo" && !init.headers?.["X-MBX-APIKEY"]) {
       return fail(-2014, "API-key format invalid.", 401);
     }

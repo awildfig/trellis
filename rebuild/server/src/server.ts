@@ -25,6 +25,7 @@ import { setBotLoopActive } from "./state/document.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
+import { OTHER_VENUES, previewExchangesOn } from "./trading/other-venues.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
 import { dealStoreFor } from "./runtime/deal-manager.ts";
 import { bybitBars } from "./runtime/candles.ts";
@@ -117,6 +118,10 @@ const trading = new TradingDesk({
   settings: loaded.settings,
   dataFile: config.dataFile,
   ownerOf: (ctx, symbol, side) => ownerOf(config.dataFile, loaded.settings as any, ctx, symbol, side),
+  previewExchanges: previewExchangesOn(process.env),
+  otherBaseUrls: Object.fromEntries(OTHER_VENUES
+    .map((venue) => [venue, (process.env[`TRELLIS_${venue.toUpperCase()}_REST`] ?? "").trim()])
+    .filter(([, url]) => url)),
   ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { bybitBaseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}),
 });
 /**

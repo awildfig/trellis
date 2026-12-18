@@ -5,6 +5,19 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Groundwork for the other six exchanges (not offered yet)
+
+- Binance, Bitget, Bitunix, BloFin, Aster and WEEX accounts can be connected,
+  read, and traded by bots through the same engine as Bybit, behind a
+  developer switch (`TRELLIS_PREVIEW_EXCHANGES=1`). They are checked against
+  practice copies only, so a normal install still offers Bybit alone. Keys are
+  checked before they are kept, and a key that can withdraw is refused.
+- On those exchanges a trade's stop and target are separate orders. Trellis
+  remembers the ones it placed (so a restart does not place a second), and
+  takes the leftover one off the exchange when the trade ends.
+- Fixed: the "stop could not be placed" warning never reached Discord or the
+  activity list, because the trade had already moved on to closing.
+
 ### Screener live, and a liquidation scalper that finishes its trades
 
 - **The Screener works out of the box.** The liquidation feed and the pair list

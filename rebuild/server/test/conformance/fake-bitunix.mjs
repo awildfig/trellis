@@ -30,6 +30,7 @@ export function fakeBitunix() {
     const p = await paramsOf(url, init);
     ledger.requests.push({ method, path, params: p });
     const key = `${method} ${path}`;
+    if (path === "/api/v1/futures/market/tickers") return ok([...ledger.marks].filter(([s]) => !p.symbols || String(p.symbols).split(",").includes(s)).map(([symbol, mark]) => ({ symbol, markPrice: String(mark), lastPrice: String(mark) })));
     if (!path.includes("/market/") && !init.headers?.sign) return fail(10003, "Signature error");
     const orders = () => [...ledger.orders.values()].filter((o) => !p.symbol || o.symbol === p.symbol);
     switch (key) {

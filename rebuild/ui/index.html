@@ -2775,7 +2775,7 @@ screen({
               await globalThis.DESK.refresh();
             }, { kind: "ghost", sm: true }) },
           { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
-            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions and waiting orders stay open on Bybit.`)) return;
+            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions and waiting orders stay open on the exchange.`)) return;
             const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
             listLog.show(result, "Disconnect", `${row.label} is disconnected and its key is deleted from this computer.`);
             if (result.ok) await globalThis.DESK.refresh();
@@ -2861,12 +2861,75 @@ screen({
         cols: [
           { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
             row.label, row.keyNeeds ? h("span.k", { style: "display:block", text: `Needs ${row.keyNeeds}` }) : null) },
-          { k: "ready", label: "Trading", get: (row) => (row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
+          { k: "ready", label: "Trading", get: (row) => (row.preview ? badge("Preview", "warn") : row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
           { k: "hasDemo", label: "Demo money", get: (row) => (row.hasDemo ? "Yes" : "No") },
         ],
         rows: exchanges,
       }),
     );
+
+    /* ---------------------------------------------- preview exchanges */
+    // Shown only when this install was started with the preview switch: the
+    // other exchanges have been checked against practice copies, not yet
+    // against the exchanges themselves.
+    const previews = exchanges.filter((row) => row.preview);
+    let previewCard = null;
+    if (previews.length) {
+      const pick = h("select", { id: "pvExchange" }, previews.map((row) => h("option", { value: row.id, text: row.label })));
+      const money = h("select", { id: "pvKind" });
+      const pvKey = h("input", { id: "pvKey", type: "text", autocomplete: "off", spellcheck: "false" });
+      const pvSecret = h("input", { id: "pvSecret", type: "password", autocomplete: "off", spellcheck: "false" });
+      const pvPass = h("input", { id: "pvPass", type: "password", autocomplete: "off", spellcheck: "false" });
+      const pvName = h("input", { id: "pvName", type: "text", maxlength: "40", autocomplete: "off" });
+      const keyLabel = h("label", { for: "pvKey" });
+      const secretLabel = h("label", { for: "pvSecret" });
+      const passLabel = h("label", { for: "pvPass" });
+      const passField = h("div.field", null, passLabel, pvPass);
+      const pvLog = log();
+      const paint = () => {
+        const row = previews.find((item) => item.id === pick.value) || previews[0];
+        const wallet = row.id === "aster";
+        money.replaceChildren(
+          ...(row.hasDemo ? [h("option", { value: "demo", text: "Demo, practice money" })] : []),
+          h("option", { value: "real", text: "Real money" }));
+        keyLabel.textContent = wallet ? "API wallet address" : "API key";
+        secretLabel.textContent = wallet ? "API wallet private key" : "API secret";
+        passLabel.textContent = wallet ? "Your Aster sign-in wallet address" : "Passphrase";
+        passField.hidden = !row.needsPassphrase;
+        pvName.placeholder = row.label;
+      };
+      pick.addEventListener("change", paint);
+      paint();
+      previewCard = card({ title: "Connect another exchange", aside: badge("Preview", "warn"),
+        sub: "Checked against practice copies only, not yet against the exchanges themselves. Bots can run on these accounts; trading by hand follows. Use a key that cannot withdraw, and start small." },
+        h("div.formgrid", null,
+          h("div.field", null, h("label", { for: "pvExchange", text: "Exchange" }), pick),
+          h("div.field", null, h("label", { for: "pvKind", text: "Which money" }), money),
+          h("div.field", null, keyLabel, pvKey),
+          h("div.field", null, secretLabel, pvSecret),
+          passField,
+          h("div.field", null, h("label", { for: "pvName", text: "Name on the desk (optional)" }), pvName),
+        ),
+        h("div.actions", null,
+          button("Check and connect", async () => {
+            const label = (previews.find((item) => item.id === pick.value) || {}).label || "the exchange";
+            pvLog.node.replaceChildren(h("p.hint", { text: `Asking ${label} about this key…` }));
+            const result = await api("/api/accounts", { method: "POST", body: {
+              exchange: pick.value, kind: money.value, label: pvName.value.trim(),
+              apiKey: pvKey.value.trim(), apiSecret: pvSecret.value.trim(), passphrase: pvPass.value.trim(),
+            } });
+            if (!result.ok) { pvLog.node.replaceChildren(refusal(result, "Connecting")); return; }
+            pvKey.value = ""; pvSecret.value = ""; pvPass.value = "";
+            const check = result.data.check || {};
+            pvLog.node.replaceChildren(h("div.okblock", null,
+              h("p.okline", null, badge("Connected", "good"), h("span", { text: `${result.data.account.label}, equity ${fmt.usdt(check.equity)}.` })),
+              ...(check.notes || []).map((note) => h("p.hint", { text: plain(note) }))));
+            await globalThis.DESK.refresh();
+          }),
+        ),
+        pvLog.node,
+      );
+    }
 
     root.replaceChildren(
       h("div.hero", null, h("div", null,
@@ -2874,6 +2937,7 @@ screen({
         h("p", { text: "Connect the exchange account the desk trades through. Start with Bybit Demo: same screens, practice money." }))),
       listCard,
       h("div.cols.split-wide", null, exchangeCard, connectCard),
+      previewCard,
     );
   },
 });

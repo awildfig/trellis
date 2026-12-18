@@ -27,6 +27,7 @@ export function fakeBlofin() {
     const body = init.body ? JSON.parse(String(init.body)) : null;
     ledger.requests.push({ method, path, params: p });
     const key = `${method} ${path}`;
+    if (path === "/api/v1/market/mark-price") { const s = String(p.instId ?? "").replace("-", ""); return ledger.marks.has(s) ? ok([{ instId: p.instId, markPrice: String(ledger.marks.get(s)), ts: String(Date.now()) }]) : fail("152001", "Parameter instId error"); }
     if (!init.headers?.["ACCESS-SIGN"]) return fail("152409", "Signature verification failed");
     switch (key) {
       case "GET /api/v1/market/instruments":
