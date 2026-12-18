@@ -34,7 +34,14 @@ const engine = {
   },
 };
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Wait for every band worker's first pass to land. */
+async function settle(bands) {
+  for (let i = 0; i < 200; i++) {
+    if (bands.list().every((row) => row.band.state === "ready")) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the band never became ready");
+}
 
 test("a bot's band settings become the band cache's document", () => {
   const doc = bandDocumentFor({ bandTimeframe: "15m", bandLookbackDays: 3, bandRisk: 5 });
@@ -74,7 +81,7 @@ test("a band bot trades a burst only past its band, once the band is ready", asy
   // First ask: the band starts warming, so no trade even with a burst.
   tape.push(close(AT - 1000, 80000, 97));
   assert.equal(await gate.allows(bot, AT), false);
-  await settle();
+  await settle(bands);
 
   // Band ready (VWAP 100, floor 98). A big burst at 99 is inside the band: no trade.
   tape.length = 0;
@@ -112,7 +119,7 @@ test("a short band bot waits above the ceiling", async (t) => {
     liquidations: () => ({ live: () => true, recent: () => tape }), bands: () => bands });
   const bot = { id: "band-2", settings: settings({ side: "short" }) };
   await gate.allows(bot, AT);
-  await settle();
+  await settle(bands);
   assert.equal(await gate.allows(bot, AT), true);
   // A new burst that stayed under the ceiling does not.
   gate.opened("band-2", AT);
