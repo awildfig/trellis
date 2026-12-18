@@ -1,6 +1,6 @@
 # Roadmap: path to Trellis v1.0.0
 
-Updated 18 Dec 2026 against `main` `0451731`. Task states: `DONE`, `IN_PROGRESS` (owner named), `READY` (anyone may start), `BLOCKED` (what on), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
+Updated 18 Dec 2026 against `main` `c15b029`. Task states: `DONE`, `IN_PROGRESS` (owner named), `READY` (anyone may start), `BLOCKED` (what on), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
 
 Critical path: finish cloud-buildable work -> refresh the release draft -> live checks on the owner's computer (Bybit Demo first) -> fix -> acceptance -> history scrub -> publish -> landing page indexed.
 

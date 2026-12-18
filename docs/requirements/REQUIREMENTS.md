@@ -29,7 +29,7 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R23 | Research CCXT for ideas | The owner 17 Dec 13:57 | VERIFIED_COMPLETE | Decision D-09 | Borrow quirks per exchange |
 | R24 | "we think and build in state engines" | The owner 17 Dec 13:59 | VERIFIED_COMPLETE for bots, deals, orders, connections, grids, hedge, alerts | STATE-MACHINES.md | Keep for new work |
 | R25 | "from what we have to live and release ready as quickly as possible" | The owner 17 Dec 13:59 | Standing priority | — | — |
-| R26 | Landing page joincurrents.io/trellis "with animations, screenshots, to sell this thing (sell for free)" | The owner 17 Dec 14:00 | IMPLEMENTED_UNVERIFIED (live, noindex) | currents PRs 28-32 merged to website-production | Index only after all claims true and the owner's go |
+| R26 | Landing page joincurrents.io/trellis "with animations, screenshots, to sell this thing (sell for free)" | The owner 17 Dec 14:00 | IMPLEMENTED_UNVERIFIED (live, noindex) | currents PRs 28-32 merged to the site repository | Index only after all claims true and the owner's go |
 | R27 | Standing approval to own and action all merges | The owner 17 Dec 14:01 | Standing permission | Project instructions | Applies to Trellis PRs once checks pass |
 | R28 | Packaged releases (.dmg, .exe etc.), unsigned for now, keep terminal install | The owner 17 Dec 14:07, 14:08 | PARTIALLY_COMPLETE | Draft v1.0.0 has packages (stale) | Rebuild from final main |
 | R29 | Product name "Trellis everywhere" | The owner 17 Dec 15:32 | VERIFIED_COMPLETE | PR 13 | none |
@@ -47,7 +47,7 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R41 | Landing page recordings: no progress bars, no flicker, calm (reference paganie.com); "underselling the power of this desk which is FREE" | The owner 17 Dec (memory) | VERIFIED_COMPLETE (T) | currents PRs 29-32 | Re-record after final UI |
 | R42 | Motion micro-details from the 14 animation repos | The owner 17 Dec 12:57 | VERIFIED_COMPLETE | PR 2 | none |
 | R43 | Explain things to the owner in plain, non-technical language | Project instructions | Standing rule | — | — |
-| R44 | Handover package (this) | The owner 18 Dec 08:42 | VERIFIED_COMPLETE on delivery | This folder | — |
+| R44 | Handover package (this) | The owner 18 Dec 08:42 | VERIFIED_COMPLETE on delivery | [docs/handovers/2026-12-18-0930/](../handovers/2026-12-18-0930/HANDOVER.md) | — |
 
 ## Requirements at risk of being forgotten
 

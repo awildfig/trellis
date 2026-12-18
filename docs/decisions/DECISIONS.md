@@ -33,3 +33,4 @@ Who decided: **A** = the owner; **AA** = agent recommendation the owner accepted
 | D-27 | 17 Dec | Unfinished screens are hidden via `GET /api/features` until they work, then switched on | AA | Honest screens | Showing refusals | — |
 | D-28 | 17 Dec | Agents own and merge Trellis PRs once checks pass | A | Speed | Asking each time | The owner revokes |
 | D-29 | 17 Dec | macOS CI jobs that sit queued do not block merges; Linux + Windows + crawl are the signal (macOS runners worked again by 18 Dec) | AG | GitHub queue | Waiting | — |
+| D-30 | 18 Dec | **Supersedes D-29.** GitHub billed usage is exhausted permanently: hosted CI is not the signal. Local verification (`scripts/verify-local.sh`) is the merge and release gate | A | Billing exhausted | Waiting for or buying runners | Never without the owner |
