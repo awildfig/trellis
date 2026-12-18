@@ -229,6 +229,30 @@ for (const venue of Object.keys(FAKES)) {
 }
 
 for (const venue of Object.keys(FAKES)) {
+  test(`${venue}: a waiting order that fills, or is cancelled on the exchange, is followed up`, async (t) => {
+    const { desk, fakes } = deskFor(t);
+    const { account } = await desk.connect(keys(venue));
+    const ctx = account.ctx;
+    const ledger = fakes[venue].ledger;
+    ledger.setMark(SYMBOL, 50_000);
+    const place = async (price) => (await desk.place((await desk.preview({ ctx, symbol: SYMBOL, side: "long", type: "limit", price, sizeMode: "usdt", size: 400, leverage: 2 })).token)).orderId;
+    const outcomeOf = (orderId) => desk.journalFor(ctx).find((row) => row.kind === "open" && row.orderId === orderId)?.outcome;
+    const fills = await place(49_000);
+    const pulled = await place(48_000);
+    await desk.snapshot(ctx, true);
+    assert.equal(outcomeOf(fills), "placed", "still resting, so left alone");
+    // The price drops through the first; the second is cancelled on the exchange itself.
+    ledger.setMark(SYMBOL, 48_900);
+    for (const o of ledger.orders.values()) if (o.status === "resting") o.status = "gone";
+    const snap = await desk.snapshot(ctx, true);
+    assert.equal(outcomeOf(fills), "filled");
+    assert.ok(desk.journalFor(ctx).find((row) => row.orderId === fills).filledQty > 0);
+    assert.equal(outcomeOf(pulled), "cancelled");
+    assert.equal(snap.positions.find((p) => p.symbol === SYMBOL && p.side === "long")?.owner, "Terminal");
+  });
+}
+
+for (const venue of Object.keys(FAKES)) {
   test(`${venue}: trade by hand: preview, place with stop and target, edit, close half, close the rest`, async (t) => {
     const { desk, fakes } = deskFor(t);
     const { account } = await desk.connect(keys(venue));
