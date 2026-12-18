@@ -52,7 +52,7 @@ const bootScript = `
   mock.module(dispatchUrl, { namedExports: { ...routes, dispatch: (rc, deps) => routes.dispatch(rc, {
     ...deps, onSettingsPublished(previous, current) {
       trace.push({ op: "publish", stored: JSON.parse(read(target, "utf8")) });
-      deps.onSettingsPublished(previous, current);
+      deps.onSettingsPublished?.(previous, current);
     },
   }) } });
 

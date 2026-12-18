@@ -54,9 +54,9 @@ the list. An unknown hash falls back to the dashboard rather than a blank page.
 | Screen | Hash | API calls | State on this build |
 |---|---|---|---|
 | Dashboard | `#/dashboard` | `GET /api/health`, `/api/auth/session`, `/api/accounts`, `/api/state?ctx=` | live data from the state the server reads |
-| My Bots | `#/bots` | `GET /api/state?ctx=`; `POST /api/bots/update`, `/preflight`, `/retire`, `/delete`, `/order` | registrations render; every lifecycle write refuses; `bots/order` really stores |
-| Bot settings | `#/bots/:id` | `GET /api/state?ctx=`; `PATCH /api/config?ctx=`; `POST /api/bots/update`, `/preflight`, `/tv-secret/rotate`, `/retire`, `/delete`; `GET /api/strategy?ctx=`, `/api/dca/atr-preview?ctx=` | config editor really saves through `PATCH /api/config`; lifecycle writes refuse |
-| Create a bot | `#/create` | `POST /api/bots/create` | refuses before validation on an install with no account |
+| My Bots | `#/bots` | `GET /api/state?ctx=`; `POST /api/bots/update` (old slot: switch off only), `/retire`, `/delete`, `/order` | registrations render; every lifecycle write refuses; `bots/order` really stores |
+| Bot settings | `#/bots/:id` | `GET /api/state?ctx=`; `PATCH /api/config?ctx=`; `POST /api/bots/update`, `/tv-secret/rotate`, `/retire`, `/delete`; `GET /api/strategy?ctx=`, `/api/dca/atr-preview?ctx=` | config editor really saves through `PATCH /api/config`; lifecycle writes refuse |
+| Create a bot | `#/create` | `GET /api/bots/averaging?ctx=`; `POST /api/bots/averaging/check`, `/api/bots/averaging/create` | refuses before validation on an install with no account |
 | Accounts | `#/accounts` | `GET /api/accounts`, `/api/accounts/connect-info`, `/api/venues`; `POST /api/accounts/adopt`, `/remove`, `/create`, `/update`; `PATCH /api/accounts/active` | registry and connect info live; create/adopt/edit refuse |
 | Deals | `#/deals` | `GET /api/state?ctx=`; `POST /api/deals/close?symbol=`, `/dca-now`, `/dca-retry`, `/add-funds`, `/override` | empty document; every action refuses at the identifier or the owner |
 | Positions & P&L | `#/positions` | `GET /api/pnl/summary?ctx=`, `/api/pnl/trades?ctx=`, `/api/pnl/trades?ctx=&mkt=futures`, `/api/state?ctx=` | live, with explicit nulls for unread history, funding and fees |

@@ -13,7 +13,6 @@
  */
 
 import { savedSettings, validate } from "../../domain/bot-builder.ts";
-import { botTradingReady } from "./bot-builder.ts";
 import type { Config } from "../../env.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import {
@@ -231,8 +230,8 @@ export function configPatch(
         return json(400, { ok: false, error: "Use the bot builder to create a bot or change its state." });
       }
       const wasOn = settings.contexts?.[id]?.botSlots?.[slotId]?.enabled === true;
-      if (slot?.enabled === true && !wasOn && !botTradingReady) {
-        return json(409, { ok: false, error: "Bots can't be switched on yet: stops are not placed on the exchange." });
+      if (slot?.enabled === true && !wasOn) {
+        return json(410, { ok: false, error: "The old one-per-account scalper is retired. Make a liquidation scalper under Create a bot instead." });
       }
     }
   }

@@ -79,7 +79,7 @@ keys sealed with data/install.secret (TRELLIS_SECRET); never leave the machine e
 
 ## Key environment switches
 
-`PORT`, `HOST`, `TRELLIS_DATA`, `TRELLIS_PUBLIC_ORIGIN`, `TRELLIS_ALLOW_INSECURE_HTTP`, `TRELLIS_LOGIN_PASSWORD[_HASH]`, `TRELLIS_TLS_CERT/KEY`, `TRELLIS_SECRET` (normally from `data/install.secret`), `TRELLIS_OFFLINE=1` (no live feeds; tests), `TRELLIS_LIQ_FEED=0`, `TRELLIS_UNIVERSE=0`, `TRELLIS_BANDS` (on main: off unless `=1`; PR 35 makes it on by default with `=0` to switch off), `TRELLIS_BOTS=0`, `TRELLIS_PREVIEW_EXCHANGES=0` (hide the six), `TRELLIS_<EXCHANGE>_REST` / `TRELLIS_BYBIT_WS` (point at practice copies), `TRELLIS_TICK_MS` (legacy loop, keep unset).
+`PORT`, `HOST`, `TRELLIS_DATA`, `TRELLIS_PUBLIC_ORIGIN`, `TRELLIS_ALLOW_INSECURE_HTTP`, `TRELLIS_LOGIN_PASSWORD[_HASH]`, `TRELLIS_TLS_CERT/KEY`, `TRELLIS_SECRET` (normally from `data/install.secret`), `TRELLIS_OFFLINE=1` (no live feeds; tests), `TRELLIS_LIQ_FEED=0`, `TRELLIS_UNIVERSE=0`, `TRELLIS_BANDS` (on main: off unless `=1`; PR 35 makes it on by default with `=0` to switch off), `TRELLIS_BOTS=0`, `TRELLIS_PREVIEW_EXCHANGES=0` (hide the six), `TRELLIS_<EXCHANGE>_REST` / `TRELLIS_BYBIT_WS` (point at practice copies). The legacy `TRELLIS_TICK_MS` loop is retired and no longer read.
 
 ## State machines
 

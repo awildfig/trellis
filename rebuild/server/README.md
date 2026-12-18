@@ -47,7 +47,7 @@ forward.
 | `GET /api/pnl/trades` | done for the empty-store case, nulls not zeros |
 | The key store | done: `TRELLIS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
 | `POST /api/terminal/order/plan` and `/api/terminal/order` | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are tested end to end against a fake exchange |
-| The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Opt-in with `TRELLIS_TICK_MS`; the signal source is a seam, because this slice has no feed |
+| The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Retired: the server no longer starts it (the old one-per-account scalper opened positions without a stop); kept as tested library code |
 | The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
 | Static assets, login page, sessions, server mode | done: `GET /assets/…`, `GET /login`, password sign-in and sessions in `http/auth.ts` |
 
@@ -68,30 +68,11 @@ deal book (`data/ctx/<slug>/positions-<bot>.json`). A branch whose rule is not
 settled yet does nothing and says `Open:` why, because an invented rule is how a
 bot trades money it was never told to trade.
 
-It is off unless asked for:
-
-```powershell
-$env:TRELLIS_TICK_MS = "1000"      # one tick per second, per context with a bot1 slot
-node --experimental-strip-types src/server.ts
-```
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `TRELLIS_TICK_MS` | unset (off) | milliseconds between ticks; unset means the server runs no bot at all |
-
-Default off is deliberate: a server that places orders on its own should only do
-so when asked. The loop calls the same engine client and the same execution
-service the routes use and answers no route, so the response shapes cannot move
-either way.
-
-What a tick does not have yet is a market feed. It reads a snapshot (watched pairs,
-band records, the print ring, marks), and this slice ships no reader for that
-snapshot, so the scheduler's default source is empty and a tick decides nothing.
-`test/runtime-tick.test.mjs` supplies its own snapshot and proves the path end to
-end against a fake exchange: a print, the real core's verdict, an order the
-fake venue acknowledges, and the deal row with the right side, size and symbol.
-It also covers the engine refusing, the venue refusing, and the same signal
-arriving twice.
+The server no longer starts this loop. It drove the old one-per-account
+scalper, which opened positions without a stop on the exchange; today's
+liquidation scalper is an averaging bot (`startWhen: "liquidation"`) on the
+deal engine. The tick code and its tests stay as a library; the old slot routes
+only switch an old slot off and delete it, and answer 410 for anything else.
 
 ## Still open
 
@@ -100,9 +81,6 @@ arriving twice.
 - the ticket preview's live mark: a market ticket reports `price: null` because
   there is no market-data feed in this slice, and a limit ticket is priced from
   its own price;
-- the market feed behind a tick: the print ring, the band cache and the marks are
-  a snapshot this slice cannot yet fill, so `TRELLIS_TICK_MS` runs a loop over empty
-  facts until that reader exists;
 - the percentile table, so `liqSizeThreshold` is always null and a
   percentile-sized entry is refused by the core rather than floored by a table
   the server does not have;

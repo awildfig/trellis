@@ -81,7 +81,7 @@ All NOT_RUN. Each row: screenshot + exchange order id + note. Use demo money; tr
 
 ## C. Known defects with reproduction
 
-1. **`botTrading` flag false** (G-19): boot `TRELLIS_OFFLINE=1 PORT=8791 node --experimental-strip-types src/server.ts`, `curl 127.0.0.1:8791/api/features` -> `"botTrading":false` while bots can run.
+1. ~~**`botTrading` flag false** (G-19)~~ fixed 18 Dec: the flag and the legacy slot loop are gone; `/api/bots/builder`, `/create`, `/preflight` answer 410 and point to Create a bot.
 2. **Stale README** (G-08): read `rebuild/README.md` bullets "Manual trading works on Bybit only" and "Partial persistence", and section "Pointing it at a fake venue".
 3. **Stop-limit refused** (G-12): create a bot with stopType limit and stopPct > 0, start it: deal manager answers "Stop-limit stops are not placed on the exchange yet."
 4. **Stale release draft** (G-02): `gh api repos/awildfig/trellis/releases --jq '.[0].assets[]|.name+" "+.updated_at'` shows 17 Dec times.

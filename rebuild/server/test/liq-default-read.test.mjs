@@ -34,21 +34,15 @@ function fixture(t, initial = {}, accountDocument) {
 const bootScript = `
   import { once } from "node:events";
   import { mock } from "node:test";
-  let now = ${epoch}, attached, hub;
-  if (process.env.TRELLIS_TICK_MS) {
+  let now = ${epoch}, hub;
+  if (process.env.FIXTURE_FEED) {
     Date.now = () => now;
     const liqUrl = new URL("./src/feed/liq.ts", import.meta.url);
-    const schedulerUrl = new URL("./src/runtime/scheduler.ts", import.meta.url);
     const liq = await import(liqUrl);
-    const scheduler = await import(schedulerUrl);
     const deny = () => { throw new Error("Unexpected transport call"); };
     hub = new liq.LiqHub({ env: {}, now: () => now, monotonicNow: () => now - ${epoch},
       connect: deny, fetchBybit: deny, fetchPublic: deny });
     mock.module(liqUrl, { namedExports: { ...liq, ensureLiqFeed: () => hub } });
-    mock.module(schedulerUrl, { namedExports: { ...scheduler, startTickScheduler: (options) => {
-      attached = options;
-      return { stop() {} };
-    } } });
   }
   const { server } = await import("./src/server.ts");
   if (!server.listening) await once(server, "listening");
@@ -60,9 +54,6 @@ const bootScript = `
       })), hub.streamFor("${inverse}").receiveText(JSON.stringify({
         topic: "allLiquidation.BTCUSD", data: [{s: "BTCUSD", T: now, v: 8, p: 100, S: "Sell"}]
       }))]);
-    } else if (action === "snapshot") {
-      process.send(attached.source({ context, settings: attached.settings, botId: "bot1", now,
-        monotonicNow: now - ${epoch} }).prints.map(({source, symbol}) => ({source, symbol})));
     }
   });
   process.send(server.address());
@@ -72,7 +63,7 @@ async function boot(t, { root, dataFile, accountFile }, withFixtureFeed = false)
   const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--input-type=module", "--eval", bootScript], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: { HOST: "127.0.0.1", PORT: "0", TRELLIS_DATA: dataFile, TRELLIS_ACCOUNTS: accountFile, TRELLIS_OFFLINE: "1",
-      TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { TRELLIS_TICK_MS: "60000" } : {}) },
+      TRELLIS_ENGINE_BIN: join(root, "no-core"), TRELLIS_ENGINE_MAX_RESTARTS: "0", ...(withFixtureFeed ? { FIXTURE_FEED: "1" } : {}) },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const exited = once(child, "exit");
@@ -141,12 +132,11 @@ test("first boot projects the known default even with the feed disabled", { time
   assertFamily(observed, { selected: [home], labels: homeLabels });
 });
 
-test("clear and restart project one default across the feed-backed replies and first eligible snapshot", { timeout: 30_000 }, async (t) => {
+test("clear and restart project one default across the feed-backed replies", { timeout: 30_000 }, async (t) => {
   const files = fixture(t, { liqSources: [inverse] });
   const app = await boot(t, files, true);
   const selected = (doc) => doc.contexts[context].entry;
   assert.deepEqual(await app.feed("frames"), [1, 1]);
-  assert.deepEqual(await app.feed("snapshot"), [{ source: inverse, symbol }]);
 
   const patch = { contexts: { [context]: { entry: { liqSources: null } } } };
   const result = await app.request("config", undefined, patch);
@@ -154,10 +144,7 @@ test("clear and restart project one default across the feed-backed replies and f
   assert.equal(Object.hasOwn(selected(result.body), "liqSources"), false);
   const before = fileState(files);
   assert.equal(Object.hasOwn(selected((await app.request("config")).body), "liqSources"), false);
-  assert.deepEqual(await app.feed("snapshot"), []);
   assert.deepEqual(await app.feed("frames"), [1, 1]);
-  assert.deepEqual(await app.feed("snapshot"), [{ source: home, symbol }]);
-  assert.deepEqual(await app.feed("snapshot"), []);
   const cleared = await app.getFamily();
   const inversePeer = await app.getFamily(peer);
   assert.deepEqual(fileState(files), before);
@@ -165,8 +152,6 @@ test("clear and restart project one default across the feed-backed replies and f
 
   const restarted = await boot(t, files, true);
   assert.deepEqual(await restarted.feed("frames"), [1, 1]);
-  assert.deepEqual(await restarted.feed("snapshot"), [{ source: home, symbol }]);
-  assert.deepEqual(await restarted.feed("snapshot"), []);
   const reloaded = await restarted.getFamily();
   assert.deepEqual(fileState(files), before);
   t.diagnostic(JSON.stringify({ cleared, reloaded, inversePeer }));
