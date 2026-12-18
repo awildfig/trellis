@@ -217,8 +217,12 @@ export async function readOtherAccount(adapter: VenueAdapter, mark: MarkReader, 
 /** Why another exchange could not be read or refused a key, said plainly. */
 export function otherSentence(label: string, error: unknown): string {
   const message = String((error as Error)?.message ?? error).replace(/\s+/g, " ").trim();
+  if (/does not serve this computer's location|restricted location|HTTP 451/i.test(message)) {
+    return `${label} does not serve the country this computer is in, so Trellis cannot reach it from here.`;
+  }
   if (/timed? ?out|did not answer|fetch failed|ENOTFOUND|ECONNREFUSED|network/i.test(message)) {
     return `${label} did not answer. Check the internet connection and try again.`;
   }
-  return `${label} said: ${message.replace(/[.\s]+$/, "")}.`;
+  // The adapters lead with the address they called ("bitget /api/v2/...: "); people only need the exchange's words.
+  return `${label} said: ${message.replace(/^[a-z]+ \/\S+: /, "").replace(/[.\s]+$/, "")}.`;
 }

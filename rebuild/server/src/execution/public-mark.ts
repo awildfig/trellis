@@ -3,9 +3,9 @@
  * used. The order adapters have no price read of their own, and a bot needs
  * one to size its orders and to know when a stop or target has been passed.
  *
- * The addresses come from each exchange's public documents. Until an exchange
- * has been checked against the real thing (see `comingLater` in
- * `domain/venues.ts`) they are verified against the practice copies only.
+ * Checked against the real exchanges on 18 Dec 2026: Bitget, Bitunix, BloFin
+ * (live and demo), Aster and WEEX answer as read here. Binance turned the
+ * checking computer's location away, so its address is still as documented only.
  */
 
 import type { FetchLike } from "./wire.ts";
@@ -62,8 +62,9 @@ const RECIPES: Record<MarkVenue, Recipe> = {
   },
   weex: {
     host: "https://api-contract.weex.com",
-    path: (symbol) => `/capi/v3/market/ticker?symbol=${encodeURIComponent(symbol)}`,
-    pick: (body) => { const row = first(body?.data ?? body); return row?.markPrice ?? row?.lastPrice ?? row?.last; },
+    // Checked against WEEX itself on 18 Dec 2026: the answer is a list with one row.
+    path: (symbol) => `/capi/v3/market/premiumIndex?symbol=${encodeURIComponent(symbol)}`,
+    pick: (body) => first(body?.data ?? body)?.markPrice,
   },
 };
 
@@ -88,6 +89,8 @@ export function markPriceReader(venue: MarkVenue, options: MarkOptions = {}): Ma
     } catch (error) {
       throw new Error(`${venue} did not answer the price read: ${(error as Error).message}`);
     }
+    // An exchange that turns this computer's location away has not said the pair is unknown.
+    if (response.status === 451 || response.status === 403) throw new Error(`${venue} does not serve this computer's location, so its prices could not be read (HTTP ${response.status})`);
     if (response.status >= 500 || response.status === 429) throw new Error(`${venue} did not answer the price read (HTTP ${response.status})`);
     let body: unknown;
     try {
