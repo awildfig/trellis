@@ -5,7 +5,13 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-### Groundwork for the other six exchanges (not offered yet)
+### Six more exchanges in preview
+
+- Binance, Bitget, Bitunix, BloFin, Aster and WEEX can now be connected in
+  Accounts in every install, marked "Preview" until each has been checked with
+  a real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them.
+
+### Groundwork for the other six exchanges
 
 - Binance, Bitget, Bitunix, BloFin, Aster and WEEX accounts can be connected,
   read, and traded by bots through the same engine as Bybit, behind a

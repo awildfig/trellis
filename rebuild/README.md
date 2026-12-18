@@ -75,12 +75,13 @@ This matters more than the list above, so it is not buried:
   (Bybit, Binance and OKX public streams) and the pair list start with the
   server. `TRELLIS_LIQ_FEED=0` or `TRELLIS_UNIVERSE=0` switches one off, and
   `TRELLIS_OFFLINE=1` switches both off (the tests run that way).
-- **Bybit is the one exchange offered.** Binance, Bitget, Bitunix, BloFin,
-  Aster and WEEX are built and pass the same checks against practice copies,
-  but none has been checked against the exchange itself yet, so they are not
-  shown. `TRELLIS_PREVIEW_EXCHANGES=1` lets a developer connect one and run
-  bots and grids on it and trade by hand (the Hedge bot stays on Bybit); it is marked "Preview"
-  everywhere, and it is at your own risk.
+- **Bybit is fully checked; six more exchanges are in preview.** Binance,
+  Bitget, Bitunix, BloFin, Aster and WEEX can be connected in Accounts. Bots,
+  grids and trading by hand work on them (the Hedge bot stays on Bybit). They
+  pass the same checks as Bybit against practice copies, and their public
+  price and pair reads have been checked against the real exchanges, but no
+  order has been placed on them with a real key yet. They are marked "Preview"
+  everywhere and are at your own risk. `TRELLIS_PREVIEW_EXCHANGES=0` hides them.
 
 `rebuild/server/README.md` lists what the server implements and what is still
 open.

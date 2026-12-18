@@ -177,9 +177,8 @@ export interface TradingDeskOptions {
   /** The bot that owns a position (its name), or null when no bot does. */
   readonly ownerOf?: (ctx: string, symbol: string, side: PositionSide) => string | null;
   /**
-   * Lets the six exchanges still being checked be connected
-   * (`TRELLIS_PREVIEW_EXCHANGES=1`). Off in a normal install: they have only
-   * been checked against practice copies.
+   * Lets the six exchanges still being checked be connected, marked
+   * "Preview". On in a normal install; `TRELLIS_PREVIEW_EXCHANGES=0` hides them.
    */
   readonly previewExchanges?: boolean;
   /** Test hook: where each of the other exchanges is (`TRELLIS_BINANCE_REST` and so on). Real installs leave it unset. */
