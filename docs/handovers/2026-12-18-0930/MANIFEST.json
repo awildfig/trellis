@@ -1,0 +1,51 @@
+{
+  "checkpoint": "checkpoint-2026-12-18-handover",
+  "created": "2026-12-18T09:30:00Z",
+  "base": "0451731",
+  "files": [
+    "HANDOVER.md",
+    "VERIFICATION.md",
+    "NEW-SESSION-PROMPT.md"
+  ],
+  "readOrder": [
+    "START-HERE.md",
+    "AGENTS.md",
+    "PROJECT-STATE.json",
+    "docs/handovers/LATEST.md",
+    "NEXT.md"
+  ],
+  "verification": {
+    "gate": "bash scripts/verify-local.sh",
+    "lastResult": "PASS",
+    "at": "0451731",
+    "serverTests": {
+      "passed": 52,
+      "failed": 0,
+      "need": 4
+    },
+    "screens": "ok 17 screens",
+    "releaseArchivesLocal": "PASS",
+    "liveChecks": "NOT_RUN"
+  },
+  "inFlight": [
+    {
+      "pr": 36,
+      "branch": "claude/other-exchange-charts",
+      "what": "Terminal chart and order book from the account's own exchange",
+      "owner": "another session"
+    },
+    {
+      "pr": 37,
+      "branch": "claude/audit-fixes",
+      "what": "New-bot defaults 5% stop and 3x; README catch-up",
+      "owner": "another session"
+    }
+  ],
+  "ownerDecisions": [
+    "Hedge on all seven exchanges or Bybit-only for v1 (recommend all seven)",
+    "Broker IDs for Bitget, BloFin, Binance",
+    "Real-money checks for Bitunix, Aster, WEEX or keep Preview",
+    "GitHub About text and private vulnerability reporting",
+    "Go for history scrub, publish, landing-page indexing"
+  ]
+}

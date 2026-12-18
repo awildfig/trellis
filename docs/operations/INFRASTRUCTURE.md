@@ -1,0 +1,45 @@
+# Infrastructure and operations
+
+Updated 18 Dec 2026.
+
+## Permanent constraint: no billed GitHub resources
+
+GitHub billed usage for this repository's owner is exhausted and will not be restored (owner, 18 Dec 2026). Treat this as permanent.
+
+- Do not depend on GitHub-hosted Actions runners, Codespaces, LFS or paid storage.
+- Do not request billing restoration, recommend plan upgrades, buy usage or wait for a reset.
+- Do not add workflows that need billed GitHub resources.
+- Ordinary git, pull requests, issues, releases and the REST API remain available.
+- The workflow files in `.github/workflows/` stay as documentation of the checks and may run if capacity ever exists; their results are extra evidence only. Never wait on them.
+
+**The gate is local verification**: `bash scripts/verify-local.sh` (engine vet, test and build; server tests; screen crawl when Playwright is installed). Options: `--release` also builds every release archive into `dist/`; `--docker` also builds the container image. Always report which you ran and the result line.
+
+## Where things run
+
+| What | Where | Notes |
+|---|---|---|
+| Source of truth | `github.com/awildfig/trellis`, branch `main` (public, MIT) | Agents work on their own branch, open a PR, verify locally, squash-merge (owner's standing approval) |
+| Build and tests | Any Linux, macOS or Windows machine with Go 1.24+ and Node 22 | No package installs needed: the server has no dependencies, the engine is stdlib Go |
+| Screen crawl | Needs Playwright with Chromium | Skipped with a warning when missing |
+| Live exchange checks | The owner's own computer | Bybit and Binance block some cloud regions (Bybit answers with a CloudFront country block, Binance with HTTP 451). The owner types demo keys into the app's Accounts screen; keys never go in chat, files or commits |
+| Landing page | joincurrents.io/trellis, from a separate private site repository | Not indexed until the owner's go |
+
+## Releases without GitHub runners
+
+All packaging runs on local machines. Nothing is published without the owner's explicit go; pre-releases break the one-line installer (it asks for `releases/latest`).
+
+1. **Archives (any Linux or macOS machine):** `bash rebuild/release.sh --version 1.0.0` writes `dist/trellis-{linux,macos}-{x64,arm64}.tar.gz`, `dist/trellis-windows-x64.zip`, `install.sh`, `install.ps1` and `SHA256SUMS.txt`. Verified 18 Dec 2026 on Linux. Or `bash scripts/verify-local.sh --release`.
+2. **macOS .dmg (needs a Mac, for `hdiutil`):** `bash rebuild/packaging/mac/build-app.sh dist/trellis-macos-arm64.tar.gz 1.0.0 arm64 packages/` (and the x64 archive).
+3. **Linux .deb (any Linux):** `bash rebuild/packaging/linux/build-deb.sh dist/trellis-linux-x64.tar.gz 1.0.0 x64 packages/` (and arm64).
+4. **Windows .exe (needs Windows with Inno Setup 6):** extract `trellis-windows-x64.zip`, then `ISCC.exe /Q /DVersion=1.0.0 /DSource=<extracted folder> /DOutDir=packages rebuild\packaging\windows\trellis.iss`.
+5. **Checksums:** `(cd packages && sha256sum *.dmg *.exe *.deb) >> dist/SHA256SUMS.txt`.
+6. **Draft release via the REST API** (no runner): create or reuse the draft for tag `v1.0.0` (`gh api -X POST repos/awildfig/trellis/releases -f tag_name=v1.0.0 -f target_commitish=<sha> -f name="Trellis 1.0.0" -F draft=true`), then upload each file to the release's `upload_url` (`https://uploads.github.com/repos/awildfig/trellis/releases/<id>/assets?name=<file>`, `Content-Type: application/octet-stream`). Replace an existing asset by deleting it first (owner approval needed for deletes). Keep the release a **draft** until the owner says publish.
+7. **Check:** every asset's `updated_at` is after the last merge; `SHA256SUMS.txt` matches; `draft: true`.
+
+The `release.yml` workflow creates a draft on `v*.*.*` tags. Because pushing such a tag would try to start billed runners, agents use `checkpoint-YYYY-MM-DD-<slug>` tags for recovery points and never push `v*` tags without the owner's go.
+
+## Access
+
+- GitHub: through the agent's normal GitHub connection. Repository settings (About text, vulnerability reporting, visibility) are the owner's.
+- Exchange keys: entered by the owner in the app only. The app stores them sealed under `data/install.secret`; never commit `data/`.
+- Environment variables the desk reads (names only): `PORT`, `TRELLIS_PUBLIC_ORIGIN`, `TRELLIS_OFFLINE`, `TRELLIS_BOTS`, `TRELLIS_BANDS`, `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE`, `TRELLIS_PREVIEW_EXCHANGES`, `TRELLIS_DATA`, `TRELLIS_SECRET`, `TRELLIS_LOGIN_PASSWORD_HASH`, `TRELLIS_TLS_CERT`, `TRELLIS_TLS_KEY`, `TRELLIS_<EXCHANGE>_REST`, `TRELLIS_BYBIT_WS`, `TRELLIS_ENGINE_*` (full list: `grep -rhoE "TRELLIS_[A-Z_]+" rebuild/server/src | sort -u`). In some cloud sandboxes Node's `fetch` needs `NODE_USE_ENV_PROXY=1`.
