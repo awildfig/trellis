@@ -250,7 +250,7 @@ export class TradingDesk {
   private readonly previewOn: boolean;
   private readonly adapterFor: NonNullable<TradingDeskOptions["adapterFor"]>;
   private readonly markFor: NonNullable<TradingDeskOptions["markFor"]>;
-  private readonly others = new Map<string, { binding: string; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook }>();
+  private readonly others = new Map<string, { binding: string; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook; deal: DealVenue; grid: LegVenue }>();
 
   constructor(options: TradingDeskOptions) {
     this.accounts = options.accounts;
@@ -530,7 +530,7 @@ export class TradingDesk {
    * read and remembered stops; null when the context is not such an account
    * or the preview switch is off.
    */
-  private other(ctx: string): { row: StoredAccount; exchange: OtherVenue; kind: AccountKind; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook } | null {
+  private other(ctx: string): { row: StoredAccount; exchange: OtherVenue; kind: AccountKind; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook; deal: DealVenue; grid: LegVenue } | null {
     if (!this.previewOn) return null;
     const accountId = accountOf(ctx);
     const file = this.accounts.read();
@@ -548,12 +548,12 @@ export class TradingDesk {
       throw new TradeRefusal(409, "key-unreadable", `The stored key could not be opened: ${(error as Error).message}. Remove the account and connect it again.`);
     }
     const env = kind === "demo" ? "demo" : "mainnet";
-    const built = {
-      binding,
-      adapter: this.adapterFor(exchange, credentials, env),
-      mark: this.markFor(exchange, env),
-      book: fileProtectionBook(this.dataFile, accountId),
-    };
+    const adapter = this.adapterFor(exchange, credentials, env);
+    const mark = this.markFor(exchange, env);
+    const book = fileProtectionBook(this.dataFile, accountId);
+    // One view per account, kept: what each has learned about the account
+    // (that it is in two-sided mode, a pair's rules) must outlive a bot's round.
+    const built = { binding, adapter, mark, book, deal: adapterDealVenue(adapter, mark, book), grid: adapterLegVenue(adapter, mark) };
     this.others.set(accountId, built);
     return { row, exchange, kind, ...built };
   }
@@ -691,7 +691,7 @@ export class TradingDesk {
     let found;
     try {
       const other = this.other(ctx);
-      if (other) return adapterDealVenue(other.adapter, other.mark, other.book);
+      if (other) return other.deal;
       found = this.account(ctx);
     } catch {
       return null;
@@ -725,7 +725,7 @@ export class TradingDesk {
   gridVenue(ctx: string): LegVenue | null {
     try {
       const other = this.other(ctx);
-      if (other) return adapterLegVenue(other.adapter, other.mark);
+      if (other) return other.grid;
     } catch {
       return null;
     }

@@ -91,6 +91,9 @@ for (const venue of Object.keys(FAKES)) {
     for (let i = 0; i < 3 && r.state !== "open"; i++) r = await tickAveraging(bot, desk.botVenue(account.ctx), store, (now += 1000));
     assert.equal(r.state, "open", JSON.stringify(r));
 
+    // BloFin keeps a leverage per side: the bot's 2x must be on the side it trades.
+    if (venue === "blofin") assert.equal(fakes.blofin.ledger["lev:long"], 2, "leverage is set on the traded side");
+
     const during = await desk.snapshot(account.ctx, true);
     assert.equal(during.positions.length, 1);
     const held = during.positions[0];
@@ -110,6 +113,16 @@ for (const venue of Object.keys(FAKES)) {
     r = await tickAveraging(bot, again.botVenue(account.ctx), store, (now += 1000));
     assert.equal(r.state, "open", JSON.stringify(r));
     assert.equal((await again.snapshot(account.ctx, true)).orders.filter((order) => order.reduceOnly || order.triggerPrice).length, stops, "no second stop after a restart");
+
+    // The resting averaging order fills: the next one is placed, with a position already open.
+    const ledger = fakes[venue].ledger;
+    const restingBuys = () => [...ledger.orders.values()].filter((o) => o.status === "resting" && o.type === "limit" && o.side === "buy").length;
+    assert.equal(restingBuys(), 1);
+    ledger.setMark(SYMBOL, MARK * 0.979);
+    for (let i = 0; i < 3; i++) r = await tickAveraging(bot, again.botVenue(account.ctx), store, (now += 1000));
+    assert.equal(r.state, "open", JSON.stringify(r));
+    assert.equal(restingBuys(), 1, `the next averaging order rests: ${JSON.stringify(r)}`);
+    assert.equal(ledger.requests.filter((q) => q.method === "POST" && /position-?mode|positionSide\/dual|set-position-mode|posMode|position_mode/i.test(q.path)).length <= 1, true, "two-sided mode is asked for once at most");
 
     assert.equal(await closeDeal("avg-1", store, (now += 1000)), true);
     for (let i = 0; i < 4; i++) r = await tickAveraging(bot, again.botVenue(account.ctx), store, (now += 1000));

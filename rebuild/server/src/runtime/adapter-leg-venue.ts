@@ -12,6 +12,7 @@
  */
 
 import type { VenueAdapter } from "../execution/types.ts";
+import { twoSidedOnce } from "./adapter-deal-venue.ts";
 import type { Leg, LegLookup, LegOrder, LegRules, LegVenue } from "./leg-venue.ts";
 
 function refused(message: string): Error {
@@ -45,12 +46,7 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
     return out;
   };
   // These exchanges set two-sided mode for the whole account, not per pair.
-  let hedged = false;
-  const useHedgeMode = async (): Promise<void> => {
-    if (hedged) return;
-    await setup.setPositionMode("hedge");
-    hedged = true;
-  };
+  const useHedgeMode = twoSidedOnce(adapter);
   return {
     rules,
     async price(symbol) {
@@ -64,7 +60,10 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
       try { await useHedgeMode(); return "hedge"; } catch { return "one-way"; }
     },
     useHedgeMode,
-    setLeverage: (symbol, leverage) => setup.setLeverage(symbol, leverage),
+    async setLeverage(symbol, leverage) {
+      await useHedgeMode();
+      await setup.setLeverage(symbol, leverage);
+    },
     async legs(symbol): Promise<Leg[]> {
       return (await adapter.positions())
         .filter((p) => p.symbol === symbol && p.size > 0)
