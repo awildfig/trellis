@@ -4,10 +4,11 @@
  * placed stops are remembered, and how an account read is shaped for the
  * screens.
  *
- * None of them is offered in a normal install. Each has passed the shared
- * checks against its practice copy only, so they stay behind the preview
- * switch (`TRELLIS_PREVIEW_EXCHANGES=1`) until each has been checked against
- * the real exchange; see `comingLater` in `domain/venues.ts`.
+ * They are offered in every install, marked "Preview": each has passed the
+ * shared checks against its practice copy and its public price reads have been
+ * checked against the real exchange, but no order has yet been checked with a
+ * real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them again; see `comingLater`
+ * in `domain/venues.ts`.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -29,9 +30,9 @@ export function isOtherVenue(id: string): id is OtherVenue {
   return (OTHER_VENUES as readonly string[]).includes(id);
 }
 
-/** Whether the exchanges still being checked may be connected. Off unless switched on by hand. */
+/** Whether the exchanges still being checked may be connected. On unless switched off by hand. */
 export function previewExchangesOn(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ["1", "true", "on", "yes"].includes(String(env.TRELLIS_PREVIEW_EXCHANGES ?? "").trim().toLowerCase());
+  return !["0", "false", "off", "no"].includes(String(env.TRELLIS_PREVIEW_EXCHANGES ?? "").trim().toLowerCase());
 }
 
 const catalogue = (id: string): any => venues.find((venue: any) => venue.id === id) ?? null;
