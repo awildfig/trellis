@@ -52,6 +52,14 @@ export function createLedger() {
       if (row.type === "market") ledger.fill(row, ledger.marks.get(row.symbol) ?? MARK);
       return row;
     },
+    /** Moves the price and fills every resting limit order it crosses, as an exchange would. */
+    setMark(symbol, price) {
+      ledger.marks.set(symbol, price);
+      for (const order of ledger.orders.values()) {
+        if (order.symbol !== symbol || order.status !== "resting" || order.type !== "limit" || !(order.price > 0)) continue;
+        if (order.side === "buy" ? price <= order.price : price >= order.price) ledger.fill(order, order.price);
+      }
+    },
     byClientId(clientId) {
       return [...ledger.orders.values()].find((order) => order.clientId === clientId) ?? null;
     },
