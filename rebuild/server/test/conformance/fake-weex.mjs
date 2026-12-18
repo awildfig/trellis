@@ -32,7 +32,8 @@ export function fakeWeex() {
     const p = await paramsOf(url, init);
     ledger.requests.push({ method, path, params: p });
     const key = `${method} ${path}`;
-    if (path === "/capi/v3/market/ticker") return ledger.marks.has(p.symbol) ? reply({ symbol: p.symbol, lastPrice: String(ledger.marks.get(p.symbol)), markPrice: String(ledger.marks.get(p.symbol)) }) : fail("40020", "Parameter symbol error");
+    // The shape WEEX itself answered with on 18 Dec 2026: a list with one row, or code -1142 for an unknown pair.
+    if (path === "/capi/v3/market/premiumIndex") return ledger.marks.has(p.symbol) ? reply([{ symbol: p.symbol, markPrice: String(ledger.marks.get(p.symbol)), indexPrice: String(ledger.marks.get(p.symbol)), time: Date.now() }]) : fail("-1142", "Parameter 'symbol' is invalid.");
     if (path !== "/capi/v3/market/time" && !init.headers?.["ACCESS-SIGN"]) return fail("40001", "Invalid signature");
     switch (key) {
       case "GET /capi/v3/market/time": return reply({ serverTime: Date.now() });

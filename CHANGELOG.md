@@ -22,6 +22,12 @@ Everything a user would notice, newest first. Versions follow
   a stop and target, move them, close half or all, cancel, close everything.
   A limit order cannot carry a stop there; it is set from Positions once the
   order fills. The Terminal's chart and order book stay Bybit's and say so.
+- First check against the real exchanges (18 Dec 2026, public reads only, no
+  key): prices and pair rules read correctly from Bitget, Bitunix, BloFin
+  (live and demo), Aster and WEEX. WEEX's price address was wrong and is
+  corrected. Binance turns away the country the check ran from, which Trellis
+  now says in words instead of reporting "no price". Orders and account reads
+  still need a check with a real key on each.
 - Fixed: the "stop could not be placed" warning never reached Discord or the
   activity list, because the trade had already moved on to closing.
 

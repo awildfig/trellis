@@ -312,6 +312,8 @@ export class BinanceVenue implements VenueAdapter {
     if (this.loading) return this.loading;
     const load = (async () => {
       const answer = await this.transport.json({ method: "GET", path: "/fapi/v1/exchangeInfo" });
+      // Binance answers 451 to countries it does not serve; that is not a broken answer.
+      if (answer.status === 451) throw new Error("binance does not serve this computer's location (HTTP 451)");
       if (!isSuccessStatus(answer.status) || !answer.body || typeof answer.body !== "object") {
         throw new Error("binance: exchangeInfo returned an unreadable body");
       }
