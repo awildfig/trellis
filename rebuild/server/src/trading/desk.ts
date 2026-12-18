@@ -45,6 +45,7 @@ import type { MarkReader } from "../execution/public-mark.ts";
 import { VenueSubmitError, type CredentialCheck, type PositionSide, type VenueAdapter } from "../execution/types.ts";
 import {
   otherCancel, otherClose, otherCloseAll, otherOrderId, otherPlace, otherPreview, otherProtect,
+  otherFollowUp,
   type OtherAccount, type OtherEntry, type OtherHost, type OtherPlan,
 } from "./other-terminal.ts";
 import {
@@ -798,6 +799,13 @@ export class TradingDesk {
     const value = (async () => {
       try {
         const read = await readOtherAccount(adapter, mark, book, name);
+        // Orders that were waiting (or never confirmed) and are no longer resting: find out what became of them.
+        const since = this.now() - 7 * 24 * 60 * 60 * 1000;
+        const waiting = this.readJournal().filter((entry) => entry.accountId === row.id && (entry.kind === "open" || entry.kind === "close")
+          && (entry.outcome === "placed" || entry.outcome === "unknown") && entry.at >= since);
+        if (waiting.length) {
+          await otherFollowUp(adapter, this.otherHost(), waiting as unknown as OtherEntry[], new Set(read.orders.map((order) => order.orderId)), this.lookedAt);
+        }
         const ours = new Set(this.readJournal().filter((entry) => entry.accountId === row.id && entry.kind === "open").map((entry) => `${entry.symbol}|${entry.side}`));
         if (connectionOf(row).state === "key-problem") this.moveConnection(row.id, "connected");
         return {
