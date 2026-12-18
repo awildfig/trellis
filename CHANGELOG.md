@@ -5,6 +5,15 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Liquidation bands bot
+
+- A new way for a bot to open a trade: after a burst of forced closes that
+  pushed the price past the pair's liquidation band around its VWAP (below it
+  for a long, above it for a short). The band is learned from the pair's recent
+  Bybit prices, worked out again every few minutes, and shown on the new
+  Liquidation bands screen and on the bot's own page. "Liquidation bands" is a
+  new kind under Create a bot, with a 5% stop and 3x to start.
+
 ### Groundwork for the other six exchanges (not offered yet)
 
 - Binance, Bitget, Bitunix, BloFin, Aster and WEEX accounts can be connected,

@@ -75,6 +75,10 @@ This matters more than the list above, so it is not buried:
   (Bybit, Binance and OKX public streams) and the pair list start with the
   server. `TRELLIS_LIQ_FEED=0` or `TRELLIS_UNIVERSE=0` switches one off, and
   `TRELLIS_OFFLINE=1` switches both off (the tests run that way).
+- **Liquidation bands read Bybit's public candles.** A bot set to start "past
+  the liquidation band" works out its pair's band from Bybit's public price
+  history, whichever exchange it trades on, and only while it is switched on.
+  `TRELLIS_BANDS=0` switches bands off.
 - **Bybit is the one exchange offered.** Binance, Bitget, Bitunix, BloFin,
   Aster and WEEX are built and pass the same checks against practice copies,
   but none has been checked against the exchange itself yet, so they are not

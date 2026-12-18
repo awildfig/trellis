@@ -9,6 +9,7 @@
  * would be tidier and wrong.
  */
 
+import { bandEdges, botBands } from "../../runtime/bot-bands.ts";
 import { dirname, join } from "node:path";
 import { json, type RequestContext, type Response, text } from "../pipeline.ts";
 import {
@@ -289,35 +290,74 @@ export function diagnoseEpisode(rc: RequestContext, { settings, config, executio
 
 
 
+/** The band bots on this context that have a band worker, with their band now. */
+function bandRows(settings: Settings, ctx: string) {
+  const bots = ((settings as any)?.contexts?.[ctx]?.averagingBots ?? {}) as Record<string, any>;
+  const source = botBands();
+  const rows = source ? source.list().filter((row) => bots[row.botId]) : [];
+  return { source, bots, rows };
+}
+
+/** `GET /api/olb/scope`: the pairs this context's band bots watch. */
 export function olbScope(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Optimized pair scope requires an exact ctx.");
   if (!answered(gated)) return gated;
+  const { source, bots, rows } = bandRows(settings, gated.ctx.id);
+  const waiting = Object.entries(bots)
+    .filter(([id, bot]) => bot?.settings?.startWhen === "bands" && !rows.some((row) => row.botId === id))
+    .map(([, bot]) => ({ pair: String(bot.settings.symbol), reason: bot.enabled ? "Starts warming on the bot's next check." : "The bot is switched off, so its band is not worked out." }));
   return json(200, {
-    cold: false,
+    cold: rows.some((row) => row.band.state === "warming"),
     ctx: gated.ctx.id,
     id: "",
     ok: true,
-    rejected: [],
-    running: false,
-    watched: [],
+    enabled: source?.enabled === true,
+    rejected: waiting,
+    running: rows.length > 0,
+    watched: rows.map((row) => ({ pair: row.symbol, bands: row.band.state === "ready" ? 1 : 0 })),
   });
 }
 
+/** `GET /api/olb/values`: each band bot's band now: VWAP, edges, width and age. */
 export function olbValues(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Optimized values requires an exact ctx.");
   if (!answered(gated)) return gated;
-  return json(200, { ctx: gated.ctx.id, instances: [], ok: true });
+  const { bots, rows } = bandRows(settings, gated.ctx.id);
+  return json(200, {
+    ctx: gated.ctx.id,
+    ok: true,
+    instances: rows.map((row) => {
+      const record = row.band.record;
+      const edges = record && row.band.state === "ready" ? bandEdges(record) : null;
+      return {
+        id: row.botId,
+        name: bots[row.botId]?.name ?? row.botId,
+        pair: row.symbol,
+        side: row.settings.side,
+        state: row.band.state,
+        note: row.band.note,
+        vwap: row.band.state === "ready" ? record?.vwap ?? null : null,
+        lower: edges?.lower ?? null,
+        upper: edges?.upper ?? null,
+        longPct: record ? record.long * 100 : null,
+        shortPct: record ? record.short * 100 : null,
+        candles: record?.candles ?? 0,
+        updatedAt: record?.computedAt || null,
+      };
+    }),
+  });
 }
 
+/** `GET /api/olb/chart`: kept for older pages; the Bands screen reads values instead. */
 export function olbChart(rc: RequestContext, settings: Settings): Response {
   const gated = gate(rc, settings, "Optimized chart requires an exact ctx.");
   if (!answered(gated)) return gated;
-  // The chart belongs to an Optimized Liquidation bot, and a
-  // context without one says exactly that instead of drawing an empty chart.
-  if (!rc.url.searchParams.get("pair")) {
-    return json(400, { error: "name a pair", ok: false });
-  }
-  return json(404, { error: `no Optimized Liquidation bot on ${gated.ctx.id}`, ok: false });
+  const pair = (rc.url.searchParams.get("pair") ?? "").toUpperCase();
+  if (!pair) return json(400, { error: "name a pair", ok: false });
+  const { rows } = bandRows(settings, gated.ctx.id);
+  const row = rows.find((item) => item.symbol === pair);
+  if (!row) return json(404, { error: `No band bot watches ${pair} on this account.`, ok: false });
+  return json(200, { ok: true, pair, state: row.band.state, note: row.band.note, band: row.band.record });
 }
 
 export function pairInfo(rc: RequestContext, settings: Settings): Response {

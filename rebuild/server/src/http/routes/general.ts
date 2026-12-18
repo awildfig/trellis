@@ -17,7 +17,7 @@ import { accounts as accountsOf, primaryContext, type Settings } from "../../sta
 import { accountsView } from "../../state/account-view.ts";
 import { venues } from "../../domain/venues.ts";
 import { indicatorCatalogue } from "../../domain/indicators.ts";
-import { bandsEnabled } from "../../runtime/bands.ts";
+import { botBands } from "../../runtime/bot-bands.ts";
 import { botTradingReady } from "./bot-builder.ts";
 import { hedgeRunnerActive } from "../../runtime/hedge-runner.ts";
 import { gridRunnerActive } from "../../runtime/grid-runner.ts";
@@ -42,7 +42,7 @@ export function features(_ctx: RequestContext, _deps: RouteDeps): Response {
   return json(200, {
     ok: true,
     features: {
-      bands: bandsEnabled(),
+      bands: botBands()?.enabled === true,
       botTrading: botTradingReady,
       manualTrading: true,
       hedge: hedgeRunnerActive,
