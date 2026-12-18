@@ -2,7 +2,8 @@
 // Deals, Create a bot, one bot's page, the Screener, Settings, Diagnostics and
 // Help. It starts the practice Bybit (rebuild/server/test/fake-bybit) and a
 // stand-in liquidation stream (rebuild/server/test/fake-liq), connects a Demo
-// account, switches on a ready-made averaging bot and a liquidation scalper,
+// account, switches on a ready-made averaging bot, a liquidation scalper and a
+// liquidation bands bot,
 // and sends a burst of liquidations so the scalper opens a trade.
 // Prices, balances and liquidations are the practice setup's, not real data.
 //
@@ -66,6 +67,11 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     const scalper = await post('/api/bots/averaging/create', { ctx, name: 'ETH flush scalper', settings: {
       symbol: 'ETHUSDT', side: 'long', leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2, priceStepPct: 0.8, priceStepScale: 1.5,
       trailingEntryPct: 0, tpPct: 0.5, trailingTpPct: 0, stopPct: 5, stopType: 'market', cooldownSec: 60, startWhen: 'liquidation', liqMinUsd: 100000, liqWindowSec: 30 } });
+    const band = await post('/api/bots/averaging/create', { ctx, name: 'BTC band scalper', settings: {
+      symbol: 'BTCUSDT', side: 'long', leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2, priceStepPct: 1, priceStepScale: 1.5,
+      trailingEntryPct: 0, tpPct: 0.6, trailingTpPct: 0, stopPct: 5, stopType: 'market', cooldownSec: 60, startWhen: 'bands', liqMinUsd: 50000, liqWindowSec: 30,
+      bandTimeframe: '5m', bandLookbackDays: 1, bandRisk: 2 } });
+    await post('/api/bots/averaging/update', { ctx, id: band.id, enabled: true });
     await post('/api/bots/averaging/update', { ctx, id: sol.id, enabled: true });
     await post('/api/bots/averaging/update', { ctx, id: scalper.id, enabled: true });
     // The feed subscribes to the scalper's pair within half a minute.
@@ -85,6 +91,8 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     await shot('bots', 'bots', 'text=ETH flush scalper');
     await shot('deals', 'deals', 'text=ETHUSDT');
     await shot('bots-bot1', `bots/${scalper.id}`, 'text=When it opens a trade');
+    await shot('band-bot', `bots/${band.id}`, 'text=Band floor');
+    await shot('bands', 'bands', 'text=Bands now');
     await shot('create', 'create', 'text=Ready-made bots');
     await shot('liquidity', 'liquidity', 'text=Latest liquidations');
     await shot('settings', 'settings', 'text=Pairs Trellis watches');

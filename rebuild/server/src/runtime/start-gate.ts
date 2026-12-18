@@ -9,6 +9,9 @@
  *   - `liquidation`: when enough positions on its pair were forcibly closed
  *     within a short window (a long bot counts longs closed, a short bot
  *     shorts), read from the public liquidation feed. One burst opens one trade.
+ *   - `bands`: the same burst, and the forced closes happened past the bot's
+ *     liquidation band around the rolling VWAP (below it for a long, above it
+ *     for a short). The band comes from `runtime/bot-bands.ts`.
  *
  * The deal manager does everything after that. The gate only answers "may
  * this flat bot open?", hears when a trade opened so an alert is used once,
@@ -27,11 +30,12 @@ import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf
 import type { Bar } from "../domain/indicator-math.ts";
 import type { AveragingSettings } from "../domain/averaging-bot.ts";
 import type { BarSource } from "./candles.ts";
+import { bandEdges, pastEdge, type BotBandSource, type BandState } from "./bot-bands.ts";
 
-export type StartWhen = "now" | "rules" | "alert" | "liquidation";
+export type StartWhen = "now" | "rules" | "alert" | "liquidation" | "bands";
 
 export function startWhenOf(settings: Partial<AveragingSettings> & Record<string, any>): StartWhen {
-  return settings.startWhen === "rules" || settings.startWhen === "alert" || settings.startWhen === "liquidation" ? settings.startWhen : "now";
+  return settings.startWhen === "rules" || settings.startWhen === "alert" || settings.startWhen === "liquidation" || settings.startWhen === "bands" ? settings.startWhen : "now";
 }
 
 /* ----------------------------------------------------------- liquidations */
@@ -42,6 +46,8 @@ export interface ForcedClose {
   readonly side: "long" | "short";
   readonly sizeUsd: number;
   readonly ts: number;
+  /** The price the position was closed at, when the feed gave one. */
+  readonly price?: number;
 }
 
 /** Where the gate reads forced closes. Absent when the feed is switched off. */
@@ -60,6 +66,28 @@ export interface LiquidationReading {
   readonly seenUsd: number;
   readonly needUsd: number;
   readonly windowSec: number;
+  /** Bands only: the band's state and where the price stood against it. */
+  readonly band?: {
+    readonly state: BandState;
+    readonly vwap: number | null;
+    readonly lower: number | null;
+    readonly upper: number | null;
+    /** The newest forced close's price on the bot's side, the price measured against the band. */
+    readonly price: number | null;
+    readonly past: boolean;
+    readonly note: string | null;
+  };
+}
+
+/** The newest forced close of the bot's side on its pair since `since`, with a price. */
+export function newestClosePrice(closes: readonly ForcedClose[], symbol: string, side: "long" | "short", since: number, now: number): number | null {
+  let best: ForcedClose | null = null;
+  for (const close of closes) {
+    if (close.symbol !== symbol || close.side !== side || !(close.ts > since && close.ts <= now)) continue;
+    if (!(Number(close.price) > 0)) continue;
+    if (!best || close.ts > best.ts) best = close;
+  }
+  return best ? Number(best.price) : null;
 }
 
 /** Forced closes of the bot's side on its pair, in USD, newer than `since`. */
@@ -203,6 +231,8 @@ export interface GateOptions {
   readonly bars: BarSource;
   /** The liquidation feed, or a function answering null while it is off. */
   readonly liquidations?: () => LiquidationSource | null;
+  /** Liquidation bands for bots that start on them, or null while switched off. */
+  readonly bands?: () => BotBandSource | null;
 }
 
 /** The newest waiting alert of an action, expiring older open ones on the way. */
@@ -243,19 +273,35 @@ export function createStartGate(options: GateOptions): StartGate {
       const mode = startWhenOf(bot.settings);
       if (mode === "now") return true;
       if (mode === "alert") return waiting(options.signals, bot.id, "open", now) !== null;
-      if (mode === "liquidation") {
+      if (mode === "liquidation" || mode === "bands") {
         const needUsd = Number(bot.settings.liqMinUsd) > 0 ? Number(bot.settings.liqMinUsd) : 25_000;
         const windowSec = Number(bot.settings.liqWindowSec) > 0 ? Number(bot.settings.liqWindowSec) : 30;
+        // A band bot's band starts warming as soon as it is asked for, feed or not.
+        const source = mode === "bands" ? options.bands?.() ?? null : null;
+        const band = mode === "bands"
+          ? (source ? source.bandFor(bot) : { state: "off" as const, record: null, note: "Bands are switched off on this install, so this bot cannot open a trade." })
+          : null;
         const feed = options.liquidations?.() ?? null;
         if (!feed) {
-          liqReadings.set(bot.id, { at: now, met: false, error: "The liquidation feed is switched off on this install, so this bot cannot see forced closes.", seenUsd: 0, needUsd, windowSec });
+          liqReadings.set(bot.id, { at: now, met: false, error: "The liquidation feed is switched off on this install, so this bot cannot see forced closes.", seenUsd: 0, needUsd, windowSec,
+            ...(band ? { band: { state: band.state, vwap: band.record?.vwap ?? null, lower: null, upper: null, price: null, past: false, note: band.note } } : {}) });
           return false;
         }
         const since = Math.max(now - windowSec * 1000, liqUsed.get(bot.id) ?? 0);
-        const seenUsd = forcedCloseUsd(feed.recent(), bot.settings.symbol, bot.settings.side, since, now);
-        const met = seenUsd >= needUsd;
-        liqReadings.set(bot.id, { at: now, met, seenUsd, needUsd, windowSec,
-          error: feed.live() ? null : "The liquidation feed is reconnecting. The bot waits until it is live again." });
+        const closes = feed.recent();
+        const seenUsd = forcedCloseUsd(closes, bot.settings.symbol, bot.settings.side, since, now);
+        const burst = seenUsd >= needUsd;
+        const error = feed.live() ? null : "The liquidation feed is reconnecting. The bot waits until it is live again.";
+        if (!band) {
+          liqReadings.set(bot.id, { at: now, met: burst, seenUsd, needUsd, windowSec, error });
+          return burst;
+        }
+        const price = newestClosePrice(closes, bot.settings.symbol, bot.settings.side, since, now);
+        const edges = band.record && band.state === "ready" ? bandEdges(band.record) : null;
+        const past = !!(band.record && band.state === "ready" && price !== null && pastEdge(band.record, bot.settings.side, price));
+        const met = burst && past;
+        liqReadings.set(bot.id, { at: now, met, seenUsd, needUsd, windowSec, error,
+          band: { state: band.state, vwap: band.record?.vwap ?? null, lower: edges?.lower ?? null, upper: edges?.upper ?? null, price, past, note: band.note } });
         return met;
       }
       const strategy = strategyById(options.settings(), bot.settings.strategyId);
