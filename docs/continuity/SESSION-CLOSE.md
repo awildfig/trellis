@@ -9,7 +9,7 @@ Source: the owner's Universal Session Close Protocol v5.0 (18 December 2026), pr
 | State | `PROJECT-STATE.json`, `NEXT.md`, `ROADMAP.md`, `START-HERE.md`, `INDEX.md`, `CHANGELOG.md` |
 | Handover | `docs/handovers/YYYY-MM-DD-HHMM/{HANDOVER.md,MANIFEST.json,VERIFICATION.md,NEW-SESSION-PROMPT.md}`; update `docs/handovers/LATEST.md` and `INDEX.md` |
 | Verification | `bash scripts/verify-local.sh` (local, the gate). Remote CI is extra evidence only |
-| Preservation | branch, PR, merge to `main` under the standing approval after local verification; tag `checkpoint-YYYY-MM-DD-<slug>` (never `v*`, which triggers the release workflow) |
+| Preservation | branch, PR, merge to `main` under the standing approval after local verification; tag `checkpoint-YYYY-MM-DD-<slug>` where tag pushes are allowed, otherwise record the exact commit (never `v*`, which triggers the release workflow) |
 | Public repo | `awildfig/trellis` is public. Put only material fit for publication in the repo: no secrets, no personal details, no device names or private paths, no pre-rename vendor names. Private context goes in the owner's private storage (e.g., the Claude project's files and memory) |
 | Portable package | ZIP with docs + `git bundle` of all refs, saved to authorised durable storage |
 

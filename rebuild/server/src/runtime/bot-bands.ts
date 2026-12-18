@@ -94,7 +94,7 @@ export function createBotBands(options: BotBandsOptions): BotBandSource {
 
   const build = (botId: string, settingsFor: () => Row) => options.workerFor
     ? options.workerFor(botId, settingsFor)
-    : new BandWorker({ engine: options.engine!, fetchCandles: options.fetchCandles!, settingsFor, botId, maxPerPass: 1, intervalMs: 5_000, log, now: clock });
+    : new BandWorker({ engine: options.engine!, fetchCandles: options.fetchCandles!, settingsFor, botId, maxPerPass: 1, intervalMs: 5_000, log, ...(options.now ? { now: options.now } : {}) });
 
   const sweep = (now: number) => {
     for (const [id, slot] of slots) {

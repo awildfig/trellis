@@ -1,6 +1,6 @@
 # Handover 2026-12-18 09:30 UTC
 
-Checkpoint: `main` `0451731` plus the continuity-framework commit tagged `checkpoint-2026-12-18-handover`. Written by the session that built the continuity framework, at the owner's request.
+Checkpoint: `main` `c15b029` (continuity framework, PR 38, on top of `0451731`). Tag pushes are refused from cloud sessions, so the checkpoint is recorded by commit; the private recovery bundle carries a local tag `checkpoint-2026-12-18-handover`. Written by the session that built the continuity framework, at the owner's request.
 
 ## What this session did
 - Installed the permanent continuity framework: AGENTS.md (+ CLAUDE.md adapter), `docs/continuity/` protocols, principles, routing and lessons, the `project-continuity` skill, root state files, this handover, and `scripts/verify-local.sh` as the local gate (GitHub billed usage is exhausted, permanently).

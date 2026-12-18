@@ -5,13 +5,13 @@
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
-  "checkpoint": { "tag": "checkpoint-2026-12-18-handover", "base": "0451731" },
+  "checkpoint": { "commit": "c15b029", "tag": null, "note": "tag pushes are refused from cloud sessions; recorded by commit" },
   "projectMachineState": "EXECUTION_READY",
   "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "0451731",
+    "at": "c15b029",
     "serverTests": { "passed": 52, "failed": 0, "need": 4 },
     "screens": "ok 17 screens",
     "releaseArchivesLocal": "PASS",
@@ -24,7 +24,7 @@
   },
   "inFlight": [
     { "pr": 36, "branch": "claude/other-exchange-charts", "what": "Terminal chart and order book from the account's own exchange", "owner": "another session" },
-    { "pr": 37, "branch": "claude/audit-fixes", "what": "New-bot defaults 5% stop and 3x; README catch-up", "owner": "another session" }
+    { "pr": 37, "branch": "claude/audit-fixes", "what": "New-bot defaults 5% stop and 3x; README catch-up; also carries the bands clock fix already on main (rebase first)", "owner": "another session" }
   ],
   "next": [
     "Land PRs 36 and 37 (if their owner is idle > 2 h)",

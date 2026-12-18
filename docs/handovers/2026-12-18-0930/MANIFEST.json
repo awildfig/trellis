@@ -1,51 +1,12 @@
 {
-  "checkpoint": "checkpoint-2026-12-18-handover",
+  "checkpointCommit": "c15b029",
   "created": "2026-12-18T09:30:00Z",
-  "base": "0451731",
-  "files": [
-    "HANDOVER.md",
-    "VERIFICATION.md",
-    "NEW-SESSION-PROMPT.md"
-  ],
-  "readOrder": [
-    "START-HERE.md",
-    "AGENTS.md",
-    "PROJECT-STATE.json",
-    "docs/handovers/LATEST.md",
-    "NEXT.md"
-  ],
-  "verification": {
-    "gate": "bash scripts/verify-local.sh",
-    "lastResult": "PASS",
-    "at": "0451731",
-    "serverTests": {
-      "passed": 52,
-      "failed": 0,
-      "need": 4
-    },
-    "screens": "ok 17 screens",
-    "releaseArchivesLocal": "PASS",
-    "liveChecks": "NOT_RUN"
+  "state": "PROJECT-STATE.json (single source for state)",
+  "readOrder": "docs/continuity/SESSION-START.md section 3",
+  "files": {
+    "HANDOVER.md": "be1a1102fcd134e6cca82f455f44ef0d8262876b99e0526ff3ca0eca35817955",
+    "VERIFICATION.md": "82990ece31fbd7c918f860340ab918f70186b44119f8ffe6614fd7f7ded1749e",
+    "NEW-SESSION-PROMPT.md": "6d6e5277bb4bc08d434e17af6514c2ce05f686cfd59f865f88cd352872314a4a"
   },
-  "inFlight": [
-    {
-      "pr": 36,
-      "branch": "claude/other-exchange-charts",
-      "what": "Terminal chart and order book from the account's own exchange",
-      "owner": "another session"
-    },
-    {
-      "pr": 37,
-      "branch": "claude/audit-fixes",
-      "what": "New-bot defaults 5% stop and 3x; README catch-up",
-      "owner": "another session"
-    }
-  ],
-  "ownerDecisions": [
-    "Hedge on all seven exchanges or Bybit-only for v1 (recommend all seven)",
-    "Broker IDs for Bitget, BloFin, Binance",
-    "Real-money checks for Bitunix, Aster, WEEX or keep Preview",
-    "GitHub About text and private vulnerability reporting",
-    "Go for history scrub, publish, landing-page indexing"
-  ]
+  "note": "MANIFEST.json itself is not hashed."
 }

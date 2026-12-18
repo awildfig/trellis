@@ -27,7 +27,7 @@ List what this runtime actually offers: models and reasoning settings, subagents
 
 ## 3. Read, with progressive disclosure
 1. `docs/skills/project-continuity/SKILL.md`
-2. `START-HERE.md`, `README.md`
+2. `START-HERE.md`, `AGENTS.md`, `README.md`
 3. `INDEX.md`, `PROJECT-STATE.json`
 4. `docs/handovers/LATEST.md` → the dated handover it points to, then `NEXT.md`
 5. Only what the first task needs from requirements, architecture, decisions, lessons.
