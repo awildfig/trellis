@@ -60,6 +60,27 @@ const NO_HYPHENS: IdCodec = {
 };
 const same = (a: number, b: number, step: number) => Math.abs(a - b) < Math.max(step, 1e-12) / 2;
 
+/**
+ * These adapters trade in two-sided (hedge) mode only, so the account is put
+ * in it before leverage is set or a trade's first order is sent. The mode is
+ * read first and changed only when it is not two-sided already, because an
+ * exchange refuses the change while anything is open. Once known, it is not
+ * asked again; an exchange that will not switch says so in its own words and
+ * nothing is sent.
+ */
+export function twoSidedOnce(adapter: VenueAdapter): () => Promise<void> {
+  let done: Promise<void> | null = null;
+  const ensure = async (): Promise<void> => {
+    const mode = adapter.accountPositionMode ? await adapter.accountPositionMode().catch(() => "unknown" as const) : "unknown";
+    if (mode === "hedge") return;
+    await adapter.setup!.setPositionMode("hedge");
+  };
+  return () => {
+    done ??= ensure().catch((error) => { done = null; throw error; });
+    return done;
+  };
+}
+
 export function adapterDealVenue(
   adapter: VenueAdapter,
   markPrice: (symbol: string) => Promise<number | null>,
@@ -115,17 +136,7 @@ export function adapterDealVenue(
     book.put(key, { clientId, algoId, triggerPrice: price, qty: size });
   };
 
-  /**
-   * These adapters trade in two-sided (hedge) mode only, so the account is
-   * put in it before a trade's first order. Asked once; an exchange that
-   * cannot switch (open positions, or no way to switch at all) says so in its
-   * own words and the order is not sent.
-   */
-  let hedged: Promise<void> | null = null;
-  const twoSided = (): Promise<void> => {
-    hedged ??= setup.setPositionMode("hedge").catch((error) => { hedged = null; throw error; });
-    return hedged;
-  };
+  const twoSided = twoSidedOnce(adapter);
 
   return {
     rules,
@@ -139,7 +150,11 @@ export function adapterDealVenue(
       const equity = usage.equityUsd ?? usage.walletBalanceUsd ?? 0;
       return { equity, available: Math.max(0, equity - (usage.marginUsedUsd ?? 0)) };
     },
-    setLeverage: (symbol, leverage) => setup.setLeverage(symbol, leverage),
+    // Two-sided mode first: some exchanges keep a leverage per side, and set the wrong one otherwise.
+    async setLeverage(symbol, leverage) {
+      await twoSided();
+      await setup.setLeverage(symbol, leverage);
+    },
     async position(symbol, leg): Promise<DealPosition | null> {
       const pos = await held(symbol, leg);
       if (!pos) {
