@@ -187,8 +187,8 @@ export function adapterDealVenue(
       });
       return { orderId: placed.orderId };
     },
-    async lookup(symbol, clientId): Promise<DealLookup | null> {
-      const found = await adapter.getOrderByClientId!(symbol, ids.out(clientId));
+    async lookup(symbol, clientId, sentAfter): Promise<DealLookup | null> {
+      const found = await adapter.getOrderByClientId!(symbol, ids.out(clientId), undefined, sentAfter);
       if (!found) return null;
       return { orderId: found.orderId, status: found.state.status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
