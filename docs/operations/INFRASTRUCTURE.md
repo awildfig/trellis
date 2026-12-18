@@ -36,7 +36,9 @@ All packaging runs on local machines. Nothing is published without the owner's e
 6. **Draft release via the REST API** (no runner): create or reuse the draft for tag `v1.0.0` (`gh api -X POST repos/awildfig/trellis/releases -f tag_name=v1.0.0 -f target_commitish=<sha> -f name="Trellis 1.0.0" -F draft=true`), then upload each file to the release's `upload_url` (`https://uploads.github.com/repos/awildfig/trellis/releases/<id>/assets?name=<file>`, `Content-Type: application/octet-stream`). Replace an existing asset by deleting it first (owner approval needed for deletes). Keep the release a **draft** until the owner says publish.
 7. **Check:** every asset's `updated_at` is after the last merge; `SHA256SUMS.txt` matches; `draft: true`.
 
-The `release.yml` workflow creates a draft on `v*.*.*` tags. Because pushing such a tag would try to start billed runners, agents use `checkpoint-YYYY-MM-DD-<slug>` tags for recovery points and never push `v*` tags without the owner's go.
+**Publishing warning:** publishing the draft creates the `v1.0.0` tag, which triggers `release.yml` and asks for billed runners. Expect that run to queue or fail; it is not needed because the assets are already attached. Do not wait on it; the owner may disable the workflow in repository settings.
+
+The `release.yml` workflow creates a draft on `v*.*.*` tags. Because pushing such a tag would try to start billed runners, agents record recovery points as commits (tag pushes are refused from cloud sessions; where allowed, use `checkpoint-YYYY-MM-DD-<slug>` tags) and never push `v*` tags without the owner's go.
 
 ## Access
 
