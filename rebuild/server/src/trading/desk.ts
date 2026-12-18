@@ -19,6 +19,7 @@
  * the path it took, and only the listed moves are allowed.
  */
 
+import { publicMarket, type PublicMarket } from "../execution/public-market.ts";
 import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
 import { adapterLegVenue } from "../runtime/adapter-leg-venue.ts";
 import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
@@ -186,6 +187,8 @@ export interface TradingDeskOptions {
   /** Test hooks: how another exchange's adapter and price read are built. */
   readonly adapterFor?: (venue: OtherVenue, credentials: OtherCredentials, env: "mainnet" | "demo") => VenueAdapter;
   readonly markFor?: (venue: OtherVenue, env: "mainnet" | "demo") => MarkReader;
+  /** Test hook: how another exchange's public chart and book are read. */
+  readonly publicFor?: (venue: OtherVenue, env: "mainnet" | "demo") => PublicMarket;
 }
 
 const PREVIEW_TTL_MS = 2 * 60_000;
@@ -254,6 +257,8 @@ export class TradingDesk {
   private readonly previewOn: boolean;
   private readonly adapterFor: NonNullable<TradingDeskOptions["adapterFor"]>;
   private readonly markFor: NonNullable<TradingDeskOptions["markFor"]>;
+  private readonly publicFor: NonNullable<TradingDeskOptions["publicFor"]>;
+  private readonly publics = new Map<string, PublicMarket>();
   private readonly others = new Map<string, { binding: string; adapter: VenueAdapter; mark: MarkReader; book: ProtectionBook; deal: DealVenue; grid: LegVenue }>();
 
   constructor(options: TradingDeskOptions) {
@@ -273,6 +278,23 @@ export class TradingDesk {
     });
     this.adapterFor = options.adapterFor ?? ((venue, credentials, env) => buildAdapter(venue, credentials, env, build(venue)));
     this.markFor = options.markFor ?? ((venue, env) => buildMark(venue, env, build(venue)));
+    this.publicFor = options.publicFor ?? ((venue, env) => publicMarket(venue, { env, ...build(venue) }));
+  }
+
+  /**
+   * The chart and order book of another exchange's account, read from that
+   * exchange's public pages (no key). Null for a Bybit account or an unknown ctx.
+   */
+  otherPublic(ctx: string | null | undefined): { exchange: OtherVenue; label: string; market: PublicMarket } | null {
+    if (!this.previewOn || !ctx) return null;
+    const row = this.accounts.find(accountOf(ctx), this.accounts.read());
+    const exchange = row ? AccountStore.venueOf(row) : "";
+    if (!row || !isOtherVenue(exchange)) return null;
+    const env = row.env === "demo" ? "demo" : "mainnet";
+    const key = `${exchange}:${env}`;
+    let market = this.publics.get(key);
+    if (!market) { market = this.publicFor(exchange, env); this.publics.set(key, market); }
+    return { exchange, label: venueLabel(exchange), market };
   }
 
   /** Whether the exchanges still being checked can be connected in this install. */
@@ -765,7 +787,7 @@ export class TradingDesk {
     return {
       symbol,
       exchange: name,
-      // Only the mark price is read here; the chart and order book beside it are Bybit's.
+      // Only the mark price is read here; the chart and order book come from `otherPublic`.
       ticker: { symbol, last: mark, mark, bid: null, ask: null, change24hPct: null, high24h: null, low24h: null, fundingRate: null },
       rules: { minQty: rules.minQty, qtyStep: String(rules.qtyStep), tickSize: String(rules.priceStep), minNotional: rules.minNotional, maxLeverage: 125, minLeverage: 1 },
     };
