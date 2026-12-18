@@ -52,18 +52,26 @@ export interface AveragingSettings {
    * start gate (`runtime/start-gate.ts`) decides; everything after the first
    * order is the same.
    */
-  startWhen: "now" | "rules" | "alert" | "liquidation";
+  startWhen: "now" | "rules" | "alert" | "liquidation" | "bands";
   strategyId: string;
   /** Liquidation start: forced closes on the pair, in USD, within `liqWindowSec`. */
   liqMinUsd: number;
   liqWindowSec: number;
+  /**
+   * Band start (`bands`): the same burst, past a band around the rolling VWAP.
+   * The band is worked out from `bandLookbackDays` of `bandTimeframe` candles;
+   * `bandRisk` is how rare a stretch the band waits for (higher is wider).
+   */
+  bandTimeframe: string;
+  bandLookbackDays: number;
+  bandRisk: number;
 }
 
 export type AveragingGroup = "where" | "start" | "size" | "average" | "exit";
 
 export const AVERAGING_GROUPS: readonly { id: AveragingGroup; title: string; intro: string }[] = [
   { id: "where", title: "What it trades", intro: "One pair, one direction." },
-  { id: "start", title: "When it opens a trade", intro: "Straight away, when your strategy's rules are met, when a TradingView alert arrives, or after a burst of forced closes on the pair." },
+  { id: "start", title: "When it opens a trade", intro: "Straight away, when your strategy's rules are met, when a TradingView alert arrives, or after a burst of forced closes on the pair, optionally only past its liquidation band." },
   { id: "size", title: "How much", intro: "The first order and the leverage. Later orders grow from the first." },
   { id: "average", title: "Averaging", intro: "Orders that add to the trade as the price moves against it, so a smaller bounce reaches the target." },
   { id: "exit", title: "Profit and stop", intro: "Where each trade takes profit. A stop of 0 means no stop: the trade waits for the price to come back." },
@@ -81,11 +89,18 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
   { path: "marginMode", group: "where", kind: "select", label: "Margin", help: "Isolated keeps a trade's loss to the margin put into it.",
     options: [{ value: "isolated", label: "Isolated" }, { value: "cross", label: "Cross" }] },
   { path: "startWhen", group: "start", kind: "select", label: "Opens a trade", help: "What has to happen before each new trade. Averaging, profit and stop work the same way after that.",
-    options: [{ value: "now", label: "Straight away" }, { value: "rules", label: "When my strategy's rules are met" }, { value: "alert", label: "When a TradingView alert arrives" }, { value: "liquidation", label: "After a burst of forced closes (liquidations)" }] },
+    options: [{ value: "now", label: "Straight away" }, { value: "rules", label: "When my strategy's rules are met" }, { value: "alert", label: "When a TradingView alert arrives" }, { value: "liquidation", label: "After a burst of forced closes (liquidations)" }, { value: "bands", label: "After a burst of forced closes past the liquidation band" }] },
   { path: "liqMinUsd", group: "start", kind: "number", label: "Forced closes of at least", help: "How much must be forcibly closed on this pair before the bot trades the bounce. A long bot counts longs being closed; a short bot counts shorts.", unit: "USD", min: 1000, max: 100000000, step: 1000,
-    when: { path: "startWhen", is: ["liquidation"] } },
+    when: { path: "startWhen", is: ["liquidation", "bands"] } },
   { path: "liqWindowSec", group: "start", kind: "number", label: "Within", help: "The forced closes are added up over this many seconds.", unit: "s", min: 5, max: 600, step: 1, integer: true,
-    when: { path: "startWhen", is: ["liquidation"] } },
+    when: { path: "startWhen", is: ["liquidation", "bands"] } },
+  { path: "bandTimeframe", group: "start", kind: "select", label: "Band candles", help: "The candles the band and its VWAP are worked out from. Shorter candles react faster.",
+    options: [{ value: "1m", label: "1 minute" }, { value: "5m", label: "5 minutes" }, { value: "15m", label: "15 minutes" }, { value: "1h", label: "1 hour" }],
+    when: { path: "startWhen", is: ["bands"] } },
+  { path: "bandLookbackDays", group: "start", kind: "number", label: "Band history", help: "How many days of prices the band learns from.", unit: "days", min: 1, max: 30, step: 1, integer: true,
+    when: { path: "startWhen", is: ["bands"] } },
+  { path: "bandRisk", group: "start", kind: "number", label: "Band width", help: "How rare a stretch away from the VWAP the bot waits for. Higher waits for bigger flushes and trades less often.", min: 1, max: 100, step: 1, integer: true,
+    when: { path: "startWhen", is: ["bands"] } },
   { path: "strategyId", group: "start", kind: "select", label: "Strategy", help: "A strategy saved in the Strategy builder. The bot uses its rules for this direction.",
     options: [], when: { path: "startWhen", is: ["rules"] } },
   { path: "leverage", group: "size", kind: "number", label: "Leverage", help: "Low leverage keeps the exchange's forced close far away.", unit: "x", min: 1, max: 10, step: 0.1 },
@@ -109,6 +124,7 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
 
 const BASE: Omit<AveragingSettings, "symbol" | "category" | "leverage" | "firstOrderPct" | "amountScale" | "orders" | "activeOrders" | "priceStepPct" | "priceStepScale" | "trailingEntryPct" | "tpPct" | "trailingTpPct" | "stopType" | "stopLimitPct"> = {
   side: "long", marginMode: "isolated", stopPct: 0, cooldownSec: 0, maxTrades: 0, startWhen: "now", strategyId: "", liqMinUsd: 25000, liqWindowSec: 30,
+  bandTimeframe: "5m", bandLookbackDays: 7, bandRisk: 2,
 };
 
 /**
@@ -199,7 +215,8 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
     if (field.max !== undefined && value > field.max) problems.push({ path: field.path, message: `${field.label} can be at most ${field.max}.` });
   }
   if (!/^[A-Z0-9]{2,20}(USDT|USD)$/.test(settings.symbol)) problems.push({ path: "symbol", message: "Choose a pair." });
-  if (!["now", "rules", "alert", "liquidation"].includes(settings.startWhen)) problems.push({ path: "startWhen", message: "Choose when the bot opens a trade." });
+  if (settings.startWhen === "bands" && !["1m", "5m", "15m", "1h"].includes(settings.bandTimeframe)) problems.push({ path: "bandTimeframe", message: "Choose the band candles." });
+  if (!["now", "rules", "alert", "liquidation", "bands"].includes(settings.startWhen)) problems.push({ path: "startWhen", message: "Choose when the bot opens a trade." });
   if (settings.startWhen === "rules" && !settings.strategyId) problems.push({ path: "strategyId", message: "Choose a strategy, or save one in the Strategy builder first." });
   if (settings.activeOrders > Math.max(1, settings.orders - 1) && settings.orders > 1) {
     problems.push({ path: "activeOrders", message: "Orders waiting at once cannot be more than the averaging orders in a trade." });
@@ -234,7 +251,7 @@ export function summariseAveraging(settings: AveragingSettings) {
   const past = long ? "below" : "above";
   const fall = long ? "falling" : "rising";
   const sentences = [
-    `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : settings.startWhen === "liquidation" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds` : "straight away"}, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
+    `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : settings.startWhen === "liquidation" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds` : settings.startWhen === "bands" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds ${settings.side === "short" ? "above" : "below"} its liquidation band` : "straight away"}, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
     `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
     reachable < settings.orders ? `Orders beyond ${reachable} would sit below a price of zero and are never placed.` : null,
     `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,

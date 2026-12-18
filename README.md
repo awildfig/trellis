@@ -21,6 +21,7 @@ Trellis while it is trading. These use made-up sample data, so none of the figur
 | **Liquidation scalper** [![Liquidation scalper](docs/screenshots/bots-bot1-desktop.png)](docs/screenshots/bots-bot1-desktop.png) | **Screener** [![Screener](docs/screenshots/liquidity-desktop.png)](docs/screenshots/liquidity-desktop.png) |
 | **Strategy builder** [![Strategy builder](docs/screenshots/strategies-desktop.png)](docs/screenshots/strategies-desktop.png) | **TradingView signal bot** [![TradingView signal bot](docs/screenshots/signal-bot-desktop.png)](docs/screenshots/signal-bot-desktop.png) |
 | **Hedge bot** [![Hedge bot](docs/screenshots/hedge-desktop.png)](docs/screenshots/hedge-desktop.png) | **Grids** [![Grids](docs/screenshots/grids-desktop.png)](docs/screenshots/grids-desktop.png) |
+| **Liquidation bands** [![Liquidation bands](docs/screenshots/bands-desktop.png)](docs/screenshots/bands-desktop.png) | **Band bot** [![Band bot](docs/screenshots/band-bot-desktop.png)](docs/screenshots/band-bot-desktop.png) |
 
 On a phone:
 
