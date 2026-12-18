@@ -1,0 +1,46 @@
+{
+  "schema": "trellis-project-state/1",
+  "updated": "2026-12-18T09:30:00Z",
+  "project": "Trellis (by Currents)",
+  "repository": "https://github.com/awildfig/trellis",
+  "visibility": "public",
+  "branch": "main",
+  "checkpoint": { "commit": "c15b029", "tag": null, "note": "tag pushes are refused from cloud sessions; recorded by commit" },
+  "projectMachineState": "EXECUTION_READY",
+  "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
+  "verification": {
+    "gate": "bash scripts/verify-local.sh",
+    "lastResult": "PASS",
+    "at": "c15b029",
+    "serverTests": { "passed": 52, "failed": 0, "need": 4 },
+    "screens": "ok 17 screens",
+    "releaseArchivesLocal": "PASS",
+    "liveChecks": "NOT_RUN"
+  },
+  "infrastructure": {
+    "githubBilledUsage": "exhausted-permanent",
+    "remoteCI": "extra evidence only; never wait on it",
+    "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
+  },
+  "inFlight": [
+    { "pr": 36, "branch": "claude/other-exchange-charts", "what": "Terminal chart and order book from the account's own exchange", "owner": "another session" },
+    { "pr": 37, "branch": "claude/audit-fixes", "what": "New-bot defaults 5% stop and 3x; README catch-up; also carries the bands clock fix already on main (rebase first)", "owner": "another session" }
+  ],
+  "next": [
+    "Land PRs 36 and 37 (if their owner is idle > 2 h)",
+    "Remove legacy slot-bot path + botTradingReady + TRELLIS_TICK_MS loop together",
+    "Hedge bot on the six (decision card first)",
+    "Closed-trade history on the six",
+    "Stop-limit stops, liq_* in rules, dead need-tests",
+    "Refresh release draft locally; live checks on owner's computer"
+  ],
+  "ownerDecisions": [
+    "Hedge on all seven exchanges or Bybit-only for v1 (recommend all seven)",
+    "Broker IDs for Bitget, BloFin, Binance",
+    "Real-money checks for Bitunix, Aster, WEEX or keep Preview",
+    "GitHub About text and private vulnerability reporting",
+    "Go for history scrub, publish, landing-page indexing"
+  ],
+  "release": { "v1.0.0": "draft, assets stale (17 Dec); never publish without the owner's go" },
+  "brokerIds": { "bybit": "Jf000991 (mandatory)", "bitget": "empty slot", "blofin": "empty slot", "binance": "not wired", "bitunix": "no per-order field", "aster": "no per-order field", "weex": "no per-order field" }
+}
