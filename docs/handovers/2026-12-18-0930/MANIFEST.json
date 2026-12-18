@@ -1,0 +1,12 @@
+{
+  "checkpointCommit": "c15b029",
+  "created": "2026-12-18T09:30:00Z",
+  "state": "PROJECT-STATE.json (single source for state)",
+  "readOrder": "docs/continuity/SESSION-START.md section 3",
+  "files": {
+    "HANDOVER.md": "be1a1102fcd134e6cca82f455f44ef0d8262876b99e0526ff3ca0eca35817955",
+    "VERIFICATION.md": "82990ece31fbd7c918f860340ab918f70186b44119f8ffe6614fd7f7ded1749e",
+    "NEW-SESSION-PROMPT.md": "6d6e5277bb4bc08d434e17af6514c2ce05f686cfd59f865f88cd352872314a4a"
+  },
+  "note": "MANIFEST.json itself is not hashed."
+}
