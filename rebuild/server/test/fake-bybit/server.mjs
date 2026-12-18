@@ -75,9 +75,10 @@ function round(value, step) {
   return Number((Math.round(value / Number(step)) * Number(step)).toFixed(d));
 }
 
-function candles(mark, interval, limit) {
+function candles(mark, interval, limit, end) {
   const ms = { 1: 60e3, 3: 180e3, 5: 300e3, 15: 900e3, 30: 1800e3, 60: 3600e3, 120: 7200e3, 240: 14400e3, 360: 21600e3, 720: 43200e3, D: 864e5, W: 6048e5 }[interval] || 300e3;
-  const now = Math.floor(Date.UTC(2026, 11, 17, 13, 0) / ms) * ms;
+  // A fixed clock keeps screenshots repeatable; a reader that names `end` gets candles up to it.
+  const now = Math.floor((Number(end) > 0 ? Number(end) - ms : Date.UTC(2026, 11, 17, 13, 0)) / ms) * ms;
   const rows = [];
   let price = mark * 0.985;
   for (let i = limit - 1; i >= 0; i -= 1) {
@@ -227,7 +228,7 @@ export async function startFakeBybit(options = {}) {
     if (path === "/v5/market/kline") {
       const m = state.marks[params.symbol];
       if (!m) return err(10001, "params error: symbol invalid");
-      return ok({ symbol: params.symbol, category: "linear", list: candles(m, params.interval, Number(params.limit || 200)) });
+      return ok({ symbol: params.symbol, category: "linear", list: candles(m, params.interval, Number(params.limit || 200), params.end) });
     }
     if (path === "/v5/market/orderbook") {
       const m = state.marks[params.symbol];

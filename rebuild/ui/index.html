@@ -2680,6 +2680,7 @@ screen({
       { id: "rules", label: "Strategy bot", note: "An averaging bot that waits for your Strategy builder rules before each trade. Build and test the rules first under Strategy builder." },
       { id: "alert", label: "TradingView signal bot", note: "An averaging bot that opens a trade when your TradingView alert arrives, and can close on one too." },
       { id: "liq-scalper", label: "Liquidation scalper", note: "An averaging bot that waits for a burst of forced closes on its pair, trades the bounce and takes a small profit. It starts with a 5% stop. Make one per pair you want to watch." },
+      { id: "bands", label: "Liquidation bands", note: "A liquidation scalper that also waits for the price to be flushed past its band around the VWAP. The band is learned from the pair's last week of prices, so it trades less often and only on the bigger stretches. It starts with a 5% stop." },
     ];
     const kindNote = h("p.hint");
     function drawBuilder(kind, start) {
@@ -2695,6 +2696,9 @@ screen({
           : kind === "liq-scalper" ? { ...avg.defaults, symbol: "BTCUSDT", side: "long", leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2,
               priceStepPct: 0.8, priceStepScale: 1.5, trailingEntryPct: 0, tpPct: 0.5, trailingTpPct: 0, stopPct: 5, stopType: "market", cooldownSec: 60,
               startWhen: "liquidation", liqMinUsd: 100000, liqWindowSec: 30, ...(start || {}) }
+          : kind === "bands" ? { ...avg.defaults, symbol: "BTCUSDT", side: "long", leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2,
+              priceStepPct: 1, priceStepScale: 1.5, trailingEntryPct: 0, tpPct: 0.6, trailingTpPct: 0, stopPct: 5, stopType: "market", cooldownSec: 60,
+              startWhen: "bands", liqMinUsd: 50000, liqWindowSec: 30, bandTimeframe: "5m", bandLookbackDays: 7, bandRisk: 2, ...(start || {}) }
           : start;
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
@@ -2982,6 +2986,27 @@ async function startCard(ctx, me) {
         rows,
       }) : null,
       h("div.actions", null, start.strategy ? h("a.btn.quiet.sm", { href: `#/strategies/${encodeURIComponent(start.strategy.id)}`, text: "Edit the strategy" }) : null));
+  }
+  if (start.mode === "bands") {
+    const r = start.liquidation;
+    const b = r && r.band;
+    const need = Number(me.settings.liqMinUsd) || 0;
+    const below = me.settings.side !== "short";
+    const edge = b ? (below ? b.lower : b.upper) : null;
+    const BAND_WORD = { off: "Switched off", warming: "Working it out", ready: "Ready", stale: "Updating" };
+    return card({ title: "When it opens a trade", sub: `After at least ${fmt.int(need)} USD of ${me.settings.side} positions on ${me.settings.symbol} are forcibly closed within ${me.settings.liqWindowSec} seconds, ${below ? "below" : "above"} its liquidation band. The band is learned from ${me.settings.bandLookbackDays} ${Number(me.settings.bandLookbackDays) === 1 ? "day" : "days"} of ${me.settings.bandTimeframe} candles on Bybit.` },
+      W.strip([
+        { k: "Forced closes now", v: !r ? "Not checked yet" : `${fmt.int(r.seenUsd)} USD`, d: r ? `of ${fmt.int(r.needUsd)} needed, last ${r.windowSec} s` : "", tone: r && r.seenUsd >= r.needUsd ? "up" : "", lead: true },
+        { k: below ? "Band floor" : "Band ceiling", v: edge ? fmt.price(edge) : nil(), d: b && b.vwap ? `VWAP ${fmt.price(b.vwap)}` : "" },
+        { k: "Last forced close at", v: b && b.price ? fmt.price(b.price) : nil(), d: b && b.price ? (b.past ? "past the band" : "inside the band") : "", tone: b && b.past ? "up" : "" },
+        { k: "Band", v: !b ? "Not checked yet" : BAND_WORD[b.state] || b.state, tone: b && b.state === "ready" ? "" : "warn" },
+        { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "every few seconds while it is on and free" : "switch it on to check" },
+      ]),
+      r && r.error ? h("p.hint", { text: r.error }) : null,
+      b && b.note ? h("p.hint", { text: b.note }) : null,
+      h("div.actions", null,
+        h("a.btn.quiet.sm", { href: "#/bands", text: "See every band" }),
+        h("a.btn.quiet.sm", { href: "#/liquidity", text: "Watch forced closes on the Screener" })));
   }
   if (start.mode === "liquidation") {
     const r = start.liquidation;
@@ -4165,7 +4190,7 @@ screen({
 const { h, api, card, table, badge, refusal, show, empty, nil, button, log, fmt, kv, screen, needContext } = globalThis.DESK;
 
 screen({
-  id: "bands", title: "Optimized bands", group: "Tools", feature: "bands",
+  id: "bands", title: "Liquidation bands", group: "Tools", feature: "bands",
   async render(root, g) {
     if (!needContext(root)) return;
     const ctx = g.ctx;
@@ -4173,60 +4198,44 @@ screen({
       api(`/api/olb/scope?ctx=${encodeURIComponent(ctx)}`),
       api(`/api/olb/values?ctx=${encodeURIComponent(ctx)}`),
     ]);
-    const chartLog = log();
-    const pairInput = h("input", { id: "bandPair", type: "text", value: "BTCUSDT", spellcheck: "false" });
+    const STATE = { ready: ["Ready", "good"], warming: ["Working it out", "warn"], stale: ["Updating", "warn"], off: ["Switched off", "mute"] };
+    const rows = values.ok && values.data && Array.isArray(values.data.instances) ? values.data.instances : [];
+    const waiting = scope.ok && scope.data && Array.isArray(scope.data.rejected) ? scope.data.rejected : [];
+    const ready = rows.filter((row) => row.state === "ready").length;
 
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Optimized bands" }),
-          h("p", { text: `Price bands where liquidations cluster on ${globalThis.DESK.market()}. A liquidation band bot enters around them.` })),
-      ),
-      h("div.cols", null,
-        card({ title: "Band chart", focal: true, sub: "Pick a pair your band bot watches to see its bands against price." },
-        h("div.formgrid", null,
-          h("div.field", null, h("label", { for: "bandPair", text: "Pair" }), pairInput),
-        ),
-        h("div.actions", null,
-          button("Show the chart", async () => {
-            chartLog.show(await api(`/api/olb/chart?ctx=${encodeURIComponent(ctx)}&pair=${encodeURIComponent(pairInput.value.trim().toUpperCase())}`), "Band chart", "loaded.");
-          }, { kind: "primary", sm: true }),
-        ),
-        chartLog.node,
-      ),
-        card({ title: "Pairs watched", sub: "The pairs your band bot is following, and any it left out." },
-          scope.ok && scope.data
-            ? h("div", null,
-                h("div.actions.flush", null,
-                  scope.data.running ? badge("Running", "good") : badge("Not running", "mute"),
-                  scope.data.cold ? badge("Still warming up", "warn") : null),
-                h("div.sectionhead", null, h("h3", { text: "Watching" })),
-                table({
-                  cols: [{ k: "pair", label: "Pair" }, { k: "bands", label: "Bands", num: true }],
-                  rows: Array.isArray(scope.data.watched) ? scope.data.watched : [],
-                  empty: { title: "No pairs watched yet.", sub: "Create a liquidation band bot and its pairs show here." },
-                }),
-                (scope.data.rejected || []).length ? h("div", null,
-                  h("div.sectionhead", null, h("h3", { text: "Left out" })),
-                  table({
-                    cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Why", wrap: true, get: (row) => (row.reason ? globalThis.DESK.plain(row.reason) : null) }],
-                    rows: scope.data.rejected,
-                  })) : null)
-            : refusal(scope, "Pairs watched")),
-        card({ title: "Latest bands", sub: "The levels each band bot is holding right now." },
-          values.ok && values.data
-            ? table({
-                cols: [
-                  { k: "id", label: "Bot", get: (row) => row.name || row.id || null },
-                  { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
-                  { k: "bands", label: "Bands", num: true, get: (row) => (Array.isArray(row.bands) ? row.bands.length : null) },
-                  { k: "updated", label: "Updated", get: (row) => (row.updatedAt ? fmt.when(row.updatedAt) : null) },
-                ],
-                rows: Array.isArray(values.data.instances) ? values.data.instances : [],
-                empty: { title: "No bands yet.", sub: "They show here once a liquidation band bot is running." },
-              })
-            : refusal(values, "Latest bands")),
-      ),
+          h("h1", { text: "Liquidation bands" }),
+          h("p", { text: `How far each band bot on ${globalThis.DESK.market()} waits for the price to be flushed from its VWAP before it trades. Each band is learned from the pair's recent Bybit prices and worked out again every few minutes.` })),
+        h("div.spacer"),
+        h("a.btn.primary.sm", { href: "#/create", text: "Make a band bot" })),
+      globalThis.DESK.strip([
+        { k: "Band bots running", v: fmt.int(rows.length), lead: true },
+        { k: "Bands ready", v: fmt.int(ready), d: rows.length && ready < rows.length ? "the rest are being worked out" : "" },
+        { k: "Switched off", v: fmt.int(waiting.length), d: waiting.length ? "their bands start when switched on" : "" },
+      ]),
+      card({ title: "Bands now", focal: true, sub: "A long bot trades forced closes below the floor; a short bot trades them above the ceiling." },
+        values.ok ? table({
+          cols: [
+            { k: "name", label: "Bot", get: (row) => h("a", { href: `#/bots/${encodeURIComponent(row.id)}`, text: row.name || row.id }) },
+            { k: "pair", label: "Pair" },
+            { k: "side", label: "Side", get: (row) => (row.side === "short" ? "Short" : "Long") },
+            { k: "state", label: "Band", get: (row) => { const [word, tone] = STATE[row.state] || [row.state, "mute"]; return h("span", { title: row.note || "" }, badge(word, tone)); } },
+            { k: "lower", label: "Floor", num: true, get: (row) => (row.lower ? fmt.price(row.lower) : null) },
+            { k: "vwap", label: "VWAP", num: true, get: (row) => (row.vwap ? fmt.price(row.vwap) : null) },
+            { k: "upper", label: "Ceiling", num: true, get: (row) => (row.upper ? fmt.price(row.upper) : null) },
+            { k: "width", label: "Width", num: true, get: (row) => (row.state === "ready" ? `${fmt.num(row.side === "short" ? row.shortPct : row.longPct)}%` : null) },
+            { k: "updated", label: "Worked out", get: (row) => (row.updatedAt ? fmt.short(row.updatedAt) : null) },
+          ],
+          rows,
+          empty: { title: "No band bots running.", sub: "Make a bot that starts on liquidation bands and switch it on. Its band shows here a minute or two later." },
+        }) : refusal(values, "Bands")),
+      waiting.length ? card({ title: "Switched off", sub: "Band bots on this account whose bands are not being worked out." },
+        table({
+          cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Why", wrap: true, get: (row) => (row.reason ? globalThis.DESK.plain(row.reason) : null) }],
+          rows: waiting,
+        })) : "",
     );
   },
 });

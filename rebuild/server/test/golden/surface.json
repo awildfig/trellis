@@ -4204,6 +4204,7 @@
   "body": {
    "cold": false,
    "ctx": "env:futures",
+   "enabled": false,
    "id": "",
    "ok": true,
    "rejected": [],
@@ -7692,6 +7693,9 @@
    "defaults": {
     "activeOrders": 10,
     "amountScale": 1.1,
+    "bandLookbackDays": 7,
+    "bandRisk": 2,
+    "bandTimeframe": "5m",
     "category": "linear",
     "cooldownSec": 0,
     "firstOrderPct": 5,
@@ -7777,6 +7781,10 @@
       {
        "label": "After a burst of forced closes (liquidations)",
        "value": "liquidation"
+      },
+      {
+       "label": "After a burst of forced closes past the liquidation band",
+       "value": "bands"
       }
      ],
      "path": "<volatile>"
@@ -7793,7 +7801,8 @@
      "unit": "USD",
      "when": {
       "is": [
-       "liquidation"
+       "liquidation",
+       "bands"
       ],
       "path": "<volatile>"
      }
@@ -7811,7 +7820,74 @@
      "unit": "s",
      "when": {
       "is": [
-       "liquidation"
+       "liquidation",
+       "bands"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "The candles the band and its VWAP are worked out from. Shorter candles react faster.",
+     "kind": "select",
+     "label": "Band candles",
+     "options": [
+      {
+       "label": "1 minute",
+       "value": "1m"
+      },
+      {
+       "label": "5 minutes",
+       "value": "5m"
+      },
+      {
+       "label": "15 minutes",
+       "value": "15m"
+      },
+      {
+       "label": "1 hour",
+       "value": "1h"
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "bands"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "How many days of prices the band learns from.",
+     "integer": true,
+     "kind": "number",
+     "label": "Band history",
+     "max": 30,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "days",
+     "when": {
+      "is": [
+       "bands"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "How rare a stretch away from the VWAP the bot waits for. Higher waits for bigger flushes and trades less often.",
+     "integer": true,
+     "kind": "number",
+     "label": "Band width",
+     "max": 100,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "when": {
+      "is": [
+       "bands"
       ],
       "path": "<volatile>"
      }
@@ -8027,7 +8103,7 @@
     },
     {
      "id": "start",
-     "intro": "Straight away, when your strategy's rules are met, when a TradingView alert arrives, or after a burst of forced closes on the pair.",
+     "intro": "Straight away, when your strategy's rules are met, when a TradingView alert arrives, or after a burst of forced closes on the pair, optionally only past its liquidation band.",
      "title": "When it opens a trade"
     },
     {
@@ -8065,6 +8141,9 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 0,
       "firstOrderPct": 10,
@@ -8113,6 +8192,9 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1.3,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 0,
       "firstOrderPct": 10,
@@ -8160,6 +8242,9 @@
      "settings": {
       "activeOrders": 10,
       "amountScale": 1.1,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 0,
       "firstOrderPct": 5,
@@ -8207,6 +8292,9 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1.035,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 0,
       "firstOrderPct": 5,

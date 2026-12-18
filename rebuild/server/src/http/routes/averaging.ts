@@ -9,6 +9,7 @@
  */
 
 import { liqFeedFacts } from "../../feed/liq.ts";
+import { botBands } from "../../runtime/bot-bands.ts";
 import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
@@ -103,7 +104,15 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
         detail: settings.category === "inverse" ? `${settings.symbol} is a coin-margined contract. Create this bot on the account's coin-margined market.` : `${settings.symbol} trades on the USDT market.` });
   list.push({ id: "margin", ok: true, title: "Margin follows your account",
     detail: `Bybit sets margin mode for the whole account, so the bot trades with whatever the account uses. This bot is set up for ${settings.marginMode} margin; if the account differs, the bot's page says so.` });
-  if (settings.startWhen === "liquidation") {
+  if (settings.startWhen === "bands") {
+    const bands = botBands();
+    list.push(bands && bands.enabled
+      ? { id: "bands", ok: true, title: "Liquidation bands on",
+          detail: `Works out ${settings.symbol}'s band from ${settings.bandLookbackDays} ${settings.bandLookbackDays === 1 ? "day" : "days"} of ${settings.bandTimeframe} candles on Bybit, and trades only when the forced closes happen ${settings.side === "short" ? "above" : "below"} it. The band is ready a minute or two after the bot is switched on.` }
+      : { id: "bands", ok: false, title: "Liquidation bands on",
+          detail: "Bands are switched off on this install, so this bot would never open a trade. Start Trellis without TRELLIS_OFFLINE or TRELLIS_BANDS=0." });
+  }
+  if (settings.startWhen === "liquidation" || settings.startWhen === "bands") {
     const feed = liqFeedFacts();
     const health = feed?.health ?? null;
     list.push(feed
@@ -224,7 +233,7 @@ async function test(rc: RequestContext, deps: Deps): Promise<Response> {
   const result = await backfill(deps.config.dataFile, settings, { refresh: body.refresh === true });
   const note = settings.startWhen === "alert"
     ? "Alerts can't be replayed on past prices, so this shows the bot opening a trade whenever it is free. Your alerts decide how often it really trades."
-    : settings.startWhen === "liquidation"
+    : settings.startWhen === "liquidation" || settings.startWhen === "bands"
     ? "Past forced closes can't be replayed, so this shows the bot opening a trade whenever it is free. In real trading it waits for a burst, so it trades less often."
     : undefined;
   return json(result.ok ? 200 : 502, { ok: result.ok, error: result.error, backfill: result, summary: summariseAveraging(settings), note });

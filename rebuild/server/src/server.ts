@@ -46,6 +46,7 @@ import { setUniverseFacts } from "./state/runtime.ts";
 import { ensureLiqFeed, stopLiqFeed } from "./feed/liq.ts";
 import { BybitMarketData } from "./feed/market.ts";
 import { BandWorker, bandsEnabled, perPassFromEnv } from "./runtime/bands.ts";
+import { botBandsOn, createBotBands, setBotBands, type BotBandSource } from "./runtime/bot-bands.ts";
 
 const config = loadConfig();
 const unsupported = unsupportedGates(config);
@@ -129,6 +130,8 @@ const trading = new TradingDesk({
  * TradingView alert opens a trade only when the gate says so.
  */
 const bars = bybitBars();
+/** Set once the band source for band bots is built (null while switched off). */
+let botBandSource: BotBandSource | null = null;
 /** Set once the liquidation feed is up (or known to be off). */
 let liqFeedOrNull: () => ReturnType<typeof ensureLiqFeed> = () => null;
 const startGate = createStartGate({
@@ -140,6 +143,7 @@ const startGate = createStartGate({
     const feed = liqFeedOrNull();
     return feed ? { live: () => feed.facts().health === "live", recent: () => feed.ring.all() } : null;
   },
+  bands: () => botBandSource,
 });
 
 const deps: Deps = {
@@ -181,7 +185,16 @@ const tickSignalFile = (process.env.TRELLIS_TICK_SIGNAL_FILE ?? "").trim();
  * The market read the band warm loop needs (`TRELLIS_BANDS=1`). Null when the loop
  * is off, which is what keeps every offline check offline.
  */
-const market = bandsEnabled() ? new BybitMarketData({ log: (line) => console.log(line) }) : null;
+const market = bandsEnabled() || botBandsOn()
+  ? new BybitMarketData({ log: (line) => console.log(line), ...((process.env.TRELLIS_BYBIT_REST ?? "").trim() ? { baseUrl: (process.env.TRELLIS_BYBIT_REST ?? "").trim() } : {}) })
+  : null;
+/**
+ * Liquidation bands for averaging bots that start on them: one small warm
+ * loop per such bot, started the first time its band is asked for. On unless
+ * `TRELLIS_BANDS=0` or `TRELLIS_OFFLINE=1`.
+ */
+botBandSource = createBotBands({ engine, fetchCandles: market ? market.fetcher() : null });
+setBotBands(botBandSource);
 /** One band cache per context, filled by its own warm loop. */
 const bandWorkers = new Map<string, BandWorker>();
 
@@ -198,7 +211,7 @@ function refreshHomeTopics(): void {
     }
     // A bot that starts on forced closes must hear them on its own pair.
     for (const bot of Object.values(((deps.settings.contexts as any)?.[id]?.averagingBots ?? {}) as Record<string, any>)) {
-      if (bot?.settings?.startWhen === "liquidation" && bot.settings.symbol) symbols.add(String(bot.settings.symbol));
+      if ((bot?.settings?.startWhen === "liquidation" || bot?.settings?.startWhen === "bands") && bot.settings.symbol) symbols.add(String(bot.settings.symbol));
     }
   }
   liqFeed.watchHome([...symbols]);

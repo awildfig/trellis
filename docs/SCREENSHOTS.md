@@ -68,11 +68,17 @@ The Dashboard walks a new user from connecting Bybit Demo to a first order.
 
 [![Screener, phone](screenshots/liquidity-phone.png)](screenshots/liquidity-phone.png)
 
-### Optimized bands
+### Liquidation bands
 
-[![Optimized bands, desktop](screenshots/bands-desktop.png)](screenshots/bands-desktop.png)
+[![Liquidation bands, desktop](screenshots/bands-desktop.png)](screenshots/bands-desktop.png)
 
-[![Optimized bands, phone](screenshots/bands-phone.png)](screenshots/bands-phone.png)
+[![Liquidation bands, phone](screenshots/bands-phone.png)](screenshots/bands-phone.png)
+
+### A liquidation bands bot
+
+[![Band bot, desktop](screenshots/band-bot-desktop.png)](screenshots/band-bot-desktop.png)
+
+[![Band bot, phone](screenshots/band-bot-phone.png)](screenshots/band-bot-phone.png)
 
 ### Hedge bot
 
