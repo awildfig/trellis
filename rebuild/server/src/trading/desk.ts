@@ -44,6 +44,10 @@ import { BYBIT_DEMO, BYBIT_MAINNET } from "../execution/bybit.ts";
 import type { MarkReader } from "../execution/public-mark.ts";
 import { VenueSubmitError, type CredentialCheck, type PositionSide, type VenueAdapter } from "../execution/types.ts";
 import {
+  otherCancel, otherClose, otherCloseAll, otherOrderId, otherPlace, otherPreview, otherProtect,
+  type OtherAccount, type OtherEntry, type OtherHost, type OtherPlan,
+} from "./other-terminal.ts";
+import {
   buildAdapter, buildMark, dropProtectionBook, fileProtectionBook, isOtherVenue, needsPassphrase, otherSentence,
   readOtherAccount, venueHasDemo, venueLabel, type OtherCredentials, type OtherVenue,
 } from "./other-venues.ts";
@@ -243,7 +247,7 @@ export class TradingDesk {
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly venues = new Map<string, { binding: string; venue: BybitVenue }>();
   private readonly snapshots = new Map<string, { at: number; value: Promise<AccountSnapshot> }>();
-  private readonly previews = new Map<string, PlannedOrder>();
+  private readonly previews = new Map<string, PlannedOrder | OtherPlan>();
   private readonly busy = new Set<string>();
   private readonly publics = new Map<string, BybitPublic>();
   private readonly ownerOf: TradingDeskOptions["ownerOf"];
@@ -662,7 +666,7 @@ export class TradingDesk {
     const row = this.accounts.find(accountId, file);
     if (row && this.previewOn && isOtherVenue(AccountStore.venueOf(row)) && row.apiKeyEnc) {
       const name = venueLabel(AccountStore.venueOf(row));
-      throw new TradeRefusal(409, "exchange-not-ready", `Trading by hand is not switched on for ${name} yet. Bots can run on this account; the Terminal follows.`);
+      throw new TradeRefusal(409, "exchange-not-ready", `That is not available on ${name} yet.`);
     }
     if (!row || AccountStore.venueOf(row) !== "bybit" || !row.apiKeyEnc) {
       throw new TradeRefusal(409, "no-account", "Connect a Bybit account on the Accounts screen first.");
@@ -732,6 +736,57 @@ export class TradingDesk {
     return this.legVenue(ctx);
   }
 
+  /** An account on one of the other six exchanges, as trading by hand needs it. */
+  private otherAccount(ctx: string): OtherAccount | null {
+    const found = this.other(ctx);
+    if (!found) return null;
+    return {
+      accountId: found.row.id, ctx: `${found.row.id}:futures`, label: String(found.row.label ?? venueLabel(found.exchange)),
+      name: venueLabel(found.exchange), kind: found.kind, adapter: found.adapter, mark: found.mark, book: found.book, deal: found.deal,
+    };
+  }
+
+  /**
+   * A pair's price and order rules on one of the other six exchanges, for the
+   * Terminal's ticket; null when the context is not such an account.
+   */
+  async otherMarket(ctx: string | null | undefined, symbol: string): Promise<Record<string, unknown> | null> {
+    const found = ctx ? this.other(ctx) : null;
+    if (!found) return null;
+    const name = venueLabel(found.exchange);
+    let rules;
+    let mark: number | null;
+    try {
+      [rules, mark] = await Promise.all([found.adapter.marketRules(symbol), found.mark(symbol)]);
+    } catch (error) {
+      throw new TradeRefusal(503, "price-unread", `The price for ${symbol} did not load. ${otherSentence(name, error)}`);
+    }
+    if (!rules) throw new TradeRefusal(404, "no-pair", `${symbol} is not a USDT perpetual on ${name}.`);
+    return {
+      symbol,
+      exchange: name,
+      // Only the mark price is read here; the chart and order book beside it are Bybit's.
+      ticker: { symbol, last: mark, mark, bid: null, ask: null, change24hPct: null, high24h: null, low24h: null, fundingRate: null },
+      rules: { minQty: rules.minQty, qtyStep: String(rules.qtyStep), tickSize: String(rules.priceStep), minNotional: rules.minNotional, maxLeverage: 125, minLeverage: 1 },
+    };
+  }
+
+  /** What trading by hand on another exchange borrows from the desk: its journal, clock and refusals. */
+  private otherHost(): OtherHost {
+    return {
+      now: () => this.now(),
+      sleep: (ms) => this.sleep(ms),
+      refuse: (status, code, message) => new TradeRefusal(status, code, message),
+      entry: (fields) => ({ id: otherOrderId(fields.kind === "open" ? "o" : fields.kind === "close" ? "c" : "n", this.now()), at: this.now(), ...fields, ...this.fresh() }) as OtherEntry,
+      journal: (entry) => this.journal(entry as unknown as JournalEntry),
+      advance: (entry, to) => this.advance(entry as unknown as JournalEntry, to),
+      maxOrderUsdt: () => {
+        const cap = Number(this.settings.manualTrading?.maxOrderUsdt);
+        return Number.isFinite(cap) && cap > 0 ? cap : null;
+      },
+    };
+  }
+
   /* --------------------------------------------------------- live reads */
 
   /** The same read for an account on one of the other six exchanges. */
@@ -743,6 +798,7 @@ export class TradingDesk {
     const value = (async () => {
       try {
         const read = await readOtherAccount(adapter, mark, book, name);
+        const ours = new Set(this.readJournal().filter((entry) => entry.accountId === row.id && entry.kind === "open").map((entry) => `${entry.symbol}|${entry.side}`));
         if (connectionOf(row).state === "key-problem") this.moveConnection(row.id, "connected");
         return {
           accountId: row.id,
@@ -755,7 +811,8 @@ export class TradingDesk {
           marginMode: null,
           positions: read.positions.map((position) => ({
             ...position,
-            owner: this.ownerOf?.(`${row.id}:futures`, position.symbol, position.side) ?? "Outside the desk",
+            owner: this.ownerOf?.(`${row.id}:futures`, position.symbol, position.side)
+              ?? (ours.has(`${position.symbol}|${position.side}`) ? "Terminal" : "Outside the desk"),
             protectedBy: { stop: position.stopLoss !== null, target: position.takeProfit !== null },
           })),
           orders: read.orders,
@@ -958,6 +1015,14 @@ export class TradingDesk {
     const symbol = cleanSymbol(input.symbol);
     const side: PositionSide = input.side === "short" ? "short" : "long";
     const type = input.type === "limit" ? "limit" : "market";
+    const elsewhere = this.otherAccount(input.ctx);
+    if (elsewhere) {
+      const { plan, view } = await otherPreview(elsewhere, this.otherHost(), { ...input, symbol, side, type }, PREVIEW_TTL_MS);
+      const token = randomBytes(12).toString("hex");
+      this.prunePreviews();
+      this.previews.set(token, plan);
+      return { token, ...view };
+    }
     const { row, kind, venue } = this.account(input.ctx);
     const rules = await this.rulesFor(venue, symbol);
     const ticker = await this.market(kind).ticker(symbol).catch((error) => {
@@ -1189,6 +1254,17 @@ export class TradingDesk {
     if (!plan) throw new TradeRefusal(409, "preview-gone", "This preview has already been used or is too old. Preview the order again.");
     this.previews.delete(String(token));
     if (plan.expiresAt < this.now()) throw new TradeRefusal(409, "preview-gone", "This preview is more than two minutes old. Preview the order again so the price is current.");
+    if ("other" in plan) {
+      const elsewhere = this.otherAccount(plan.ctx);
+      if (!elsewhere) throw new TradeRefusal(409, "no-account", "That account is not connected anymore.");
+      return this.lock(`${plan.accountId}|${plan.symbol}`, async () => {
+        try {
+          return await otherPlace(elsewhere, this.otherHost(), plan);
+        } finally {
+          this.snapshots.delete(plan.accountId);
+        }
+      });
+    }
     const { venue } = this.account(plan.ctx);
     return this.lock(`${plan.accountId}|${plan.symbol}`, async () => {
       try {
@@ -1329,6 +1405,16 @@ export class TradingDesk {
   async protect(input: { ctx: string; symbol: string; side: PositionSide; stop?: number | null; target?: number | null }): Promise<Record<string, unknown>> {
     const symbol = cleanSymbol(input.symbol);
     const side: PositionSide = input.side === "short" ? "short" : "long";
+    const elsewhere = this.otherAccount(input.ctx);
+    if (elsewhere) {
+      return this.lock(`${elsewhere.accountId}|${symbol}`, async () => {
+        try {
+          return await otherProtect(elsewhere, this.otherHost(), { symbol, side, stop: input.stop, target: input.target });
+        } finally {
+          this.snapshots.delete(elsewhere.accountId);
+        }
+      });
+    }
     const { row, venue } = this.account(input.ctx);
     const rules = await this.rulesFor(venue, symbol);
     const position = await this.position(venue, symbol, side);
@@ -1365,6 +1451,16 @@ export class TradingDesk {
   async close(input: { ctx: string; symbol: string; side: PositionSide; fraction?: number }): Promise<Record<string, unknown>> {
     const symbol = cleanSymbol(input.symbol);
     const side: PositionSide = input.side === "short" ? "short" : "long";
+    const elsewhere = this.otherAccount(input.ctx);
+    if (elsewhere) {
+      return this.lock(`${elsewhere.accountId}|${symbol}`, async () => {
+        try {
+          return await otherClose(elsewhere, this.otherHost(), { symbol, side, fraction: input.fraction });
+        } finally {
+          this.snapshots.delete(elsewhere.accountId);
+        }
+      });
+    }
     const { row, venue } = this.account(input.ctx);
     return this.lock(`${row.id}|${symbol}`, async () => {
       const rules = await this.rulesFor(venue, symbol);
@@ -1414,6 +1510,16 @@ export class TradingDesk {
 
   async cancel(input: { ctx: string; symbol: string; orderId: string }): Promise<Record<string, unknown>> {
     const symbol = cleanSymbol(input.symbol);
+    const elsewhere = this.otherAccount(input.ctx);
+    if (elsewhere) {
+      return this.lock(`${elsewhere.accountId}|${symbol}`, async () => {
+        try {
+          return await otherCancel(elsewhere, this.otherHost(), { symbol, orderId: String(input.orderId ?? "") });
+        } finally {
+          this.snapshots.delete(elsewhere.accountId);
+        }
+      });
+    }
     const { row, venue } = this.account(input.ctx);
     try {
       await venue.cancelOrder(symbol, String(input.orderId ?? ""));
@@ -1474,6 +1580,16 @@ export class TradingDesk {
 
   /** The panic control: cancel every open order, then close every position at market. */
   async closeAll(ctx: string): Promise<Record<string, unknown>> {
+    const elsewhere = this.otherAccount(ctx);
+    if (elsewhere) {
+      return this.lock(`${elsewhere.accountId}|all`, async () => {
+        try {
+          return await otherCloseAll(elsewhere, this.otherHost());
+        } finally {
+          this.snapshots.delete(elsewhere.accountId);
+        }
+      });
+    }
     const { row, venue } = this.account(ctx);
     const problems: string[] = [];
     try {

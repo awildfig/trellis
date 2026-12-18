@@ -48,7 +48,7 @@ function deskFor(t, { preview = true } = {}) {
   fakes.weex.ledger.positionMode = "hedge";
   const accounts = new AccountStore({ path: join(dir, "accounts.json"), secret: "test-secret-test-secret-test-secret" });
   const desk = new TradingDesk({
-    accounts, settings: {}, dataFile, previewExchanges: preview,
+    accounts, settings: {}, dataFile, previewExchanges: preview, sleep: async () => {},
     adapterFor: (venue, credentials) => BUILD[venue](fakes[venue], credentials),
     markFor: (venue) => markPriceReader(venue, { baseUrl: BASE, fetch: fakes[venue].fetch }),
   });
@@ -196,3 +196,86 @@ for (const venue of Object.keys(FAKES)) {
       trigger: { price: 51_000, direction: "rise" }, clientId: "th-abc-1" }), /one step of a hedge/);
   });
 }
+
+for (const venue of Object.keys(FAKES)) {
+  test(`${venue}: trade by hand: preview, place with stop and target, edit, close half, close the rest`, async (t) => {
+    const { desk, fakes } = deskFor(t);
+    const { account } = await desk.connect(keys(venue));
+    const ledger = fakes[venue].ledger;
+    const ctx = account.ctx;
+
+    await assert.rejects(desk.preview({ ctx, symbol: SYMBOL, side: "long", type: "market", sizeMode: "usdt", size: 400, leverage: 2, stopPct: 150 }), (e) => e.code === "stop-too-far");
+    await assert.rejects(desk.preview({ ctx, symbol: SYMBOL, side: "long", type: "limit", price: 49_000, sizeMode: "usdt", size: 400, leverage: 2, stopPct: 5 }), (e) => e.code === "limit-with-stop");
+    const sends = ledger.orderSends;
+    const preview = await desk.preview({ ctx, symbol: SYMBOL, side: "long", type: "market", sizeMode: "usdt", size: 400, leverage: 2, stopPct: 10, targetPct: 2 });
+    assert.equal(ledger.orderSends, sends, "a preview sends nothing");
+    assert.equal(Number(preview.stop), 45_000);
+    assert.equal(Number(preview.target), 51_000);
+    assert.ok(preview.warnings.some((w) => /preview/.test(w)));
+
+    const placed = await desk.place(preview.token);
+    assert.ok(placed.filledQty > 0, JSON.stringify(placed));
+    assert.equal(placed.protection.ok, true, JSON.stringify(placed.protection));
+    await assert.rejects(desk.place(preview.token), (e) => e.code === "preview-gone");
+    let snap = await desk.snapshot(ctx, true);
+    assert.equal(snap.positions.length, 1);
+    assert.equal(snap.positions[0].owner, "Terminal");
+    assert.equal(snap.positions[0].stopLoss, 45_000);
+    assert.equal(snap.positions[0].takeProfit, 51_000);
+
+    // Move the stop; the target stays.
+    const edited = await desk.protect({ ctx, symbol: SYMBOL, side: "long", stop: 46_000 });
+    assert.equal(edited.stop, 46_000);
+    assert.equal(edited.target, 51_000);
+    await assert.rejects(desk.protect({ ctx, symbol: SYMBOL, side: "long", stop: 60_000 }), (e) => e.code === "stop-wrong-side");
+
+    // Close half: the stop and target stay on what is left.
+    const size = snap.positions[0].size;
+    const half = await desk.close({ ctx, symbol: SYMBOL, side: "long", fraction: 0.5 });
+    assert.equal(half.complete, true, JSON.stringify(half));
+    snap = await desk.snapshot(ctx, true);
+    assert.ok(snap.positions[0].size < size);
+    assert.equal(snap.positions[0].stopLoss, 46_000, "the stop covers what is left");
+    assert.equal(snap.positions[0].takeProfit, 51_000);
+
+    // Close the rest: nothing is left behind on the exchange.
+    const rest = await desk.close({ ctx, symbol: SYMBOL, side: "long" });
+    assert.equal(rest.complete, true);
+    snap = await desk.snapshot(ctx, true);
+    assert.deepEqual(snap.positions, []);
+    assert.deepEqual(snap.orders, []);
+
+    // A limit order rests, shows as waiting, and can be cancelled.
+    const limit = await desk.preview({ ctx, symbol: SYMBOL, side: "short", type: "limit", price: 52_000, sizeMode: "usdt", size: 400, leverage: 2 });
+    const resting = await desk.place(limit.token);
+    assert.equal(resting.resting, true);
+    snap = await desk.snapshot(ctx, true);
+    assert.equal(snap.orders.length, 1);
+    assert.equal((await desk.cancel({ ctx, symbol: SYMBOL, orderId: snap.orders[0].orderId })).cancelled, true);
+    assert.deepEqual((await desk.snapshot(ctx, true)).orders, []);
+
+    // Close everything: a position with a stop and a resting order, all gone.
+    const again = await desk.preview({ ctx, symbol: SYMBOL, side: "long", type: "market", sizeMode: "usdt", size: 400, leverage: 2, stopPct: 10 });
+    await desk.place(again.token);
+    const all = await desk.closeAll(ctx);
+    assert.deepEqual(all.problems, []);
+    assert.deepEqual(all.closed, [`${SYMBOL} long`]);
+    snap = await desk.snapshot(ctx, true);
+    assert.deepEqual(snap.positions, []);
+    assert.deepEqual(snap.orders, []);
+    assert.ok(desk.journalFor(ctx).length >= 6, "every step is journalled");
+  });
+}
+
+test("a lost answer on another exchange is looked up by its id, never sent twice", async (t) => {
+  const { desk, fakes } = deskFor(t);
+  const { account } = await desk.connect(keys("binance"));
+  const ledger = fakes.binance.ledger;
+  const preview = await desk.preview({ ctx: account.ctx, symbol: SYMBOL, side: "long", type: "market", sizeMode: "usdt", size: 400, leverage: 2 });
+  ledger.dropNextOrderAnswer = true;
+  const sends = ledger.orderSends;
+  const placed = await desk.place(preview.token);
+  assert.equal(ledger.orderSends, sends + 1, "sent once");
+  assert.ok(placed.orderId);
+  assert.equal((await desk.snapshot(account.ctx, true)).positions.length, 1);
+});

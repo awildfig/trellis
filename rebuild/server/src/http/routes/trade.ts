@@ -153,11 +153,14 @@ const pairs = wrap(async (rc, desk) => {
 
 const marketInfo = wrap(async (rc, desk) => {
   const symbol = cleanSymbol(rc.url.searchParams.get("symbol"));
+  const elsewhere = await desk.otherMarket(rc.url.searchParams.get("ctx"), symbol);
+  if (elsewhere) return elsewhere;
   const market = desk.market(kindOf(desk, rc));
   const [rules, ticker] = await Promise.all([market.rulesFor(symbol), market.ticker(symbol)]);
   if (!rules) throw new TradeRefusal(404, "no-pair", `${symbol} is not a Bybit USDT perpetual.`);
   return {
     symbol,
+    exchange: "Bybit",
     ticker,
     rules: {
       minQty: rules.minQty,

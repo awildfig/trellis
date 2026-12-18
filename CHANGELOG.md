@@ -18,6 +18,10 @@ Everything a user would notice, newest first. Versions follow
 - Grids also run on those six exchanges in the preview. The Hedge bot stays on
   Bybit: elsewhere a stop closes a whole side of a pair, not one hedge step,
   so hedging there is refused in words rather than done differently.
+- Trading by hand works on those six in the preview too: preview, place with
+  a stop and target, move them, close half or all, cancel, close everything.
+  A limit order cannot carry a stop there; it is set from Positions once the
+  order fills. The Terminal's chart and order book stay Bybit's and say so.
 - Fixed: the "stop could not be placed" warning never reached Discord or the
   activity list, because the trade had already moved on to closing.
 
