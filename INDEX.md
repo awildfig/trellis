@@ -24,6 +24,7 @@ Everything an agent or contributor needs, by purpose. Updated 18 Dec 2026.
 | [docs/continuity/NEW-SESSION-PROMPT.md](docs/continuity/NEW-SESSION-PROMPT.md) | Current successor opening prompt |
 | [docs/skills/project-continuity/SKILL.md](docs/skills/project-continuity/SKILL.md) | Portable continuity skill |
 | [scripts/verify-local.sh](scripts/verify-local.sh) | Local verification gate |
+| [scripts/release-draft.sh](scripts/release-draft.sh) | Build, upload and seal the release draft from a local computer |
 
 ## Product knowledge
 | File | Purpose |

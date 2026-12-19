@@ -72,3 +72,11 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 ### L17 A test that passes today can fail in an hour
 - Evidence: 18 Dec, `liquidation-bands.test.mjs` passed at 09:10 UTC and failed at 09:19 on the same commit. The test fixed its clock at 09:00, but `createBotBands` did not pass that clock to the `BandWorker`, which used the real time and judged the candles stale.
 - Improved: every component that reads time takes an injected clock and passes it on; tests that pin a time must reach every reader. When a test fails on an unchanged commit, suspect the clock first.
+
+### L18 Some GitHub writes only work from the owner's computer
+- Evidence: 18 Dec, cloud sessions got HTTP 403 for tag pushes (git and REST) and for creating, editing or deleting releases or their files, even with the owner's yes.
+- Improved: record checkpoints by commit; package and refresh releases with `scripts/release-draft.sh` during a Remote Control sitting on the owner's computer; plan those steps into the owner's one sitting instead of discovering them there.
+
+### L19 Batch the owner's part
+- Trigger: the owner asked for completion "with you doing as much as possible without me".
+- Improved: keep one short list of owner-only asks with a default for each (ROADMAP "What only the owner can do"), proceed on the defaults, and bundle every step that needs the owner's computer into one sitting.

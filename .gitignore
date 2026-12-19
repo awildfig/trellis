@@ -7,3 +7,4 @@ rebuild/engine/trellis-engine.exe
 # Compiled engine binaries, whatever they are called
 rebuild/engine/*-engine
 rebuild/engine/*-engine.exe
+/packages/

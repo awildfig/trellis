@@ -26,6 +26,8 @@ GitHub billed usage for this repository's owner is exhausted and will not be res
 
 ## Releases without GitHub runners
 
+All packaging runs on local machines. **Shortcut:** `scripts/release-draft.sh` does steps 1-3, 5 and 7 in one place: `bash scripts/release-draft.sh build 1.0.0` (archives, plus .dmg on a Mac or .deb on Linux), `bash scripts/release-draft.sh upload 1.0.0 dist/* packages/*`, then `bash scripts/release-draft.sh seal 1.0.0` once the Windows .exe is also uploaded. Upload and seal need the GitHub CLI signed in on that computer. Cloud agent sessions cannot edit releases or push tags (HTTP 403), so this runs on the owner's computer, usually by Remote Control during the live sitting.
+
 All packaging runs on local machines. Nothing is published without the owner's explicit go; pre-releases break the one-line installer (it asks for `releases/latest`).
 
 1. **Archives (any Linux or macOS machine):** `bash rebuild/release.sh --version 1.0.0` writes `dist/trellis-{linux,macos}-{x64,arm64}.tar.gz`, `dist/trellis-windows-x64.zip`, `install.sh`, `install.ps1` and `SHA256SUMS.txt`. Verified 18 Dec 2026 on Linux. Or `bash scripts/verify-local.sh --release`.

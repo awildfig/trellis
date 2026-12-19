@@ -1,46 +1,76 @@
-# Roadmap: path to Trellis v1.0.0
+# Roadmap: from today to Trellis v1.0.0, with the owner's part kept small
 
-Updated 18 Dec 2026 against `main` `c15b029`. Task states: `DONE`, `IN_PROGRESS` (owner named), `READY` (anyone may start), `BLOCKED` (what on), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
+Updated 19 Dec 2026 against `main` `3160511`. Task states: `DONE`, `READY` (an agent can start now), `IN_PROGRESS`, `BLOCKED` (on what), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
 
-Critical path: finish cloud-buildable work -> refresh the release draft -> live checks on the owner's computer (Bybit Demo first) -> fix -> acceptance -> history scrub -> publish -> landing page indexed.
+## The plan in one picture
 
-## P0
+```
+Stage 1  Agents, in the cloud, no owner needed (most of the remaining work)
+           Hedge on all seven · trade history on the six · stop-limit stops · liq_* in rules
+           · dead tests · readiness machine · brand pass + screenshots · live-check script
+           · history-scrub rehearsal · release-draft script (done)
+Stage 2  ONE sitting at the owner's computer (about 2 hours; the agent drives it by Remote Control)
+           owner: approve the session, type demo keys into Trellis, answer 3 short questions
+           agent: refresh the release draft (+ .dmg), run the live-check script on Bybit Demo,
+                  then Binance/Bitget/BloFin demos; on the Windows PC build the .exe
+Stage 3  Agents fix whatever the live checks found (cloud), re-check only those rows next sitting
+Stage 4  Owner says "go": history scrub (run from the owner's computer), rebuild draft, publish,
+           landing page re-recorded and indexed
+```
 
-| ID | Task | State | Acceptance |
-|---|---|---|---|
-| G-01 | Live checks with real demo keys (Bybit Demo first, then the other six) | BLOCKED on P1 build work and the owner's computer | Every row of [VERIFICATION](docs/verification/VERIFICATION.md) section B passes with screenshots |
-| G-02 | Release v1.0.0: rebuild the draft from final `main`, publish on the owner's go | BLOCKED on G-01 | `releases/latest` is 1.0.0 (normal release); one-line installer works on a clean machine |
+Critical path: Stage 1 build work → Stage 2 live sitting → Stage 3 fixes → Stage 4 go. Stage 1 items are independent of each other and can run in parallel threads.
 
-## P1
+## What only the owner can do (the whole list)
 
-| ID | Task | State | Acceptance |
-|---|---|---|---|
-| G-03 | Liquidation bands bot | DONE (PR 35) | `features.bands` true by default; tests green |
-| G-08 | `rebuild/README.md` truth | IN_PROGRESS (PR 37) | Every claim matches code |
-| G-20 | New-bot defaults 5% stop, 3x, 20 USDT, created off | IN_PROGRESS (PR 37) | A test creates a default bot and asserts the values |
-| G-05a | Terminal chart and order book from the account's own exchange | IN_PROGRESS (PR 36) | Terminal shows the selected exchange's prices |
-| G-13 / G-19 | Remove the legacy slot-bot route family, the `botTradingReady` flag and the `TRELLIS_TICK_MS` loop **together**. Never just set the flag true (it would claim stops are on the exchange for a path that places none) | DONE 18 Dec | No code path opens a position without a stop; `/api/features` truthful; golden surface updated and reviewed |
-| G-04 | Hedge bot on the six other exchanges (needs per-step reduce-only trigger orders in each adapter) | OWNER decision first (all seven, or Bybit-only for v1; recommend all seven), then READY | A whole hedge cycle passes on all six conformance fakes |
-| G-05b | Closed-trade history on the six | READY | Closed deals book exchange-reported P&L on the fakes |
-| G-06 | Broker IDs for Bitget, BloFin, Binance (Binance needs a shorter client id first) | OWNER supplies IDs | IDs on every order where supported; disclosed in README |
-| G-09 | GitHub About text; private vulnerability reporting on | OWNER (repo settings) | Settings show both |
-| G-10 | Real-money check, or keep "Preview", for Bitunix, Aster, WEEX (no demo) | OWNER decision | Decision recorded in DECISIONS |
-| G-11 | Live-only behaviours: liquidation streams, starter replay on real candles, TradingView webhook, Discord alert, server install with HTTPS | BLOCKED on G-01 | Included in the live matrix |
-| G-07 | Scrub old names from git history | OWNER go at the moment; do last | History check empty; tests green |
+| # | Ask | When | Time | Default if no answer |
+|---|---|---|---|---|
+| O-1 | Broker IDs for Bitget, BloFin and Binance (or "none yet") | Any time before publish | 5 min | Ship with Bybit's only; slots stay empty and the README says so |
+| O-2 | Bitunix, Aster and WEEX have no demo: a tiny real-money check, or ship them labelled Preview | Before Stage 2 | 1 min | Ship as Preview |
+| O-3 | GitHub repository settings: paste the About text; turn on private vulnerability reporting | Any time | 2 min | Old "clean-room" text stays on the repo page |
+| O-4 | Stage 2 sitting: approve Remote Control on the Mac (and the PC for the .exe), type demo keys into Trellis's Accounts screen, watch | After Stage 1 | ~2 h | Nothing can be live-checked or released |
+| O-5 | "Go" for the history scrub, publishing, and indexing the landing page | Stage 4 | 3 replies | Nothing is published |
 
-## P2
+Suggested About text: "Trellis by Currents: free, open-source trading bots for crypto futures, starting with Bybit. MIT."
 
-| ID | Task | State |
-|---|---|---|
-| G-12 | Stop-limit stops placed on the exchange, or remove the option | READY |
-| G-14 | `liq_*` indicators usable in strategy rules | READY |
-| G-15 | Port or delete the 4 tests that "need" the unpublished fake venue | READY |
-| G-16 | Brand pass on screens added after 17 Dec; owner sign-off with screenshots | READY, sign-off OWNER |
-| G-17 | Re-record landing-page clips from final `main`; index on the owner's go | BLOCKED on G-02 |
-| G-18 | Optional EXCHANGE_READINESS state machine (practice -> public verified -> key verified -> offered) | READY |
+Everything else is agent work. Hedge on all seven exchanges is being built (D-31) because the owner's goal is "all features, all exchanges"; the owner can still say Bybit-only.
+
+## Stage 1: agent work (READY now)
+
+| ID | Pri | Task | Where | Acceptance |
+|---|---|---|---|---|
+| G-04 | P1 | Hedge bot on the six: per-step reduce-only trigger (stop) orders in each adapter; hedge runner uses the adapter leg venue off Bybit; mark Hedge available per exchange | `rebuild/server/src/execution/{binance,bitget,bitunix,blofin,aster,weex}.ts`, `runtime/hedge-runner.ts`, `runtime/adapter-leg-venue.ts`, `test/conformance/` | A whole hedge cycle (attach, leg opens, leg protected, unwind) passes on all six conformance fakes; local gate PASS |
+| G-05b | P1 | Closed-trade history on the six: each exchange's history read; closed deals book exchange-reported P&L | adapters + `trading/other-venues.ts` | Test per fake: closed deal shows exchange P&L |
+| G-12 | P2 | Stop-limit stops placed on the exchange, or remove the option from the builder | `runtime/deal-manager.ts` (refusal today) | Either a passing per-adapter test, or the option gone with docs updated |
+| G-14 | P2 | `liq_*` indicators usable in strategy rules (fed by the liquidation feed) | `domain/strategy.ts`, `feed/` | A strategy with a `liq_*` rule saves and evaluates against the practice liquidation feed |
+| G-15 | P2 | Port or delete the 4 tests that "need" the unpublished fake venue | `rebuild/server/test/` | `run.mjs` reports 0 "need" (deleting a test file needs the owner's go; porting does not) |
+| G-18 | P2 | EXCHANGE_READINESS state machine (practice → public verified → key verified → offered) replacing the boolean | `domain/venues.ts` | Accounts screen labels follow the machine; tests |
+| G-16 | P2 | Brand pass on screens added since 17 Dec; re-capture README screenshots | `rebuild/ui/index.html`, `docs/screenshots/` | Crawl green; screenshots current |
+| G-21 | P1 | Live-check script: drives the VERIFICATION live matrix against a running desk with demo keys (connect, order with stop/target, each bot kind at minimum size, Stop all, restart safety) and writes evidence (order ids, screenshots) to `docs/screenshots/live/` | `scripts/live-check.mjs` (new) | Runs green against the practice Bybit; prints a clear PASS/FAIL table |
+| G-22 | P1 | History-scrub rehearsal on a mirror clone (cloud): script, dry run, before/after checks; the real run is Stage 4 from the owner's computer | `scripts/scrub-history.sh` (new, pattern kept out of the public repo) | Rehearsal shows the history check empty and tests green on the rewritten copy |
+| G-23 | P1 | Release-draft script so a refresh is one command on the owner's computer | `scripts/release-draft.sh` | DONE 19 Dec (build tested on Linux; upload/seal need a signed-in GitHub CLI) |
+| G-03 | P1 | Liquidation bands bot | | DONE (PR 35) |
+| G-08, G-20 | P1 | README truth; new-bot defaults 5% stop, 3x | | DONE (PR 37) |
+| G-05a | P1 | Terminal chart and order book per exchange | | DONE (PR 36) |
+| G-13, G-19 | P1 | Legacy scalper loop and `botTradingReady` retired | | DONE (PR 40) |
+
+## Stage 2: the live sitting (BLOCKED on Stage 1, O-4)
+
+Agent prepares: fresh `main`, the sitting's checklist, Remote Control on the owner's Mac. During the sitting the agent runs `bash scripts/release-draft.sh build 1.0.0` and `upload` on the Mac (the owner approved replacing draft files on 18 Dec), the `.exe` build on the PC, then `seal`; installs from the refreshed draft; runs `scripts/live-check.mjs` on Bybit Demo (rows L-01 to L-20 of [VERIFICATION](docs/verification/VERIFICATION.md)), then Binance, Bitget and BloFin demos (L-21 to L-26). Any unprotected position or double order: Stop all bots with close-everything, record, stop the sitting.
+
+## Stage 3: fixes (agents)
+
+Each live failure becomes a failing practice-copy test first, then the fix, then a re-check of only that row at the next sitting.
+
+## Stage 4: release (owner's go at each step)
+
+1. History scrub from the owner's computer using the rehearsed script; mirror backup first; ask GitHub Support to purge cached pull-request refs.
+2. Rebuild and seal the draft from final `main` (script).
+3. Owner says publish; publish as a normal release. Expect `release.yml` to queue or fail on the new tag (no runners); it is not needed.
+4. Verify the one-line installer on the owner's computer.
+5. Re-record landing-page clips; index the page on the owner's go.
 
 ## P3 (after v1)
 
 Auto-updater, signed installers, phone access, coin-margined contracts, unlock passphrase.
 
-Detail for each gap: [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Project machine: [docs/architecture/PROJECT-STATE-MACHINE.md](docs/architecture/PROJECT-STATE-MACHINE.md).
+Project machine: [docs/architecture/PROJECT-STATE-MACHINE.md](docs/architecture/PROJECT-STATE-MACHINE.md). Earlier gap detail: [docs/handovers/2026-12-18-0930/HANDOVER.md](docs/handovers/2026-12-18-0930/HANDOVER.md).

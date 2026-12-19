@@ -6,7 +6,7 @@ Read this first. Detailed procedures live in the linked files; keep this file sh
 - **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and seven bot kinds (averaging incl. starter bots, strategy, TradingView signal, liquidation scalper, liquidation bands, grids, Hedge). Runs locally or on a server.
 - **North Star:** a stranger can download Trellis for free, connect their exchange account, and run every bot safely on every supported exchange (Bybit, Binance, Bitget, Bitunix, BloFin, Aster, WEEX), with the maintainer's broker ID on every order where the exchange supports one.
 - **Definition of done:** [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#definition-of-done). In short: local checks green, live demo checks passed (Bybit first), docs true, history clean, v1.0.0 published on the owner's go.
-- **Authoritative locations:** this repository, branch `main`. Current state: [PROJECT-STATE.json](PROJECT-STATE.json) and [docs/handovers/LATEST.md](docs/handovers/LATEST.md).
+- **Authoritative locations:** this repository, branch `main`. Current state: [PROJECT-STATE.json](PROJECT-STATE.json) and [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Plan to completion: [ROADMAP.md](ROADMAP.md).
 
 ## Session start (every session)
 1. Load the continuity skill: [docs/skills/project-continuity/SKILL.md](docs/skills/project-continuity/SKILL.md) (install it at user level if your harness supports skills).
@@ -61,7 +61,7 @@ Discover current models, tools and skills each session; use the cheapest capabil
 ## Infrastructure
 - **GitHub billed usage is exhausted, permanently** (owner, 18 Dec 2026). Do not depend on GitHub-hosted Actions, Codespaces, LFS or paid storage; do not request billing or plan upgrades. Ordinary git, PRs, issues and releases are fine.
 - **Local verification is the gate**: `bash scripts/verify-local.sh`. Remote CI results, if any appear, are extra evidence only; never wait on them. Report which one you ran.
-- Release packaging locally: see [docs/operations/INFRASTRUCTURE.md](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners).
+- Release packaging locally: `scripts/release-draft.sh` (build, upload, seal) on the owner's computer; cloud sessions cannot edit releases or push tags. See [docs/operations/INFRASTRUCTURE.md](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners).
 - Bybit and Binance block some cloud regions: live exchange checks run on the owner's own computer with keys the owner types into the app.
 
 ## Authority
