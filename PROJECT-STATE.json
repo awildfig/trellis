@@ -6,7 +6,7 @@
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
-    "commit": "main commit that added docs/handovers/2026-12-19-0900 (see LATEST.md)",
+    "commit": "main commit that added docs/handovers/2026-12-19-0900 (git log -1 --format=%H -- docs/handovers/2026-12-19-0900)",
     "base": "3160511",
     "tag": null,
     "note": "tag pushes and release edits are refused from cloud sessions; checkpoints are recorded by commit"
@@ -18,7 +18,7 @@
     "lastResult": "PASS",
     "at": "3160511",
     "serverTests": "0 failed, 4 need",
-    "screens": "ok 17 screens",
+    "screens": "ok 17 screens, 4 warning(s) (Terminal 503 offline)",
     "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
     "liveChecks": "NOT_RUN"
   },
@@ -60,7 +60,8 @@
     "PR 36 Terminal chart/book per exchange",
     "PR 37 defaults 5%/3x, README",
     "PR 40 legacy scalper loop and botTradingReady retired",
-    "PRs 38-39 continuity framework"
+    "PRs 38-39 continuity framework",
+    "PR 41 plan to completion + scripts/release-draft.sh (G-23)"
   ],
   "stages": {
     "1": "agent work in the cloud (READY)",

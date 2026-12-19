@@ -13,6 +13,9 @@ Checkpoint: the `main` commit that added this folder (`git log -1 --format=%H --
 - Decisions D-31 (Hedge on all seven), D-32 (release refresh on the owner's computer), D-33 (defaults). Lessons L18, L19.
 - Regenerated the successor prompt in the first person.
 
+## Cold-start review (independent, 19 Dec)
+Verdict: recoverable with gaps. Fixed in the same day: `seal` hashed its own temp file and could seal stale .deb files (now refuses stale files; Mac builds .deb via free `brew install dpkg`); clearer errors in the script; checkpoint wording; first checkpoint aligned; PR 41 recorded; INFRASTRUCTURE made the script the preferred method; crawl baseline includes its 4 expected warnings.
+
 ## Exact stopping point
 Nothing half-done. Next: NEXT.md item 1 (G-04 Hedge on the six).
 

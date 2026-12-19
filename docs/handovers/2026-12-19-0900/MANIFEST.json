@@ -5,9 +5,9 @@
   "state": "PROJECT-STATE.json (single source)",
   "readOrder": "docs/continuity/SESSION-START.md section 3",
   "files": {
-    "HANDOVER.md": "c166ff45eb9d7877f6f6aaebeb5ca73cd689cbd02c62e3f084271443cc65084c",
+    "HANDOVER.md": "6d6da1b8ed4a045f3a6a8aafeeb48b2cc4bda1a2bc30f67f376303312c4c1af1",
     "VERIFICATION.md": "8c21f130a13c809591153ad2c2051ea2af1c413b6fcf29dd08e90d0db290889c",
-    "NEW-SESSION-PROMPT.md": "09117cb07f10e6afc86624bc55e415cfce9708a98ed70aeccbf9fe9abc02448d"
+    "NEW-SESSION-PROMPT.md": "06b88d1a1c42dcf5ab1d690c77d9d8879b1059448de9a89f458f30a9d1995a63"
   },
   "note": "MANIFEST.json itself is not hashed."
 }
