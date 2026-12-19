@@ -1,10 +1,10 @@
 # Next
 
-Updated 19 Dec 2026, `main` `3160511`. The full plan is [ROADMAP.md](ROADMAP.md). Work top to bottom; do not stop at a plan. Stage 1 items are independent: run them as parallel threads/PRs where your harness allows.
+Updated 19 Dec 2026, base `3160511`; checkpoint per [docs/handovers/LATEST.md](docs/handovers/LATEST.md). The full plan is [ROADMAP.md](ROADMAP.md). Work top to bottom; do not stop at a plan. Stage 1 items are independent: run them as parallel threads/PRs where your harness allows.
 
 **Immediate objective:** finish Stage 1 (agent-only work) so the owner's single live sitting can happen.
 
-1. **G-04 Hedge bot on the six other exchanges.** First action: read `rebuild/server/src/runtime/hedge-runner.ts` and `runtime/adapter-leg-venue.ts`, then add a per-step reduce-only trigger order to the `VenueAdapter` interface and the Binance adapter (`rebuild/server/src/execution/binance.ts`) with its conformance fake (`rebuild/server/test/conformance/fake-binance.mjs`), then the other five. Checkpoint: a new test runs attach → leg opens → leg protected → unwind on all six fakes, and `bash scripts/verify-local.sh` passes.
+1. **G-04 Hedge bot on the six other exchanges.** First action: read `rebuild/server/src/runtime/hedge-runner.ts`, `runtime/adapter-leg-venue.ts` and the comment at `rebuild/server/src/trading/desk.ts` (~line 748) that keeps Hedge on Bybit today, then add a per-step reduce-only trigger order to the `VenueAdapter` interface (`rebuild/server/src/execution/types.ts`, ~line 266) and the Binance adapter (`rebuild/server/src/execution/binance.ts`) with its conformance fake (`rebuild/server/test/conformance/fake-binance.mjs`), then the other five. First checkpoint: a new test runs attach → leg opens → leg protected → unwind on the Binance fake and `bash scripts/verify-local.sh` passes. Done when the same test passes on all six fakes.
 2. **G-21 live-check script** `scripts/live-check.mjs`: drive the live matrix through the desk's own API against a URL; green against the practice Bybit ([recipe](docs/verification/VERIFICATION.md#practice-exchange-recipe)).
 3. **G-05b closed-trade history on the six.**
 4. **G-12** stop-limit stops or remove the option; **G-14** `liq_*` in strategy rules; **G-15** "need" tests; **G-18** readiness machine.

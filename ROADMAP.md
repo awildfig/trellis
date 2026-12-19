@@ -1,6 +1,6 @@
 # Roadmap: from today to Trellis v1.0.0, with the owner's part kept small
 
-Updated 19 Dec 2026 against `main` `3160511`. Task states: `DONE`, `READY` (an agent can start now), `IN_PROGRESS`, `BLOCKED` (on what), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
+Updated 19 Dec 2026, base `3160511`; checkpoint per [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Task states: `DONE`, `READY` (an agent can start now), `IN_PROGRESS`, `BLOCKED` (on what), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
 
 ## The plan in one picture
 
@@ -55,7 +55,7 @@ Everything else is agent work. Hedge on all seven exchanges is being built (D-31
 
 ## Stage 2: the live sitting (BLOCKED on Stage 1, O-4)
 
-Agent prepares: fresh `main`, the sitting's checklist, Remote Control on the owner's Mac. During the sitting the agent runs `bash scripts/release-draft.sh build 1.0.0` and `upload` on the Mac (the owner approved replacing draft files on 18 Dec), the `.exe` build on the PC, then `seal`; installs from the refreshed draft; runs `scripts/live-check.mjs` on Bybit Demo (rows L-01 to L-20 of [VERIFICATION](docs/verification/VERIFICATION.md)), then Binance, Bitget and BloFin demos (L-21 to L-26). Any unprotected position or double order: Stop all bots with close-everything, record, stop the sitting.
+Agent prepares: fresh `main`, the sitting's checklist, Remote Control on the owner's Mac. During the sitting the agent runs, on the Mac, `brew install dpkg` (free, so the .deb files build there too), `bash scripts/release-draft.sh build 1.0.0` and `upload 1.0.0 dist/* packages/*` (the owner approved replacing draft files on 18 Dec); builds and uploads the `.exe` on the PC; then `seal 1.0.0`, which refuses while any draft file is older than the released commit; installs from the refreshed draft; runs `scripts/live-check.mjs` on Bybit Demo (rows L-01 to L-20 of [VERIFICATION](docs/verification/VERIFICATION.md)), then Binance, Bitget and BloFin demos (L-21 to L-26). Any unprotected position or double order: Stop all bots with close-everything, record, stop the sitting.
 
 ## Stage 3: fixes (agents)
 

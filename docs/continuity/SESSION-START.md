@@ -43,7 +43,7 @@ gh api 'repos/awildfig/trellis/pulls?state=open'                          # open
 gh api repos/awildfig/trellis/releases                                    # draft/published releases
 bash scripts/verify-local.sh                                              # baseline
 ```
-Expected baseline: engine ok; server tests 0 failed with 4 "need"; "ok 17 screens". A new failure is the first task. Reconcile any difference with the handover in your notes before relying on it. If another agent changed a PR or branch in the last 2 hours, treat that work as theirs.
+Expected baseline: engine ok; server tests 0 failed with 4 "need"; "ok 17 screens, 4 warning(s)" (Terminal answers 503 offline; expected). A new failure is the first task. Reconcile any difference with the handover in your notes before relying on it. If another agent changed a PR or branch in the last 2 hours, treat that work as theirs.
 
 ## 6. Review decisions, failures and lessons
 Skim `docs/decisions/DECISIONS.md` and `docs/continuity/LESSONS-LEARNED.md` for anything touching the first task. Do not reopen decided questions without new evidence.
