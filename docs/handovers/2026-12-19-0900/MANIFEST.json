@@ -1,0 +1,13 @@
+{
+  "checkpoint": "main commit that added this folder",
+  "base": "3160511",
+  "created": "2026-12-19T09:00:00Z",
+  "state": "PROJECT-STATE.json (single source)",
+  "readOrder": "docs/continuity/SESSION-START.md section 3",
+  "files": {
+    "HANDOVER.md": "c166ff45eb9d7877f6f6aaebeb5ca73cd689cbd02c62e3f084271443cc65084c",
+    "VERIFICATION.md": "8c21f130a13c809591153ad2c2051ea2af1c413b6fcf29dd08e90d0db290889c",
+    "NEW-SESSION-PROMPT.md": "09117cb07f10e6afc86624bc55e415cfce9708a98ed70aeccbf9fe9abc02448d"
+  },
+  "note": "MANIFEST.json itself is not hashed."
+}
