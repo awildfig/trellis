@@ -2868,7 +2868,7 @@ screen({
           { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
             row.label, row.keyNeeds ? h("span.k", { style: "display:block", text: `Needs ${row.keyNeeds}` }) : null) },
           { k: "ready", label: "Trading", get: (row) => (row.preview ? badge("Preview", "warn") : row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
-          { k: "checked", label: "Checked so far", get: (row) => row.readinessWords || "" },
+          { k: "checked", label: "Checked", get: (row) => h("span", { title: row.readinessDetail || "", text: row.readinessWords || "" }) },
           { k: "hasDemo", label: "Demo money", get: (row) => (row.hasDemo ? "Yes" : "No") },
         ],
         rows: exchanges,
