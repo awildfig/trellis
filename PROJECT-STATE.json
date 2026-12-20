@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-19T09:00:00Z",
+  "updated": "2026-12-21T00:00:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
-    "commit": "main commit that added docs/handovers/2026-12-19-0900 (git log -1 --format=%H -- docs/handovers/2026-12-19-0900)",
-    "base": "3160511",
+    "commit": "main commit that added docs/handovers/2026-12-21-0000 (git log -1 --format=%H -- docs/handovers/2026-12-21-0000)",
+    "base": "a15bd2c",
     "tag": null,
     "note": "tag pushes and release edits are refused from cloud sessions; checkpoints are recorded by commit"
   },
@@ -16,7 +16,7 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "3160511",
+    "at": "a15bd2c",
     "serverTests": "0 failed, 4 need",
     "screens": "ok 17 screens, 4 warning(s) (Terminal 503 offline)",
     "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
@@ -29,8 +29,8 @@
   },
   "inFlight": [],
   "next": [
-    "G-15 need-tests (owner asked: delete?)",
-    "Ask owner for the stage 2 sitting"
+    "Stage 2: owner's live sitting (asked 21 Dec): refresh draft, live-check.mjs on Bybit Demo then Binance, Bitget, BloFin demos",
+    "G-15 need-tests (owner asked 21 Dec: delete? default leave them)"
   ],
   "ownerDecisions": [
     "O-1 broker IDs Bitget/BloFin/Binance (default: none yet)",
