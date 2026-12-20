@@ -23,6 +23,15 @@ Everything a user would notice, newest first. Versions follow
 - Bitget's figure is after fees. On Binance, Aster and WEEX it is the realised
   result of the closing fills before fees, as those exchanges report it.
 
+### Liquidation rules in strategies
+
+- Strategy rules can now read liquidations: liquidation volume, prints,
+  imbalance, largest liquidation and acceleration, each over the last few
+  minutes, from the liquidation feed. A rule bot opens a trade when they are
+  met, alongside any price rules.
+- These rules read what the feed has heard since the desk started, so they
+  cannot be tested on past prices; Check now shows their live readings.
+
 ### Fixes
 
 - Bot stops are always market orders. The "Stop order: Limit" choice is gone,

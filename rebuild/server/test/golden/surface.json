@@ -6876,6 +6876,101 @@
      "params": [],
      "unit": "%",
      "what": "Where the bar closed within its own range, from 0 at the low to 100 at the high."
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 100000,
+     "id": "liq_volume",
+     "liq": true,
+     "name": "Liquidation volume",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "USD",
+     "what": "The dollar total of forced liquidations on the pair over the last N minutes, taken from the local print archive."
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 5,
+     "id": "liq_count",
+     "liq": true,
+     "name": "Liquidation prints",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "",
+     "what": "The number of separate liquidation prints in the window, which distinguishes a crowd from a single large position."
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 50,
+     "id": "liq_imbalance",
+     "liq": true,
+     "name": "Liquidation imbalance",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "%",
+     "what": "Which side of the book is being liquidated, running from -100 when only shorts are liquidated to 100 when only longs are."
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 50000,
+     "id": "liq_max",
+     "liq": true,
+     "name": "Largest liquidation",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 120,
+       "min": 1
+      }
+     ],
+     "unit": "USD",
+     "what": "The largest single liquidation print in the window."
+    },
+    {
+     "cat": "liquidation",
+     "defThreshold": 3,
+     "id": "liq_pace",
+     "liq": true,
+     "name": "Liquidation acceleration",
+     "params": [
+      {
+       "def": 5,
+       "int": true,
+       "key": "windowMin",
+       "label": "Window (min)",
+       "max": 60,
+       "min": 1
+      }
+     ],
+     "unit": "×",
+     "what": "Liquidation volume in the current window divided by the volume in the window before it, capped at 99."
     }
    ],
    "limits": {
