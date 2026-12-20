@@ -67,6 +67,15 @@ export function fakeAster() {
       case "GET /fapi/v3/positionRisk":
         return reply([...ledger.positions.values()].map((x) => ({ symbol: x.symbol, positionSide: x.side.toUpperCase(),
           positionAmt: String(x.side === "long" ? x.size : -x.size), entryPrice: String(x.entry), leverage: "20" })));
+      case "GET /fapi/v3/income":
+        return reply(ledger.closes.filter((c) => p.incomeType === "REALIZED_PNL" && (!p.startTime || c.at >= Number(p.startTime)))
+          .map((c) => ({ symbol: c.symbol, incomeType: "REALIZED_PNL", income: String(c.pnl), asset: "USDT", time: c.at, tradeId: c.id })));
+      case "GET /fapi/v3/userTrades":
+        if (!p.symbol) return fail(-1102, "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed.");
+        return reply(ledger.fills.filter((t) => t.symbol === p.symbol && (!p.startTime || t.at >= Number(p.startTime)))
+          .map((t) => ({ symbol: t.symbol, id: Number(t.id), orderId: Number(t.orderId), side: t.side.toUpperCase(),
+            positionSide: ledger.positionMode === "hedge" ? t.positionSide.toUpperCase() : "BOTH", price: String(t.price),
+            qty: String(t.qty), realizedPnl: String(t.realizedPnl), commission: "0", commissionAsset: "USDT", time: t.at })));
       case "POST /fapi/v3/order": {
         const stop = /STOP|TAKE_PROFIT/.test(p.type);
         if (!stop) ledger.orderSends += 1;

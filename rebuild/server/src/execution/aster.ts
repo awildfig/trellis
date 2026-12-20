@@ -65,6 +65,8 @@ import {
   VenueSubmitError,
   type VenueAdapter,
 } from "./types.ts";
+import type { ClosedTrade } from "./types.ts";
+import { closesFromFills, newestSince, num } from "./closed-history.ts";
 
 /** Every Aster route is `/fapi/v3/...`, not `/fapi/v1/...`. */
 const ROUTES = {
@@ -755,6 +757,29 @@ export class AsterVenue implements VenueAdapter {
   }
 
   /* ------------------------------------------------------------ account */
+
+  /**
+   * Closes since `since`, from the trade list. The income list names the
+   * pairs that had a realised result, because the trade list is read per pair.
+   */
+  async closedTrades(since: number): Promise<ClosedTrade[]> {
+    const income = await this.call("GET", "/fapi/v3/income", { incomeType: "REALIZED_PNL", startTime: since, limit: 1000 });
+    if (!Array.isArray(income)) throw new Error("aster: income history is unreadable");
+    const symbols = [...new Set(income.map((row) => String((row as Record<string, unknown>)?.symbol ?? "")).filter(Boolean))];
+    const fills = [];
+    for (const symbol of symbols) {
+      const rows = await this.call("GET", "/fapi/v3/userTrades", { symbol, startTime: since, limit: 1000 });
+      if (!Array.isArray(rows)) throw new Error(`aster: trade list for ${symbol} is unreadable`);
+      for (const row of rows as Record<string, unknown>[]) {
+        fills.push({
+          symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
+          positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
+          realizedPnl: num(row.realizedPnl), time: num(row.time),
+        });
+      }
+    }
+    return newestSince(closesFromFills(fills), since);
+  }
 
   async positions(): Promise<Position[]> {
     const data = await this.call("GET", ROUTES.positionRisk);

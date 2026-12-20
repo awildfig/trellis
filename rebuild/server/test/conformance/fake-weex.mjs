@@ -60,6 +60,11 @@ export function fakeWeex() {
       case "GET /capi/v3/account/position/allPosition":
         return ok([...ledger.positions.values()].map((x) => ({ symbol: x.symbol, side: x.side.toUpperCase(), size: String(x.size),
           openValue: String(x.size * x.entry), leverage: String(ledger.leverage.get(x.symbol) ?? 20) })));
+      case "GET /capi/v3/userTrades":
+        return ok(ledger.fills.filter((t) => (!p.symbol || t.symbol === p.symbol) && (!p.startTime || t.at >= Number(p.startTime))
+          && (!p.endTime || t.at <= Number(p.endTime)))
+          .map((t) => ({ symbol: t.symbol, id: t.id, orderId: t.orderId, side: t.side.toUpperCase(), positionSide: t.positionSide.toUpperCase(),
+            price: String(t.price), qty: String(t.qty), realizedPnl: String(t.realizedPnl), commission: "0", time: t.at })));
       case "POST /capi/v3/order": {
         ledger.orderSends += 1;
         if (!ledger.onGrid(p.quantity, WEEX_INSTRUMENT.qtyStep)) return fail("40015", "quantity precision error");

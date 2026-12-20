@@ -69,6 +69,8 @@ import {
   type VenueAdapter,
   type WeexOrderOwnership,
 } from "./types.ts";
+import type { ClosedTrade } from "./types.ts";
+import { closesFromFills, newestSince, num } from "./closed-history.ts";
 
 /** The only strings that count as a WEEX success. */
 const SUCCESS_CODES = new Set(["", "0", "00000", "200", "200000", "SUCCESS"]);
@@ -1120,6 +1122,18 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /* ------------------------------------------------------------ account */
+
+  /** Closes since `since`, from the trade list (realised result on each closing fill). */
+  async closedTrades(since: number): Promise<ClosedTrade[]> {
+    const data = await this.call("GET", "/capi/v3/userTrades", { startTime: since, endTime: Date.now(), limit: 1000 });
+    if (!Array.isArray(data)) throw new Error("WEEX trade list is unreadable");
+    const fills = (data as Record<string, unknown>[]).map((row) => ({
+      symbol: String(row.symbol ?? "").toUpperCase(), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
+      positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
+      realizedPnl: num(row.realizedPnl), time: num(row.time),
+    }));
+    return newestSince(closesFromFills(fills), since);
+  }
 
   async positions(entryScope?: Pick<Position, "symbol" | "side"> & { sizes: Map<Position, string> }): Promise<Position[]> {
     const data = await this.call("GET", "/capi/v3/account/position/allPosition", {}, undefined, undefined,

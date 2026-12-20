@@ -65,6 +65,8 @@ import {
   VenueSubmitError,
   type VenueAdapter,
 } from "./types.ts";
+import type { ClosedTrade } from "./types.ts";
+import { newestSince, num } from "./closed-history.ts";
 
 /**
  * The one uncertain literal in this file. `close` is confirmed; `open` is not.
@@ -1135,6 +1137,35 @@ export class BitgetVenue implements VenueAdapter {
   /* ----------------------------------------------------------- account */
 
   /** Classic positions, USDT-FUTURES (the only offered product). */
+  /** Closes since `since`, from the position history (net of fees where Bitget gives it). */
+  async closedTrades(since: number): Promise<ClosedTrade[]> {
+    await this.ensureMarkets();
+    if ((await this.mode()) === "uta") throw new VenueRefusal("bitget: closed trades are not read on a unified account yet");
+    await this.requireClassic();
+    const out: ClosedTrade[] = [];
+    let cursor = "";
+    for (let page = 0; page < 20; page += 1) {
+      const data = (await this.call("GET", "/api/v2/mix/position/history-position", {
+        productType: PRODUCT_TYPE.futures, startTime: since, endTime: Date.now(), limit: 100, ...(cursor ? { idLessThan: cursor } : {}),
+      })) as Record<string, unknown> | null;
+      const rows = Array.isArray(data?.list) ? (data.list as Record<string, unknown>[]) : null;
+      if (!rows) throw new Error("bitget: position history is unreadable");
+      for (const row of rows) {
+        const side = String(row.holdSide ?? "").toLowerCase();
+        if (side !== "long" && side !== "short") continue;
+        const net = row.netProfit === undefined || row.netProfit === "" ? num(row.pnl) : num(row.netProfit);
+        out.push({
+          symbol: String(row.symbol ?? "").toUpperCase(), side, qty: num(row.closeTotalPos),
+          entry: num(row.openAvgPrice) || null, exit: num(row.closeAvgPrice) || null, pnl: net,
+          leverage: num(row.leverage) || null, orderId: String(row.positionId ?? ""), closedAt: num(row.utime) || num(row.ctime) || null,
+        });
+      }
+      cursor = String(data?.endId ?? "");
+      if (rows.length < 100 || !cursor) break;
+    }
+    return newestSince(out, since);
+  }
+
   async positions(): Promise<Position[]> {
     await this.ensureMarkets();
     if ((await this.mode()) === "uta") return this.positionsUta();

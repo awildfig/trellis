@@ -3610,7 +3610,7 @@ screen({
         empty: { title: "No waiting orders." },
       }));
 
-    const closedCard = card({ title: "Closed trades", sub: a.exchange && a.exchange !== "bybit" ? `Closed trades are not read from ${globalThis.exchangeName(a)} yet.` : "As Bybit booked them, last seven days, after fees." },
+    const closedCard = card({ title: "Closed trades", sub: a.exchange && a.exchange !== "bybit" ? `As ${globalThis.exchangeName(a)} booked them, last seven days.` : "As Bybit booked them, last seven days, after fees." },
       closed.ok ? table({
         cols: [
           { k: "closedAt", label: "Closed (UTC)", get: (t) => fmt.short(t.closedAt) },

@@ -306,6 +306,19 @@ export interface StepStops {
 export type ProtectionStyle = "order" | "position";
 
 /** The interface every adapter implements, and the only surface callers see. */
+/** One close of part or all of a leg, as the exchange's own history shows it. */
+export interface ClosedTrade {
+  readonly symbol: string;
+  readonly side: PositionSide;
+  readonly qty: number;
+  readonly entry: number | null;
+  readonly exit: number | null;
+  readonly pnl: number | null;
+  readonly leverage: number | null;
+  readonly orderId: string;
+  readonly closedAt: number | null;
+}
+
 export interface VenueAdapter {
   readonly venue: VenueId;
   readonly label: string;
@@ -339,6 +352,8 @@ export interface VenueAdapter {
 
   positions(): Promise<Position[]>;
   balances(): Promise<AccountUsage>;
+  /** Closes since `since` (ms), newest first, read from the exchange's own history. */
+  closedTrades?(since: number): Promise<ClosedTrade[]>;
 
   /** Loads the instrument census on first use, like every adapter does. */
   marketRules(symbol: string): Promise<MarketRules | null>;

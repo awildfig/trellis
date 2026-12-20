@@ -202,5 +202,13 @@ export function adapterDealVenue(
     async positions() {
       return (await adapter.positions()).filter((p) => p.size > 0).map((p) => ({ symbol: p.symbol, side: p.side, size: p.size }));
     },
+    // The trade's result as the exchange booked it, where its history is read.
+    ...(adapter.closedTrades ? {
+      async closedResult(symbol: string, side: "long" | "short", since: number) {
+        const rows = (await adapter.closedTrades!(Math.max(0, Math.floor(since) - 1000)))
+          .filter((row) => row.symbol === symbol && row.side === side && row.pnl !== null);
+        return rows.length ? rows.reduce((sum, row) => sum + (row.pnl ?? 0), 0) : null;
+      },
+    } : {}),
   };
 }

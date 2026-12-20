@@ -74,6 +74,13 @@ export function fakeBitget() {
       case "GET /api/v2/mix/position/all-position":
         return ok([...ledger.positions.values()].map((x) => ({ symbol: x.symbol, holdSide: x.side, total: String(x.size),
           openPriceAvg: String(x.entry), leverage: String(ledger.leverage.get(x.symbol) ?? 20), marginCoin: "USDT" })));
+      case "GET /api/v2/mix/position/history-position": {
+        const rows = ledger.closes.filter((c) => (!p.startTime || c.at >= Number(p.startTime)) && (!p.idLessThan || Number(c.id) < Number(p.idLessThan)))
+          .reverse().slice(0, Number(p.limit ?? 20));
+        return ok({ list: rows.map((c) => ({ positionId: c.id, symbol: c.symbol, marginCoin: "USDT", holdSide: c.side,
+          openAvgPrice: String(c.entry), closeAvgPrice: String(c.exit), closeTotalPos: String(c.qty), pnl: String(c.pnl),
+          netProfit: String(c.pnl), ctime: String(c.at), utime: String(c.at) })), endId: rows.at(-1)?.id ?? "" });
+      }
       case "POST /api/v2/mix/order/place-order": {
         ledger.orderSends += 1;
         if (!ledger.onGrid(p.size, STEP)) return fail("40808", "Parameter verification exception size checkScale error");
