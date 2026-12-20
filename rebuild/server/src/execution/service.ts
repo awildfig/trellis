@@ -271,8 +271,7 @@ interface PositionModeSession {
   pending?: Promise<PositionModeSnapshot>;
 }
 
-/** `TR<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32. Ids made before the rename
- *  start with `LQ` and are still accepted wherever an id is read back. */
+/** `TR<bot>-<kind>-<base36 ms>-<10 base36 chars>`, capped at 32. */
 export function mintClientId(kind: string, botId = 0, now = Date.now()): string {
   const stamp = now.toString(36);
   const random = BigInt(`0x${randomHex(6)}`).toString(36).padStart(10, "0");
@@ -822,7 +821,7 @@ export class ExecutionService {
       leg: plan.positionSide, side: plan.side, qty: plan.qty, terms,
     };
     if (!validPositionEntry(owner) || plan.accountId !== accountId || market !== positionMarket(context) ||
-        !symbol || symbol.trim() !== symbol || !/^(?:TR|LQ)1-en-[0-9a-z]+-[0-9a-z]+$/.test(clientId) ||
+        !symbol || symbol.trim() !== symbol || !/^TR1-en-[0-9a-z]+-[0-9a-z]+$/.test(clientId) ||
         plan.type !== "market" || plan.reduceOnly || plan.postOnly || plan.protection) {
       throw new ExecutionRefusal(409, "The original position entry plan could not be verified");
     }

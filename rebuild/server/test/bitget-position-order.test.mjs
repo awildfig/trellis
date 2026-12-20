@@ -10,7 +10,7 @@ import { VenueSubmitError } from "../src/execution/types.ts";
 
 const symbol = "PAPERUSDT";
 const orderId = "928374650000000001";
-const clientId = "LQ1-en-fixture-1";
+const clientId = "TR1-en-fixture-1";
 const market = "USDT-FUTURES";
 const classicPath = "/api/v2/mix/order/detail";
 const historyPath = "/api/v2/mix/order/orders-history";

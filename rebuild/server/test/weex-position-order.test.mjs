@@ -12,7 +12,7 @@ import { VenueSubmitError } from "../src/execution/types.ts";
 
 const symbol = "PAPERUSDT";
 const orderId = "928374650000000001";
-const clientId = "LQ1-en-fixture-1";
+const clientId = "TR1-en-fixture-1";
 const order = { symbol, orderId, clientOrderId: clientId, status: "FILLED",
   origQty: "1", executedQty: "1", avgPrice: "96", cumQuote: "96" };
 const detailPath = "/capi/v3/order";

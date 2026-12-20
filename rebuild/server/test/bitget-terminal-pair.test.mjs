@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { ExecutionService, submitSlot } from "../src/execution/service.ts";
 import { heldSubmit, holdSubmit, releaseSubmit, resetHolds } from "../src/execution/holds.ts";
 
-const context = "env:futures", symbol = "PAPERUSDT", clientId = "LQ1-en-fixture-1", orderId = "original-order";
+const context = "env:futures", symbol = "PAPERUSDT", clientId = "TR1-en-fixture-1", orderId = "original-order";
 const peer = { clientId: "peer-client", symbol: "ANOTHER", at: 2 };
 const slot = submitSlot("env", "ticket", symbol, "ticket");
 const order = (base, quote, average) => ({
