@@ -339,3 +339,11 @@ test("bad settings are refused with the field named", async (t) => {
   assert.equal(r.status, 400);
   assert.equal(r.body.problems[0].path, "leverage");
 });
+
+test("stops are market orders: the builder does not offer stop-limit and a saved draft becomes market", async () => {
+  const { AVERAGING_FIELDS, AVERAGING_DEFAULT, applyAveragingDraft } = await import("../src/domain/averaging-bot.ts");
+  assert.equal(AVERAGING_FIELDS.some((field) => field.path === "stopType" || field.path === "stopLimitPct"), false);
+  assert.equal(AVERAGING_DEFAULT.stopType, "market");
+  const next = applyAveragingDraft({ ...AVERAGING_DEFAULT, stopType: "limit", stopLimitPct: 2 }, { stopPct: 5, stopType: "limit" });
+  assert.deepEqual([next.stopType, next.stopLimitPct, next.stopPct], ["market", 0, 5]);
+});

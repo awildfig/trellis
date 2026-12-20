@@ -135,7 +135,7 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
   }
   if (settings.stopPct > 0 && settings.stopType === "limit") {
     list.push({ id: "stop", ok: false, title: "Stop can be placed",
-      detail: "Stop-limit stops are not placed on the exchange yet. Choose a market stop to switch this bot on." });
+      detail: "This bot was saved with a stop-limit stop, which Trellis no longer offers. Save the bot again to use a market stop." });
   }
   const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
   list.push(!runnerActive

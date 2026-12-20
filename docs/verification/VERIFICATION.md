@@ -91,7 +91,7 @@ It runs L-02, L-04/L-06, L-05, L-08, L-13, L-14 (attach and recognise the trade)
 
 1. ~~**`botTrading` flag false** (G-19)~~ fixed 18 Dec: the flag and the legacy slot loop are gone; `/api/bots/builder`, `/create`, `/preflight` answer 410 and point to Create a bot.
 2. **Stale README** (G-08): read `rebuild/README.md` bullets "Manual trading works on Bybit only" and "Partial persistence", and section "Pointing it at a fake venue".
-3. **Stop-limit refused** (G-12): create a bot with stopType limit and stopPct > 0, start it: deal manager answers "Stop-limit stops are not placed on the exchange yet."
+3. ~~**Stop-limit refused** (G-12)~~ fixed 21 Dec (D-34): the option is gone; every stop is a market order. A bot saved earlier with a stop-limit stop is refused in words until it is saved again.
 4. **Stale release draft** (G-02): `gh api repos/awildfig/trellis/releases --jq '.[0].assets[]|.name+" "+.updated_at'` shows 17 Dec times.
 
 ## D. Final release checklist

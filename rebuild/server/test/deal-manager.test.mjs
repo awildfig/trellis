@@ -496,11 +496,11 @@ test("a level we cancel stays pending until the exchange confirms it left the bo
   assert.deepEqual(prices, [98, 96]); // never two orders at one level
 });
 
-test("a stop-limit stop is not traded as a market stop", async () => {
+test("a bot saved with a stop-limit stop is not traded as a market stop", async () => {
   const ex = new FakeExchange();
   const r = await tickAveraging(bot({ stopType: "limit", stopLimitPct: 1 }), ex, memoryDealStore(), 0);
   assert.equal(r.state, "flat");
-  assert.match(r.note, /Stop-limit/);
+  assert.match(r.note, /stop-limit stop, which Trellis no longer offers/);
   assert.equal(ex.sent.length, 0);
 });
 
