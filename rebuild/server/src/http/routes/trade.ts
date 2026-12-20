@@ -5,7 +5,7 @@
  * `error` sentence written for the person reading the screen.
  */
 
-import { isListed, READINESS_WORDS, readinessOf } from "../../domain/readiness.ts";
+import { isListed, READINESS_DETAIL, READINESS_WORDS, readinessOf } from "../../domain/readiness.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { TradeRefusal, bybitSentence, cleanSymbol, type TradingDesk } from "../../trading/desk.ts";
@@ -91,6 +91,7 @@ export function setup(preview = false): Record<string, unknown> {
       label: venue.label,
       readiness,
       readinessWords: READINESS_WORDS[readiness],
+      readinessDetail: READINESS_DETAIL[readiness],
       ready: isListed(readiness, preview),
       preview: readiness !== "offered" && preview,
       needsPassphrase: ["bitget", "blofin", "weex", "aster"].includes(venue.id),

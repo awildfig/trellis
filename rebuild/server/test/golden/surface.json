@@ -27,6 +27,7 @@
      "note": "USDT perpetual contracts are the only instrument traded in this build.",
      "preview": false,
      "readiness": "offered",
+     "readinessDetail": "Offered to everyone",
      "readinessWords": "Offered",
      "ready": true
     },
@@ -39,7 +40,8 @@
      "note": "USDT-margined futures only, and only on the main Bitunix account.",
      "preview": true,
      "readiness": "public-checked",
-     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessDetail": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessWords": "Prices checked",
      "ready": true
     },
     {
@@ -51,7 +53,8 @@
      "note": "USDT futures on Classic and Unified Bitget accounts are supported here.",
      "preview": true,
      "readiness": "public-checked",
-     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessDetail": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessWords": "Prices checked",
      "ready": true
     },
     {
@@ -63,7 +66,8 @@
      "note": "USDT perpetuals only; check regional availability before connecting an account.",
      "preview": true,
      "readiness": "practice",
-     "readinessWords": "Checked on a practice copy only",
+     "readinessDetail": "Checked on a practice copy only",
+     "readinessWords": "Practice copy",
      "ready": true
     },
     {
@@ -75,7 +79,8 @@
      "note": "USDT perpetuals only, on the main Aster account.",
      "preview": true,
      "readiness": "public-checked",
-     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessDetail": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessWords": "Prices checked",
      "ready": true
     },
     {
@@ -87,7 +92,8 @@
      "note": "USDT perpetuals on the main account only.",
      "preview": true,
      "readiness": "public-checked",
-     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessDetail": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessWords": "Prices checked",
      "ready": true
     },
     {
@@ -99,7 +105,8 @@
      "note": "this build does not offer it, so no new BloFin account can be added.",
      "preview": true,
      "readiness": "public-checked",
-     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessDetail": "Prices and pair rules checked on the real exchange; not yet with a key",
+     "readinessWords": "Prices checked",
      "ready": true
     }
    ],
