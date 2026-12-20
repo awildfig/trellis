@@ -190,7 +190,7 @@ for (const venue of Object.keys(FAKES)) {
     const ledger = fakes[venue].ledger;
     const view = desk.gridVenue(account.ctx);
     assert.ok(view, "grids have a view of this account");
-    assert.equal(desk.legVenue(account.ctx), null, "the Hedge bot stays on Bybit");
+    assert.equal(desk.legVenue(account.ctx), view, "the Hedge bot uses the same view of the account");
     const store = memoryStore();
     let now = 1_000;
     ledger.setMark(SYMBOL, 50_500);
@@ -222,9 +222,9 @@ for (const venue of Object.keys(FAKES)) {
     assert.deepEqual(restingOf(ledger), []);
     assert.equal(ledger.position(SYMBOL, "long"), null);
 
-    // A hedge stop for one step is refused in words, never placed as something else.
+    // A triggered order that is not a stop for part of a leg is refused in words, never placed as something else.
     await assert.rejects(view.place({ symbol: SYMBOL, side: "buy", leg: "short", type: "market", qty: 0.001, reduceOnly: true,
-      trigger: { price: 51_000, direction: "rise" }, clientId: "th-abc-1" }), /one step of a hedge/);
+      trigger: { price: 47_000, direction: "fall" }, clientId: "th-abc-1" }), /only takes a stop that closes part of a step/);
   });
 }
 

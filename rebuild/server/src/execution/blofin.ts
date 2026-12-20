@@ -54,6 +54,8 @@ import {
   type ProtectionIntent,
   type ProtectionRead,
   type VenueProtection,
+  type StepStopRequest,
+  type StepStops,
   type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
@@ -73,6 +75,16 @@ export class BlofinVenue implements VenueAdapter {
   readonly venue = "blofin" as const;
   readonly label = "BloFin";
   readonly protectionStyle = "order" as const;
+  readonly stepStops: StepStops = {
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    cancel: async (symbol, tpslId) => {
+      const rows = await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(symbol), tpslId }]);
+      const row = Array.isArray(rows) ? (rows[0] ?? {}) as Record<string, unknown> : {};
+      // 102012: no such stop (already triggered or cancelled).
+      if (row.code !== undefined && !["0", "102012"].includes(String(row.code))) throw new Error(`blofin: stop ${tpslId} was not cancelled: ${asText(row.msg)}`);
+    },
+  };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
@@ -599,7 +611,9 @@ export class BlofinVenue implements VenueAdapter {
       out.push({
         symbol: BlofinVenue.fromInst(asText(row.instId)), orderId: asText(row.tpslId), clientId: asText(row.clientOrderId),
         side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BlofinVenue.leg(row.positionSide), type: "tpsl",
-        qty: 0, price: null, triggerPrice: asNumber(row.slTriggerPrice) || asNumber(row.tpTriggerPrice), reduceOnly: true, conditional: true,
+        // `-1` is a whole-leg stop; a positive size is a stop for part of the leg.
+        qty: firstNumber(row, ["size"], 0) > 0 ? this.baseOf(BlofinVenue.fromInst(asText(row.instId)), firstNumber(row, ["size"], 0)) : 0,
+        price: null, triggerPrice: asNumber(row.slTriggerPrice) || asNumber(row.tpTriggerPrice), reduceOnly: true, conditional: true,
       });
     }
     return out;
@@ -654,6 +668,68 @@ export class BlofinVenue implements VenueAdapter {
       if (error instanceof VenueSubmitError) throw error;
       throw classifySubmit("blofin", error);
     }
+  }
+
+  /*
+   * Stops for part of a leg (the Hedge bot's steps): a stop with a size in
+   * contracts instead of `-1`, closed at the market. The stop lists do not
+   * carry the fill, so a triggered stop counts as its size filled at its trigger.
+   */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let body: Record<string, unknown>;
+    try {
+      await this.ensureInstruments();
+      await this.ensureHedgeMode();
+      const rules = this.instrumentRows.find((row) => row.symbol === request.symbol);
+      if (!rules) throw new VenueRefusal(`no trading rules for ${request.symbol}`);
+      if (!/^[a-zA-Z0-9]{1,32}$/.test(request.clientId)) throw new VenueRefusal("invalid stop client ID");
+      const contracts = this.toContracts(request.symbol, request.qty);
+      if (!(contracts > 0)) throw new VenueRefusal(`${request.qty} is less than one contract`);
+      body = {
+        instId: BlofinVenue.toInst(request.symbol), marginMode: await this.marginMode(), positionSide: request.positionSide,
+        side: request.positionSide === "long" ? "sell" : "buy", size: plainDecimal(contracts), reduceOnly: "true",
+        clientOrderId: request.clientId, slTriggerPrice: gridAssert(request.triggerPrice, plainDecimal(rules.priceStep), "price", request.symbol),
+        slOrderPrice: "-1",
+      };
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`blofin: step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, withBlofinBroker(body)));
+      if (row.code !== undefined && String(row.code) !== "0") {
+        throw new VenueSubmitError("rejected", `blofin: step stop refused: ${asText(row.msg)} (${asText(row.code)})`);
+      }
+      const id = asText(row.tpslId);
+      if (!id) throw new VenueSubmitError("ambiguous", "blofin: step stop acknowledgment omitted tpslId");
+      return id;
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw classifySubmit("blofin", error);
+    }
+  }
+
+  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientOrderId) === clientId);
+    let rows = mine(await this.pendingStops(symbol));
+    const live = rows.length > 0;
+    if (!live) {
+      const data = await this.call("GET", "/api/v1/trade/orders-tpsl-history", { instId: BlofinVenue.toInst(symbol), limit: "100" });
+      rows = mine(Array.isArray(data) ? data as Array<Record<string, unknown>> : []);
+    }
+    if (rows.length > 1) throw new VenueOrderUnreadable(`blofin: step stop ${clientId} appears twice`);
+    const row = rows[0];
+    if (!row) return null;
+    const orderId = asText(row.tpslId);
+    const state = asText(row.state).toLowerCase();
+    const qty = this.baseOf(symbol, firstNumber(row, ["size"], 0));
+    const trigger = firstNumber(row, ["slTriggerPrice"], 0);
+    if (live || state === "live") return { orderId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (["effective", "filled", "triggered"].includes(state)) {
+      if (!(qty > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("blofin: triggered step stop has no readable size or price");
+      return { orderId, state: { status: "filled", filledBase: qty, filledQuote: qty * trigger, avgPrice: trigger } };
+    }
+    if (["canceled", "cancelled", "failed"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    throw new VenueOrderUnreadable(`blofin: step stop state ${state || "<empty>"} is unreadable`);
   }
 
   private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {

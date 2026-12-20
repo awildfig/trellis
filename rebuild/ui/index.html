@@ -2068,7 +2068,7 @@ screen({
         ["Trading engine", core.ready ? badge("Working", "good") : badge("Not working", "warn")],
         core.ready ? null : ["Why", core.reason ? globalThis.DESK.plain(core.reason) : null],
         ["Hedging", d.hedgeStubbed ? "Waiting for an account" : "Available"],
-        d.hedgeStubbed ? ["What it needs", "A connected Bybit account. Hedging starts working once one is added."] : null,
+        d.hedgeStubbed ? ["What it needs", "A connected exchange account. Hedging starts working once one is added."] : null,
         ["Markets in use", `${fmt.int((d.contexts || []).length)} of ${fmt.int(d.maxContexts)}`],
       ]),
     );
@@ -2907,7 +2907,7 @@ screen({
       pick.addEventListener("change", paint);
       paint();
       previewCard = card({ title: "Connect another exchange", aside: badge("Preview", "warn"),
-        sub: "Binance, Bitget, Bitunix, BloFin, Aster and WEEX. Bots, grids and trading by hand all work here; the Hedge bot stays on Bybit. Not yet checked with a real key, so use demo money where the exchange has it, a key that cannot withdraw, and start small." },
+        sub: "Binance, Bitget, Bitunix, BloFin, Aster and WEEX. Bots, grids, the Hedge bot and trading by hand all work here. Not yet checked with a real key, so use demo money where the exchange has it, a key that cannot withdraw, and start small." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "pvExchange", text: "Exchange" }), pick),
           h("div.field", null, h("label", { for: "pvKind", text: "Which money" }), money),
@@ -4347,7 +4347,7 @@ screen({
             h("p.hint", { text: `A ${r.side} of ${fmt.int(r.tradeUsdt)} USDT on ${res.data.symbol} over the last ${fmt.int(r.days)} days, opened again after each shared target. Fees are left out.` }));
         }, { kind: "quiet", sm: true }),
       ),
-      h("p.hint", { text: "The pair is switched to hedge mode (both sides at once). Bybit only allows that while nothing is open on it, so start hedging before you open the trade." }),
+      h("p.hint", { text: "The pair is switched to hedge mode (both sides at once). Exchanges only allow that while nothing is open, so start hedging before you open the trade." }),
       startLog.node,
       replayNode);
 

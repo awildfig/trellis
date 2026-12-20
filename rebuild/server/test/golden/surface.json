@@ -4881,7 +4881,7 @@
    "hedges": [],
    "ok": true,
    "ready": false,
-   "reason": "Connect a Bybit account on the Accounts screen to start hedging."
+   "reason": "Connect an exchange account on the Accounts screen to start hedging."
   }
  },
  "GET /api/hedge-attach": {
@@ -4936,7 +4936,7 @@
    "hedges": [],
    "ok": true,
    "ready": false,
-   "reason": "Connect a Bybit account on the Accounts screen to start hedging."
+   "reason": "Connect an exchange account on the Accounts screen to start hedging."
   }
  },
  "GET /api/grids": {
@@ -4953,7 +4953,7 @@
    "grids": [],
    "ok": true,
    "ready": false,
-   "reason": "Connect a Bybit account on the Accounts screen to start a grid."
+   "reason": "Connect an exchange account on the Accounts screen to start a grid."
   }
  },
  "GET /api/grids/pairs": {
