@@ -26,7 +26,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
-import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, type Timeframe } from "../domain/strategy.ts";
+import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
 import type { Bar } from "../domain/indicator-math.ts";
 import type { AveragingSettings } from "../domain/averaging-bot.ts";
 import type { BarSource } from "./candles.ts";
@@ -313,10 +313,14 @@ export function createStartGate(options: GateOptions): StartGate {
       try {
         const frames: Partial<Record<Timeframe, Bar[]>> = {};
         for (const tf of timeframesOf(groups)) frames[tf] = await barsFor(bot.settings.symbol, bot.settings.category, tf, barsNeeded(groups, tf), now);
-        const prepared = prepare(groups, frames);
+        const feed = usesLiquidations(groups) ? options.liquidations?.() ?? null : null;
+        const liqError = !usesLiquidations(groups) ? null
+          : !feed ? "The liquidation feed is switched off on this install, so liquidation rules are never met."
+          : feed.live() ? null : "The liquidation feed is reconnecting. Liquidation rules read what it heard before.";
+        const prepared = prepare(groups, frames, feed ? { prints: feed.recent(), symbol: bot.settings.symbol } : null);
         const met = sideMet(groups, prepared, now);
         readings.set(bot.id, {
-          at: now, met, error: null,
+          at: now, met, error: liqError,
           conditions: groups.flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, ...readCondition(c, prepared, now) }))),
         });
         return met;
