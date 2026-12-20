@@ -2862,12 +2862,13 @@ screen({
       addLog.node,
     );
 
-    const exchangeCard = card({ title: "Exchanges", sub: "Bybit is ready. The others are in preview: checked against practice copies and their real price feeds, not yet with a real key." },
+    const exchangeCard = card({ title: "Exchanges", sub: "Bybit is ready. The others are in preview; each row says how far it has been checked." },
       table({
         cols: [
           { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
             row.label, row.keyNeeds ? h("span.k", { style: "display:block", text: `Needs ${row.keyNeeds}` }) : null) },
           { k: "ready", label: "Trading", get: (row) => (row.preview ? badge("Preview", "warn") : row.ready ? badge("Ready", "good") : badge("Coming later", "mute")) },
+          { k: "checked", label: "Checked so far", get: (row) => row.readinessWords || "" },
           { k: "hasDemo", label: "Demo money", get: (row) => (row.hasDemo ? "Yes" : "No") },
         ],
         rows: exchanges,
