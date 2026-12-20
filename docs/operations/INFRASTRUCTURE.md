@@ -42,6 +42,15 @@ Nothing is published without the owner's explicit go; pre-releases break the one
 
 The `release.yml` workflow creates a draft on `v*.*.*` tags. Because pushing such a tag would try to start billed runners, agents record recovery points as commits (tag pushes are refused from cloud sessions; where allowed, use `checkpoint-YYYY-MM-DD-<slug>` tags) and never push `v*` tags without the owner's go.
 
+## History scrub (Stage 4, owner's go only)
+
+`scripts/scrub-history.sh` replaces the old pre-rename names everywhere in history: file contents (text only), file paths, commit and tag messages, and people lines. It reads a private rules file (`old==>new` or `regex:pattern==>new` per line) that is never committed, rewrites through `git fast-export | scripts/scrub-history.mjs | git fast-import`, and needs only git and Node.
+
+- `scripts/scrub-history.sh rehearse <rules> [<repo-url>]` mirror-clones into a temporary folder, rewrites every branch and tag, counts lines still holding an old name, and runs `scripts/verify-local.sh` on the rewritten copy. Pushes nothing.
+- `scripts/scrub-history.sh run <rules> <mirror-folder>` backs up the mirror, rewrites it, and stops if any old name is left. The push (`git push --mirror --force`) is the owner's step, on their go.
+
+Rehearsed 21 Dec 2026 (G-22): 777 matching lines before, 0 after, every branch and commit kept, local verification PASS on the rewritten copy, and the current `main` tree identical before and after (current files already hold no old name). GitHub keeps `refs/pull/*` read-only: after the real run, ask GitHub Support to purge cached pull-request views.
+
 ## Access
 
 - GitHub: through the agent's normal GitHub connection. Repository settings (About text, vulnerability reporting, visibility) are the owner's.

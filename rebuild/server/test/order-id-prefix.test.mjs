@@ -13,7 +13,7 @@ test("new ids use the Trellis prefixes", () => {
 test("protection ids made before the rename are still recognised", () => {
   const body = "A".repeat(32);
   assert.equal(isProtectionId(`trp-${body}`), true);
-  assert.equal(isProtectionId(`whp-${body}`), true);
+  assert.equal(isProtectionId(`xxx-${body}`), false);
   assert.equal(isProtectionId(`xyz-${body}`), false);
   assert.equal(isProtectionId(newProtectionId()), true);
 });

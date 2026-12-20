@@ -684,7 +684,7 @@ describe("a signal that trades", () => {
     });
     const account = ExecutionService.accountOfContext(CONTEXT);
     const slot = submitSlot(account, "ticket", SYMBOL, "ticket");
-    const clientId = "LQ1-en-fixture-0000000000";
+    const clientId = "TR1-en-fixture-0000000000";
     holdSubmit(caseState.dataFile, { slot, clientId, symbol: SYMBOL, kind: "mo", at: Date.now() });
     const request = { symbol: SYMBOL, side: "buy", positionSide: "long", type: "market", qty: 0.01 };
     const plan = await caseState.execution.plan(account, request, clientId);

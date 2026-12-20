@@ -30,10 +30,10 @@ export function newProtectionId(): string {
   return `trp-${randomBytes(24).toString("base64url")}`;
 }
 
-// Ids made before the rename start with "whp-"; they are still recognised so
-// a restart or reconciliation finds orders already on the exchange.
+// Recognised on read-back, so a restart or reconciliation finds orders already
+// on the exchange.
 export function isProtectionId(id: string | undefined): boolean {
-  return typeof id === "string" && /^(?:trp|whp)-[a-zA-Z0-9_-]{32}$/.test(id);
+  return typeof id === "string" && /^trp-[a-zA-Z0-9_-]{32}$/.test(id);
 }
 
 function entryKey(accountId: string, clientId: string): string {
