@@ -83,6 +83,15 @@ export function fakeBinance() {
           .map((x) => ({ symbol: x.symbol, marginAsset: "USDT", positionSide: ledger.positionMode === "hedge" ? x.side.toUpperCase() : "BOTH",
             positionAmt: String(x.side === "long" ? x.size : -x.size), entryPrice: String(x.entry),
             leverage: String(ledger.leverage.get(x.symbol) ?? 20) })));
+      case "GET /fapi/v1/income":
+        return reply(ledger.closes.filter((c) => p.incomeType === "REALIZED_PNL" && (!p.startTime || c.at >= Number(p.startTime)))
+          .map((c) => ({ symbol: c.symbol, incomeType: "REALIZED_PNL", income: String(c.pnl), asset: "USDT", time: c.at, tradeId: c.id })));
+      case "GET /fapi/v1/userTrades":
+        if (!p.symbol) return fail(-1102, "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed.");
+        return reply(ledger.fills.filter((t) => t.symbol === p.symbol && (!p.startTime || t.at >= Number(p.startTime)))
+          .map((t) => ({ symbol: t.symbol, id: Number(t.id), orderId: Number(t.orderId), side: t.side.toUpperCase(),
+            positionSide: ledger.positionMode === "hedge" ? t.positionSide.toUpperCase() : "BOTH", price: String(t.price),
+            qty: String(t.qty), realizedPnl: String(t.realizedPnl), commission: "0", commissionAsset: "USDT", time: t.at })));
       case "POST /fapi/v1/order": {
         ledger.orderSends += 1;
         if (ledger.positionMode === "hedge" && !leg(p.positionSide)) return fail(-4061, "Order's position side does not match user's setting.");

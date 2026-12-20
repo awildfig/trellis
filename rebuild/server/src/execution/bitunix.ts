@@ -65,6 +65,8 @@ import {
   VenueSubmitError,
   type VenueAdapter,
 } from "./types.ts";
+import type { ClosedTrade } from "./types.ts";
+import { newestSince, num } from "./closed-history.ts";
 
 /** `10005` / `10006` are "slow down". */
 const RATE_LIMIT_CODES = new Set([10005, 10006]);
@@ -1085,6 +1087,29 @@ export class BitunixVenue implements VenueAdapter {
   }
 
   /* ------------------------------------------------------------ account */
+
+  /** Closes since `since`, from the position history. */
+  async closedTrades(since: number): Promise<ClosedTrade[]> {
+    const out: ClosedTrade[] = [];
+    for (let page = 0; page < 20; page += 1) {
+      const data = (await this.call("GET", "/api/v1/futures/position/get_history_positions", {
+        startTime: since, endTime: Date.now(), skip: page * 100, limit: 100,
+      })) as Record<string, unknown> | null;
+      const rows = Array.isArray(data?.positionList) ? (data.positionList as Record<string, unknown>[]) : null;
+      if (!rows) throw new Error("bitunix: position history is unreadable");
+      for (const row of rows) {
+        const declared = String(row.side ?? "").toUpperCase();
+        out.push({
+          symbol: String(row.symbol ?? "").toUpperCase(), side: declared.includes("SHORT") || declared === "SELL" ? "short" : "long",
+          qty: num(row.closeQty) || num(row.maxQty), entry: num(row.entryPrice) || null, exit: num(row.closePrice) || null,
+          pnl: num(row.realizedPNL), leverage: num(row.leverage) || null, orderId: String(row.positionId ?? ""),
+          closedAt: num(row.mtime) || num(row.ctime) || null,
+        });
+      }
+      if (rows.length < 100) break;
+    }
+    return newestSince(out, since);
+  }
 
   async positions(): Promise<Position[]> {
     const rows = await this.pendingPositionRows();

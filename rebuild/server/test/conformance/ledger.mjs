@@ -25,6 +25,10 @@ export function createLedger() {
     dropNextOrderAnswer: false,
     /** Every order submission that reached the exchange, accepted or not. */
     orderSends: 0,
+    /** Every fill, as an exchange's trade list shows it (realised result on closing fills). */
+    fills: [],
+    /** Every close of part or all of a leg, newest last, as a position-history page shows it. */
+    closes: [],
     nextId() { seq += 1; return String(seq); },
     positionKey(symbol, leg) { return `${symbol}|${leg}`; },
     position(symbol, leg) { return ledger.positions.get(ledger.positionKey(symbol, leg)) ?? null; },
@@ -39,8 +43,15 @@ export function createLedger() {
         current.entry = (current.entry * current.size + price * order.qty) / size;
         current.size = size;
       } else {
+        const qty = Math.min(order.qty, current.size);
+        const pnl = (price - current.entry) * qty * (leg === "long" ? 1 : -1);
+        ledger.closes.push({ id: ledger.nextId(), orderId: order.id, symbol: order.symbol, side: leg, qty, entry: current.entry,
+          exit: price, pnl, leverage: ledger.leverage.get(order.symbol) ?? 20, at: Date.now() });
         current.size = Math.max(0, current.size - order.qty);
       }
+      const closing = ledger.closes.at(-1)?.orderId === order.id;
+      ledger.fills.push({ id: ledger.nextId(), orderId: order.id, symbol: order.symbol, side: order.side, positionSide: leg,
+        price, qty: order.qty, realizedPnl: closing ? ledger.closes.at(-1).pnl : 0, at: Date.now() });
       if (current.size > 0) ledger.positions.set(key, current); else ledger.positions.delete(key);
       order.status = "filled";
       order.filled = order.qty;
