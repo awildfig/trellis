@@ -21,7 +21,7 @@ function fixture(t, { venue = "binance", leg = "long" } = {}) {
   t.after(() => { resetHolds(); fs.rmSync(dir, { recursive: true, force: true }); });
   const dataFile = join(dir, "settings.json"), journal = join(dir, "pending-submits.json");
   const peer = holdSubmit(dataFile, { slot: "peer", clientId: "peer-client", at: 1, kind: "mo", symbol: "PEER" });
-  const owner = holdSubmit(dataFile, { slot, clientId: "LQ1-en-fixture-1", at: 1, kind: "en", symbol: "PAPERUSDT",
+  const owner = holdSubmit(dataFile, { slot, clientId: "TR1-en-fixture-1", at: 1, kind: "en", symbol: "PAPERUSDT",
     positionEntry: { context: "env:futures", accountId: "env", market: "futures", venue, botId: "bot1",
       qty: 1, side: leg === "long" ? "buy" : "sell", leg, terms: { openedAt: 1, enteredOnPct: null, enteredOn: null,
         entrySizeUsd: 96, leverage: null, takerFeePct: 0.125, bookExisted: false } },
@@ -358,13 +358,13 @@ test("a readable, settled definite release retires only its own in-memory propos
   assert.equal(failedReads, 2);
   assert.equal(positionSlot(dataFile, slot), null);
   const { token, pendingResult, ...rest } = armed;
-  const later = holdSubmit(dataFile, { ...rest, clientId: "LQ1-en-fixture-2" });
+  const later = holdSubmit(dataFile, { ...rest, clientId: "TR1-en-fixture-2" });
   const ack = settlePositionResult(dataFile, armPositionResult(dataFile, later, "submit"), { orderId });
   assert.equal(positionSlot(dataFile, slot).token, ack.token);
   assert.deepEqual(heldSubmit(dataFile, peer.slot), peer);
 });
 
-for (const clientId of ["LQ1-en-fixture-1", "LQ1-en-fixture-2"]) {
+for (const clientId of ["TR1-en-fixture-1", "TR1-en-fixture-2"]) {
   for (const check of ["slot", "replacement", "stale"]) {
     test(`a retained release lets the distinct durable owner continue through ${check} (${clientId})`, (t) => {
       const { dataFile, journal, owner, peer } = fixture(t);
@@ -483,7 +483,7 @@ test("a proven absent first submit arm performs no order read and a later indepe
     },
   });
   const plan = { ...original, accountId: "env", symbol: owner.symbol, positionSide: original.leg,
-    clientId: "LQ1-en-fixture-1", type: "market", price: null };
+    clientId: "TR1-en-fixture-1", type: "market", price: null };
   const book = (receipt) => { books.push(receipt.clientId); return "booked"; };
   const rename = fs.renameSync;
   fs.renameSync = (from, to) => {
@@ -502,7 +502,7 @@ test("a proven absent first submit arm performs no order read and a later indepe
   }
   assert.equal(heldSubmit(dataFile, activeSlot), null);
   assert.deepEqual([sends, reads, books], [[], [], []]);
-  const next = { ...plan, clientId: "LQ1-en-fixture-2" };
+  const next = { ...plan, clientId: "TR1-en-fixture-2" };
   await service.submitPositionEntry(original.context, original.market, next, original.terms, book, () => {});
   assert.deepEqual(sends, [next.clientId]);
   assert.deepEqual(reads, [[owner.symbol, orderId]]);
@@ -517,7 +517,7 @@ for (const side of ["long", "short"]) {
       const { dataFile, journal, owner, peer } = fixture(t);
       const initial = { ...owner.positionEntry, leg: side, side: side === "long" ? "buy" : "sell" };
       const activeSlot = submitSlot("env", "ticket", owner.symbol, "ticket");
-      const oldClient = "LQ1-en-first-1", laterClient = "LQ1-en-next-2";
+      const oldClient = "TR1-en-first-1", laterClient = "TR1-en-next-2";
       const sends = [], reads = [], books = [];
       const laterPeer = { clientId: "late-peer", symbol: "ANOTHER", at: 3 };
       let guardCount = 0, landed = false, rollbackFault = false, checked = false;
@@ -641,7 +641,7 @@ for (const mode of ["first policy", "rechecked policy", "typed local adapter", "
       const { dataFile, journal, owner, peer } = fixture(t);
       const context = owner.positionEntry.context;
       const active = submitSlot("env", "ticket", owner.symbol, "ticket");
-      const first = "LQ1-en-original-1", next = "LQ1-en-later-2";
+      const first = "TR1-en-original-1", next = "TR1-en-later-2";
       const unknown = mode === "unknown adapter";
       const adapterRefusal = mode.endsWith("adapter");
       const sends = [], lookups = [], booked = [];

@@ -130,14 +130,14 @@ describe("binance adapter against the fake venue", () => {
       type: "limit",
       qty: 0.3,
       price: 60_000,
-      clientId: "LQ3-en-abc12345-0123456789",
+      clientId: "TR3-en-abc12345-0123456789",
     });
     assert.ok(placed.orderId);
 
     // The venue's own record: quantity is the plain decimal, not "0.30".
     const received = orderById(placed.orderId);
     assert.equal(received.received.query.quantity, "0.3");
-    assert.equal(received.received.query.newClientOrderId, "LQ3-en-abc12345-0123456789");
+    assert.equal(received.received.query.newClientOrderId, "TR3-en-abc12345-0123456789");
     assert.equal(received.received.query.timeInForce, "GTC");
 
     const first = await adapter.getOrder("BTCUSDT", placed.orderId);
@@ -293,7 +293,7 @@ describe("bitget adapter against the fake venue", () => {
       type: "limit",
       qty: 0.3,
       price: 60_000,
-      clientId: "LQ3-en-abc12345-0123456789",
+      clientId: "TR3-en-abc12345-0123456789",
     });
 
     const received = orderById(placed.orderId);
@@ -304,7 +304,7 @@ describe("bitget adapter against the fake venue", () => {
     assert.equal(body.marginMode, "crossed");
     assert.equal(body.tradeSide, "open");
     assert.equal(body.force, "gtc");
-    assert.equal(body.clientOid, "LQ3-en-abc12345-0123456789");
+    assert.equal(body.clientOid, "TR3-en-abc12345-0123456789");
     assert.deepEqual(received.received.query, {}, "classic v2 carries its payload in the body");
 
     const filled = await pollToFilled(adapter, "BTCUSDT", placed.orderId);
@@ -357,7 +357,7 @@ describe("bitget adapter against the fake venue", () => {
         positionSide: "long",
         type: "market",
         qty: 0.05,
-        clientId: "LQ3-mo-abc12345-0123456789",
+        clientId: "TR3-mo-abc12345-0123456789",
       });
       const received = orderById(placed.orderId);
       const body = JSON.parse(received.received.body);
@@ -393,7 +393,7 @@ describe("bitunix adapter against the fake venue", () => {
       positionSide: "long",
       type: "market",
       qty: 0.1,
-      clientId: "LQ3-en-abc12345-0123456789",
+      clientId: "TR3-en-abc12345-0123456789",
     });
     const entryBody = JSON.parse(orderById(entry.orderId).received.body);
     assert.equal(entryBody.qty, "0.1");
@@ -445,11 +445,11 @@ describe("weex adapter against the fake venue", () => {
       positionSide: "long",
       type: "market",
       qty: 0.05,
-      clientId: "LQ3-en-abc12345-0123456789",
+      clientId: "TR3-en-abc12345-0123456789",
     });
     const body = JSON.parse(orderById(entry.orderId).received.body);
     assert.equal(body.quantity, "0.05");
-    assert.equal(body.newClientOrderId, "LQ3-en-abc12345-0123456789");
+    assert.equal(body.newClientOrderId, "TR3-en-abc12345-0123456789");
     assert.equal(body.reduceOnly, false);
 
     const filled = await pollToFilled(adapter, "BTCUSDT", entry.orderId);
@@ -463,7 +463,7 @@ describe("weex adapter against the fake venue", () => {
       qty: 0.05,
       closing: true,
       reduceOnly: true,
-      clientId: "LQ3-cl-abc12345-0123456789",
+      clientId: "TR3-cl-abc12345-0123456789",
     });
     assert.equal(JSON.parse(orderById(close.orderId).received.body).reduceOnly, true);
 
@@ -486,7 +486,7 @@ describe("weex adapter against the fake venue", () => {
           positionSide: "long",
           type: "market",
           qty: 0.05,
-          clientId: "LQ3-en-abc12345-0123456789",
+          clientId: "TR3-en-abc12345-0123456789",
         }),
       (error) => {
         assert.ok(error instanceof VenueRefusal || error instanceof VenueSubmitError);
@@ -510,7 +510,7 @@ describe("weex adapter against the fake venue", () => {
           positionSide: "long",
           type: "market",
           qty: 0.05,
-          clientId: "LQ3-en-abc12345-0123456789",
+          clientId: "TR3-en-abc12345-0123456789",
         }),
       (error) => {
         assert.ok(error instanceof VenueRefusal);
@@ -539,12 +539,12 @@ describe("blofin adapter against the fake venue", () => {
       type: "limit",
       qty: 2.5,
       price: 60_000,
-      clientId: "LQ3-en-abc12345-0123456789",
+      clientId: "TR3-en-abc12345-0123456789",
     });
     const body = JSON.parse(orderById(placed.orderId).received.body);
     assert.equal(body.size, "3", "the venue is asked for three contracts, not 2.5");
     assert.equal(body.instId, "BTC-USDT");
-    assert.equal(body.clientOrderId, "LQ3enabc123450123456789", "hyphens are stripped on the wire");
+    assert.equal(body.clientOrderId, "TR3enabc123450123456789", "hyphens are stripped on the wire");
 
     const filled = await pollToFilled(adapter, "BTCUSDT", placed.orderId);
     assert.equal(filled.status, "filled");
@@ -746,7 +746,7 @@ describe("signature verification", () => {
         positionSide: "long",
         type: "market",
         qty: 0.01,
-        clientId: "LQ3-en-abc12345-0123456789",
+        clientId: "TR3-en-abc12345-0123456789",
       },
     },
     {
