@@ -26,6 +26,8 @@
      "needsPassphrase": false,
      "note": "USDT perpetual contracts are the only instrument traded in this build.",
      "preview": false,
+     "readiness": "offered",
+     "readinessWords": "Offered",
      "ready": true
     },
     {
@@ -36,6 +38,8 @@
      "needsPassphrase": false,
      "note": "USDT-margined futures only, and only on the main Bitunix account.",
      "preview": true,
+     "readiness": "public-checked",
+     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
      "ready": true
     },
     {
@@ -46,6 +50,8 @@
      "needsPassphrase": true,
      "note": "USDT futures on Classic and Unified Bitget accounts are supported here.",
      "preview": true,
+     "readiness": "public-checked",
+     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
      "ready": true
     },
     {
@@ -56,6 +62,8 @@
      "needsPassphrase": false,
      "note": "USDT perpetuals only; check regional availability before connecting an account.",
      "preview": true,
+     "readiness": "practice",
+     "readinessWords": "Checked on a practice copy only",
      "ready": true
     },
     {
@@ -66,6 +74,8 @@
      "needsPassphrase": true,
      "note": "USDT perpetuals only, on the main Aster account.",
      "preview": true,
+     "readiness": "public-checked",
+     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
      "ready": true
     },
     {
@@ -76,6 +86,8 @@
      "needsPassphrase": true,
      "note": "USDT perpetuals on the main account only.",
      "preview": true,
+     "readiness": "public-checked",
+     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
      "ready": true
     },
     {
@@ -86,6 +98,8 @@
      "needsPassphrase": true,
      "note": "this build does not offer it, so no new BloFin account can be added.",
      "preview": true,
+     "readiness": "public-checked",
+     "readinessWords": "Prices and pair rules checked on the real exchange; not yet with a key",
      "ready": true
     }
    ],
@@ -244,7 +258,6 @@
      "tickerReadIsWholeBook": false
     },
     {
-     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -265,7 +278,6 @@
      "tickerReadIsWholeBook": false
     },
     {
-     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,
@@ -286,7 +298,6 @@
      "tickerReadIsWholeBook": true
     },
     {
-     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,
@@ -307,7 +318,6 @@
      "tickerReadIsWholeBook": true
     },
     {
-     "comingLater": true,
      "credentialFields": [
       {
        "label": "API wallet address",
@@ -355,7 +365,6 @@
      "tickerReadIsWholeBook": true
     },
     {
-     "comingLater": true,
      "credentialFields": null,
      "hasDemo": false,
      "hasHedgeMode": true,
@@ -377,7 +386,6 @@
      "tickerReadIsWholeBook": false
     },
     {
-     "comingLater": true,
      "credentialFields": null,
      "hasDemo": true,
      "hasHedgeMode": true,

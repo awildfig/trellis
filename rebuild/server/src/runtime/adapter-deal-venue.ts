@@ -10,7 +10,7 @@
  * adapters have no price read, so the caller hands one in.
  *
  * Nothing here is offered in the app until an exchange has passed a check
- * against the real exchange; see `comingLater` in `domain/venues.ts`.
+ * against the real exchange; see `domain/readiness.ts`.
  */
 
 import { createHash } from "node:crypto";

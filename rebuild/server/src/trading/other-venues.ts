@@ -7,8 +7,7 @@
  * They are offered in every install, marked "Preview": each has passed the
  * shared checks against its practice copy and its public price reads have been
  * checked against the real exchange, but no order has yet been checked with a
- * real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them again; see `comingLater`
- * in `domain/venues.ts`.
+ * real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them again; see `domain/readiness.ts`.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";

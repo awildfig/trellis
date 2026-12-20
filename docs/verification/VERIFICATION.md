@@ -62,6 +62,8 @@ node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo"
 
 It runs L-02, L-04/L-06, L-05, L-08, L-13, L-14 (attach and recognise the trade) and L-15 through the desk's own API, keeps every order small, closes what it opened, refuses a real-money account without `--real-money`, prints a PASS/FAIL table and writes the order ids to `docs/screenshots/live/`. Verified green against the practice Bybit on 20 Dec 2026. The rest (install, withdraw-key refusal, broker header, signal and liquidation bots, restart, reconcile, disconnect guard, Discord, server install, replay) stay by hand.
 
+When an exchange's run is green, add a `key-checked` step to its history in `rebuild/server/src/domain/readiness.ts` with the evidence file's path; a failed run adds a step back to `practice`. Dropping the Preview label (`offered`) needs the owner's go.
+
 | Test ID | Requirement | Procedure | Expected |
 |---|---|---|---|
 | L-01 | Install | Install from the fresh draft archive (or one-liner after publish) on the Mac | Desk opens at http://127.0.0.1:8790 |
