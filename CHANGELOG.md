@@ -25,6 +25,9 @@ Everything a user would notice, newest first. Versions follow
 
 ### Fixes
 
+- Bot stops are always market orders. The "Stop order: Limit" choice is gone,
+  because a stop-limit can miss its fill in a fast fall and leave the trade
+  open. A bot saved earlier with a stop-limit stop asks to be saved again.
 - A bot built from scratch now starts with the agreed new-bot defaults: a 5%
   stop and 3x leverage (it used to start with no stop at 1x).
 - The old one-per-account scalper is retired. Its loop opened positions without
