@@ -17,13 +17,17 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:-}"; rules="${2:-}"
 [ -n "$mode" ] && [ -f "$rules" ] || { sed -n '2,15p' "$0"; exit 2; }
 
-# The old names, as one search pattern, from the rules' left-hand sides.
-pattern="$(grep -v '^\s*#' "$rules" | grep '==>' | sed 's/==>.*//; s/^regex://' | paste -sd'|' -)"
-
+# Lines of history (names, messages, changes) that still hold an old name.
+# Node does the matching, so the same patterns work on macOS, Linux and Windows.
 count_left() {  # $1 = git dir
-  local n=0
-  n=$(git --git-dir="$1" log --branches --tags -p --format='%an %ae%n%B' | grep -cP "$pattern" || true)
-  echo "$n"
+  git --git-dir="$1" log --branches --tags -p --format='%an %ae%n%B' | node -e '
+    const fs = require("node:fs");
+    const rules = fs.readFileSync(process.argv[1], "utf8").split(/\r?\n/).map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#") && l.includes("==>")).map((l) => l.slice(0, l.indexOf("==>")))
+      .map((f) => f.startsWith("regex:") ? new RegExp(f.slice(6)) : new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    const lines = fs.readFileSync(0, "utf8").split("\n");
+    console.log(lines.filter((line) => rules.some((r) => r.test(line))).length);
+  ' "$rules"
 }
 
 rewrite() {  # $1 = source git dir, $2 = target git dir
