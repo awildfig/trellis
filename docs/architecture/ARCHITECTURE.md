@@ -135,4 +135,4 @@ received -> taken | ignored | expired (2-minute freshness). All three final.
 Band cache per band bot: off, warming, ready, stale.
 
 ### Gaps against the rule
-- No explicit machine for the *release* itself or for an *exchange's readiness* (practice-verified -> public-read verified -> real-key verified -> offered). Today that is a boolean `comingLater` plus `TRELLIS_PREVIEW_EXCHANGES`. Consider an EXCHANGE_READINESS machine in `domain/venues.ts` when the live checks happen (P2 recommendation, agent-proposed).
+- No explicit machine for the *release* itself. An exchange's readiness is a machine since 21 Dec: `domain/readiness.ts` (practice -> public-checked -> key-checked -> offered, back to practice on a failed check, each move with its evidence); see [LIFECYCLES](../LIFECYCLES.md#exchange-readiness).

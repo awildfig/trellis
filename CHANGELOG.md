@@ -32,6 +32,13 @@ Everything a user would notice, newest first. Versions follow
 - These rules read what the feed has heard since the desk started, so they
   cannot be tested on past prices; Check now shows their live readings.
 
+### Exchange readiness
+
+- The Accounts screen's exchange list now says how far each exchange has been
+  checked: on a practice copy only, prices checked on the real exchange, or
+  checked with a key. An exchange drops its Preview label only after a key
+  check and the owner's go.
+
 ### Fixes
 
 - Bot stops are always market orders. The "Stop order: Limit" choice is gone,

@@ -12,7 +12,7 @@
  *    order has filled.
  *
  * Preview only: none of this is offered until an exchange has been checked
- * against the real exchange; see `comingLater` in `domain/venues.ts`.
+ * against the real exchange; see `domain/readiness.ts`.
  */
 
 import { randomBytes } from "node:crypto";

@@ -8,7 +8,7 @@
  * `stop:<id>`, so cancelling it reaches the right list on the exchange.
  *
  * Nothing here is offered in the app until an exchange has passed a check
- * against the real exchange; see `comingLater` in `domain/venues.ts`.
+ * against the real exchange; see `domain/readiness.ts`.
  */
 
 import type { KnownStepStop, VenueAdapter } from "../execution/types.ts";

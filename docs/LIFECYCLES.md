@@ -100,3 +100,16 @@ Each step between two price lines (`GRID_CELL`): `ready ──► entering ─�
 one round trip each time it comes back to `ready`. A grid needs its pair to
 itself: it will not start on a pair with a trade, orders, a hedge or a bot deal,
 and it goes to `attention` if what Bybit holds stops matching its steps.
+
+## Exchange readiness
+
+`rebuild/server/src/domain/readiness.ts`. How far each exchange has been checked.
+
+| From | Allowed to | Evidence for the move |
+|---|---|---|
+| practice | public-checked | Prices and pair rules read from the real exchange |
+| public-checked | key-checked, practice | `scripts/live-check.mjs` evidence file with a demo or real key; a failed check goes back |
+| key-checked | offered, practice | The owner's go to drop the Preview label |
+| offered | practice | A check that fails after release |
+
+Every state but `offered` shows as Preview while `TRELLIS_PREVIEW_EXCHANGES` is on (the default) and is hidden when it is off. A move is a new step in `READINESS_HISTORY` with its date and evidence; `test/readiness.test.mjs` replays every history. Bybit's history starts at `offered` (owner's choice of first exchange); its key check is in the live sitting.

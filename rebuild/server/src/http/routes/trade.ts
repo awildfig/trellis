@@ -5,6 +5,7 @@
  * `error` sentence written for the person reading the screen.
  */
 
+import { isListed, READINESS_WORDS, readinessOf } from "../../domain/readiness.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { TradeRefusal, bybitSentence, cleanSymbol, type TradingDesk } from "../../trading/desk.ts";
@@ -81,19 +82,23 @@ export function setup(preview = false): Record<string, unknown> {
   return {
     // False only when the install was started with `TRELLIS_PREVIEW_EXCHANGES=0`.
     previewExchanges: preview,
-    // Read from the exchange catalogue: an exchange is ready once its
-    // `comingLater` flag is removed after a check on the real exchange.
-    exchanges: venues.map((venue: any) => ({
+    // Each exchange's place in the readiness machine (domain/readiness.ts):
+    // ready once offered, or in preview while the preview switch is on.
+    exchanges: venues.map((venue: any) => {
+      const readiness = readinessOf(venue.id).state;
+      return {
       id: venue.id,
       label: venue.label,
-      ready: venue.comingLater !== true || preview,
-      // Checked against a practice copy only, not yet against the exchange itself.
-      preview: venue.comingLater === true && preview,
+      readiness,
+      readinessWords: READINESS_WORDS[readiness],
+      ready: isListed(readiness, preview),
+      preview: readiness !== "offered" && preview,
       needsPassphrase: ["bitget", "blofin", "weex", "aster"].includes(venue.id),
       hasDemo: venue.hasDemo === true,
       keyNeeds: KEY_NEEDS[venue.id] ?? "key and secret",
       note: venue.note,
-    })),
+      };
+    }),
     bybit: {
       // The project's Bybit referral link, for people without a Bybit account yet.
       signupUrl: "https://partner.bybit.com/b/JOINCURRENTS",
