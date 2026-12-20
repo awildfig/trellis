@@ -13,7 +13,8 @@
  */
 
 import { indicators, timeframes } from "./indicators.ts";
-import { computable, series, warmup, type Bar } from "./indicator-math.ts";
+import { computable, paramsFor, series, warmup, type Bar } from "./indicator-math.ts";
+import { isLiqIndicator, liqReading, type LiqPrint } from "./liq-rules.ts";
 
 export type Timeframe = (typeof timeframes)[number];
 export type Operator = "lt" | "gt" | "cross_up" | "cross_down";
@@ -56,6 +57,7 @@ const OP_WORDS: Record<Operator, string> = { lt: "is below", gt: "is above", cro
 /** A condition in words, as the screens show it. */
 export function describeCondition(condition: Condition): string {
   const name = byId.get(condition.ind)?.name ?? condition.ind;
+  if (isLiqIndicator(condition.ind)) return `${name} over ${paramsFor(condition.ind, condition.params).windowMin} min ${OP_WORDS[condition.op]} ${condition.value}`;
   return `${name} on ${condition.tf} ${OP_WORDS[condition.op]} ${condition.value}`;
 }
 
@@ -99,7 +101,7 @@ function validateCondition(raw: unknown, where: string, errors: string[]): Condi
   const ind = String(c.ind ?? "");
   const meta = byId.get(ind);
   if (!meta) { errors.push(`${where}: choose an indicator.`); return null; }
-  if (!computable(ind)) { errors.push(`${where}: ${meta.name} reads liquidations and can't be used in a rule yet.`); return null; }
+  if (!computable(ind) && !isLiqIndicator(ind)) { errors.push(`${where}: ${meta.name} can't be used in a rule yet.`); return null; }
   const tf = String(c.tf ?? "15m") as Timeframe;
   if (!(timeframes as readonly string[]).includes(tf)) { errors.push(`${where}: ${tf} is not a timeframe the desk reads.`); return null; }
   const op = String(c.op ?? "") as Operator;
@@ -122,14 +124,19 @@ function validateCondition(raw: unknown, where: string, errors: string[]): Condi
   return { ind, tf, op, value: Math.min(1e9, Math.max(-1e9, value)), params };
 }
 
-/** Every timeframe a strategy's side reads. */
+/** True when any condition of the side reads the liquidation feed. */
+export function usesLiquidations(groups: readonly Group[]): boolean {
+  return groups.some((g) => g.conditions.some((c) => isLiqIndicator(c.ind)));
+}
+
+/** Every candle timeframe a strategy's side reads (liquidation rules read none). */
 export function timeframesOf(groups: readonly Group[]): Timeframe[] {
-  return [...new Set(groups.flatMap((g) => g.conditions.map((c) => c.tf)))].sort((a, b) => TF_MINUTES[a] - TF_MINUTES[b]);
+  return [...new Set(groups.flatMap((g) => g.conditions.filter((c) => !isLiqIndicator(c.ind)).map((c) => c.tf)))].sort((a, b) => TF_MINUTES[a] - TF_MINUTES[b]);
 }
 
 /** Candles of each timeframe needed for every indicator to settle. */
 export function barsNeeded(groups: readonly Group[], tf: Timeframe): number {
-  const list = groups.flatMap((g) => g.conditions.filter((c) => c.tf === tf));
+  const list = groups.flatMap((g) => g.conditions.filter((c) => c.tf === tf && !isLiqIndicator(c.ind)));
   // No cap: parameters are already range-checked, and a window must fill to read at all.
   return Math.max(60, ...list.map((c) => warmup(c.ind, c.params) + 2));
 }
@@ -162,12 +169,18 @@ export function aggregate(bars: readonly Bar[], fromMinutes: number, toMinutes: 
 export interface Prepared {
   readonly frames: Partial<Record<Timeframe, Bar[]>>;
   readonly values: Map<Condition, number[]>;
+  /** The forced closes liquidation rules read, or null when the feed is off. */
+  readonly liq: { readonly prints: readonly LiqPrint[]; readonly symbol: string } | null;
 }
 
-export function prepare(groups: readonly Group[], frames: Partial<Record<Timeframe, Bar[]>>): Prepared {
+export function prepare(
+  groups: readonly Group[],
+  frames: Partial<Record<Timeframe, Bar[]>>,
+  liq: { readonly prints: readonly LiqPrint[]; readonly symbol: string } | null = null,
+): Prepared {
   const values = new Map<Condition, number[]>();
-  for (const group of groups) for (const c of group.conditions) values.set(c, series(c.ind, frames[c.tf] ?? [], c.params));
-  return { frames, values };
+  for (const group of groups) for (const c of group.conditions) if (!isLiqIndicator(c.ind)) values.set(c, series(c.ind, frames[c.tf] ?? [], c.params));
+  return { frames, values, liq };
 }
 
 /** Index of the last candle of `bars` that had closed by `time`, or -1. */
@@ -188,11 +201,21 @@ export interface ConditionReading {
 
 /** One condition at a moment: its value on the last finished candle, and whether it holds. */
 export function readCondition(c: Condition, prepared: Prepared, time: number): ConditionReading {
-  const bars = prepared.frames[c.tf] ?? [];
-  const values = prepared.values.get(c) ?? [];
-  const i = closedBy(bars, TF_MINUTES[c.tf], time);
-  const now = i >= 0 ? values[i] : NaN;
-  const before = i >= 1 ? values[i - 1] : NaN;
+  let now = NaN, before = NaN;
+  if (isLiqIndicator(c.ind)) {
+    // Read on the forced closes heard up to `time`; "before" is one minute earlier, for crossings.
+    if (prepared.liq) {
+      const { windowMin } = paramsFor(c.ind, c.params);
+      now = liqReading(c.ind, prepared.liq.prints, prepared.liq.symbol, time, windowMin);
+      before = liqReading(c.ind, prepared.liq.prints, prepared.liq.symbol, time - 60_000, windowMin);
+    }
+  } else {
+    const bars = prepared.frames[c.tf] ?? [];
+    const values = prepared.values.get(c) ?? [];
+    const i = closedBy(bars, TF_MINUTES[c.tf], time);
+    now = i >= 0 ? values[i] : NaN;
+    before = i >= 1 ? values[i - 1] : NaN;
+  }
   let met = false;
   if (Number.isFinite(now)) {
     if (c.op === "lt") met = now < c.value;

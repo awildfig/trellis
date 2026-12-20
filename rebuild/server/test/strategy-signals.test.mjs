@@ -120,7 +120,7 @@ test("a strategy is checked in plain sentences", () => {
   const bad = validateStrategy({ long: [{ conditions: [{ ind: "rsi", tf: "2m", op: "lt", value: 30 }] }] });
   assert.match(bad.errors[0], /2m is not a timeframe/);
   const liq = validateStrategy({ long: [{ conditions: [{ ind: "liq_count", tf: "1m", op: "gt", value: 3 }] }] });
-  assert.match(liq.errors[0], /reads liquidations/);
+  assert.equal(liq.ok, true, "liquidation rules can be saved");
   const range = validateStrategy({ long: [{ conditions: [{ ind: "rsi", tf: "1m", op: "gt", value: 3, params: { len: 1 } }] }] });
   assert.match(range.errors[0], /Length must be between 2 and 100/);
   assert.equal(validateStrategy({ long: [{ conditions: [{ ind: "rsi", tf: "1m", op: "lt", value: "30" }] }] }).ok, true);
@@ -305,7 +305,16 @@ test("strategies save, check, test and delete; a strategy in use can't be delete
   assert.equal(saved.body.strategy.id, "rsi-dip");
   const list = await call("GET", "/api/strategy");
   assert.equal(list.body.strategies.length, 1);
-  assert.ok(list.body.indicators.every((i) => !i.id.startsWith("liq_")));
+  assert.deepEqual(list.body.indicators.filter((i) => i.liq).map((i) => i.id), ["liq_volume", "liq_count", "liq_imbalance", "liq_max", "liq_pace"]);
+
+  const liqDef = { long: [{ conditions: [{ ind: "liq_volume", tf: "1m", op: "gt", value: 1 }] }] };
+  const liqTest = await call("POST", "/api/strategy/backtest", { def: liqDef, side: "long", symbol: "BTCUSDT" });
+  assert.equal(liqTest.status, 400);
+  assert.match(liqTest.body.error, /can't be tested on past prices/);
+  const liqCheck = await call("POST", "/api/strategy/check", { def: liqDef, side: "long", symbol: "BTCUSDT" });
+  assert.equal(liqCheck.status, 200);
+  assert.equal(liqCheck.body.met, false);
+  assert.match(liqCheck.body.note, /switched off/);
 
   const check = await call("POST", "/api/strategy/check", { def: DEF, side: "long", symbol: "BTCUSDT" });
   assert.equal(check.status, 200);

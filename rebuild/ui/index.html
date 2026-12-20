@@ -4771,7 +4771,8 @@ screen({
       const remove = button("Remove", () => { group.conditions.splice(k, 1); drawRules(); }, { kind: "quiet", sm: true });
       return h("div.cond", null,
         indSelect(c.ind, (id) => { group.conditions[k] = blankCondition(byId.get(id)); group.conditions[k].tf = c.tf; drawRules(); }),
-        h("span.k", { text: "on" }), tf, op, value,
+        // Liquidation rules read the last few minutes of forced closes, not candles.
+        ind.liq ? h("span.k", { text: "over the window" }) : h("span.k", { text: "on" }), ind.liq ? null : tf, op, value,
         params.length ? h("div.params", null, params) : null,
         group.conditions.length > 1 ? remove : null,
         h("p.hint.what", { text: ind.what }));

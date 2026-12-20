@@ -126,20 +126,21 @@ const bars = bybitBars();
 let botBandSource: BotBandSource | null = null;
 /** Set once the liquidation feed is up (or known to be off). */
 let liqFeedOrNull: () => ReturnType<typeof ensureLiqFeed> = () => null;
+// Read lazily: the feed starts further down, and stays null when switched off.
+const liquidations = () => {
+  const feed = liqFeedOrNull();
+  return feed ? { live: () => feed.facts().health === "live", recent: () => feed.ring.all() } : null;
+};
 const startGate = createStartGate({
   settings: () => deps.settings,
   signals: signalStoreFor(config.dataFile),
   bars,
-  // Read lazily: the feed starts further down, and stays null when switched off.
-  liquidations: () => {
-    const feed = liqFeedOrNull();
-    return feed ? { live: () => feed.facts().health === "live", recent: () => feed.ring.all() } : null;
-  },
+  liquidations,
   bands: () => botBandSource,
 });
 
 const deps: Deps = {
-  config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate,
+  config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate, liquidations,
 };
 
 /**

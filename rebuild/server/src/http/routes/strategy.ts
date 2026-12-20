@@ -22,9 +22,10 @@ import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { indicators, timeframes } from "../../domain/indicators.ts";
 import { computable } from "../../domain/indicator-math.ts";
+import { isLiqIndicator } from "../../domain/liq-rules.ts";
 import {
   MAX_STRATEGIES, OPERATORS, prepare, readCondition, sideMet, strategiesOf, strategyById, strategyId, TF_MINUTES,
-  timeframesOf, barsNeeded, validateStrategy, type Timeframe,
+  timeframesOf, barsNeeded, usesLiquidations, validateStrategy, type Timeframe,
 } from "../../domain/strategy.ts";
 import { ALERT } from "../../domain/signal.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, validateAveraging } from "../../domain/averaging-bot.ts";
@@ -92,9 +93,9 @@ function pair(raw: unknown): { symbol: string; category: "linear" | "inverse" } 
 
 /** The indicators a rule can use, in catalogue order, with what the form needs. */
 export function ruleIndicators() {
-  return indicators.filter((item) => computable(item.id)).map((item: any) => ({
+  return indicators.filter((item) => computable(item.id) || isLiqIndicator(item.id)).map((item: any) => ({
     id: item.id, name: item.name, cat: item.cat, unit: item.unit, defThreshold: item.defThreshold,
-    params: item.params, what: item.edu?.what ?? "",
+    params: item.params, what: item.edu?.what ?? "", ...(isLiqIndicator(item.id) ? { liq: true } : {}),
   }));
 }
 
@@ -172,15 +173,17 @@ async function check(rc: RequestContext, deps: Deps): Promise<Response> {
       const count = barsNeeded(rules.groups, tf) + 200;
       frames[tf] = await barsOf(deps)(where.symbol, where.category, TF_MINUTES[tf], now - count * TF_MINUTES[tf] * 60_000, now);
     }
-    const prepared = prepare(rules.groups, frames);
+    const feed = usesLiquidations(rules.groups) ? deps.liquidations?.() ?? null : null;
+    const prepared = prepare(rules.groups, frames, feed ? { prints: feed.recent(), symbol: where.symbol } : null);
     const base = timeframesOf(rules.groups)[0];
-    const baseBars = frames[base] ?? [];
+    const baseBars = base ? frames[base] ?? [] : [];
     // Judged at each close of the finest timeframe, on each timeframe's own candles.
     const fires = baseBars.map((bar) => sideMet(rules.groups, prepared, bar.t + TF_MINUTES[base] * 60_000));
     const recent = baseBars.slice(-200);
     return json(200, {
       ok: true, symbol: where.symbol, side: rules.side, at: now, base,
       met: sideMet(rules.groups, prepared, now),
+      ...(usesLiquidations(rules.groups) && !feed ? { note: "The liquidation feed is switched off on this install, so liquidation rules read nothing." } : {}),
       conditions: rules.groups.flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, ...readCondition(c, prepared, now) }))),
       chart: recent.map((bar, k) => ({ t: bar.t, c: bar.c, fired: fires[baseBars.length - recent.length + k] })),
     });
@@ -195,6 +198,9 @@ async function backtest(rc: RequestContext, deps: Deps): Promise<Response> {
   if (!body) return badBody();
   const rules = sideRules(body);
   if (rules.refusal) return rules.refusal;
+  if (usesLiquidations(rules.groups)) {
+    return json(400, { ok: false, error: "Rules that read liquidations can't be tested on past prices: forced closes are only known while the feed runs. Use Check now instead." });
+  }
   const settings = applyAveragingDraft(AVERAGING_DEFAULT, { ...(body.settings ?? {}), ...(body.symbol ? { symbol: body.symbol } : {}), side: rules.side, startWhen: "now" });
   const problems = validateAveraging(settings);
   if (problems.length) return json(400, { ok: false, error: problems[0].message, problems });
