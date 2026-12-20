@@ -62,6 +62,8 @@ import {
   VenueSubmitError,
   type VenueAdapter,
 } from "./types.ts";
+import type { ClosedTrade } from "./types.ts";
+import { newestSince, num } from "./closed-history.ts";
 
 export interface BlofinOptions {
   baseUrl?: string;
@@ -765,6 +767,34 @@ export class BlofinVenue implements VenueAdapter {
 
   /* ------------------------------------------------------------ account */
   /** `positions`. */
+  /** Closes since `since`, from the position history; sizes come back in coins. */
+  async closedTrades(since: number): Promise<ClosedTrade[]> {
+    await this.ensureInstruments();
+    const out: ClosedTrade[] = [];
+    let after = "";
+    for (let page = 0; page < 20; page += 1) {
+      const data = await this.call("GET", "/api/v1/account/positions-history", { limit: 100, ...(after ? { after } : {}) });
+      if (!Array.isArray(data)) throw new Error("blofin: position history is unreadable");
+      let older = false;
+      for (const row of data as Record<string, unknown>[]) {
+        const symbol = BlofinVenue.fromInst(String(row.instId ?? ""));
+        const closedAt = num(row.updateTime) || num(row.createTime);
+        if (closedAt && closedAt < since) { older = true; continue; }
+        const declared = String(row.positionSide ?? "net").toLowerCase();
+        const contracts = num(row.closePositions) || num(row.openMaxPositions);
+        const side: PositionSide = declared === "short" || (declared === "net" && contracts < 0) ? "short" : "long";
+        out.push({
+          symbol, side, qty: Math.abs(this.baseOf(symbol, Math.abs(contracts))), entry: num(row.openAveragePrice) || null,
+          exit: num(row.closeAveragePrice) || null, pnl: num(row.realizedPnl), leverage: num(row.leverage) || null,
+          orderId: String(row.positionId ?? ""), closedAt: closedAt || null,
+        });
+      }
+      after = String((data.at(-1) as Record<string, unknown> | undefined)?.positionId ?? "");
+      if (older || data.length < 100 || !after) break;
+    }
+    return newestSince(out, since);
+  }
+
   async positions(): Promise<Position[]> {
     await this.ensureInstruments();
     const data = await this.call("GET", "/api/v1/account/positions");

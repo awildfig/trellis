@@ -63,6 +63,12 @@ export function fakeBlofin() {
       case "GET /api/v1/account/positions":
         return ok([...ledger.positions.values()].map((x) => ({ instId: INST, positionSide: x.side, positions: String(x.size / CT_VAL),
           averagePrice: String(x.entry), leverage: String(ledger.leverage.get(x.symbol) ?? 20) })));
+      case "GET /api/v1/account/positions-history": {
+        const rows = ledger.closes.filter((c) => !p.after || Number(c.id) < Number(p.after)).reverse().slice(0, Number(p.limit ?? 20));
+        return ok(rows.map((c) => ({ positionId: c.id, instId: INST, positionSide: c.side, marginMode: "cross",
+          openAveragePrice: String(c.entry), closeAveragePrice: String(c.exit), closePositions: String(c.qty / CT_VAL),
+          realizedPnl: String(c.pnl), leverage: String(c.leverage), createTime: String(c.at), updateTime: String(c.at) })));
+      }
       case "POST /api/v1/trade/order": {
         ledger.orderSends += 1;
         if (ledger.positionMode !== "hedge" && p.positionSide !== "net") return fail("102011", "positionSide does not match position mode");

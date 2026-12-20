@@ -69,6 +69,13 @@ export function fakeBitunix() {
           positionId: positionId(x.symbol, x.side), symbol: x.symbol, qty: String(x.size), side: x.side === "long" ? "LONG" : "SHORT",
           avgOpenPrice: String(x.entry), leverage: ledger.leverage.get(x.symbol) ?? 20,
           positionMode: ledger.positionMode === "hedge" ? "HEDGE" : "ONE_WAY" })));
+      case "GET /api/v1/futures/position/get_history_positions": {
+        const all = ledger.closes.filter((c) => (!p.startTime || c.at >= Number(p.startTime))).reverse();
+        const rows = all.slice(Number(p.skip ?? 0), Number(p.skip ?? 0) + Number(p.limit ?? 10));
+        return ok({ positionList: rows.map((c) => ({ positionId: c.id, symbol: c.symbol, side: c.side === "long" ? "LONG" : "SHORT",
+          maxQty: String(c.qty), entryPrice: String(c.entry), closePrice: String(c.exit), realizedPNL: String(c.pnl),
+          leverage: c.leverage, ctime: c.at, mtime: c.at })), total: all.length });
+      }
       case "POST /api/v1/futures/trade/place_order": {
         ledger.orderSends += 1;
         if (!ledger.onGrid(p.qty, STEP)) return fail(30002, "Quantity precision error");

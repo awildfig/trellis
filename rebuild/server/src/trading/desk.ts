@@ -1019,12 +1019,21 @@ export class TradingDesk {
   }
 
   async closedTrades(ctx: string): Promise<BybitClosedTrade[]> {
-    // The other exchanges' closed-trade history is not read yet; bots keep their own results.
-    if (this.other(ctx)) return [];
+    // Every close of the last seven days, so the weekly total and win rate are whole.
+    const since = this.now() - 7 * 24 * 60 * 60 * 1000;
+    const other = this.other(ctx);
+    if (other) {
+      if (!other.adapter.closedTrades) return [];
+      const name = venueLabel(other.exchange);
+      try {
+        return await other.adapter.closedTrades(since);
+      } catch (error) {
+        throw new TradeRefusal(503, "history-unread", `Could not read closed trades. ${otherSentence(name, error)}`);
+      }
+    }
     const { venue } = this.account(ctx);
     try {
-      // Every close of the last seven days, so the weekly total and win rate are whole.
-      return await venue.closedPnl({ startTime: this.now() - 7 * 24 * 60 * 60 * 1000 });
+      return await venue.closedPnl({ startTime: since });
     } catch (error) {
       throw new TradeRefusal(503, "history-unread", `Could not read closed trades. ${bybitSentence(error)}`);
     }

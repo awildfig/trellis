@@ -15,6 +15,14 @@ Everything a user would notice, newest first. Versions follow
   the stop to the order it sent) a step closed by its stop is booked at the
   stop's price, because those exchanges do not report the fill with the stop.
 
+### Closed trades on every exchange
+
+- Positions now lists the last seven days of closed trades on Binance, Bitget,
+  Bitunix, BloFin, Aster and WEEX too, read from each exchange's own history,
+  and a bot's finished trade shows the result the exchange booked.
+- Bitget's figure is after fees. On Binance, Aster and WEEX it is the realised
+  result of the closing fills before fees, as those exchanges report it.
+
 ### Fixes
 
 - A bot built from scratch now starts with the agreed new-bot defaults: a 5%
