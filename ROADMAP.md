@@ -32,13 +32,13 @@ Critical path: Stage 1 build work → Stage 2 live sitting → Stage 3 fixes →
 
 Suggested About text: "Trellis by Currents: free, open-source trading bots for crypto futures, starting with Bybit. MIT."
 
-Everything else is agent work. Hedge on all seven exchanges is being built (D-31) because the owner's goal is "all features, all exchanges"; the owner can still say Bybit-only.
+Everything else is agent work. Hedge on all seven exchanges is built (D-31, 20 Dec) because the owner's goal is "all features, all exchanges"; the owner can still say Bybit-only.
 
 ## Stage 1: agent work (READY now)
 
 | ID | Pri | Task | Where | Acceptance |
 |---|---|---|---|---|
-| G-04 | P1 | Hedge bot on the six: per-step reduce-only trigger (stop) orders in each adapter; hedge runner uses the adapter leg venue off Bybit; mark Hedge available per exchange | `rebuild/server/src/execution/{binance,bitget,bitunix,blofin,aster,weex}.ts`, `runtime/hedge-runner.ts`, `runtime/adapter-leg-venue.ts`, `test/conformance/` | A whole hedge cycle (attach, leg opens, leg protected, unwind) passes on all six conformance fakes; local gate PASS |
+| G-04 | P1 | Hedge bot on the six: per-step reduce-only trigger (stop) orders in each adapter; hedge runner uses the adapter leg venue off Bybit; mark Hedge available per exchange | `rebuild/server/src/execution/{binance,bitget,bitunix,blofin,aster,weex}.ts`, `runtime/hedge-runner.ts`, `runtime/adapter-leg-venue.ts`, `test/conformance/` | DONE 20 Dec: hedge cycle and unwind pass on all six fakes; live check per exchange still in Stage 2 |
 | G-05b | P1 | Closed-trade history on the six: each exchange's history read; closed deals book exchange-reported P&L | adapters + `trading/other-venues.ts` | Test per fake: closed deal shows exchange P&L |
 | G-12 | P2 | Stop-limit stops placed on the exchange, or remove the option from the builder | `runtime/deal-manager.ts` (refusal today) | Either a passing per-adapter test, or the option gone with docs updated |
 | G-14 | P2 | `liq_*` indicators usable in strategy rules (fed by the liquidation feed) | `domain/strategy.ts`, `feed/` | A strategy with a `liq_*` rule saves and evaluates against the practice liquidation feed |

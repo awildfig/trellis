@@ -257,6 +257,49 @@ export interface VenueSetup {
 }
 
 /**
+ * A stop for part of one leg: a reduce-only conditional market order for
+ * `qty`, which closes that much of the leg when the mark reaches
+ * `triggerPrice` (a long leg's stop sells on a fall, a short leg's buys on a
+ * rise). The Hedge bot keeps one per hedge step, so unlike `VenueProtection`
+ * it never closes the whole leg.
+ */
+export interface StepStopRequest {
+  readonly symbol: string;
+  readonly positionSide: PositionSide;
+  /** Already on the exchange's size step. */
+  readonly qty: number;
+  readonly triggerPrice: number;
+  readonly clientId: string;
+}
+
+/** What the caller remembers of a step stop it sent, for exchanges whose stops carry no client id. */
+export interface KnownStepStop {
+  readonly positionSide: PositionSide;
+  readonly qty: number;
+  readonly triggerPrice: number;
+  /** Empty while the exchange's answer to the placement is unknown. */
+  readonly orderId: string;
+}
+
+export interface StepStops {
+  /**
+   * The exchange keeps no client id on these stops (Bitunix), so the caller
+   * must remember each one it sends and pass it to `read` as `known`.
+   */
+  readonly noClientIds?: true;
+  /** Resolves with the exchange's id for the waiting stop. */
+  place(request: StepStopRequest): Promise<string>;
+  /**
+   * The stop carrying this client id, or `null` for proved absence. `resting`
+   * means still waiting for its trigger; once triggered, the state is that of
+   * the market order it sent.
+   */
+  read(symbol: string, clientId: string, sentAfter?: number, known?: KnownStepStop): Promise<ClientIdLookup | null>;
+  /** Resolves when the exchange confirms the waiting stop is gone. */
+  cancel(symbol: string, orderId: string): Promise<void>;
+}
+
+/**
  * How an exchange attaches a stop: as its own conditional order (`order`),
  * or as a setting on the position (`position`, Bybit and Bitget).
  */
@@ -267,6 +310,8 @@ export interface VenueAdapter {
   readonly venue: VenueId;
   readonly label: string;
   readonly conditionals?: VenueProtection;
+  /** Stops for part of a leg, as the Hedge bot needs them. */
+  readonly stepStops?: StepStops;
   readonly protectionStyle?: ProtectionStyle;
   /** Present once the adapter implements every account-setup call. */
   readonly setup?: VenueSetup;

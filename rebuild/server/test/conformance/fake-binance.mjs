@@ -20,9 +20,18 @@ export function fakeBinance() {
   });
   const algoRow = (a) => ({
     algoId: Number(a.id), clientAlgoId: a.clientId, algoType: "CONDITIONAL", orderType: a.kind,
-    symbol: a.symbol, side: a.side, positionSide: a.positionSide, quantity: "0", triggerPrice: String(a.trigger),
-    price: "0", workingType: a.workingType, closePosition: true, reduceOnly: false,
-    algoStatus: a.status, actualOrderId: "",
+    symbol: a.symbol, side: a.side, positionSide: a.positionSide, quantity: String(a.qty ?? 0), triggerPrice: String(a.trigger),
+    price: "0", workingType: a.workingType, closePosition: !(a.qty > 0), reduceOnly: false,
+    algoStatus: a.status, actualOrderId: a.childId ? Number(a.childId) : "",
+  });
+  // A stop for part of a leg fires when the mark reaches it; a whole-leg stop is never fired here.
+  ledger.triggers.push((symbol, price) => {
+    for (const a of ledger.conditionals.values()) {
+      if (a.symbol !== symbol || a.status !== "NEW" || !(a.qty > 0)) continue;
+      if (!ledger.reaches({ ...a, positionSide: leg(a.positionSide) }, price)) continue;
+      a.childId = ledger.fireStep({ ...a, positionSide: leg(a.positionSide) }).id;
+      a.status = "FINISHED";
+    }
   });
 
   async function fetch(url, init) {
@@ -108,8 +117,12 @@ export function fakeBinance() {
       case "POST /fapi/v1/algoOrder": {
         if (ledger.conditionalByClientId(p.clientAlgoId)) return fail(-4116, "ClientOrderId is duplicated.");
         if (!ledger.onGrid(p.triggerPrice, TICK)) return fail(-1111, "Precision is over the maximum defined for this asset.");
+        if (p.quantity !== undefined && p.closePosition !== undefined) return fail(-1106, "Parameter 'quantity' sent when not required.");
+        if (p.reduceOnly !== undefined && ledger.positionMode === "hedge") return fail(-1106, "Parameter 'reduceonly' sent when not required.");
+        if (p.quantity !== undefined && !ledger.onGrid(p.quantity, STEP)) return fail(-1111, "Precision is over the maximum defined for this asset.");
         const row = { id: ledger.nextId(), clientId: p.clientAlgoId, symbol: p.symbol, side: p.side, positionSide: p.positionSide,
-          kind: p.type, trigger: Number(p.triggerPrice), workingType: p.workingType, status: "NEW" };
+          kind: p.type, trigger: Number(p.triggerPrice), workingType: p.workingType, status: "NEW",
+          ...(p.quantity !== undefined ? { qty: Number(p.quantity) } : {}) };
         ledger.conditionals.set(row.id, row);
         return reply(algoRow(row));
       }

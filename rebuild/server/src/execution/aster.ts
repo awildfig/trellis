@@ -57,6 +57,8 @@ import {
   type ProtectionIntent,
   type ProtectionRead,
   type VenueProtection,
+  type StepStopRequest,
+  type StepStops,
   type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
@@ -126,6 +128,17 @@ export class AsterVenue implements VenueAdapter {
   readonly venue = "aster" as const;
   readonly label = "Aster";
   readonly protectionStyle = "order" as const;
+  readonly stepStops: StepStops = {
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, clientId) => this.getOrderByClientId(symbol, clientId),
+    cancel: async (symbol, orderId) => {
+      try {
+        await this.cancelOrder(symbol, orderId);
+      } catch (error) {
+        if (AsterVenue.codeOf(error) !== "-2011") throw error; // already triggered or cancelled
+      }
+    },
+  };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
@@ -683,6 +696,31 @@ export class AsterVenue implements VenueAdapter {
       }, true, beforeSend)) as Record<string, unknown> | null;
       const id = asText(row?.orderId);
       if (!id) throw new VenueSubmitError("ambiguous", "aster: stop acknowledgment omitted orderId");
+      return id;
+    } catch (error) {
+      throw classifySubmit("aster", error);
+    }
+  }
+
+  /** A stop for part of a leg: an ordinary STOP_MARKET with a quantity, which fills itself when triggered. */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let params: Record<string, unknown>;
+    try {
+      await this.ensurePrecision();
+      await this.ensureHedgeMode();
+      if (!CLIENT_ID.test(request.clientId)) throw new VenueRefusal("invalid stop client ID");
+      params = {
+        symbol: request.symbol, side: request.positionSide === "long" ? "SELL" : "BUY", positionSide: request.positionSide.toUpperCase(),
+        type: "STOP_MARKET", quantity: this.fmtQty(request.symbol, request.qty), stopPrice: this.fmtPx(request.symbol, request.triggerPrice),
+        workingType: "MARK_PRICE", newClientOrderId: request.clientId,
+      };
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`aster: step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const row = (await this.call("POST", ROUTES.order, params, true)) as Record<string, unknown> | null;
+      const id = asText(row?.orderId);
+      if (!id) throw new VenueSubmitError("ambiguous", "aster: step stop acknowledgment omitted orderId");
       return id;
     } catch (error) {
       throw classifySubmit("aster", error);

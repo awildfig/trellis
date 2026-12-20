@@ -21,7 +21,7 @@
 
 import { publicMarket, type PublicMarket } from "../execution/public-market.ts";
 import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
-import { adapterLegVenue } from "../runtime/adapter-leg-venue.ts";
+import { adapterLegVenue, hedgesOn } from "../runtime/adapter-leg-venue.ts";
 import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
 import type { DealVenue } from "../runtime/deal-manager.ts";
 import { bybitLegVenue } from "../runtime/bybit-leg-venue.ts";
@@ -579,7 +579,7 @@ export class TradingDesk {
     const book = fileProtectionBook(this.dataFile, accountId);
     // One view per account, kept: what each has learned about the account
     // (that it is in two-sided mode, a pair's rules) must outlive a bot's round.
-    const built = { binding, adapter, mark, book, deal: adapterDealVenue(adapter, mark, book), grid: adapterLegVenue(adapter, mark) };
+    const built = { binding, adapter, mark, book, deal: adapterDealVenue(adapter, mark, book), grid: adapterLegVenue(adapter, mark, book) };
     this.others.set(accountId, built);
     return { row, exchange, kind, ...built };
   }
@@ -727,12 +727,19 @@ export class TradingDesk {
   }
 
   /**
-   * The Hedge bot's and Grids' view of a market's Bybit account (both sides
-   * of a pair at once), or null when the market has no usable Bybit key.
-   * Orders go through the same `BybitVenue` as manual trading, so every one
-   * carries the broker id.
+   * The Hedge bot's and Grids' view of a market's account (both sides of a
+   * pair at once), or null when the market has no usable key. On Bybit,
+   * orders go through the same `BybitVenue` as manual trading, so every one
+   * carries the broker id. On the other six, the account's adapter serves it,
+   * once that adapter can hold a stop for one hedge step.
    */
   legVenue(ctx: string): LegVenue | null {
+    try {
+      const other = this.other(ctx);
+      if (other) return hedgesOn(other.adapter) ? other.grid : null;
+    } catch {
+      return null;
+    }
     let found;
     try {
       found = this.account(ctx);
@@ -743,11 +750,7 @@ export class TradingDesk {
     return bybitLegVenue(venue, async (symbol) => (await this.market(kind).ticker(symbol))?.mark ?? null);
   }
 
-  /**
-   * Grids' view of an account: Bybit, or one of the other six in preview.
-   * The Hedge bot keeps to `legVenue` (Bybit), because the other exchanges'
-   * stops close a whole side of a pair, not one hedge step.
-   */
+  /** Grids' view of an account: the same as the Hedge bot's, and on every exchange. */
   gridVenue(ctx: string): LegVenue | null {
     try {
       const other = this.other(ctx);

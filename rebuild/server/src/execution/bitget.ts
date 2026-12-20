@@ -58,6 +58,8 @@ import {
   type ProtectionRead,
   type VenueProtection,
   type VenueSetup,
+  type StepStopRequest,
+  type StepStops,
   VenueOrderUnreadable,
   VenueRefusal,
   VenueSubmitError,
@@ -148,6 +150,11 @@ export class BitgetVenue implements VenueAdapter {
   readonly label = "Bitget";
   /** Bitget's position stop (`pos_loss` / `pos_profit`) closes the whole leg. */
   readonly protectionStyle = "position" as const;
+  readonly stepStops: StepStops = {
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    cancel: (symbol, orderId) => this.cancelStepStop(symbol, orderId),
+  };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
@@ -1056,6 +1063,73 @@ export class BitgetVenue implements VenueAdapter {
     });
     const after = await this.readProtection(intent, identity);
     if (after && after.state.status === "resting") throw new Error(`bitget: stop ${intent.clientId} is still live after cancel`);
+  }
+
+  /*
+   * Stops for part of a leg (the Hedge bot's steps): a `loss_plan` with a
+   * size, which closes that much of the leg at the market when the mark
+   * reaches it. It is listed with the position stops (`profit_loss`).
+   */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let size: string;
+    let triggerPrice: string;
+    try {
+      await this.requireClassic();
+      await this.ensureMarkets();
+      await this.ensureHedgeMode();
+      const market = this.marketOf(request.symbol);
+      size = gridAssert(request.qty, plainDecimal(market.qtyStep), "stop quantity", request.symbol);
+      triggerPrice = gridAssert(request.triggerPrice, plainDecimal(market.priceStep), "price", request.symbol);
+    } catch (error) {
+      throw new VenueSubmitError("rejected", `bitget: step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const data = (await this.call("POST", "/api/v2/mix/order/place-tpsl-order", {}, {
+        ...this.accountQuery(request.symbol), planType: "loss_plan", triggerPrice, triggerType: "mark_price",
+        executePrice: "0", holdSide: request.positionSide, size, clientOid: request.clientId,
+      }, true)) as Record<string, unknown> | null;
+      const orderId = asText(data?.orderId);
+      if (!orderId) throw new VenueSubmitError("ambiguous", "bitget: step stop acknowledgment omitted orderId");
+      return orderId;
+    } catch (error) {
+      throw this.submitError(error);
+    }
+  }
+
+  /**
+   * The plan lists do not carry the fill of the market order a stop sent, so
+   * a triggered stop counts as its size filled at its trigger price.
+   */
+  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    await this.requireClassic();
+    const now = Date.now();
+    const probe = { symbol, clientId } as ProtectionIntent;
+    const row = await this.findPlan(probe, "/api/v2/mix/order/orders-plan-pending") ??
+      await this.findPlan(probe, "/api/v2/mix/order/orders-plan-history", { startTime: String(now - 90 * 86_400_000), endTime: String(now) });
+    if (!row) return null;
+    const orderId = asText(row.orderId);
+    if (!orderId || asText(row.planType) !== "loss_plan") throw new VenueOrderUnreadable("bitget: step stop read contradicted the owned order");
+    const state = asText(row.planStatus).toLowerCase();
+    const size = firstNumber(row, ["size"], 0);
+    const trigger = firstNumber(row, ["triggerPrice"], 0);
+    if (state === "live" || state === "not_trigger") return { orderId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (state === "executed" || state === "triggered") {
+      if (!(size > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("bitget: triggered step stop has no readable size or price");
+      return { orderId, state: { status: "filled", filledBase: size, filledQuote: size * trigger, avgPrice: trigger } };
+    }
+    if (["cancelled", "canceled", "fail_trigger", "expired"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    throw new VenueOrderUnreadable(`bitget: step stop status ${state || "<empty>"} is unreadable`);
+  }
+
+  private async cancelStepStop(symbol: string, orderId: string): Promise<void> {
+    await this.requireClassic();
+    try {
+      await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, {
+        ...this.accountQuery(symbol), planType: "profit_loss", orderIdList: [{ orderId }],
+      });
+    } catch (error) {
+      if (venueCode(error) !== "22001") throw error; // already triggered or cancelled
+    }
   }
 
   /* ----------------------------------------------------------- account */
