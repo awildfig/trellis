@@ -8,7 +8,7 @@ Updated 19 Dec 2026, base `3160511`; checkpoint per [docs/handovers/LATEST.md](d
 2. ~~**G-21 live-check script**~~ done 20 Dec (`scripts/live-check.mjs`, green on the practice Bybit). Original note: `scripts/live-check.mjs`: drive the live matrix through the desk's own API against a URL; green against the practice Bybit ([recipe](docs/verification/VERIFICATION.md#practice-exchange-recipe)).
 3. ~~**G-05b closed-trade history on the six.**~~ Done 20 Dec: `closedTrades(since)` on every adapter (Bitget/Bitunix/BloFin position history; Binance/Aster/WEEX trade list), Positions shows them and bot trades settle at the exchange's result (`test/closed-history-other.test.mjs`).
 4. ~~**G-12**~~ done 21 Dec: stop-limit removed, stops are market (D-34); ~~**G-14**~~ done 21 Dec: `liq_*` rules read the liquidation feed (`domain/liq-rules.ts`); **G-15** "need" tests (owner asked 21 Dec whether to delete them); ~~**G-18**~~ done 21 Dec: `domain/readiness.ts`.
-5. ~~**G-22**~~ done 21 Dec: `scripts/scrub-history.sh` rehearsed (see INFRASTRUCTURE); **G-16** brand pass and screenshots.
+5. ~~**G-22**~~ done 21 Dec: `scripts/scrub-history.sh` rehearsed (see INFRASTRUCTURE); ~~**G-16**~~ done 21 Dec: screens checked against the brand, every screenshot re-captured from the practice copies.
 6. When Stage 1 is merged: post one message to the owner asking for the Stage 2 sitting (what to have ready: Mac and PC on, demo keys for Bybit, Binance, Bitget, BloFin made trade-only, about 2 hours).
 
 Owner-only items: see "What only the owner can do" in [ROADMAP.md](ROADMAP.md). Ask each once, with a recommendation, and keep working.

@@ -43,12 +43,20 @@ export interface Readiness {
   readonly history: readonly ReadinessStep[];
 }
 
-/** Plain words for each state, as the Accounts screen shows them. */
+/** A short label for each state, for the Accounts screen's list. */
 export const READINESS_WORDS: Readonly<Record<ReadinessState, string>> = {
+  practice: "Practice copy",
+  "public-checked": "Prices checked",
+  "key-checked": "Key checked",
+  offered: "Offered",
+};
+
+/** Each state in a sentence, shown when the label is pointed at. */
+export const READINESS_DETAIL: Readonly<Record<ReadinessState, string>> = {
   practice: "Checked on a practice copy only",
   "public-checked": "Prices and pair rules checked on the real exchange; not yet with a key",
   "key-checked": "Checked with a key on the real exchange; waiting for the go to offer it",
-  offered: "Offered",
+  offered: "Offered to everyone",
 };
 
 /** The next readiness, or a sentence saying why the move is not allowed. */
