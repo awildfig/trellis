@@ -114,10 +114,6 @@ export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
   { path: "tpPct", group: "exit", kind: "number", label: "Take profit at", help: "Profit target from the average entry.", unit: "%", min: 0.1, max: 50, step: 0.05 },
   { path: "trailingTpPct", group: "exit", kind: "number", label: "Trailing take profit", help: `After the target, follow the price and close when it falls back this far. ${off}`, unit: "%", min: 0, max: 10, step: 0.05 },
   { path: "stopPct", group: "exit", kind: "number", label: "Stop at", help: `Loss from the average entry that closes the trade. ${off}`, unit: "%", min: 0, max: 90, step: 0.1 },
-  { path: "stopType", group: "exit", kind: "select", label: "Stop order", help: "Market closes at once; limit tries for a better price.",
-    options: [{ value: "market", label: "Market" }, { value: "limit", label: "Limit" }], advanced: true },
-  { path: "stopLimitPct", group: "exit", kind: "number", label: "Limit stop allowance", help: "How far past the stop a limit stop may fill.", unit: "%", min: 0, max: 10, step: 0.1, advanced: true,
-    when: { path: "stopType", is: ["limit"] } },
   { path: "cooldownSec", group: "exit", kind: "number", label: "Pause after a trade", help: `Seconds to wait before the next trade. ${off}`, unit: "s", min: 0, max: 604800, step: 1, integer: true, advanced: true },
   { path: "maxTrades", group: "exit", kind: "number", label: "Stop after this many trades", help: `The bot switches itself off after this many trades. ${off}`, min: 0, max: 100000, step: 1, integer: true, advanced: true },
 ];
@@ -616,9 +612,13 @@ export function applyAveragingDraft(base: AveragingSettings, draft: unknown): Av
     if (field.kind === "number") next[field.path] = value === "" || value === null ? null : Number(value);
     else next[field.path] = String(value).trim();
   }
+  // Stops are market orders on every exchange: a stop-limit can miss its
+  // fill in a fast fall and leave the trade open, so it is not offered.
+  next.stopType = "market";
+  next.stopLimitPct = 0;
   next.symbol = String(next.symbol ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   next.category = /USD$/.test(next.symbol) && !/USDT$/.test(next.symbol) ? "inverse" : "linear";
   return next;
 }
 
-export const AVERAGING_DEFAULT: AveragingSettings = structuredClone(STARTERS[2].settings);
+export const AVERAGING_DEFAULT: AveragingSettings = { ...structuredClone(STARTERS[2].settings), stopType: "market", stopLimitPct: 0 };

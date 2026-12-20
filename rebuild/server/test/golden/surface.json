@@ -7039,9 +7039,9 @@
     "priceStepScale": 1.18,
     "side": "long",
     "startWhen": "now",
-    "stopLimitPct": 2,
+    "stopLimitPct": 0,
     "stopPct": 0,
-    "stopType": "limit",
+    "stopType": "market",
     "strategyId": "<volatile>",
     "symbol": "SOLUSDT",
     "tpPct": 1,
@@ -7362,42 +7362,6 @@
      "path": "<volatile>",
      "step": 0.1,
      "unit": "%"
-    },
-    {
-     "advanced": true,
-     "group": "exit",
-     "help": "Market closes at once; limit tries for a better price.",
-     "kind": "select",
-     "label": "Stop order",
-     "options": [
-      {
-       "label": "Market",
-       "value": "market"
-      },
-      {
-       "label": "Limit",
-       "value": "limit"
-      }
-     ],
-     "path": "<volatile>"
-    },
-    {
-     "advanced": true,
-     "group": "exit",
-     "help": "How far past the stop a limit stop may fill.",
-     "kind": "number",
-     "label": "Limit stop allowance",
-     "max": 10,
-     "min": 0,
-     "path": "<volatile>",
-     "step": 0.1,
-     "unit": "%",
-     "when": {
-      "is": [
-       "limit"
-      ],
-      "path": "<volatile>"
-     }
     },
     {
      "advanced": true,
