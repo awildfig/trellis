@@ -60,6 +60,8 @@ import {
   type ProtectionIntent,
   type ProtectionRead,
   type VenueProtection,
+  type StepStopRequest,
+  type StepStops,
   type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
@@ -187,6 +189,12 @@ export class WeexVenue implements VenueAdapter {
   readonly venue = "weex" as const;
   readonly label = "WEEX";
   readonly protectionStyle = "order" as const;
+  readonly stepStops: StepStops = {
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    // An unknown or already-triggered stop answers `success: false`; the next read decides.
+    cancel: async (_symbol, orderId) => { await this.call("DELETE", "/capi/v3/algoOrder", { orderId }, undefined, undefined, false, true); },
+  };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
@@ -709,6 +717,68 @@ export class WeexVenue implements VenueAdapter {
       if (error instanceof VenueSubmitError) throw error;
       throw classifySubmit("weex", error);
     }
+  }
+
+  /*
+   * Stops for part of a leg (the Hedge bot's steps): the same stop-loss as a
+   * whole-leg stop, with a quantity instead of `0`. When the stop carries no
+   * link to the market order it sent, it counts as its size filled at its trigger.
+   */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let quantity: string;
+    let triggerPrice: string;
+    try {
+      await this.ensureHedgeMode();
+      const symbol = this.symbolOf(request.symbol);
+      const row = weexEntryInstrument(await (this.marketData?.instruments() ?? this.instrumentsList()), symbol);
+      if (!row?.qtyStep || !row.priceStep) throw new VenueRefusal(`no trading rules for ${symbol}`);
+      quantity = gridAssert(request.qty, plainDecimal(row.qtyStep), "stop quantity", symbol);
+      triggerPrice = gridAssert(request.triggerPrice, plainDecimal(row.priceStep), "price", symbol);
+      if (!/^[.A-Z:/a-z0-9_-]{1,36}$/.test(request.clientId)) throw new VenueRefusal("invalid stop client ID");
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`WEEX step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const body = await this.call("POST", "/capi/v3/placeTpSlOrder", {}, {
+        symbol: request.symbol, clientAlgoId: request.clientId, planType: "STOP_LOSS", triggerPrice, executePrice: "0", quantity,
+        positionSide: request.positionSide.toUpperCase(), triggerPriceType: "MARK_PRICE", reduceOnly: true,
+      }, undefined, false, true);
+      const row = (Array.isArray(body) ? body[0] : body) as Record<string, unknown> | null;
+      if (row?.success === false) throw new VenueSubmitError("rejected", `WEEX refused the step stop: ${asText(row.errorMessage) || asText(row.errorCode)}`);
+      const id = asText(row?.orderId);
+      if (!id) throw new VenueSubmitError("ambiguous", "WEEX step stop acknowledgment omitted orderId");
+      return id;
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw classifySubmit("weex", error);
+    }
+  }
+
+  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    const venueSymbol = this.symbolOf(symbol);
+    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientAlgoId) === clientId);
+    let rows = mine(await this.algoRows("/capi/v3/openAlgoOrders", { symbol: venueSymbol }));
+    if (!rows.length) {
+      const now = Date.now();
+      rows = mine(await this.algoRows("/capi/v3/allAlgoOrders", { symbol: venueSymbol, startTime: now - 89 * 86_400_000, endTime: now, limit: 1000 }));
+    }
+    if (rows.length > 1) throw new VenueOrderUnreadable(`WEEX step stop ${clientId} appears twice`);
+    const row = rows[0];
+    if (!row) return null;
+    const orderId = asText(row.algoId);
+    const status = asText(row.algoStatus).toUpperCase();
+    if (["NEW", "PENDING", "UNTRIGGERED"].includes(status)) return { orderId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (status === "CANCELED") return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (status !== "FILLED") throw new VenueOrderUnreadable(`WEEX step stop status ${status || "<empty>"} is not settled`);
+    const child = asText(row.actualOrderId);
+    if (child && child !== "0") {
+      const state = await this.getOrder(symbol, child);
+      if (state) return { orderId, state };
+    }
+    const qty = firstNumber(row, ["quantity"], 0);
+    const trigger = firstNumber(row, ["triggerPrice"], 0);
+    if (!(qty > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("WEEX triggered step stop has no readable size or price");
+    return { orderId, state: { status: "filled", filledBase: qty, filledQuote: qty * trigger, avgPrice: trigger } };
   }
 
   private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {

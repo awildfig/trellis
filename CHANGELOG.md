@@ -5,6 +5,16 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Hedge bot on every exchange
+
+- The Hedge bot now runs on Binance, Bitget, Bitunix, BloFin, Aster and WEEX
+  as well as Bybit (preview, like the rest of those exchanges). Each hedge step
+  gets its own stop on the exchange that closes just that step, never the
+  whole side of the pair.
+- On Bitget, Bitunix and BloFin (and on WEEX when the exchange does not link
+  the stop to the order it sent) a step closed by its stop is booked at the
+  stop's price, because those exchanges do not report the fill with the stop.
+
 ### Fixes
 
 - A bot built from scratch now starts with the agreed new-bot defaults: a 5%

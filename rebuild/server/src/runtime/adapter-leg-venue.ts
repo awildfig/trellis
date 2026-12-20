@@ -1,19 +1,26 @@
 /**
- * One of the other six exchanges as a `LegVenue`, for Grids.
+ * One of the other six exchanges as a `LegVenue`, for Grids and the Hedge bot.
  *
- * A grid needs resting limit orders on both sides of a pair and nothing more,
- * and every adapter can do that. The Hedge bot is NOT served from here: its
- * stop closes one hedge step, while these adapters' stops close a whole side
- * of the pair. So an order with a trigger is refused in words rather than
- * placed as something different.
+ * A grid needs resting limit orders on both sides of a pair. The Hedge bot
+ * also needs a stop for one hedge step (part of a leg), which goes through the
+ * adapter's `stepStops`; an adapter without them refuses such an order in
+ * words rather than placing something different. A step stop's id travels as
+ * `stop:<id>`, so cancelling it reaches the right list on the exchange.
  *
  * Nothing here is offered in the app until an exchange has passed a check
  * against the real exchange; see `comingLater` in `domain/venues.ts`.
  */
 
-import type { VenueAdapter } from "../execution/types.ts";
-import { twoSidedOnce } from "./adapter-deal-venue.ts";
+import type { KnownStepStop, VenueAdapter } from "../execution/types.ts";
+import { memoryProtectionBook, twoSidedOnce, type ProtectionBook } from "./adapter-deal-venue.ts";
 import type { Leg, LegLookup, LegOrder, LegRules, LegVenue } from "./leg-venue.ts";
+
+const STOP = "stop:";
+
+/** Whether this exchange can run the Hedge bot: it needs stops for part of a leg. */
+export function hedgesOn(adapter: VenueAdapter): boolean {
+  return Boolean(adapter.stepStops && adapter.setup && adapter.getOrderByClientId);
+}
 
 function refused(message: string): Error {
   return Object.assign(new Error(message), { outcome: "rejected" });
@@ -31,7 +38,13 @@ const NO_HYPHENS: IdCodec = {
   back: (id) => (/^bt[a-z]Z[a-z0-9Z]+$/.test(id) ? id.slice(1).replace(/Z/g, "-") : id),
 };
 
-export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: string) => Promise<number | null>): LegVenue {
+/**
+ * `book` remembers the step stops sent to an exchange whose stops carry no
+ * client id, so a restart can still tell which waiting stop is which step's.
+ */
+export function adapterLegVenue(
+  adapter: VenueAdapter, markPrice: (symbol: string) => Promise<number | null>, book: ProtectionBook = memoryProtectionBook(),
+): LegVenue {
   const setup = adapter.setup;
   if (!setup || !adapter.getOrderByClientId) throw new Error(`${adapter.label} cannot run grids yet: its adapter lacks account setup or order lookup.`);
   const ids = adapter.venue === "blofin" ? NO_HYPHENS : AS_IS;
@@ -45,6 +58,14 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
     cache.set(symbol, out);
     return out;
   };
+  const remembers = adapter.stepStops?.noClientIds === true;
+  const stepKey = (clientId: string) => `step|${clientId}`;
+  const known = (clientId: string): KnownStepStop | undefined => {
+    const row = book.get(stepKey(clientId)) as (KnownStepStop & { algoId: string }) | null;
+    return row ? { positionSide: row.positionSide, qty: row.qty, triggerPrice: row.triggerPrice, orderId: row.algoId } : undefined;
+  };
+  const remember = (clientId: string, stop: KnownStepStop | null) =>
+    book.put(stepKey(clientId), stop ? ({ clientId, algoId: stop.orderId, triggerPrice: stop.triggerPrice, qty: stop.qty, positionSide: stop.positionSide } as never) : null);
   // These exchanges set two-sided mode for the whole account, not per pair.
   const useHedgeMode = twoSidedOnce(adapter);
   return {
@@ -74,13 +95,24 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
       // their id, and "is this pair free?" has to see every order resting on it.
       return (await setup.openOrders(symbol))
         .map((o) => ({
-          orderId: o.orderId, clientId: ids.back(o.clientId), side: o.side, leg: o.positionSide,
+          orderId: o.conditional && adapter.stepStops ? STOP + o.orderId : o.orderId, clientId: ids.back(o.clientId), side: o.side, leg: o.positionSide,
           price: o.price, triggerPrice: o.triggerPrice, qty: o.qty, filled: 0, reduceOnly: o.reduceOnly,
         }));
     },
     async place(order) {
       if (order.trigger) {
-        throw refused(`${adapter.label} cannot hold a stop for one step of a hedge yet, so this order was not sent.`);
+        if (!adapter.stepStops) throw refused(`${adapter.label} cannot hold a stop for one step of a hedge yet, so this order was not sent.`);
+        // A long step's stop sells on a fall, a short step's buys on a rise; anything else is not a stop.
+        const fits = order.reduceOnly && order.type === "market" &&
+          (order.leg === "long" ? order.side === "sell" && order.trigger.direction === "fall" : order.side === "buy" && order.trigger.direction === "rise");
+        if (!fits) throw refused(`${adapter.label} only takes a stop that closes part of a step, so this order was not sent.`);
+        const stop = { positionSide: order.leg, qty: order.qty, triggerPrice: order.trigger.price };
+        if (remembers) remember(order.clientId, { ...stop, orderId: "" });
+        const id = await adapter.stepStops.place({ symbol: order.symbol, ...stop, clientId: ids.out(order.clientId) });
+        if (!remembers) return { orderId: STOP + id };
+        remember(order.clientId, { ...stop, orderId: id });
+        // The client id rides along, so cancelling the stop also forgets it.
+        return { orderId: `${STOP}${id}|${order.clientId}` };
       }
       if (!order.reduceOnly) await useHedgeMode();
       const placed = await adapter.placeOrder({
@@ -92,12 +124,25 @@ export function adapterLegVenue(adapter: VenueAdapter, markPrice: (symbol: strin
       return { orderId: placed.orderId };
     },
     async lookup(symbol, clientId, sentAt): Promise<LegLookup | null> {
-      const found = await adapter.getOrderByClientId!(symbol, ids.out(clientId), undefined, sentAt);
+      // A remembered step stop is read from the stop list straight away; anything
+      // else is an ordinary order first, then (if not found) a step stop.
+      const memo = remembers ? known(clientId) : undefined;
+      const plain = memo ? null : await adapter.getOrderByClientId!(symbol, ids.out(clientId), undefined, sentAt);
+      const stop = !plain && adapter.stepStops && (memo || !remembers)
+        ? await adapter.stepStops.read(symbol, ids.out(clientId), sentAt, memo) : null;
+      const found = plain ?? stop;
       if (!found) return null;
+      if (stop && remembers && stop.state.status !== "resting") remember(clientId, null); // settled: nothing left to tell apart
       const s = found.state.status;
-      const status: LegLookup["status"] = s === "filled" ? "filled" : s === "partial" ? "partial" : s === "resting" ? "resting" : "gone";
-      return { orderId: found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
+      const status: LegLookup["status"] = s === "filled" ? "filled" : s === "partial" ? "partial"
+        : s === "resting" ? (stop ? "waiting" : "resting") : "gone";
+      return { orderId: stop ? STOP + found.orderId : found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
-    cancel: (symbol, orderId) => adapter.cancelOrder(symbol, orderId),
+    async cancel(symbol, orderId) {
+      if (!orderId.startsWith(STOP)) return adapter.cancelOrder(symbol, orderId);
+      const [id, clientId] = orderId.slice(STOP.length).split("|");
+      await adapter.stepStops!.cancel(symbol, id!);
+      if (clientId) remember(clientId, null);
+    },
   };
 }

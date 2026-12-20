@@ -83,8 +83,8 @@ function symbolOf(value: unknown): string {
 function venueOf(deps: FamilyDeps, ctx: string): LegVenue {
   const venue = deps.trading?.legVenue(ctx) ?? null;
   if (!venue) {
-    if (deps.trading?.gridVenue(ctx)) throw new Refused(409, "The Hedge bot works on Bybit accounts so far. On this exchange a stop closes a whole side of a pair, not one hedge step, so hedging here is not switched on.");
-    throw new Refused(409, "Connect a Bybit account on the Accounts screen first. The Hedge bot and Grids trade on it.");
+    if (deps.trading?.gridVenue(ctx)) throw new Refused(409, "This exchange cannot hold a stop for one hedge step, so hedging here is not switched on.");
+    throw new Refused(409, "Connect an exchange account on the Accounts screen first. The Hedge bot and Grids trade on it.");
   }
   return venue;
 }
@@ -172,8 +172,8 @@ async function hedgeStatus(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const reason = !hedgeRunnerActive
     ? "Bots are switched off on this install, so nothing would look after a hedge."
     : !venue ? (deps.trading?.gridVenue(ctx)
-      ? "The Hedge bot works on Bybit accounts so far. This exchange is not switched on for hedging."
-      : "Connect a Bybit account on the Accounts screen to start hedging.") : null;
+      ? "This exchange cannot hold a stop for one hedge step, so hedging here is not switched on."
+      : "Connect an exchange account on the Accounts screen to start hedging.") : null;
   return {
     ctx, ready: reason === null, reason, config: configView(cfg),
     hedges: await Promise.all(records.map((r) => hedgeView(r, cfg, venue))),
@@ -296,7 +296,7 @@ function gridList(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const venue = deps.trading?.gridVenue(ctx) ?? null;
   const reason = !gridRunnerActive
     ? "Bots are switched off on this install, so nothing would look after a grid."
-    : !venue ? "Connect a Bybit account on the Accounts screen to start a grid." : null;
+    : !venue ? "Connect an exchange account on the Accounts screen to start a grid." : null;
   const grids = gridStoreFor(deps.config.dataFile).all().filter((g) => g.ctx === ctx && g.state !== "deleted")
     .sort((a, b) => b.createdAt - a.createdAt);
   return { ctx, ready: reason === null, reason, defaults: gridDefaults(deps.settings), grids: grids.map(gridView) };

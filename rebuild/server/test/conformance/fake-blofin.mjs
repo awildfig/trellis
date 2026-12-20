@@ -17,8 +17,18 @@ export function fakeBlofin() {
     reduceOnly: String(Boolean(o.reduceOnly)), state: { resting: "live", filled: "filled", gone: "canceled" }[o.status],
   });
   const stopRow = (a) => ({ tpslId: a.id, clientOrderId: a.clientId, instId: INST, positionSide: a.positionSide, side: a.side,
-    size: "-1", ...(a.kind === "sl" ? { slTriggerPrice: String(a.trigger) } : { tpTriggerPrice: String(a.trigger) }), state: a.status });
+    size: a.qty ? String(Math.round(a.qty / CT_VAL)) : "-1", ...(a.kind === "sl" ? { slTriggerPrice: String(a.trigger) } : { tpTriggerPrice: String(a.trigger) }), state: a.status });
   const sym = (instId) => instId?.replace(/-/g, "");
+
+  // A stop with a size (part of a leg) closes that much at the market when the mark reaches it.
+  ledger.triggers.push((symbol, price) => {
+    for (const a of ledger.conditionals.values()) {
+      if (a.symbol !== symbol || a.status !== "live" || !(a.qty > 0)) continue;
+      if (!ledger.reaches({ positionSide: a.positionSide, trigger: a.trigger }, price)) continue;
+      ledger.fireStep({ symbol, positionSide: a.positionSide, qty: a.qty });
+      a.status = "effective";
+    }
+  });
 
   async function fetch(url, init) {
     const path = new URL(url).pathname;
@@ -88,7 +98,8 @@ export function fakeBlofin() {
         const trigger = p.slTriggerPrice ?? p.tpTriggerPrice;
         if (!ledger.onGrid(trigger, 0.1)) return ok({ code: "102013", msg: "Price precision" });
         const row = { id: ledger.nextId(), clientId: p.clientOrderId, symbol: sym(p.instId), positionSide: p.positionSide, side: p.side,
-          kind: p.slTriggerPrice ? "sl" : "tp", trigger: Number(trigger), status: "live" };
+          kind: p.slTriggerPrice ? "sl" : "tp", trigger: Number(trigger), status: "live",
+          ...(p.size !== "-1" ? { qty: Number(p.size) * CT_VAL } : {}) };
         ledger.conditionals.set(row.id, row);
         return ok({ tpslId: row.id, clientOrderId: row.clientId, code: "0", msg: "" });
       }

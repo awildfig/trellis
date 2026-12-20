@@ -83,7 +83,7 @@ This matters more than the list above, so it is not buried:
   `TRELLIS_BANDS=0` switches bands off.
 - **Bybit is fully checked; six more exchanges are in preview.** Binance,
   Bitget, Bitunix, BloFin, Aster and WEEX can be connected in Accounts. Bots,
-  grids and trading by hand work on them (the Hedge bot stays on Bybit). They
+  grids, the Hedge bot and trading by hand work on them. They
   pass the same checks as Bybit against practice copies, and their public
   price and pair reads have been checked against the real exchanges, but no
   order has been placed on them with a real key yet. They are marked "Preview"

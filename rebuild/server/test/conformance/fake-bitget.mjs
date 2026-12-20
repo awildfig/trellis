@@ -18,8 +18,18 @@ export function fakeBitget() {
   });
   const planRow = (a) => ({
     orderId: a.id, clientOid: a.clientId, symbol: a.symbol, planType: a.kind, triggerPrice: String(a.trigger),
-    triggerType: a.triggerType, posSide: a.holdSide, side: a.holdSide === "long" ? "sell" : "buy", size: "",
+    triggerType: a.triggerType, posSide: a.holdSide, side: a.holdSide === "long" ? "sell" : "buy", size: a.qty ? String(a.qty) : "",
     planStatus: a.status,
+  });
+
+  // A loss_plan with a size (part of a leg) closes that much at the market when the mark reaches it.
+  ledger.triggers.push((symbol, price) => {
+    for (const a of ledger.conditionals.values()) {
+      if (a.symbol !== symbol || a.status !== "live" || a.kind !== "loss_plan") continue;
+      if (!ledger.reaches({ positionSide: a.holdSide, trigger: a.trigger }, price)) continue;
+      a.childId = ledger.fireStep({ symbol, positionSide: a.holdSide, qty: a.qty }).id;
+      a.status = "executed";
+    }
   });
 
   async function fetch(url, init) {
@@ -118,8 +128,10 @@ export function fakeBitget() {
         if (!ledger.position(p.symbol, p.holdSide)) return fail("40774", "No position to set stop for");
         if (ledger.conditionalByClientId(p.clientOid)) return fail("40757", "Duplicate clientOid");
         if (!ledger.onGrid(p.triggerPrice, TICK)) return fail("40808", "triggerPrice checkScale error");
+        const part = p.planType === "loss_plan" || p.planType === "profit_plan";
+        if (part && !(Number(p.size) > 0 && ledger.onGrid(p.size, STEP))) return fail("40019", "Parameter size error");
         const row = { id: ledger.nextId(), clientId: p.clientOid, symbol: p.symbol, kind: p.planType, trigger: Number(p.triggerPrice),
-          triggerType: p.triggerType, holdSide: p.holdSide, status: "live" };
+          triggerType: p.triggerType, holdSide: p.holdSide, status: "live", ...(part ? { qty: Number(p.size) } : {}) };
         ledger.conditionals.set(row.id, row);
         return ok({ orderId: row.id, clientOid: row.clientId });
       }

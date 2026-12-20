@@ -18,8 +18,18 @@ export function fakeWeex() {
     status: { resting: "NEW", filled: "FILLED", gone: "CANCELED" }[o.status],
   });
   const algoRow = (a) => ({ algoId: a.id, clientAlgoId: a.clientId, algoType: "CONDITIONAL", orderType: a.kind, symbol: a.symbol,
-    side: a.positionSide === "LONG" ? "SELL" : "BUY", positionSide: a.positionSide, quantity: "0", triggerPrice: String(a.trigger),
-    price: "0", workingType: "MARK_PRICE", closePosition: true, reduceOnly: true, algoStatus: a.status, actualOrderId: "" });
+    side: a.positionSide === "LONG" ? "SELL" : "BUY", positionSide: a.positionSide, quantity: String(a.qty ?? 0), triggerPrice: String(a.trigger),
+    price: "0", workingType: "MARK_PRICE", closePosition: !(a.qty > 0), reduceOnly: true, algoStatus: a.status, actualOrderId: a.childId ?? "" });
+  // A stop with a quantity (part of a leg) closes that much at the market when the mark reaches it.
+  ledger.triggers.push((symbol, price) => {
+    for (const a of ledger.conditionals.values()) {
+      if (a.symbol !== symbol || a.status !== "UNTRIGGERED" || !(a.qty > 0)) continue;
+      const leg = a.positionSide.toLowerCase();
+      if (!ledger.reaches({ positionSide: leg, trigger: a.trigger }, price)) continue;
+      a.childId = ledger.fireStep({ symbol, positionSide: leg, qty: a.qty }).id;
+      a.status = "FILLED";
+    }
+  });
   const config = (symbol) => {
     const lev = String(ledger.leverage.get(symbol) ?? 20);
     return { symbol, marginType: ledger.margin.get(symbol) === "isolated" ? "ISOLATED" : "CROSSED", separatedType: "COMBINED",
@@ -97,7 +107,8 @@ export function fakeWeex() {
         if (!ledger.position(p.symbol, p.positionSide.toLowerCase())) return reply([{ success: false, orderId: 0, errorCode: "40030", errorMessage: "no position" }]);
         if (!ledger.onGrid(p.triggerPrice, WEEX_INSTRUMENT.priceStep)) return reply([{ success: false, orderId: 0, errorCode: "40015", errorMessage: "price precision" }]);
         const row = { id: ledger.nextId(), clientId: p.clientAlgoId, symbol: p.symbol, positionSide: p.positionSide,
-          kind: p.planType === "STOP_LOSS" ? "STOP_MARKET" : "TAKE_PROFIT_MARKET", trigger: Number(p.triggerPrice), status: "UNTRIGGERED" };
+          kind: p.planType === "STOP_LOSS" ? "STOP_MARKET" : "TAKE_PROFIT_MARKET", trigger: Number(p.triggerPrice), status: "UNTRIGGERED",
+          ...(Number(p.quantity) > 0 ? { qty: Number(p.quantity) } : {}) };
         ledger.conditionals.set(row.id, row);
         return reply([{ success: true, orderId: Number(row.id), errorCode: "", errorMessage: "" }]);
       }

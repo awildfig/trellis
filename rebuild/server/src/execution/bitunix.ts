@@ -56,6 +56,9 @@ import {
   type ProtectionIntent,
   type ProtectionRead,
   type VenueProtection,
+  type KnownStepStop,
+  type StepStopRequest,
+  type StepStops,
   type VenueSetup,
   VenueOrderUnreadable,
   VenueRefusal,
@@ -108,6 +111,19 @@ export class BitunixVenue implements VenueAdapter {
   readonly label = "Bitunix";
   /** Bitunix attaches stops to the position (`tpsl/position/place_order`). */
   readonly protectionStyle = "position" as const;
+  readonly stepStops: StepStops = {
+    noClientIds: true,
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, _clientId, _sentAfter, known) => this.readStepStop(symbol, known),
+    cancel: async (symbol, orderId) => {
+      try {
+        await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol, orderId });
+      } catch (error) {
+        const code = error instanceof VenueHttpError ? String(error.code ?? "") : "";
+        if (code !== "30001") throw error; // already triggered or cancelled
+      }
+    },
+  };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
@@ -528,6 +544,65 @@ export class BitunixVenue implements VenueAdapter {
     } catch (error) {
       throw classifySubmit("bitunix", error);
     }
+  }
+
+  /*
+   * Stops for part of a leg (the Hedge bot's steps): a stop-loss with a
+   * quantity on the position, sent as a market close when the mark reaches
+   * it. They carry no client id, so the caller remembers each one it sent.
+   */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let body: Record<string, unknown>;
+    try {
+      await this.ensureInstruments();
+      await this.ensureHedgeMode();
+      const rules = this.instrumentsBySymbol.get(request.symbol);
+      if (!rules) throw new VenueRefusal(`no trading rules for ${request.symbol}`);
+      const positionId = await this.positionIdFor(request.symbol, request.positionSide, request.qty);
+      body = {
+        symbol: request.symbol, positionId,
+        slPrice: gridAssert(request.triggerPrice, plainDecimal(rules.priceStep), "price", request.symbol),
+        slQty: gridAssert(request.qty, plainDecimal(rules.qtyStep), "stop quantity", request.symbol),
+        slStopType: "MARK_PRICE", slOrderType: "MARKET",
+      };
+    } catch (error) {
+      throw VenueSubmitError.beforeOrderDispatch(`bitunix: step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const data = await this.call("POST", "/api/v1/futures/tpsl/place_order", {}, body);
+      const id = firstOf(data, ["orderId", "id"]);
+      if (!id) throw new VenueSubmitError("ambiguous", "bitunix: step stop acknowledgment omitted its id");
+      return id;
+    } catch (error) {
+      throw classifySubmit("bitunix", error);
+    }
+  }
+
+  /**
+   * A step stop is found by its id, or (when the answer to its placement was
+   * lost) by its side, size and trigger price. The stop lists do not carry
+   * the fill, so a triggered stop counts as its size filled at its trigger.
+   */
+  private async readStepStop(symbol: string, known?: KnownStepStop): Promise<ClientIdLookup | null> {
+    if (!known) return null;
+    const ours = (row: Record<string, unknown>) => known.orderId
+      ? firstOf(row, ["id", "orderId"]) === known.orderId
+      : asText(row.symbol) === symbol && BitunixVenue.leg(row.side) === known.positionSide &&
+        firstNumber(row, ["slPrice"], -1) === known.triggerPrice && firstNumber(row, ["slQty"], -1) === known.qty;
+    const pick = (rows: Array<Record<string, unknown>>) => {
+      const found = rows.filter(ours);
+      if (found.length > 1) throw new VenueOrderUnreadable(`bitunix: more than one stop on ${symbol} matches a step stop`);
+      return found[0] ?? null;
+    };
+    const pending = pick(await this.pendingStops(symbol));
+    if (pending) return { orderId: firstOf(pending, ["id", "orderId"]), state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    const row = pick(BitunixVenue.listOf(await this.call("GET", "/api/v1/futures/tpsl/get_history_orders", { symbol }), ["orderList", "list"]));
+    if (!row) return null;
+    const fired = /TRIGGER|FILLED|EXECUTED|SUCCESS/.test(asText(row.status).toUpperCase());
+    const orderId = firstOf(row, ["id", "orderId"]);
+    return fired
+      ? { orderId, state: { status: "filled", filledBase: known.qty, filledQuote: known.qty * known.triggerPrice, avgPrice: known.triggerPrice } }
+      : { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
   }
 
   private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {

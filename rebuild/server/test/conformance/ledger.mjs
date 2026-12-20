@@ -52,9 +52,30 @@ export function createLedger() {
       if (row.type === "market") ledger.fill(row, ledger.marks.get(row.symbol) ?? MARK);
       return row;
     },
+    /**
+     * Each fake registers how its own stops for part of a leg look; `setMark`
+     * fires the ones the new price reaches.
+     */
+    triggers: [],
+    /**
+     * Fires a waiting step stop: a reduce-only market order for its quantity on
+     * its leg. A long leg's stop sells on a fall, a short leg's buys on a rise.
+     */
+    reaches(stop, price) {
+      return stop.positionSide === "long" ? price <= stop.trigger : price >= stop.trigger;
+    },
+    fireStep(stop) {
+      const child = ledger.place({
+        symbol: stop.symbol, side: stop.positionSide === "long" ? "sell" : "buy", positionSide: stop.positionSide,
+        type: "market", qty: stop.qty, reduceOnly: true, clientId: "",
+      });
+      stop.childId = child.id;
+      return child;
+    },
     /** Moves the price and fills every resting limit order it crosses, as an exchange would. */
     setMark(symbol, price) {
       ledger.marks.set(symbol, price);
+      for (const fire of ledger.triggers) fire(symbol, price);
       for (const order of ledger.orders.values()) {
         if (order.symbol !== symbol || order.status !== "resting" || order.type !== "limit" || !(order.price > 0)) continue;
         if (order.side === "buy" ? price <= order.price : price >= order.price) ledger.fill(order, order.price);

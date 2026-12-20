@@ -22,7 +22,18 @@ export function fakeBitunix() {
   });
   const stopRow = (a) => ({ id: a.id, positionId: a.positionId, symbol: a.symbol, side: a.leg === "long" ? "BUY" : "SELL",
     ...(a.kind === "sl" ? { slPrice: String(a.trigger), slStopType: "MARK_PRICE" } : { tpPrice: String(a.trigger), tpStopType: "MARK_PRICE" }),
+    ...(a.qty ? { slQty: String(a.qty) } : {}),
     status: a.status });
+
+  // A stop-loss with a quantity (part of a leg) closes that much at the market when the mark reaches it.
+  ledger.triggers.push((symbol, price) => {
+    for (const a of ledger.conditionals.values()) {
+      if (a.symbol !== symbol || a.status !== "PENDING" || !(a.qty > 0)) continue;
+      if (!ledger.reaches({ positionSide: a.leg, trigger: a.trigger }, price)) continue;
+      ledger.fireStep({ symbol, positionSide: a.leg, qty: a.qty });
+      a.status = "TRIGGERED";
+    }
+  });
 
   async function fetch(url, init) {
     const path = new URL(url).pathname;
@@ -105,6 +116,16 @@ export function fakeBitunix() {
         if (!ledger.onGrid(trigger, TICK)) return fail(30002, "Price precision error");
         const row = { id: ledger.nextId(), positionId: p.positionId, symbol: p.symbol, leg, kind: p.slPrice ? "sl" : "tp",
           trigger: Number(trigger), status: "PENDING" };
+        ledger.conditionals.set(row.id, row);
+        return ok({ orderId: row.id });
+      }
+      case "POST /api/v1/futures/tpsl/place_order": {
+        const leg = [...positionIds.entries()].find(([, id]) => id === p.positionId)?.[0]?.split("|")[1];
+        if (!leg || !ledger.position(p.symbol, leg)) return fail(30040, "Position not exists");
+        if (!p.slPrice || !ledger.onGrid(p.slPrice, TICK)) return fail(30002, "Price precision error");
+        if (!(Number(p.slQty) > 0) || !ledger.onGrid(p.slQty, STEP)) return fail(30003, "Quantity precision error");
+        const row = { id: ledger.nextId(), positionId: p.positionId, symbol: p.symbol, leg, kind: "sl",
+          trigger: Number(p.slPrice), qty: Number(p.slQty), status: "PENDING" };
         ledger.conditionals.set(row.id, row);
         return ok({ orderId: row.id });
       }

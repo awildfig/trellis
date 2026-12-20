@@ -18,6 +18,14 @@ export function fakeAster() {
     stopPrice: String(o.stopPrice ?? 0), reduceOnly: Boolean(o.reduceOnly), closePosition: Boolean(o.closePosition),
   });
 
+  // A stop with a quantity (part of a leg) fills itself when the mark reaches it, as Aster's do.
+  ledger.triggers.push((symbol, price) => {
+    for (const o of ledger.orders.values()) {
+      if (o.symbol !== symbol || o.type !== "stop" || o.status !== "resting" || !(o.qty > 0)) continue;
+      if (ledger.reaches({ positionSide: o.positionSide, trigger: o.stopPrice }, price)) ledger.fill(o, price);
+    }
+  });
+
   async function fetch(url, init) {
     const path = new URL(url).pathname;
     const method = (init.method ?? "GET").toUpperCase();
@@ -67,9 +75,12 @@ export function fakeAster() {
         if (p.newClientOrderId && ledger.byClientId(p.newClientOrderId)) return fail(-4015, "Client order id is not valid.");
         if (stop) {
           if (!ledger.position(p.symbol, leg(p.positionSide))) return fail(-2021, "Order would immediately trigger.");
+          const whole = p.closePosition === "true";
+          if (whole === (p.quantity !== undefined)) return fail(-1106, "Send either closePosition or quantity.");
+          if (!whole && !ledger.onGrid(p.quantity, STEP)) return fail(-1111, "Precision is over the maximum defined for this asset.");
           const order = { id: ledger.nextId(), symbol: p.symbol, clientId: p.newClientOrderId, side: p.side.toLowerCase(),
-            positionSide: leg(p.positionSide), type: "stop", wireType: p.type, qty: 0, stopPrice: Number(p.stopPrice),
-            closePosition: true, status: "resting", filled: 0, avg: 0 };
+            positionSide: leg(p.positionSide), type: "stop", wireType: p.type, qty: whole ? 0 : Number(p.quantity), stopPrice: Number(p.stopPrice),
+            closePosition: whole, reduceOnly: !whole, status: "resting", filled: 0, avg: 0 };
           ledger.orders.set(order.id, order);
           return reply(row(order));
         }

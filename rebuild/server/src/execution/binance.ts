@@ -63,6 +63,9 @@ import {
   VenueSubmitError,
   type VenueAdapter,
   type VenueProtection,
+  type StepStopRequest,
+  type StepStops,
+  type ClientIdLookup,
 } from "./types.ts";
 
 /** The codes that mean "unknown", i.e. ambiguous on a mutation. */
@@ -164,6 +167,11 @@ export class BinanceVenue implements VenueAdapter {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
     read: (intent, expected) => this.readProtection(intent, expected),
     cancel: (intent, identity) => this.cancelProtection(intent, identity),
+  };
+  readonly stepStops: StepStops = {
+    place: (request) => this.placeStepStop(request),
+    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    cancel: (symbol, algoId) => this.cancelStepStop(symbol, algoId),
   };
   readonly protectionStyle = "order" as const;
   readonly setup: VenueSetup = {
@@ -973,6 +981,72 @@ export class BinanceVenue implements VenueAdapter {
     const after = await this.readProtection(intent, identity);
     if (after && (after.state.status === "resting" || after.state.status === "partial")) {
       throw new Error(`binance: stop ${intent.clientId} is still live after cancel`);
+    }
+  }
+
+  /*
+   * Stops for part of a leg (the Hedge bot's steps): a conditional STOP_MARKET
+   * through the algo service with an exact quantity. In hedge mode the
+   * position side alone makes it reduce the leg; Binance refuses `reduceOnly`
+   * there, so it is not sent.
+   */
+  private async placeStepStop(request: StepStopRequest): Promise<string> {
+    let params: Record<string, unknown>;
+    try {
+      await this.ensureRules();
+      await this.ensureHedgeMode();
+      if (!CLIENT_ID.test(request.clientId)) throw new VenueRefusal("invalid conditional client ID");
+      params = {
+        algoType: "CONDITIONAL", symbol: request.symbol, side: request.positionSide === "long" ? "SELL" : "BUY",
+        positionSide: request.positionSide.toUpperCase(), type: "STOP_MARKET",
+        quantity: this.qty(request.symbol, request.qty, "market"), triggerPrice: this.price(request.symbol, request.triggerPrice),
+        workingType: "MARK_PRICE", clientAlgoId: request.clientId,
+      };
+    } catch (error) {
+      throw new VenueSubmitError("rejected", `binance: step stop pre-submit refused — ${(error as Error).message}`, error);
+    }
+    try {
+      const row = rowOf(await this.call("POST", ALGO_ORDER, params, true));
+      const algoId = binanceId(row.algoId);
+      if (!algoId || row.clientAlgoId !== request.clientId) {
+        throw new VenueSubmitError("ambiguous", "binance: step stop acknowledgment omitted or contradicted the order identity");
+      }
+      return algoId;
+    } catch (error) {
+      if (error instanceof VenueSubmitError) throw error;
+      throw new VenueSubmitError("ambiguous", `binance: step stop submit outcome is unknown — ${(error as Error).message}`, error);
+    }
+  }
+
+  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+    let row: Record<string, unknown>;
+    try {
+      row = rowOf(await this.call("GET", ALGO_ORDER, { clientAlgoId: clientId }));
+    } catch (error) {
+      if (error instanceof VenueHttpError && error.code === "-2013" && error.status === 400) return null;
+      throw error;
+    }
+    const algoId = binanceId(row.algoId);
+    if (!algoId || row.clientAlgoId !== clientId || row.symbol !== symbol) {
+      throw new VenueOrderUnreadable("binance: step stop read omitted or contradicted the owned order");
+    }
+    const status = asText(row.algoStatus);
+    const childOrderId = binanceId(row.actualOrderId);
+    if (childOrderId) return { orderId: algoId, state: this.parseOrder(await this.exactOrder(symbol, childOrderId)) };
+    if (status === "NEW" || status === "TRIGGERING" || status === "TRIGGERED") return { orderId: algoId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (["CANCELED", "EXPIRED", "REJECTED", "FINISHED"].includes(status)) {
+      return { orderId: algoId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    }
+    throw new VenueOrderUnreadable(`binance: step stop status ${status || "(none)"} is unreadable`);
+  }
+
+  private async cancelStepStop(symbol: string, algoId: string): Promise<void> {
+    if (!binanceId(algoId)) throw new VenueRefusal("binance: step stop id is unreadable");
+    try {
+      await this.call("DELETE", ALGO_ORDER, { symbol, algoId });
+    } catch (error) {
+      // -2011 "Unknown order": already triggered or cancelled.
+      if (BinanceVenue.codeOf(error) !== "-2011") throw error;
     }
   }
 
