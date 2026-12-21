@@ -14,7 +14,8 @@
  *   memory, so a restart signs everyone out and nothing on disk can be replayed.
  *   Sessions end after 12 hours idle or 7 days, and all end on a password change.
  * - Sign-in attempts are limited per address: 5 failures in 15 minutes locks that
- *   address out for 15 minutes. Every attempt takes the same scrypt time.
+ *   address out for 15 minutes. Every attempt takes the same scrypt time. An IPv6
+ *   address counts as its /64 network, because one home or server is handed all of it.
  * - Sessions and sign-in attempts are explicit state machines (`nextSession`,
  *   `nextAttempt`): pure transition functions, drawn below, that the store applies.
  * - Cross-site requests are refused by the pipeline (Host, Origin and
@@ -24,6 +25,7 @@
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { isIPv6 } from "node:net";
 import { dirname, join } from "node:path";
 import type { Config } from "../env.ts";
 import { json, type RequestContext, type Response } from "./pipeline.ts";
@@ -95,7 +97,12 @@ export function writePasswordRecord(config: Config, record: string): void {
  * its hash, and return it so the boot log can show it once.
  */
 export function ensurePassword(config: Config): string | null {
-  if (config.mode !== "public" || passwordRecord(config)) return null;
+  if (config.mode !== "public") return null;
+  const record = passwordRecord(config);
+  if (record && !parseHash(record)) {
+    console.error("[auth] The saved sign-in password cannot be read, so nobody can sign in. Set a new one with: trellis password (or correct TRELLIS_LOGIN_PASSWORD_HASH)");
+  }
+  if (record) return null;
   const password = randomBytes(18).toString("base64url");
   writePasswordRecord(config, hashPassword(password));
   return password;
@@ -234,10 +241,31 @@ export function nextAttempt(state: AttemptState, event: AttemptEvent): AttemptSt
 
 const attempts = new Map<string, AttemptState>();
 
+/** What sign-in attempts are counted under: an IPv4 address, or an IPv6 address's /64 network. */
+export function attemptKey(address: string): string {
+  const bare = address.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  if (!isIPv6(bare)) return address;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare);
+  if (mapped) return mapped[1];
+  const [head, tail] = bare.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":")}::/64`;
+}
+
 function applyAttempt(address: string, event: AttemptEvent): AttemptState {
-  const next = nextAttempt(attempts.get(address) ?? OPEN, event);
-  if (next.kind === "open" && next.failures.length === 0) attempts.delete(address);
-  else attempts.set(address, next);
+  const key = attemptKey(address);
+  const next = nextAttempt(attempts.get(key) ?? OPEN, event);
+  if (next.kind === "open" && next.failures.length === 0) attempts.delete(key);
+  else attempts.set(key, next);
+  // Addresses that failed once and never came back are let go, so the list stays small.
+  if (event.type === "fail" && attempts.size > 1000) {
+    for (const [other, state] of attempts) {
+      const now = nextAttempt(state, { type: "check", now: event.now });
+      if (now.kind === "open" && now.failures.length === 0) attempts.delete(other);
+    }
+  }
   return next;
 }
 

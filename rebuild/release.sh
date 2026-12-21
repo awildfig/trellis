@@ -138,8 +138,11 @@ EOF
   if [ "$os" = windows ]; then
     make_zip "$stage" "$out/trellis-$target.zip"
   else
-    (cd "$stage" && tar --owner=0 --group=0 --numeric-owner -czf "$out/trellis-$target.tar.gz" . 2>/dev/null ||
-      tar -czf "$out/trellis-$target.tar.gz" .)
+    # No names from the computer that built it: GNU tar's options first, then the
+    # Mac's own tar, which also must not add its "._" companion files.
+    (cd "$stage" && export COPYFILE_DISABLE=1 &&
+      { tar --owner=0 --group=0 --numeric-owner -czf "$out/trellis-$target.tar.gz" . 2>/dev/null ||
+        tar --uid 0 --gid 0 --uname "" --gname "" -czf "$out/trellis-$target.tar.gz" .; })
   fi
   rm -rf "$stage"
 done

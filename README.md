@@ -84,9 +84,9 @@ Afterwards, the `trellis` command looks after it:
 | `trellis backup` | saves your data folder to one file (keep it private: it holds your encrypted keys) |
 | `trellis uninstall` | removes the program and keeps your data folder |
 
-Your settings and encrypted exchange keys live in `~/.local/share/trellis/data` (macOS, Linux) or `%LOCALAPPDATA%\trellis\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`.
+Your settings and encrypted exchange keys live in `~/.local/share/trellis/data` (macOS, Linux) or `%LOCALAPPDATA%\trellis\data` (Windows). Uninstalling never deletes them. Installer options (another folder, another port, no start at login, start at boot on Linux) are listed by `install.sh --help` and at the top of `install.ps1`. Another folder has to be one of its own: the installer refuses a folder that already holds something else. To pass options to the one-line install, put them after `bash -s --`, for example `| bash -s -- --port 8791`.
 
-What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
+What it sends out: requests to the exchanges you connect (Bybit requests carry the project's broker ID, see [rebuild/README.md](rebuild/README.md)), public price and liquidation feeds (Bybit, Binance and OKX), trade messages to your own Discord webhook if you save one, and, only while installing or updating, downloads from GitHub and nodejs.org. Nothing else. The page loads nothing from outside your computer, fonts included.
 
 ## Run it on a server
 
@@ -103,7 +103,7 @@ docker compose up -d
 docker compose logs trellis | grep password      # your first sign-in password, shown once
 ```
 
-Then open `https://trellis.example.com`. To change the password later, run `docker compose exec trellis trellis-password`, then `docker compose restart trellis`.
+Then open `https://trellis.example.com`. To change the password later, run `docker compose exec trellis trellis-password`, then `docker compose restart trellis`. To update, run `git pull && docker compose up -d --build`; your settings and keys stay in the `trellis-data` volume.
 
 **Without Docker**, on a Linux server:
 
@@ -111,12 +111,12 @@ Then open `https://trellis.example.com`. To change the password later, run `dock
 curl -fsSL https://raw.githubusercontent.com/awildfig/trellis/main/rebuild/install.sh | bash -s -- --server https://trellis.example.com
 ```
 
-The installer prints the first sign-in password once and makes the desk start at boot. The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from trellis.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `trellis password`.
+The installer prints the first sign-in password once and, where the server uses systemd, makes the desk start at boot (run it as the user the desk should belong to, signed in directly rather than through `sudo`; it says so if it could not). The desk listens only on `127.0.0.1`, so put an HTTPS proxy in front, for example `caddy reverse-proxy --from trellis.example.com --to 127.0.0.1:8790`. To use your own certificate instead, add `--host 0.0.0.0 --tls-cert FILE --tls-key FILE`. To change the password, run `trellis password`.
 
 How a server desk protects you:
-- Every page and API call needs a sign-in.
+- Every page and API call needs a sign-in. Only the sign-in page itself, a health check that says the version, and the TradingView alert address (which needs the bot's own secret) answer without one.
 - Sessions live in secure, HttpOnly cookies and end after 12 hours idle or 7 days.
-- Five wrong passwords lock that address out for 15 minutes.
+- Five wrong passwords in 15 minutes lock that address out for 15 minutes.
 - A password change signs out every other device.
 - Writes are accepted only from the desk's own page.
 
@@ -126,7 +126,7 @@ See [SECURITY.md](SECURITY.md).
 
 Any averaging bot can wait for a signal before each trade instead of opening straight away:
 
-- **Strategy bot**: build indicator rules in the Strategy builder (95 indicators, 1-minute to 1-day candles), check them on the pair right now, and test them on past prices. The bot opens a trade when one of its rules is met on a finished candle.
+- **Strategy bot**: build indicator rules in the Strategy builder (95 indicators, 1-minute to 1-day candles), plus five liquidation readings from the live feed, check them on the pair right now, and test the candle rules on past prices. The bot opens a trade when one of its rules is met on a finished candle.
 - **TradingView signal bot**: the bot's page gives a webhook address and an alert message with the bot's own secret. An "open" alert opens a trade (once, within two minutes, only while the bot is on and free); a "close" alert closes it. A TradingView strategy's own buy and sell alerts work too.
 
 TradingView can only reach a desk that has a web address, so run Trellis on a server (above) for alerts, or put a secure tunnel in front of a desk on your computer. "Send a test alert" on the bot's page works either way.

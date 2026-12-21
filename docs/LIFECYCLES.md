@@ -24,7 +24,9 @@ installed | none ──► staging ──► swapped ──► installed
 
 When a run starts and finds `swapped` with a previous copy still present, it puts
 the previous copy back first. When it finds `staging`, it deletes the half-made
-stage. `trellis status` reports any state other than `installed`.
+stage. A run that finds its port taken by another program, or its folder holding
+something else, stops with nothing changed. Going back to the previous copy also
+puts its settings file back. `trellis status` reports any state other than `installed`.
 `trellis update` is the same machine started from the download.
 
 ## The running desk
@@ -56,7 +58,7 @@ in memory; a restart ends them all.
 
 ## Sign-in attempts from one address
 
-`nextAttempt` in the same file.
+`nextAttempt` in the same file. An IPv6 address counts as its /64 network.
 
 ```
 open(n failures in 15 min) ──fail, n+1 < 5──► open(n+1)
@@ -81,7 +83,7 @@ off ──attach──► waiting ──trade opens──► watching ──firs
 ```
 
 Each step (`HEDGE_LEG`): `opening ──► open ──in profit──► protected ──► closed`,
-with `closing` when the bot closes it and `failed` when Bybit refuses the order.
+with `closing` when the bot closes it and `failed` when the exchange refuses the order.
 A step's order id (`th-<pair>-<n>`) is written down before it is sent, so an
 answer lost on the way is looked up rather than sent twice.
 
@@ -99,7 +101,7 @@ starting ──orders placed──► running ──stop, or price past a stop l
 Each step between two price lines (`GRID_CELL`): `ready ──► entering ──filled──► holding ──► exiting ──filled──► ready`,
 one round trip each time it comes back to `ready`. A grid needs its pair to
 itself: it will not start on a pair with a trade, orders, a hedge or a bot deal,
-and it goes to `attention` if what Bybit holds stops matching its steps.
+and it goes to `attention` if what the exchange holds stops matching its steps.
 
 ## Exchange readiness
 

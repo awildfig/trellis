@@ -11,7 +11,7 @@
 #   bash scripts/release-draft.sh status VERSION  list the draft's files and their dates
 #
 # Usual order on a Mac: build, upload dist/* packages/*, (exe from Windows: upload), seal.
-# seal refuses while any draft file is older than the commit being released.
+# seal refuses while any draft file is missing, or older than the commit being released.
 # upload and seal need the GitHub CLI signed in (`gh auth status`) with write access.
 # VERSION is the release version (e.g. 1.0.0); the release tag is v<VERSION>.
 set -euo pipefail
@@ -70,6 +70,17 @@ case "$cmd" in
       echo "These draft files are older than commit $(git rev-parse --short HEAD) ($since):" >&2
       echo "$stale" >&2
       echo "Rebuild and upload them first (or FORCE_SEAL=1 if they truly have not changed)." >&2; exit 2
+    fi
+    # Refuse if a file people are told to download is not there at all.
+    have="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"
+    missing=""
+    for f in install.sh install.ps1 trellis-{linux,macos}-{x64,arm64}.tar.gz trellis-windows-x64.zip \
+             Trellis-macos-{arm64,x64}.dmg Trellis-Setup-windows-x64.exe "trellis_${version}_amd64.deb" "trellis_${version}_arm64.deb"; do
+      grep -qxF "$f" <<<"$have" || missing="$missing $f"
+    done
+    if [ -n "$missing" ] && [ "${FORCE_SEAL:-0}" != "1" ]; then
+      echo "These files are not on the draft yet:$missing" >&2
+      echo "Build and upload them first (or FORCE_SEAL=1 to release without them)." >&2; exit 2
     fi
     work="$(mktemp -d)"; sums="$(mktemp)"; trap 'rm -rf "$work" "$sums"' EXIT
     gh release download "$tag" --repo "$repo" --dir "$work" --pattern '*'
