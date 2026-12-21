@@ -57,6 +57,8 @@ export function averagingRuns(
   const out = new Map<string, AveragingBotRun[]>();
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
+      // A damaged row is passed over, so it cannot stop the other bots' rounds.
+      if (!bot || typeof bot !== "object") continue;
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
       const record = store.get(id);
       // A deal is only ever managed on the account it opened on.

@@ -297,7 +297,7 @@ test("a second copy on a port in use says so and never touches the exchange", { 
   assert.deepEqual(exchange.seen, []);
 });
 
-test("a background failure is written down and the desk stays up", { timeout: 60_000 }, async (t) => {
+test("a damaged bot row or a background failure never takes the desk down", { timeout: 60_000 }, async (t) => {
   const exchange = await slowBybit(t, 0);
   const install = await installWithBot(t, exchange);
   // A damaged bot row makes the bots' round fail where nothing catches it.
@@ -305,7 +305,9 @@ test("a background failure is written down and the desk stays up", { timeout: 60
   for (const context of Object.values(settings.contexts)) context.averagingBots = { "avg-1": null };
   writeFileSync(install.dataFile, JSON.stringify(settings));
   const server = startServer(t, install, exchange);
-  await until("the failure in the log", () => server.log.includes("[server] a background task failed:") || server.child.exitCode !== null);
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  // The damaged row is passed over by the bots' round (or, failing that, the
+  // failure is written down): either way the desk must still be up afterwards.
+  await new Promise((resolve) => setTimeout(resolve, 4000));
+  assert.doesNotMatch(server.log, /\n\s+at /, "no stack trace");
   assert.equal(server.child.exitCode, null, server.log);
 });

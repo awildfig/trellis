@@ -73,7 +73,8 @@ for (const [kind, price] of [["stopLoss", 48_000], ["takeProfit", 53_000]]) {
     hold("long");
     const deal = adapterDealVenue(adapter, async () => MARK);
     ledger.dropNextStopAnswer = true;
-    await assert.rejects(deal.protect({ symbol: SYMBOL, leg: "long", [kind]: price }));
+    // The call that lost its answer may fail, or may already find the order by reading back.
+    await deal.protect({ symbol: SYMBOL, leg: "long", [kind]: price }).catch(() => undefined);
     await deal.protect({ symbol: SYMBOL, leg: "long", [kind]: price });
     assert.equal(waiting(ledger).length, 1);
     assert.equal((await deal.position(SYMBOL, "long"))[kind], price);

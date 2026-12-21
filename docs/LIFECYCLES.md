@@ -102,6 +102,10 @@ Each step between two price lines (`GRID_CELL`): `ready ──► entering ─�
 one round trip each time it comes back to `ready`. A grid needs its pair to
 itself: it will not start on a pair with a trade, orders, a hedge or a bot deal,
 and it goes to `attention` if what the exchange holds stops matching its steps.
+From `attention` two more moves exist: price past a stop line still stops and
+closes the grid (`stopLine` to `stopping`), and "carry on" after a refused setup
+starts it over (`retry` to `starting`). A grid is not `stopped` until every order
+it cancelled has left the exchange's book.
 
 ## Exchange readiness
 
