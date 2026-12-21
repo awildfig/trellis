@@ -1,6 +1,6 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-21T00:00:00Z",
+  "updated": "2026-12-21T22:30:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
@@ -16,8 +16,8 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "a15bd2c",
-    "serverTests": "0 failed, 4 need",
+    "at": "33a0177",
+    "serverTests": "58 passed, 0 failed, 4 need",
     "screens": "ok 17 screens, 4 warning(s) (Terminal 503 offline)",
     "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
     "liveChecks": "NOT_RUN"
@@ -57,7 +57,9 @@
     "PR 37 defaults 5%/3x, README",
     "PR 40 legacy scalper loop and botTradingReady retired",
     "PRs 38-39 continuity framework",
-    "PR 41 plan to completion + scripts/release-draft.sh (G-23)"
+    "PR 41 plan to completion + scripts/release-draft.sh (G-23)",
+    "PRs 43-50 Stage 1",
+    "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)"
   ],
   "stages": {
     "1": "agent work in the cloud (READY)",
