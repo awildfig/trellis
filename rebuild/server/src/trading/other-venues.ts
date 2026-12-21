@@ -10,7 +10,8 @@
  * real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them again; see `domain/readiness.ts`.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { venues } from "../domain/venues.ts";
 import { createAsterSigner } from "../execution/aster-signer.ts";
@@ -113,10 +114,7 @@ export function fileProtectionBook(dataFile: string, accountId: string): Protect
       const mine = { ...(all[accountId] ?? {}) };
       if (value) mine[key] = value; else delete mine[key];
       if (Object.keys(mine).length) all[accountId] = mine; else delete all[accountId];
-      mkdirSync(dirname(path), { recursive: true });
-      const tmp = `${path}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
-      renameSync(tmp, path);
+      writeFileAtomic(path, JSON.stringify(all, null, 2));
     },
   };
 }

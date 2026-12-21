@@ -89,6 +89,61 @@ export function readJsonObject(
  * object it read, so unknown keys survive by construction rather than by a
  * merge written here.
  */
+const replaceWait = new Int32Array(new SharedArrayBuffer(4));
+const REPLACE_DELAYS_MS = [5, 10, 20, 40, 80];
+
+/**
+ * Put a finished temporary file in place of `path`. On Windows another program
+ * (a virus scanner, a file indexer) can hold the old file for a moment, which
+ * fails the rename; it is tried again a few times, synchronously, so a second
+ * save can never reuse the same temporary file.
+ */
+export function replaceFile(temporary: string, path: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(temporary, path);
+      return;
+    } catch (error) {
+      const delay = REPLACE_DELAYS_MS[attempt];
+      const code = (error as NodeJS.ErrnoException).code;
+      if (delay === undefined || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) throw error;
+      Atomics.wait(replaceWait, 0, 0, delay);
+    }
+  }
+}
+
+/**
+ * Write a whole file so that a crash or a power cut leaves either the old file
+ * or the new one: the text goes to a temporary file, is flushed to the disk,
+ * and only then takes the old file's place.
+ */
+export function writeFileAtomic(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, text, { encoding: "utf8", mode: 0o600, flush: true });
+  replaceFile(temporary, path);
+}
+
+/**
+ * Read a JSON record book (an object of rows). A missing file is an empty
+ * book. A file that is there but cannot be used is moved aside under a dated
+ * name, never silently replaced by the next save, and said out loud.
+ */
+export function readRecordBook<T>(path: string): Record<string, T> {
+  const read = readJsonObject(path);
+  if (read.value) return read.value as Record<string, T>;
+  if (read.exists) {
+    const aside = `${path}.unreadable-${Date.now()}`;
+    try {
+      renameSync(path, aside);
+      console.warn(`[state] ${path} ${read.problem ?? "could not be used"}; kept as ${aside} and starting an empty one`);
+    } catch {
+      console.warn(`[state] ${path} ${read.problem ?? "could not be used"}`);
+    }
+  }
+  return {};
+}
+
 export function writeJsonObject(
   path: string,
   value: JsonObject,
