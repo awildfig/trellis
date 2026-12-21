@@ -64,7 +64,8 @@ export async function reconcile(
   const failed: Record<string, string> = {};
   const unmanaged: Unmanaged[] = [];
   for (const ctx of contexts) {
-    const reader = readerFor(ctx);
+    let reader: PositionReader | null = null;
+    try { reader = readerFor(ctx); } catch { /* reported below, and never stops the other accounts' check */ }
     if (!reader) {
       // Never read: no account here. Read before: the account could not be
       // opened this time, so keep what it showed and say it was not checked.

@@ -9,17 +9,28 @@
  * placed (`ProtectionBook`) and replaces them when the position grows. And the
  * adapters have no price read, so the caller hands one in.
  *
+ * The adapters cannot attach a stop to the entry itself, so `stopLoss` on an
+ * order is not used here: the stop is placed as soon as the fill is seen.
+ *
+ * Each stop is written down before it is sent (`algoId` empty until the
+ * exchange answers), so a lost answer or a restart finds it again by its own
+ * id instead of leaving it behind. An exchange may hold only one whole-side
+ * stop, so the old one comes off first; if the new one is then refused, the
+ * old one is put back.
+ *
  * Nothing here is offered in the app until an exchange has passed a check
  * against the real exchange; see `domain/readiness.ts`.
  */
 
 import { createHash } from "node:crypto";
-import type { ProtectionKind, VenueAdapter } from "../execution/types.ts";
+import type { ProtectionIntent, ProtectionKind, ProtectionSlot, VenueAdapter } from "../execution/types.ts";
+import { isRefusal } from "./leg-venue.ts";
 import type { DealLookup, DealOrder, DealPosition, DealRules, DealVenue } from "./deal-manager.ts";
 
 /** One stop or target this view placed and has not yet removed. */
 export interface PlacedProtection {
   readonly clientId: string;
+  /** The exchange's id; empty while its answer to the placement is unknown. */
   readonly algoId: string;
   readonly triggerPrice: number;
   readonly qty: number;
@@ -29,12 +40,54 @@ export interface PlacedProtection {
 export interface ProtectionBook {
   get(key: string): PlacedProtection | null;
   put(key: string, value: PlacedProtection | null): void;
+  /** Every key remembered, so stops left by a finished trade can be found. */
+  keys?(): string[];
 }
 
 export function memoryProtectionBook(): ProtectionBook {
   const rows = new Map<string, PlacedProtection>();
-  return { get: (key) => rows.get(key) ?? null, put: (key, value) => { if (value) rows.set(key, value); else rows.delete(key); } };
+  return { get: (key) => rows.get(key) ?? null, put: (key, value) => { if (value) rows.set(key, value); else rows.delete(key); }, keys: () => [...rows.keys()] };
 }
+
+/** Which stop or target a key names; null for keys other parts of Trellis keep in the same book. */
+export function protectionSlot(key: string): ProtectionSlot | null {
+  const m = /^([^|]+)\|(long|short)\|(stop-loss|take-profit)$/.exec(key);
+  return m ? { symbol: m[1], positionSide: m[2] as "long" | "short", kind: m[3] as ProtectionKind } : null;
+}
+
+const intentOf = (slot: ProtectionSlot, row: PlacedProtection): ProtectionIntent =>
+  ({ symbol: slot.symbol, positionSide: slot.positionSide, kind: slot.kind, clientId: row.clientId, triggerPrice: row.triggerPrice, qty: row.qty });
+
+/**
+ * Take a remembered stop or target off the exchange and forget it. Resolves
+ * only when the exchange no longer holds it; otherwise it throws and the stop
+ * stays remembered.
+ */
+export async function takeOffProtection(adapter: VenueAdapter, book: ProtectionBook, key: string, row: PlacedProtection): Promise<void> {
+  const slot = protectionSlot(key);
+  const stops = adapter.conditionals;
+  if (!slot || !stops?.cancel) return;
+  const intent = intentOf(slot, row);
+  let algoId = row.algoId;
+  if (!algoId) {
+    // Its answer was lost: ask by our own id whether it is there at all.
+    const found = await stops.read(intent);
+    algoId = found && found.state.status === "resting" ? found.algoId : "";
+  }
+  if (algoId) {
+    try {
+      await stops.cancel(intent, { algoId });
+    } catch (error) {
+      // Already gone (it fired, or was removed by hand) is fine; anything else is a real failure.
+      const read = await stops.read(intent, { algoId });
+      if (read && read.state.status === "resting") throw error;
+    }
+  }
+  if (book.get(key)?.clientId === row.clientId) book.put(key, null);
+}
+
+/** The ids `protectionId` makes, as an exchange gives them back (BloFin drops the hyphen and the end). */
+const OWN_ID = /^trp-?[0-9A-F]{29,32}$/;
 
 /** A stop id the adapters accept: `trp-` and 32 letters and digits, new for every placement. */
 function protectionId(key: string, triggerPrice: number, qty: number, attempt: number): string {
@@ -110,30 +163,88 @@ export function adapterDealVenue(
     const key = keyOf(symbol, leg, kind);
     const row = book.get(key);
     if (!row) return null;
-    const intent = { symbol, positionSide: leg, kind, clientId: row.clientId, triggerPrice: row.triggerPrice, qty: row.qty };
-    const read = await stops.read(intent, { algoId: row.algoId });
-    if (!read || read.state.status !== "resting") { book.put(key, null); return null; }
+    const intent = intentOf({ symbol, positionSide: leg, kind }, row);
+    let read;
+    try {
+      read = await stops.read(intent, row.algoId ? { algoId: row.algoId } : undefined);
+    } catch {
+      // One stop that cannot be read right now must not hide the position (and
+      // so block closing it). A stop the exchange confirmed counts as there
+      // until a read says otherwise; an unconfirmed one does not.
+      return row.algoId && same(row.qty, size, qtyStep) ? row : null;
+    }
+    if (!read && !row.algoId) return null; // still unconfirmed: `protect` sends it again under the same id
+    if (!read || read.state.status !== "resting") { forget(key, row); return null; }
+    if (!row.algoId) book.put(key, { ...row, algoId: read.algoId });
     // A stop sized for a smaller position no longer covers the trade: report none, so it is replaced.
     return same(row.qty, size, qtyStep) ? row : null;
   };
+  const forget = (key: string, row: PlacedProtection) => { if (book.get(key)?.clientId === row.clientId) book.put(key, null); };
+
+  /** Take off stops on this side that carry this view's own ids and are not in the book. True when one was removed. */
+  const removeForgotten = async (slot: ProtectionSlot): Promise<boolean> => {
+    const rows = (["stop-loss", "take-profit"] as const).map((kind) => book.get(keyOf(slot.symbol, slot.positionSide, kind)));
+    const bare = (id: string) => id.replace("-", "").slice(0, 32); // as BloFin gives it back
+    const known = (order: { orderId: string; clientId: string }) => rows.some((row) => row && (row.algoId === order.orderId || bare(row.clientId) === bare(order.clientId)));
+    const listed = await setup.openOrders(slot.symbol).catch(() => []);
+    let removed = false;
+    for (const order of listed) {
+      if (!order.conditional || order.positionSide !== slot.positionSide || !OWN_ID.test(order.clientId) || known(order)) continue;
+      try {
+        await stops.cancel!({ ...slot, clientId: order.clientId, triggerPrice: order.triggerPrice ?? 0, qty: order.qty }, { algoId: order.orderId });
+        removed = true;
+      } catch { /* the refusal is reported instead */ }
+    }
+    return removed;
+  };
+
+  /** Send one stop or target, written down first, and settle a lost answer by its id. */
+  const send = async (slot: ProtectionSlot, key: string, price: number, size: number, clientId: string, last = false): Promise<void> => {
+    const row: PlacedProtection = { clientId, algoId: "", triggerPrice: price, qty: size };
+    book.put(key, row);
+    try {
+      book.put(key, { ...row, algoId: await stops.place(intentOf(slot, row)) });
+    } catch (error) {
+      const found = await stops.read(intentOf(slot, row)).catch(() => null);
+      if (found?.state.status === "resting") { book.put(key, { ...row, algoId: found.algoId }); return; }
+      // Refused: there is nothing to remember. Unknown: it stays written down and is asked about again.
+      if (isRefusal(error)) {
+        forget(key, row);
+        // A stop of ours that the book no longer knows (its file was lost) may be in the way.
+        if (!last && (await removeForgotten(slot))) return send(slot, key, price, size, clientId, true);
+      }
+      throw error;
+    }
+  };
 
   const replace = async (symbol: string, leg: "long" | "short", kind: ProtectionKind, price: number | null, size: number): Promise<void> => {
+    const slot = { symbol, positionSide: leg, kind };
     const key = keyOf(symbol, leg, kind);
     const old = book.get(key);
-    if (old) {
-      try {
-        await stops.cancel!({ symbol, positionSide: leg, kind, clientId: old.clientId, triggerPrice: old.triggerPrice, qty: old.qty }, { algoId: old.algoId });
-      } catch (error) {
-        // Already gone (it fired, or was removed by hand) is fine; anything else is a real failure.
-        const read = await stops.read({ symbol, positionSide: leg, kind, clientId: old.clientId, triggerPrice: old.triggerPrice, qty: old.qty }, { algoId: old.algoId });
-        if (read && read.state.status === "resting") throw error;
-      }
-      book.put(key, null);
+    if (price !== null && old && old.triggerPrice === price && old.qty === size) {
+      // Already asked for exactly this: leave it alone if it is there, never take it off to put it back.
+      const read = await stops.read(intentOf(slot, old), old.algoId ? { algoId: old.algoId } : undefined);
+      if (read?.state.status === "resting") { if (!old.algoId) book.put(key, { ...old, algoId: read.algoId }); return; }
+      if (!read && !old.algoId) return send(slot, key, price, size, old.clientId); // same id: it can never be there twice
     }
-    if (price === null || !(size > 0)) return;
-    const clientId = protectionId(key, price, size, ++attempts + Date.now());
-    const algoId = await stops.place({ symbol, positionSide: leg, kind, clientId, triggerPrice: price, qty: size });
-    book.put(key, { clientId, algoId, triggerPrice: price, qty: size });
+    if (old) await takeOffProtection(adapter, book, key, old);
+    if (price === null) return;
+    const newId = (at: number, qty: number) => protectionId(key, at, qty, ++attempts + Date.now());
+    try {
+      await send(slot, key, price, size, newId(price, size));
+    } catch (error) {
+      if (!old || !isRefusal(error)) throw error;
+      // The new one was refused and the old one is off: put a stop back before saying so.
+      const now = (await held(symbol, leg).catch(() => null))?.size ?? 0;
+      if (now > 0) {
+        // The position changed size in between (an averaging fill): the new one fits now.
+        if (now !== size) {
+          try { await send(slot, key, price, now, newId(price, now)); return; } catch (again) { if (!isRefusal(again)) throw again; }
+        }
+        await send(slot, key, old.triggerPrice, now, newId(old.triggerPrice, now)).catch(() => {});
+      }
+      throw error;
+    }
   };
 
   const twoSided = twoSidedOnce(adapter);
@@ -156,14 +267,20 @@ export function adapterDealVenue(
       await setup.setLeverage(symbol, leverage);
     },
     async position(symbol, leg): Promise<DealPosition | null> {
-      const pos = await held(symbol, leg);
+      const kinds = ["stop-loss", "take-profit"] as const;
+      // Only what was remembered before the read can belong to a trade the read says is over.
+      const before = kinds.map((kind) => ({ key: keyOf(symbol, leg, kind), row: book.get(keyOf(symbol, leg, kind)) }));
+      let pos = await held(symbol, leg);
+      // Never take a stop off on one empty answer: an exchange can answer from a copy that is a moment behind.
+      if (!pos && before.some(({ row }) => row)) pos = await held(symbol, leg);
       if (!pos) {
         // The trade is over (closed here, or its stop or target fired). Its
         // other stop or target is a separate order that the exchange keeps,
         // and it would act on the next trade: take it off. One that will not
         // come off stays remembered, so the next read tries again.
-        for (const kind of ["stop-loss", "take-profit"] as const) {
-          try { await replace(symbol, leg, kind, null, 0); } catch { /* tried again on the next read */ }
+        for (const { key, row } of before) {
+          if (!row) continue;
+          try { await takeOffProtection(adapter, book, key, row); } catch { /* tried again on the next read */ }
         }
         return null;
       }
@@ -196,6 +313,10 @@ export function adapterDealVenue(
     async protect({ symbol, leg, stopLoss, takeProfit }) {
       const pos = await held(symbol, leg);
       const size = pos?.size ?? 0;
+      // Without a position there is nothing to protect: say so, never report a stop that was not sent.
+      if (!(size > 0) && (typeof stopLoss === "number" || typeof takeProfit === "number")) {
+        throw new Error(`${adapter.label} shows no open ${leg} on ${symbol}, so no stop or target was sent.`);
+      }
       if (stopLoss !== undefined) await replace(symbol, leg, "stop-loss", stopLoss, size);
       if (takeProfit !== undefined) await replace(symbol, leg, "take-profit", takeProfit, size);
     },
