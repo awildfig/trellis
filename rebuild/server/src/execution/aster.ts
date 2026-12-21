@@ -66,7 +66,8 @@ import {
   type VenueAdapter,
 } from "./types.ts";
 import type { ClosedTrade } from "./types.ts";
-import { closesFromFills, newestSince, num, weekWindows } from "./closed-history.ts";
+import { closesFromFills, everyRow, newestSince, num, parseKeepingLongIds, weekWindows } from "./closed-history.ts";
+import { RateHold } from "./rate-hold.ts";
 
 /** Every Aster route is `/fapi/v3/...`, not `/fapi/v1/...`. */
 const ROUTES = {
@@ -77,6 +78,12 @@ const ROUTES = {
   positionSideDual: "/fapi/v3/positionSide/dual",
   order: "/fapi/v3/order",
 } as const;
+
+/**
+ * Codes that say the outcome is unknown whatever the HTTP status. -1000 is one
+ * too, except that Aster also sends it for "Signature check failed", a refusal.
+ */
+const AMBIGUOUS_CODES = new Set(["-1000", "-1001", "-1006", "-1007"]);
 
 /** The client-id grammar: `^[.A-Za-z0-9_:/-]{1,36}$`. */
 const CLIENT_ID = /^[.A-Za-z0-9_:/-]{1,36}$/;
@@ -188,6 +195,7 @@ export class AsterVenue implements VenueAdapter {
   /** The per-signer nonce counter (kwt), in microseconds. */
   private readonly nonceAt = new Map<string, number>();
   private loading: Promise<void> | null = null;
+  private readonly hold = new RateHold();
 
   constructor(options: AsterOptions = {}) {
     this.signer = options.signer ?? null;
@@ -208,6 +216,12 @@ export class AsterVenue implements VenueAdapter {
     signed = true,
     beforeSend?: OrderRequest["beforeSend"],
   ): Promise<unknown> {
+    const wait = this.hold.secondsLeft();
+    if (wait) {
+      const message = `aster: too many requests; Aster asked for a pause, ${wait} s left. Nothing was sent.`;
+      if (method !== "GET") throw VenueSubmitError.beforeOrderDispatch(message);
+      throw new VenueHttpError(message, { status: 429 });
+    }
     let query = encodeQuery(params);
     if (signed) {
       if (!this.signer) {
@@ -246,18 +260,20 @@ export class AsterVenue implements VenueAdapter {
         code,
         bodyUnreadable: answer.bodyUnreadable === true,
       });
+      this.hold.observe(answer.status, code, answer.retryAfterMs);
       // -2013 is absence on a read; on a mutation it is a rejection.
       if (method === "GET" && code === "-2013") throw error;
       if (method !== "GET") {
+        const unknown = AMBIGUOUS_CODES.has(code) && !/signature/i.test(message);
         throw new VenueSubmitError(
-          answer.status === 408 || answer.status >= 500 ? "ambiguous" : "rejected",
+          unknown || answer.status === 408 || answer.status >= 500 ? "ambiguous" : "rejected",
           error.message,
           error,
         );
       }
       throw error;
     }
-    return answer.body;
+    return answer.text && !answer.bodyUnreadable ? parseKeepingLongIds(answer.text) : answer.body;
   }
 
   /* ------------------------------------------------------------- census */
@@ -282,6 +298,8 @@ export class AsterVenue implements VenueAdapter {
       for (const row of rows) {
         const record = (row ?? {}) as Record<string, unknown>;
         if (firstOf(record, ["contractType"]) && firstOf(record, ["contractType"]) !== "PERPETUAL") continue;
+        // Aster also lists pairs settled in USD1, USDC and U; every size and balance here is in USDT.
+        if ((firstOf(record, ["marginAsset"]) || "USDT") !== "USDT") continue;
         const filters = Array.isArray(record.filters)
           ? (record.filters as Array<Record<string, unknown>>).filter(Boolean)
           : [];
@@ -414,8 +432,8 @@ export class AsterVenue implements VenueAdapter {
   /* -------------------------------------------------------------- orders */
 
   async placeOrder(request: OrderRequest): Promise<PlacedOrder> {
-    await this.ensurePrecision();
     try {
+      await this.ensurePrecision();
       await this.ensureHedgeMode();
     } catch (error) {
       if (error instanceof VenueSubmitError) throw error;
@@ -487,7 +505,15 @@ export class AsterVenue implements VenueAdapter {
   private parseOrder(row: unknown): OrderState {
     const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const status = asText(record.status).toUpperCase();
-    const filledBase = firstNumber(record, ["executedQty"], 0);
+    // A status or fill this build cannot read is unknown, never "gone".
+    const live = ["NEW", "PARTIALLY_FILLED", "PENDING_CANCEL", "NEW_INSURANCE", "NEW_ADL"].includes(status);
+    const ended = ["FILLED", "CANCELED", "CANCELLED", "EXPIRED", "EXPIRED_IN_MATCH", "REJECTED"].includes(status);
+    const filledBase = firstNumber(record, ["executedQty"]);
+    if (!(live || ended) || !(filledBase >= 0)) {
+      throw new VenueOrderUnreadable(
+        `aster: order status ${status || "<missing>"} / executedQty ${String(record.executedQty)} is unreadable`,
+      );
+    }
     const filledQuote = firstNumber(record, ["cumQuote"], 0);
     const avgPrice = firstNumber(record, ["avgPrice"], 0) || (filledBase > 0 ? filledQuote / filledBase : 0);
     const orderQty = firstNumber(record, ["origQty"]);
@@ -501,8 +527,7 @@ export class AsterVenue implements VenueAdapter {
       ...(Number.isFinite(orderPrice) && orderPrice > 0 ? { orderPrice } : {}),
     };
     if (status === "FILLED") return { ...body, status: "filled" };
-    if (status === "PARTIALLY_FILLED") return { ...body, status: "partial" };
-    if (status === "NEW") return { ...body, status: "resting" };
+    if (live) return { ...body, status: status === "PARTIALLY_FILLED" || filledBase > 0 ? "partial" : "resting" };
     return body;
   }
 
@@ -739,7 +764,8 @@ export class AsterVenue implements VenueAdapter {
     }
     const algoId = asText(row?.orderId);
     if (!algoId || (expected && expected.algoId !== algoId) || row.clientOrderId !== intent.clientId ||
-        row.type !== AsterVenue.stopType(intent) || AsterVenue.leg(row.positionSide) !== intent.positionSide) {
+        // Once a stop fires, `type` turns into MARKET and only `origType` still names the stop.
+        (asText(row.origType) || row.type) !== AsterVenue.stopType(intent) || AsterVenue.leg(row.positionSide) !== intent.positionSide) {
       throw new VenueOrderUnreadable("aster: stop read contradicted the owned stop");
     }
     const state = this.parseOrder(row);
@@ -763,16 +789,24 @@ export class AsterVenue implements VenueAdapter {
    * pairs that had a realised result, because the trade list is read per pair.
    */
   async closedTrades(since: number): Promise<ClosedTrade[]> {
-    const income = await this.call("GET", "/fapi/v3/income", { incomeType: "REALIZED_PNL", startTime: since, limit: 1000 });
-    if (!Array.isArray(income)) throw new Error("aster: income history is unreadable");
-    const symbols = [...new Set(income.map((row) => String((row as Record<string, unknown>)?.symbol ?? "")).filter(Boolean))];
+    const now = Date.now();
+    const start = Math.max(0, Math.floor(since));
+    const income = await everyRow({ startTime: start, endTime: now }, async (query) => {
+      const rows = await this.call("GET", "/fapi/v3/income", { incomeType: "REALIZED_PNL", ...query });
+      if (!Array.isArray(rows)) throw new Error("aster: income history is unreadable");
+      return rows as Record<string, unknown>[];
+    }, (row) => `${row.symbol}|${row.tradeId}|${row.time}`);
+    const symbols = [...new Set(income.map((row) => String(row?.symbol ?? "")).filter(Boolean))];
     const fills = [];
     for (const symbol of symbols) {
       // Seven days per request at most, each with both ends stated.
-      for (const window of weekWindows(since, Date.now())) {
-        const rows = await this.call("GET", "/fapi/v3/userTrades", { symbol, ...window, limit: 1000 });
-        if (!Array.isArray(rows)) throw new Error(`aster: trade list for ${symbol} is unreadable`);
-        for (const row of rows as Record<string, unknown>[]) {
+      for (const window of weekWindows(start, now)) {
+        const rows = await everyRow(window, async (query) => {
+          const page = await this.call("GET", "/fapi/v3/userTrades", { symbol, ...query });
+          if (!Array.isArray(page)) throw new Error(`aster: trade list for ${symbol} is unreadable`);
+          return page as Record<string, unknown>[];
+        }, (row) => String(row.id));
+        for (const row of rows) {
           fills.push({
             symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
             positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
