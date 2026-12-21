@@ -18,8 +18,9 @@
  * `TRELLIS_DATA=/srv/trellis/data/trellis.json` puts both marker files beside it.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeFileAtomic } from "./files.ts";
 
 export interface OfferPosition {
   readonly symbol: string;
@@ -79,8 +80,7 @@ function readSet(path: string): Set<string> {
 
 function writeSet(path: string, values: Set<string>): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify({ accounts: [...values], at: Date.now() }), "utf8");
+    writeFileAtomic(path, JSON.stringify({ accounts: [...values], at: Date.now() }));
   } catch (error) {
     // Only warn here: a failed marker write means the
     // offer is re-made next boot, which is recoverable, so it must not fail the
@@ -124,8 +124,7 @@ export function markFirstBoot(dataFile: string, accountId: string): void {
   if (!accountId || set.has(accountId)) return;
   set.add(accountId);
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify({ accounts: [...set], at: Date.now() }), "utf8");
+    writeFileAtomic(path, JSON.stringify({ accounts: [...set], at: Date.now() }));
   } catch (error) {
     console.warn(`[ctx-store] could not record first boot of ${accountId}: ${(error as Error).message}`);
   }
