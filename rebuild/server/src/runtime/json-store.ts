@@ -1,11 +1,12 @@
 /**
  * A small keyed store kept in one JSON file beside the data file, written
- * atomically (temp file, then rename) on every change, so a crash leaves
- * either the old file or the new one, never half of each.
+ * atomically (temp file, flushed, then rename) on every change, so a crash or
+ * a power cut leaves either the old file or the new one, never half of each.
+ * A file that cannot be read is kept aside, not overwritten.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 
 export interface KeyedStore<T> {
   get(key: string): T | null;
@@ -26,18 +27,8 @@ export function memoryStore<T>(): KeyedStore<T> {
 
 export function fileStore<T>(dataFile: string, name: string): KeyedStore<T> {
   const path = join(dirname(dataFile), name);
-  let rows: Record<string, T> = {};
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    rows = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    rows = {};
-  }
-  const save = () => {
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(rows), { mode: 0o600 });
-    renameSync(temp, path);
-  };
+  const rows = readRecordBook<T>(path);
+  const save = () => writeFileAtomic(path, JSON.stringify(rows));
   return {
     get: (key) => rows[key] ?? null,
     put: (key, value) => { rows[key] = value; save(); },

@@ -7,7 +7,7 @@
  * through `BybitVenue.createOrder`, which carries the broker id on every call.
  */
 
-import type { Leg, LegLookup, LegOrder, LegRules, LegSide, LegVenue } from "./leg-venue.ts";
+import { stepDecimals, type Leg, type LegLookup, type LegOrder, type LegRules, type LegSide, type LegVenue } from "./leg-venue.ts";
 
 /** The parts of `BybitVenue` the runners use. */
 export interface BybitLegLike {
@@ -38,7 +38,7 @@ export interface BybitLegLike {
 
 /** Plain decimal text on a step, as Bybit wants it. */
 function text(value: number, step: number): string {
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const decimals = stepDecimals(step);
   return value.toFixed(Math.min(12, decimals));
 }
 

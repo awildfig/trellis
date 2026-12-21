@@ -88,11 +88,24 @@ export function isRefusal(error: unknown): boolean {
   return (error as { outcome?: string } | null)?.outcome === "rejected";
 }
 
+/**
+ * How many decimal places a step has: 0.01 has 2, 0.5 has 1, 0.25 has 2, 10 has
+ * none. Counted from the step itself, so a step such as 0.25 is not cut to 0.3.
+ */
+export function stepDecimals(step: number): number {
+  if (!(step > 0) || !Number.isFinite(step)) return 0;
+  for (let decimals = 0; decimals < 12; decimals++) {
+    const scaled = step * 10 ** decimals;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-9 * Math.max(1, scaled) && Math.round(scaled) > 0) return decimals;
+  }
+  return 12;
+}
+
 /** Round down onto a step, without float dust. */
 export function floorTo(value: number, step: number): number {
   if (!(step > 0)) return value;
   const n = Math.floor(value / step + 1e-9);
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const decimals = stepDecimals(step);
   return Number((n * step).toFixed(Math.min(12, decimals)));
 }
 
@@ -100,7 +113,7 @@ export function floorTo(value: number, step: number): number {
 export function roundTo(value: number, step: number): number {
   if (!(step > 0)) return value;
   const n = Math.round(value / step);
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const decimals = stepDecimals(step);
   return Number((n * step).toFixed(Math.min(12, decimals)));
 }
 

@@ -23,7 +23,8 @@
  */
 
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
 import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
@@ -148,7 +149,7 @@ export function fileSignalStore(dataFile: string): SignalStore {
   const path = join(dirname(dataFile), "signals.json");
   return makeStore(
     () => { try { return JSON.parse(readFileSync(path, "utf8")) ?? {}; } catch { return {}; } },
-    (all) => { const temp = `${path}.${process.pid}.tmp`; writeFileSync(temp, JSON.stringify(all), { mode: 0o600 }); renameSync(temp, path); },
+    (all) => writeFileAtomic(path, JSON.stringify(all)),
   );
 }
 

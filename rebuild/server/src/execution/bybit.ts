@@ -69,6 +69,9 @@ const UNCHANGED_CODES = new Set([110043, 34040, 110025]);
 
 const INSTRUMENTS_TTL_MS = 10 * 60_000;
 const RECV_WINDOW = 10_000;
+/** Bybit serves closed trades seven days at a time; two years of them are kept. */
+const CLOSED_PNL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const CLOSED_PNL_MAX_WINDOWS = 105;
 
 /** A Bybit refusal with its own code, so the page can say it in plain words. */
 export class BybitError extends Error {
@@ -700,22 +703,40 @@ export class BybitVenue implements VenueAdapter {
   /**
    * Closed trades, newest first. Follows Bybit's page cursor until `max` rows
    * are read (default 2000), so totals over a period are not cut at one page.
+   *
+   * Bybit answers at most seven days per request, and a request that gives only
+   * a start time gets the seven days AFTER it, not everything up to now. So a
+   * longer period is read as seven-day windows, newest first, each with both
+   * ends stated; otherwise a trade open for more than a week would never find
+   * its own close.
    */
   async closedPnl(options: { symbol?: string; startTime?: number; limit?: number; max?: number } = {}): Promise<BybitClosedTrade[]> {
     const max = Math.max(1, options.max ?? 2000);
     const rows: Record<string, unknown>[] = [];
-    let cursor = "";
-    while (rows.length < max) {
-      const result = await this.call("GET", "/v5/position/closed-pnl", {
-        category: "linear",
-        ...(options.symbol ? { symbol: options.symbol } : {}),
-        ...(options.startTime ? { startTime: options.startTime } : {}),
-        limit: Math.max(1, Math.min(100, options.limit ?? 100)),
-        ...(cursor ? { cursor } : {}),
-      });
-      rows.push(...listOf(result));
-      cursor = asText(rowOf(result).nextPageCursor);
-      if (!cursor) break;
+    const now = Math.floor(this.now());
+    const windows: ({ startTime: number; endTime: number } | null)[] = [];
+    if (options.startTime && options.startTime > 0 && options.startTime < now) {
+      for (let end = now; end > options.startTime && windows.length < CLOSED_PNL_MAX_WINDOWS; end -= CLOSED_PNL_WINDOW_MS) {
+        windows.push({ startTime: Math.max(Math.floor(options.startTime), end - CLOSED_PNL_WINDOW_MS + 1), endTime: end });
+      }
+    } else {
+      windows.push(null); // no start given: Bybit's own default, the last seven days
+    }
+    for (const window of windows) {
+      let cursor = "";
+      while (rows.length < max) {
+        const result = await this.call("GET", "/v5/position/closed-pnl", {
+          category: "linear",
+          ...(options.symbol ? { symbol: options.symbol } : {}),
+          ...(window ?? {}),
+          limit: Math.max(1, Math.min(100, options.limit ?? 100)),
+          ...(cursor ? { cursor } : {}),
+        });
+        rows.push(...listOf(result));
+        cursor = asText(rowOf(result).nextPageCursor);
+        if (!cursor) break;
+      }
+      if (rows.length >= max) break;
     }
     return rows.slice(0, max).map((row) => ({
       symbol: asText(row.symbol),

@@ -10,6 +10,7 @@
  */
 
 import type { DealLookup, DealOrder, DealPosition, DealRules, DealVenue } from "./deal-manager.ts";
+import { stepDecimals } from "./leg-venue.ts";
 
 /** The parts of `BybitVenue` the deal manager uses. */
 export interface BybitLike {
@@ -18,7 +19,7 @@ export interface BybitLike {
   setLeverage(symbol: string, leverage: number): Promise<void>;
   openPositions(symbol?: string): Promise<{ symbol: string; side: "long" | "short"; positionIdx: 0 | 1 | 2; size: number; avgPrice: number; markPrice: number | null; stopLoss: number | null; takeProfit: number | null }[]>;
   openOrders(symbol?: string): Promise<{ orderId: string; orderLinkId: string; side: "buy" | "sell"; price: number | null; qty: number; reduceOnly: boolean; stopOrderType: string }[]>;
-  createOrder(request: { symbol: string; side: "buy" | "sell"; type: "market" | "limit"; qty: string; price?: string; positionIdx: 0 | 1 | 2; orderLinkId: string; reduceOnly?: boolean }): Promise<{ orderId: string }>;
+  createOrder(request: { symbol: string; side: "buy" | "sell"; type: "market" | "limit"; qty: string; price?: string; positionIdx: 0 | 1 | 2; orderLinkId: string; reduceOnly?: boolean; stopLoss?: string }): Promise<{ orderId: string }>;
   getOrderByClientId(symbol: string, clientId: string): Promise<{ orderId: string; state: { status: string; filledBase: number; avgPrice: number } } | null>;
   cancelOrder(symbol: string, orderId: string): Promise<void>;
   setTradingStop(input: { symbol: string; positionIdx: 0 | 1 | 2; stopLoss?: string; takeProfit?: string }): Promise<void>;
@@ -29,7 +30,7 @@ export interface BybitLike {
 
 /** Plain decimal text on a step, as Bybit wants it. */
 function text(value: number, stepSize: number): string {
-  const decimals = Math.max(0, Math.ceil(-Math.log10(stepSize) - 1e-9));
+  const decimals = stepDecimals(stepSize);
   return value.toFixed(Math.min(12, decimals));
 }
 
@@ -90,6 +91,8 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         positionIdx,
         orderLinkId: order.clientId,
         ...(order.reduceOnly ? { reduceOnly: true } : {}),
+        // Bybit sets the stop on the position as the order fills.
+        ...(!order.reduceOnly && order.stopLoss && order.stopLoss > 0 ? { stopLoss: text(order.stopLoss, r.priceStep) } : {}),
       });
     },
     async lookup(symbol, clientId): Promise<DealLookup | null> {

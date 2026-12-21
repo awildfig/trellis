@@ -74,6 +74,22 @@ export function num(value: unknown): number {
 }
 
 /** Newest first, and only closes at or after `since`. */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * A period cut into windows of at most seven days, newest first. Binance-style
+ * trade lists answer seven days per request, and a request with only a start
+ * time gets the week after it, not everything up to now.
+ */
+export function weekWindows(since: number, now: number, most = 26): { startTime: number; endTime: number }[] {
+  const out: { startTime: number; endTime: number }[] = [];
+  const from = Math.max(0, Math.floor(since));
+  for (let end = Math.floor(now); end > from && out.length < most; end -= WEEK_MS) {
+    out.push({ startTime: Math.max(from, end - WEEK_MS + 1), endTime: end });
+  }
+  return out;
+}
+
 export function newestSince(rows: ClosedTrade[], since: number): ClosedTrade[] {
   return rows.filter((row) => (row.closedAt ?? 0) >= since).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
 }

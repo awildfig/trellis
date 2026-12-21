@@ -409,6 +409,7 @@ async function stopNow(
   const legs = filledSince ? await venue.legs(record.symbol) : seenLegs;
   const held = heldBySide(record);
   let pending = false;
+  let refused: string | null = null;
   for (const side of ["long", "short"] as const) {
     const onExchange = legs.find((l) => l.side === side)?.size ?? 0;
     const qty = floorTo(Math.min(held[side], onExchange), rules.qtyStep);
@@ -430,14 +431,15 @@ async function stopNow(
     } catch (error) {
       if (isRefusal(error)) {
         record.closing[side] = { clientId, qty, sentAt: now, done: true };
-        record.note = `Closing the grid's ${side} was refused: ${(error as Error).message}`;
+        refused = `Closing the grid's ${side} was refused: ${(error as Error).message}. It is still open on the exchange: close it from Positions.`;
       } else pending = true;
     }
   }
   if (pending) { save(); return; }
   for (const cell of record.cells) if (cell.state !== "stopped") cellMove(cell, "stop");
   gridMove(record, "flat", now);
-  record.note = record.stopReason ?? "Stopped. Its orders are cancelled and what it held is closed.";
+  // Never say "closed" about a side the exchange refused to close.
+  record.note = refused ?? record.stopReason ?? "Stopped. Its orders are cancelled and what it held is closed.";
   save();
 }
 

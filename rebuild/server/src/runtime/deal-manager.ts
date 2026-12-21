@@ -21,10 +21,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 import { ladder, marginShares, type AveragingSettings } from "../domain/averaging-bot.ts";
 import { DEAL, step, type DealEvent, type DealState } from "../domain/lifecycle.ts";
+import { stepDecimals } from "./leg-venue.ts";
 
 /* ------------------------------------------------------------- the venue */
 
@@ -75,7 +76,12 @@ export interface DealVenue {
   position(symbol: string, leg: "long" | "short"): Promise<DealPosition | null>;
   openOrders(symbol: string): Promise<DealOrder[]>;
   /** `leg` is the deal's direction, so two-sided accounts book it on the right side. */
-  place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean }): Promise<{ orderId: string }>;
+  /**
+   * `stopLoss`, on an opening order, asks the exchange to put that stop on the
+   * position in the same step as the fill. An exchange that cannot do that
+   * ignores it; the stop is then placed on the next round as before.
+   */
+  place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean; stopLoss?: number }): Promise<{ orderId: string }>;
   lookup(symbol: string, clientId: string, sentAfter?: number): Promise<DealLookup | null>;
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
@@ -158,17 +164,9 @@ export interface DealStore {
 /** Deals kept in `deals.json` beside the data file, written atomically. */
 export function fileDealStore(dataFile: string): DealStore {
   const path = join(dirname(dataFile), "deals.json");
-  let deals: Record<string, DealRecord> = {};
-  try {
-    deals = JSON.parse(readFileSync(path, "utf8")) ?? {};
-  } catch {
-    deals = {};
-  }
-  const save = () => {
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(deals), { mode: 0o600 });
-    renameSync(temp, path);
-  };
+  // An unreadable deal book is kept aside: it names trades that may still be open.
+  const deals = readRecordBook<DealRecord>(path);
+  const save = () => writeFileAtomic(path, JSON.stringify(deals));
   return {
     get: (botId) => deals[botId] ?? null,
     put: (record) => { deals[record.botId] = record; save(); },
@@ -209,7 +207,7 @@ export function orderId(botId: string, seq: number, tag: string): string {
 function onStep(value: number, stepSize: number, mode: "down" | "nearest" = "down"): number {
   if (!(stepSize > 0)) return value;
   const units = mode === "down" ? Math.floor(value / stepSize + 1e-9) : Math.round(value / stepSize);
-  const decimals = Math.max(0, Math.ceil(-Math.log10(stepSize) - 1e-9));
+  const decimals = stepDecimals(stepSize);
   return Number((units * stepSize).toFixed(Math.min(12, decimals)));
 }
 
@@ -353,8 +351,13 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.startedAt = now;
     move("enter");
     save(); // written before sending: a crash leaves "entering", never a lost order
+    // The first order carries the stop, measured from the price read just now,
+    // so the trade is never on the exchange without one, even if Trellis stops
+    // between the fill and the next round. Once the fill is known the stop is
+    // moved to the exact distance from the real entry price.
+    const firstStop = s.stopPct > 0 && s.stopPct < 100 ? onStep(toward(price, s.stopPct), rules.priceStep, "nearest") : 0;
     try {
-      await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: orderId(bot.id, rec.seq, "e") });
+      await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: orderId(bot.id, rec.seq, "e"), ...(firstStop > 0 ? { stopLoss: firstStop } : {}) });
       actions.push(`entry ${buy} ${qty}`);
     } catch (error) {
       if (!isAmbiguous(error)) {

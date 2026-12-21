@@ -20,6 +20,7 @@ import type { MarkReader } from "../execution/public-mark.ts";
 import { VenueRefusal, VenueSubmitError, type MarketRules, type OrderState as VenueOrderState, type PositionSide, type VenueAdapter } from "../execution/types.ts";
 import type { ProtectionBook } from "../runtime/adapter-deal-venue.ts";
 import type { DealVenue } from "../runtime/deal-manager.ts";
+import { stepDecimals } from "../runtime/leg-venue.ts";
 import type { OrderState } from "./lifecycle.ts";
 import { otherSentence } from "./other-venues.ts";
 
@@ -125,12 +126,12 @@ export function otherOrderId(kind: string, now: number): string {
 
 function floorTo(value: number, step: number): number {
   if (!(step > 0)) return value;
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const decimals = stepDecimals(step);
   return Number((Math.floor(value / step + 1e-9) * step).toFixed(Math.min(12, decimals)));
 }
 function roundTo(value: number, step: number): number {
   if (!(step > 0)) return value;
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const decimals = stepDecimals(step);
   return Number((Math.round(value / step) * step).toFixed(Math.min(12, decimals)));
 }
 const fixed = (value: number, decimals: number) => value.toFixed(decimals);
