@@ -17,3 +17,16 @@ Stage 1 of [ROADMAP.md](../../../ROADMAP.md) was finished in PRs 43-50: Hedge bo
 
 ## Next
 [NEXT.md](../../../NEXT.md), first open item.
+
+## Addendum, 21 Dec 22:30 UTC: hardening read-through (PR 52, `33a0177`)
+
+A read-through of the money-handling code against the exchanges' public documents, before the live sitting. Merged in PR 52; local verification PASS (58 server tests, 0 failed, 4 need; 17 screens).
+
+- Closed trades on Bybit, Binance and Aster are read in seven-day windows (a start time alone means "the week after it" on those exchanges). Practice copies apply the same rule.
+- A bot's first order carries its stop on Bybit (D-35).
+- Record books are flushed before replacing the old file, retried on Windows, and an unreadable book is kept aside (`state/files.ts`: `writeFileAtomic`, `readRecordBook`). New stores should use these.
+- `stepDecimals` (`runtime/leg-venue.ts`) replaces the log10 rounding, which cut a 0.25 step to one decimal.
+- Read and found sound, no change: Bybit signing and clock, order placement and lost-answer handling, manual trading, sign-in and sessions, the request gates, the TradingView alert door, the liquidation stream topics.
+- Not read line by line in this pass: `runtime/hedge-runner.ts`, `execution/service.ts`, `runtime/tick.ts`, and the Bitget, Bitunix, BloFin and WEEX adapters beyond their history reads. Bitunix and WEEX history window limits are not known from documents; check them in the live sitting (a trade open more than a week).
+- Live sitting, extra rows worth watching: the stop is on the position straight after a bot's first fill (L-04/06); a closed bot trade shows the exchange's result.
+
