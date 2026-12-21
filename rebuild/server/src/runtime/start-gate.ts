@@ -23,8 +23,7 @@
  */
 
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { writeFileAtomic } from "../state/files.ts";
+import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
 import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
@@ -148,7 +147,8 @@ function makeStore(load: () => Record<string, BotSignals>, save: (all: Record<st
 export function fileSignalStore(dataFile: string): SignalStore {
   const path = join(dirname(dataFile), "signals.json");
   return makeStore(
-    () => { try { return JSON.parse(readFileSync(path, "utf8")) ?? {}; } catch { return {}; } },
+    // An unreadable file is kept aside: it holds the secrets people pasted into TradingView.
+    () => readRecordBook<BotSignals>(path),
     (all) => writeFileAtomic(path, JSON.stringify(all)),
   );
 }
@@ -265,7 +265,9 @@ export function createStartGate(options: GateOptions): StartGate {
     const hit = cache.get(key);
     if (hit && hit.at === bucket && hit.bars.length >= count) return hit.bars;
     const bars = await options.bars(symbol, category, minutes, now - (count + 2) * minutes * 60_000, now);
-    cache.set(key, { at: bucket, bars });
+    // Asked a moment after a candle closed, the exchange may not have it yet:
+    // such an answer is not kept, or the bot would read an old candle for a whole period.
+    if (bars.length && bars[bars.length - 1].t >= (bucket - 1) * minutes * 60_000) cache.set(key, { at: bucket, bars });
     return bars;
   };
 
@@ -295,7 +297,7 @@ export function createStartGate(options: GateOptions): StartGate {
         const error = feed.live() ? null : "The liquidation feed is reconnecting. The bot waits until it is live again.";
         if (!band) {
           liqReadings.set(bot.id, { at: now, met: burst, seenUsd, needUsd, windowSec, error });
-          return burst;
+          return burst && !error;
         }
         const price = newestClosePrice(closes, bot.settings.symbol, bot.settings.side, since, now);
         const edges = band.record && band.state === "ready" ? bandEdges(band.record) : null;
@@ -303,7 +305,7 @@ export function createStartGate(options: GateOptions): StartGate {
         const met = burst && past;
         liqReadings.set(bot.id, { at: now, met, seenUsd, needUsd, windowSec, error,
           band: { state: band.state, vwap: band.record?.vwap ?? null, lower: edges?.lower ?? null, upper: edges?.upper ?? null, price, past, note: band.note } });
-        return met;
+        return met && !error;
       }
       const strategy = strategyById(options.settings(), bot.settings.strategyId);
       const groups = strategy ? strategy.def[bot.settings.side] ?? [] : [];

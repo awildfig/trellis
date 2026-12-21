@@ -10,8 +10,8 @@
  * real key. `TRELLIS_PREVIEW_EXCHANGES=0` hides them again; see `domain/readiness.ts`.
  */
 
-import { existsSync, readFileSync, renameSync } from "node:fs";
-import { writeFileAtomic } from "../state/files.ts";
+import { existsSync } from "node:fs";
+import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { venues } from "../domain/venues.ts";
 import { createAsterSigner } from "../execution/aster-signer.ts";
@@ -21,7 +21,7 @@ import { markPriceReader, type MarkReader, type MarkVenue } from "../execution/p
 import type { VenueAdapter } from "../execution/types.ts";
 import { createWeexPublicData } from "../execution/weex-public.ts";
 import type { FetchLike } from "../execution/wire.ts";
-import type { PlacedProtection, ProtectionBook } from "../runtime/adapter-deal-venue.ts";
+import { protectionSlot, takeOffProtection, type PlacedProtection, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
 
 export const OTHER_VENUES = ["binance", "bitget", "bitunix", "blofin", "aster", "weex"] as const;
 export type OtherVenue = (typeof OTHER_VENUES)[number];
@@ -96,18 +96,10 @@ export function buildAdapter(venue: OtherVenue, credentials: OtherCredentials, e
  */
 export function fileProtectionBook(dataFile: string, accountId: string): ProtectionBook {
   const path = join(dirname(dataFile), "protection.json");
-  const read = (): Record<string, Record<string, PlacedProtection>> => {
-    if (!existsSync(path)) return {};
-    try {
-      const parsed = JSON.parse(readFileSync(path, "utf8"));
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      // A damaged file is kept aside, never silently replaced.
-      try { renameSync(path, `${path}.unreadable-${Date.now()}`); } catch { /* leave it */ }
-      return {};
-    }
-  };
+  // A damaged file is kept aside, never silently replaced.
+  const read = () => readRecordBook<Record<string, PlacedProtection>>(path);
   return {
+    keys: () => Object.keys(read()[accountId] ?? {}),
     get: (key) => read()[accountId]?.[key] ?? null,
     put: (key, value) => {
       const all = read();
@@ -122,12 +114,8 @@ export function fileProtectionBook(dataFile: string, accountId: string): Protect
 /** Forget everything remembered for an account that is being disconnected. */
 export function dropProtectionBook(dataFile: string, accountId: string): void {
   const book = fileProtectionBook(dataFile, accountId);
-  const path = join(dirname(dataFile), "protection.json");
-  if (!existsSync(path)) return;
-  try {
-    const all = JSON.parse(readFileSync(path, "utf8"));
-    for (const key of Object.keys(all?.[accountId] ?? {})) book.put(key, null);
-  } catch { /* nothing readable to drop */ }
+  if (!existsSync(join(dirname(dataFile), "protection.json"))) return;
+  for (const key of book.keys?.() ?? []) book.put(key, null);
 }
 
 /* --------------------------------------------------------- account read */
@@ -142,14 +130,45 @@ export interface OtherRead {
  * One read of an account on another exchange, in the shape the screens
  * already draw for Bybit. What the exchange does not say stays empty rather
  * than being guessed: there is no liquidation price here, and the stop and
- * target are the ones Trellis placed and remembers.
+ * target are the ones Trellis placed and the exchange still lists.
+ *
+ * A stop or target whose position is gone (the other one fired, or it was
+ * closed on the exchange) is taken off here, so it cannot act on a later trade.
  */
 export async function readOtherAccount(adapter: VenueAdapter, mark: MarkReader, book: ProtectionBook, label: string): Promise<OtherRead> {
-  const [usage, held, resting] = await Promise.all([
+  // Only what was remembered before the read can belong to a trade the read says is over.
+  const remembered = (book.keys?.() ?? []).flatMap((key) => {
+    const slot = protectionSlot(key);
+    const row = slot ? book.get(key) : null;
+    return slot && row ? [{ key, slot, row }] : [];
+  });
+  const [usage, held, listed] = await Promise.all([
     adapter.balances(),
     adapter.positions(),
     adapter.setup ? adapter.setup.openOrders() : Promise.resolve([]),
   ]);
+  const isHeld = (rows: typeof held, slot: { symbol: string; positionSide: string }) =>
+    rows.some((p) => p.symbol === slot.symbol && p.side === slot.positionSide && p.size > 0);
+  let leftovers = remembered.filter(({ slot }) => !isHeld(held, slot));
+  const removed = new Set<string>();
+  if (leftovers.length) {
+    // Never on one empty answer: an exchange can answer from a copy that is a moment behind.
+    const again = await adapter.positions().catch(() => null);
+    leftovers = again ? leftovers.filter(({ slot }) => !isHeld(again, slot)) : [];
+    for (const { key, row } of leftovers) {
+      try { await takeOffProtection(adapter, book, key, row); if (row.algoId) removed.add(row.algoId); } catch { /* tried again on the next read */ }
+    }
+  }
+  const resting = listed.filter((order) => !removed.has(order.orderId));
+  // A stop shows on a position only while the exchange lists it.
+  const listedIds = new Set(resting.map((order) => order.orderId));
+  const shown = (key: string): number | null => {
+    const row = book.get(key);
+    if (!row || !row.algoId) return null;
+    // One placed while this read was under way is not in the list yet.
+    const placedSince = !remembered.some((old) => old.row.algoId === row.algoId);
+    return listedIds.has(row.algoId) || placedSince ? row.triggerPrice : null;
+  };
   const equity = usage.equityUsd ?? usage.walletBalanceUsd ?? null;
   const used = usage.marginUsedUsd ?? null;
   const positions: BybitPosition[] = [];
@@ -174,8 +193,8 @@ export async function readOtherAccount(adapter: VenueAdapter, mark: MarkReader, 
       leverage: position.leverage,
       positionValue: value,
       unrealisedPnl: pnl,
-      takeProfit: book.get(`${position.symbol}|${position.side}|take-profit`)?.triggerPrice ?? null,
-      stopLoss: book.get(`${position.symbol}|${position.side}|stop-loss`)?.triggerPrice ?? null,
+      takeProfit: shown(`${position.symbol}|${position.side}|take-profit`),
+      stopLoss: shown(`${position.symbol}|${position.side}|stop-loss`),
       initialMargin: value !== null && position.leverage ? value / position.leverage : null,
       createdTime: null,
       updatedTime: null,
