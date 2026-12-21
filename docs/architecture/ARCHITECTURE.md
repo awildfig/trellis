@@ -39,7 +39,7 @@ The UI is one HTML file served at `/`. It builds its navigation from `GET /api/f
 bot settings (bot builder, defaults 5% stop, 3x, 20 USDT, created off)
    -> BOT machine: off --start--> running
    -> start gate decides when a flat deal may open:
-        now | rules (strategy) | alert (TradingView webhook) | liquidation | bands (PR 35)
+        now | rules (strategy) | alert (TradingView webhook) | liquidation | bands
    -> deal manager: DEAL flat -> entering -> unprotected -> open -> (averaged) -> trailing -> closing -> closed -> cooldown
         each step only on the exchange's answer; stop and target placed on the exchange
         Bybit: stop/target set on the position (setTradingStop)
@@ -69,17 +69,17 @@ keys sealed with data/install.secret (TRELLIS_SECRET); never leave the machine e
 
 ## Deployment shapes
 
-1. **Local**: installer puts files in a user folder, starts a background service, listens on 127.0.0.1:8790 only, no sign-in.
+1. **Local**: installer puts files in a user folder, starts a login service (or a background process where there is none), listens on 127.0.0.1 only (port 8790 unless changed), no sign-in.
 2. **Server**: `install.sh --server` or Docker (`docker-compose.yml` with Caddy). `TRELLIS_PUBLIC_ORIGIN` turns on sign-in; password stored as scrypt in `data/login.hash` (`trellis password`).
 3. **From a checkout**: `cd rebuild/server && PORT=8790 node --experimental-strip-types src/server.ts` (build the engine first).
 
 ## Release pipeline
 
-`release.yml` (on `v*` tag, or run by hand with version 1.0.0 and "draft" ticked) builds archives `trellis-<os>-<arch>` via `rebuild/release.sh`; `package.yml` builds `Trellis-macos-*.dmg`, `Trellis-Setup-windows-x64.exe`, `trellis_*.deb`; `SHA256SUMS.txt` is checked by the installers. Installers download from `releases/latest`, which **skips pre-releases**, so v1.0.0 must be a normal release.
+`scripts/release-draft.sh` on the owner's computer builds the archives `trellis-<os>-<arch>` (via `rebuild/release.sh`) and, with `rebuild/packaging/`, `Trellis-macos-*.dmg` and `trellis_*.deb`; `Trellis-Setup-windows-x64.exe` is built on Windows. It uploads them to a draft and seals it with `SHA256SUMS.txt`, which the installers check. `release.yml` and `package.yml` describe the same steps but need GitHub-hosted runners, which are not available (see [INFRASTRUCTURE](../operations/INFRASTRUCTURE.md)). Installers download from `releases/latest`, which **skips pre-releases**, so v1.0.0 must be a normal release.
 
 ## Key environment switches
 
-`PORT`, `HOST`, `TRELLIS_DATA`, `TRELLIS_PUBLIC_ORIGIN`, `TRELLIS_ALLOW_INSECURE_HTTP`, `TRELLIS_LOGIN_PASSWORD[_HASH]`, `TRELLIS_TLS_CERT/KEY`, `TRELLIS_SECRET` (normally from `data/install.secret`), `TRELLIS_OFFLINE=1` (no live feeds; tests), `TRELLIS_LIQ_FEED=0`, `TRELLIS_UNIVERSE=0`, `TRELLIS_BANDS` (on main: off unless `=1`; PR 35 makes it on by default with `=0` to switch off), `TRELLIS_BOTS=0`, `TRELLIS_PREVIEW_EXCHANGES=0` (hide the six), `TRELLIS_<EXCHANGE>_REST` / `TRELLIS_BYBIT_WS` (point at practice copies). The legacy `TRELLIS_TICK_MS` loop is retired and no longer read.
+`PORT`, `HOST`, `TRELLIS_DATA`, `TRELLIS_PUBLIC_ORIGIN`, `TRELLIS_ALLOW_INSECURE_HTTP`, `TRELLIS_LOGIN_PASSWORD[_HASH]`, `TRELLIS_TLS_CERT/KEY`, `TRELLIS_SECRET` (normally from `data/install.secret`), `TRELLIS_OFFLINE=1` (no live feeds; tests), `TRELLIS_LIQ_FEED=0`, `TRELLIS_UNIVERSE=0`, `TRELLIS_BANDS=0`, `TRELLIS_BOTS=0`, `TRELLIS_PREVIEW_EXCHANGES=0` (hide the six), `TRELLIS_<EXCHANGE>_REST` / `TRELLIS_BYBIT_WS` (point at practice copies). The legacy `TRELLIS_TICK_MS` loop is retired and no longer read.
 
 ## State machines
 
@@ -125,13 +125,13 @@ GRID: starting -(placed)-> running; starting/running -(problem)-> attention; att
 CELL: ready -> entering (entryPlaced) | holding (entryFilled); entering -> holding | ready (entryGone); holding -> exiting; exiting -> ready (exitFilled) | holding (exitGone); any -> stopped.
 
 ### HEDGE and HEDGE_LEG (`domain/hedge-engine.ts`)
-HEDGE: off -(attach)-> waiting -(mainOpened)-> watching -(legOpened)-> hedging -(legsClosed)-> watching; hedging -(mainClosed / unwind / detach)-> unwinding -> watching | waiting | off; waiting/watching -(detach)-> off.
+HEDGE: off -(attach)-> waiting -(mainOpened)-> watching -(legOpened)-> hedging -(legsClosed)-> watching; watching -(mainClosed)-> waiting; hedging -(mainClosed / unwind / detach)-> unwinding -> watching | waiting | off; waiting/watching -(detach)-> off.
 LEG: opening -> open | failed; open -(inProfit)-> protected | -(close)-> closing; protected -(trail)-> protected, -(close)-> closing, -(stopFilled)-> closed; closing -> closed.
 
 ### ALERT (`domain/signal.ts`)
 received -> taken | ignored | expired (2-minute freshness). All three final.
 
-### Bands (`runtime/bot-bands.ts`, PR 35)
+### Bands (`runtime/bot-bands.ts`)
 Band cache per band bot: off, warming, ready, stale.
 
 ### Gaps against the rule

@@ -1,7 +1,7 @@
 # Trellis: control plane
 
 The HTTP server behind Trellis: the API, the gate chain, the state
-document, the catalogues, the order adapters and the bot loop. It has no
+document, the catalogues, the exchange adapters and the bot, grid and hedge runners. It has no
 dependencies outside Node itself.
 
 ## Run it
@@ -42,22 +42,20 @@ forward.
 | Grids, hedge attach, optimized-band family, pair info | done |
 | Bot create and deal close refusals | done |
 | The `not found` tail, and the deny branch that shadows `/api/ai` and `/api/credits` | done |
-| `GET /api/state` | done: 128-key document, both refusals, live scope keys |
+| `GET /api/state` | done: 127-key document, both refusals, live scope keys |
 | `PATCH /api/config` | the pipeline, merge rules and the two credential refusals; the per-field validators are still a work list |
 | `GET /api/pnl/trades` | done for the empty-store case, nulls not zeros |
 | The key store | done: `TRELLIS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
 | `POST /api/terminal/order/plan` and `/api/terminal/order` | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are tested end to end against a fake exchange |
 | The decision tick (`src/runtime/tick.ts`) | one context, one pass: a print through Gate A, the `trigger` frame, the core's verdict, the configured size, one order, one deal row. Retired: the server no longer starts it (the old one-per-account scalper opened positions without a stop); kept as tested library code |
-| The root document | a real shell in `rebuild/ui/index.html`; the full screens are the next phase |
+| The root document | done: every screen, in `rebuild/ui/index.html` |
 | Static assets, login page, sessions, server mode | done: `GET /assets/…`, `GET /login`, password sign-in and sessions in `http/auth.ts` |
 
-Two deliberate quirks that look like mistakes and are not:
+One deliberate quirk that looks like a mistake and is not:
 
-1. **Two 404s with the same body and different headers.** The dispatcher tail
-   writes `not found` with no `content-type`; the deny branch that shadows
-   `/api/ai/*` and `/api/credits*` writes the same sentence as `text/plain`.
-2. **Public mode refuses to start.** Answering 401s without a session store
-   would look complete and be wrong.
+- **Two 404s with the same body and different headers.** The dispatcher tail
+  writes `not found` with no `content-type`; the deny branch that shadows
+  `/api/ai/*` and `/api/credits*` writes the same sentence as `text/plain`.
 
 ## The decision tick
 
@@ -86,6 +84,5 @@ only switch an old slot off and delete it, and answer 410 for anything else.
   the server does not have;
 - several entry gates the tick names and leaves unasked, the stacked per-pair
   cap, and the `both` composite size;
-- the full UI screens;
-- sessions survive a restart only in memory, so a restart signs everyone out.
+- sessions are kept only in memory, so a restart signs everyone out.
 
