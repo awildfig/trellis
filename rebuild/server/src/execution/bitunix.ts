@@ -19,10 +19,12 @@
  *    — because a venue that silently ignores the id filter would otherwise look
  *    like absence.
  *
- * Not ported in this slice: `exactTradeFill`, the per-trade fee reconciliation
- * that walks `get_history_trades` for a `MARKET`/`LIMIT` order. Fills
- * here come from the order row's own cumulative fields, which is what the row
- * states; the trade-history proof is a separate pass.
+ * An order row states how much filled but not reliably at what price (`price` is
+ * the price that was asked for, and a market order has none), so the average
+ * comes from the order's own trades (`get_history_trades`); see `fillPrice`.
+ *
+ * The lists of open orders and of stops answer 10 rows unless asked for more,
+ * and at most 100 a page, so every one of them goes through `everyRow`.
  */
 
 import {
@@ -116,15 +118,8 @@ export class BitunixVenue implements VenueAdapter {
   readonly stepStops: StepStops = {
     noClientIds: true,
     place: (request) => this.placeStepStop(request),
-    read: (symbol, _clientId, _sentAfter, known) => this.readStepStop(symbol, known),
-    cancel: async (symbol, orderId) => {
-      try {
-        await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol, orderId });
-      } catch (error) {
-        const code = error instanceof VenueHttpError ? String(error.code ?? "") : "";
-        if (code !== "30001") throw error; // already triggered or cancelled
-      }
-    },
+    read: (symbol, _clientId, sentAfter, known) => this.readStepStop(symbol, known, sentAfter),
+    cancel: (symbol, orderId) => this.cancelStop(symbol, orderId),
   };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
@@ -295,6 +290,9 @@ export class BitunixVenue implements VenueAdapter {
         if (status && status !== "OPEN") continue;
         const symbol = firstOf(record, ["symbol"]);
         if (!symbol) continue;
+        // The same list carries USDC and coin-margined pairs (BTCUSD); this adapter trades and reads USDT margin only.
+        const quote = firstOf(record, ["quote"]).toUpperCase();
+        if (quote && quote !== "USDT") continue;
 
         const declaredQtyStep = firstNumber(record, ["quantityStep", "volumeStep", "tradeStep"]);
         const qtyDecimals = firstNumber(record, ["basePrecision", "quantityPrecision", "volumePrecision"]);
@@ -438,6 +436,8 @@ export class BitunixVenue implements VenueAdapter {
     if (!Number.isInteger(leverage) || leverage < 1 || (max !== null && leverage > max)) {
       throw new VenueRefusal(`bitunix: leverage ${leverage} is outside 1 to ${max ?? "the pair's maximum"} on ${symbol}`);
     }
+    // Asked for only when it differs, so an account that already has it is never refused over open orders.
+    if ((await this.leverageAndMargin(symbol)).leverage === leverage) return;
     await this.call("POST", "/api/v1/futures/account/change_leverage", {}, { symbol, leverage, marginCoin: "USDT" });
     if ((await this.leverageAndMargin(symbol)).leverage !== leverage) {
       throw new VenueOrderUnreadable(`bitunix: leverage on ${symbol} did not change to ${leverage}x`);
@@ -469,24 +469,106 @@ export class BitunixVenue implements VenueAdapter {
     return text.includes("LONG") || text === "BUY" ? "long" : text.includes("SHORT") || text === "SELL" ? "short" : null;
   }
 
-  private async pendingStops(symbol?: string): Promise<Array<Record<string, unknown>>> {
-    return BitunixVenue.listOf(
-      await this.call("GET", "/api/v1/futures/tpsl/get_pending_orders", symbol ? { symbol } : {}), ["orderList", "list"]);
+  /**
+   * Every row of a paged list. Without a `limit` Bitunix answers 10 rows, and
+   * never more than 100, so a short list read as the whole one would make a
+   * resting order or a stop look gone. A page that only repeats itself, or a
+   * list that does not end, is refused rather than read as complete.
+   */
+  private async everyRow(path: string, query: Record<string, unknown>, names: readonly string[], idNames: readonly string[]): Promise<Array<Record<string, unknown>>> {
+    const rows: Array<Record<string, unknown>> = [];
+    const seen = new Set<string>();
+    let received = 0;
+    for (let page = 0; page < 20; page += 1) {
+      const data = await this.call("GET", path, { ...query, skip: String(received), limit: "100" });
+      const list = BitunixVenue.listOf(data, names);
+      if (!list.length) return rows;
+      let added = 0;
+      for (const row of list) {
+        const id = firstOf(row, idNames);
+        if (id && seen.has(id)) continue;
+        if (id) seen.add(id);
+        rows.push(row);
+        added += 1;
+      }
+      if (!added) throw new VenueOrderUnreadable(`bitunix: ${path} repeated a page, so the list cannot be read to its end`);
+      received += list.length;
+      const total = firstNumber(data, ["total"], 0);
+      if (list.length < 100 && !(total > received)) return rows;
+    }
+    throw new VenueOrderUnreadable(`bitunix: ${path} has more than ${received} rows, so the list cannot be read to its end`);
+  }
+
+  private pendingStops(symbol?: string): Promise<Array<Record<string, unknown>>> {
+    return this.everyRow("/api/v1/futures/tpsl/get_pending_orders", symbol ? { symbol } : {}, ["orderList", "list"], ["id", "orderId"]);
+  }
+
+  /**
+   * Finished stops that match, from the last 500 on the pair. History only
+   * grows, so unlike the open lists it is searched up to a point, not to its end.
+   */
+  private async pastStops(symbol: string, match: (row: Record<string, unknown>) => boolean): Promise<Array<Record<string, unknown>>> {
+    for (let page = 0; page < 5; page += 1) {
+      const list = BitunixVenue.listOf(await this.call("GET", "/api/v1/futures/tpsl/get_history_orders", {
+        symbol, skip: String(page * 100), limit: "100",
+      }), ["orderList", "list"]);
+      const found = list.filter(match);
+      if (found.length) return found;
+      if (list.length < 100) break;
+    }
+    return [];
+  }
+
+  /**
+   * Take one stop off. Whatever words a refusal uses, the waiting list says
+   * whether the stop is still there: a stop that already fired or was already
+   * removed is done, and one still waiting is a real failure.
+   */
+  private async cancelStop(symbol: string, orderId: string): Promise<void> {
+    try {
+      await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol, orderId });
+    } catch (error) {
+      const waiting = await this.pendingStops(symbol).catch(() => null);
+      if (!waiting || waiting.some((row) => firstOf(row, ["id", "orderId"]) === orderId)) throw error;
+    }
+  }
+
+  /** Bitunix accepts a cancel before it takes effect, so the read after one is given a few tries. */
+  private async settled(done: () => Promise<boolean>): Promise<boolean> {
+    for (let attempt = 1; ; attempt += 1) {
+      if (await done()) return true;
+      if (attempt > 3) return false;
+      await this.sleep(250 * attempt);
+    }
+  }
+
+  /** The leg each open position id belongs to. Rows of stops name the position, not always the side. */
+  private async legsByPosition(): Promise<Map<string, PositionSide>> {
+    const out = new Map<string, PositionSide>();
+    for (const row of await this.pendingPositionRows()) {
+      const id = firstOf(row, ["positionId", "id"]);
+      const leg = BitunixVenue.leg((row as Record<string, unknown> | null)?.side);
+      if (id && leg) out.set(id, leg);
+    }
+    return out;
   }
 
   private async openOrders(symbol?: string): Promise<OpenOrder[]> {
-    const plain = BitunixVenue.listOf(
-      await this.call("GET", "/api/v1/futures/trade/get_pending_orders", symbol ? { symbol } : {}), ["orderList", "list"]);
+    const plain = await this.everyRow("/api/v1/futures/trade/get_pending_orders", symbol ? { symbol } : {}, ["orderList", "list"], ["orderId", "id"]);
     const out: OpenOrder[] = plain.map((row) => ({
       symbol: asText(row.symbol), orderId: firstOf(row, ["orderId", "id"]), clientId: firstOf(row, ["clientId"]),
       side: asText(row.side).toUpperCase() === "SELL" ? "sell" as const : "buy" as const, positionSide: null,
       type: asText(row.orderType), qty: firstNumber(row, ["qty"], 0), price: firstNumber(row, ["price"], 0) || null,
       triggerPrice: null, reduceOnly: row.reduceOnly === true || asText(row.tradeSide).toUpperCase() === "CLOSE", conditional: false,
     }));
-    for (const row of await this.pendingStops(symbol)) {
+    const stops = await this.pendingStops(symbol);
+    const legs = stops.length ? await this.legsByPosition().catch(() => new Map<string, PositionSide>()) : new Map<string, PositionSide>();
+    for (const row of stops) {
+      const leg = legs.get(firstOf(row, ["positionId"])) ?? null;
       out.push({
         symbol: asText(row.symbol), orderId: firstOf(row, ["id", "orderId"]), clientId: "",
-        side: asText(row.side).toUpperCase() === "SELL" ? "sell" : "buy", positionSide: BitunixVenue.leg(row.side),
+        side: leg ? (leg === "long" ? "sell" : "buy") : asText(row.side).toUpperCase() === "SELL" ? "sell" : "buy",
+        positionSide: leg ?? BitunixVenue.leg(row.side),
         type: "tpsl", qty: firstNumber(row, ["slQty", "tpQty"], 0), price: null,
         triggerPrice: firstNumber(row, ["slPrice", "tpPrice"], 0) || null, reduceOnly: true, conditional: true,
       });
@@ -500,16 +582,20 @@ export class BitunixVenue implements VenueAdapter {
       await this.call("POST", "/api/v1/futures/trade/cancel_all_orders", {}, { symbol });
     }
     for (const row of open.filter((r) => r.conditional)) {
-      await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol, orderId: row.orderId });
+      await this.cancelStop(symbol, row.orderId);
     }
-    const left = await this.openOrders(symbol);
-    if (left.length) throw new Error(`bitunix: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+    let left: OpenOrder[] = [];
+    if (!(await this.settled(async () => (left = await this.openOrders(symbol)).length === 0))) throw new Error(`bitunix: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
   }
 
   /* -------------------------------------------------------------- stops */
   //
   // Bitunix stops carry no client id. A stop is ours when it sits on our
   // position with our trigger price; that is how a lost answer is resolved.
+  //
+  // A position holds one position-wide TP/SL order at most, so the stop-loss
+  // takes that place (it covers the whole leg, whatever its size becomes) and
+  // the target is an order of its own for the leg's size.
 
   private stopMatches(intent: ProtectionIntent, row: Record<string, unknown>, positionId: string | null): boolean {
     const field = intent.kind === "stop-loss" ? "slPrice" : "tpPrice";
@@ -519,6 +605,7 @@ export class BitunixVenue implements VenueAdapter {
 
   private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
     let trigger: string;
+    let size: string;
     let positionId: string;
     try {
       await this.ensureInstruments();
@@ -531,15 +618,23 @@ export class BitunixVenue implements VenueAdapter {
       if (Math.abs(live.size - intent.qty) > live.size * 1e-12) {
         throw new VenueRefusal(`confirmed quantity ${intent.qty} differs from the current leg size ${live.size}`);
       }
+      size = gridAssert(intent.qty, plainDecimal(rules.qtyStep), "size", intent.symbol);
       positionId = await this.positionIdFor(intent.symbol, intent.positionSide, intent.qty);
+      // The answer to an earlier try may have been lost: this very stop, already waiting, is not sent twice.
+      const sized = intent.kind === "stop-loss" ? "slQty" : "tpQty";
+      const waiting = (await this.pendingStops(intent.symbol)).find((row) => this.stopMatches(intent, row, positionId) &&
+        [0, intent.qty].includes(firstNumber(row, [sized], 0)));
+      const id = firstOf(waiting, ["id", "orderId"]);
+      if (id) return id;
     } catch (error) {
       throw VenueSubmitError.beforeOrderDispatch(`bitunix: protection pre-submit refused — ${(error as Error).message}`, error);
     }
-    const body: Record<string, unknown> = { symbol: intent.symbol, positionId };
-    if (intent.kind === "stop-loss") Object.assign(body, { slPrice: trigger, slStopType: "MARK_PRICE" });
-    else Object.assign(body, { tpPrice: trigger, tpStopType: "MARK_PRICE" });
+    const stop = intent.kind === "stop-loss";
+    const body: Record<string, unknown> = stop
+      ? { symbol: intent.symbol, positionId, slPrice: trigger, slStopType: "MARK_PRICE" }
+      : { symbol: intent.symbol, positionId, tpPrice: trigger, tpQty: size, tpStopType: "MARK_PRICE", tpOrderType: "MARKET" };
     try {
-      const data = await this.call("POST", "/api/v1/futures/tpsl/position/place_order", {}, body, beforeSend);
+      const data = await this.call("POST", stop ? "/api/v1/futures/tpsl/position/place_order" : "/api/v1/futures/tpsl/place_order", {}, body, beforeSend);
       const id = firstOf(data, ["orderId", "id"]);
       if (!id) throw new VenueSubmitError("ambiguous", "bitunix: stop acknowledgment omitted its id");
       return id;
@@ -585,11 +680,17 @@ export class BitunixVenue implements VenueAdapter {
    * lost) by its side, size and trigger price. The stop lists do not carry
    * the fill, so a triggered stop counts as its size filled at its trigger.
    */
-  private async readStepStop(symbol: string, known?: KnownStepStop): Promise<ClientIdLookup | null> {
+  private async readStepStop(symbol: string, known?: KnownStepStop, sentAfter = 0): Promise<ClientIdLookup | null> {
     if (!known) return null;
+    const legs = known.orderId ? null : await this.legsByPosition();
+    // The rows name the position. A side is used only when the position is no longer open to ask.
+    const onOurLeg = (row: Record<string, unknown>) =>
+      (legs?.get(firstOf(row, ["positionId"])) ?? BitunixVenue.leg(row.side) ?? known.positionSide) === known.positionSide;
+    // An older stop at the same price and size is not this one (a minute is allowed for the two clocks).
+    const recent = (row: Record<string, unknown>) => !(sentAfter > 0) || firstNumber(row, ["ctime"], sentAfter) >= sentAfter - 60_000;
     const ours = (row: Record<string, unknown>) => known.orderId
       ? firstOf(row, ["id", "orderId"]) === known.orderId
-      : asText(row.symbol) === symbol && BitunixVenue.leg(row.side) === known.positionSide &&
+      : asText(row.symbol) === symbol && onOurLeg(row) && recent(row) &&
         firstNumber(row, ["slPrice"], -1) === known.triggerPrice && firstNumber(row, ["slQty"], -1) === known.qty;
     const pick = (rows: Array<Record<string, unknown>>) => {
       const found = rows.filter(ours);
@@ -598,7 +699,7 @@ export class BitunixVenue implements VenueAdapter {
     };
     const pending = pick(await this.pendingStops(symbol));
     if (pending) return { orderId: firstOf(pending, ["id", "orderId"]), state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
-    const row = pick(BitunixVenue.listOf(await this.call("GET", "/api/v1/futures/tpsl/get_history_orders", { symbol }), ["orderList", "list"]));
+    const row = pick(await this.pastStops(symbol, ours));
     if (!row) return null;
     const fired = /TRIGGER|FILLED|EXECUTED|SUCCESS/.test(asText(row.status).toUpperCase());
     const orderId = firstOf(row, ["id", "orderId"]);
@@ -616,9 +717,7 @@ export class BitunixVenue implements VenueAdapter {
       return { algoId: firstOf(pending[0], ["id", "orderId"]), state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: true };
     }
     if (!expected) return null;
-    const history = BitunixVenue.listOf(
-      await this.call("GET", "/api/v1/futures/tpsl/get_history_orders", { symbol: intent.symbol }), ["orderList", "list"]);
-    const row = history.find((r) => firstOf(r, ["id", "orderId"]) === expected.algoId);
+    const [row] = await this.pastStops(intent.symbol, (r) => firstOf(r, ["id", "orderId"]) === expected.algoId);
     if (!row) return null;
     const status = asText(row.status).toUpperCase();
     const fired = /TRIGGER|FILLED|EXECUTED|SUCCESS/.test(status);
@@ -627,8 +726,7 @@ export class BitunixVenue implements VenueAdapter {
 
   private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
     await this.call("POST", "/api/v1/futures/tpsl/cancel_order", {}, { symbol: intent.symbol, orderId: identity.algoId });
-    const after = await this.readProtection(intent, identity);
-    if (after && after.state.status === "resting") throw new Error(`bitunix: stop on ${intent.symbol} is still live after cancel`);
+    if (!(await this.settled(async () => (await this.readProtection(intent, identity))?.state.status !== "resting"))) throw new Error(`bitunix: stop on ${intent.symbol} is still live after cancel`);
   }
 
   /* ----------------------------------------------------------- positions */
@@ -824,8 +922,43 @@ export class BitunixVenue implements VenueAdapter {
     }
   }
 
-  /** `parseFuturesOrder`, fills taken from the row's own totals. */
-  private parseOrder(symbol: string, orderId: string, row: unknown): OrderState {
+  /** Orders that filled with no price to be found yet, and when that was first seen. */
+  private readonly unpriced = new Map<string, number>();
+
+  /**
+   * The average price an order traded at: what the row states as its average,
+   * else the order's own trades, else the limit price it was placed at. A
+   * market order has no price of its own; until its trades are listed it reads
+   * as unreadable (asked again next round) rather than as filled at zero. After
+   * a minute the fill is passed on without a price, so that a position is not
+   * left waiting for its stop.
+   */
+  private async fillPrice(symbol: string, orderId: string, row: Record<string, unknown>, filledBase: number): Promise<number> {
+    let price = firstNumber(row, ["avgPrice", "dealAvgPrice", "averagePrice"], 0);
+    if (!(price > 0)) {
+      try {
+        const trades = (await this.everyRow("/api/v1/futures/trade/get_history_trades", { symbol, orderId }, ["tradeList", "list"], ["tradeId", "id"]))
+          .filter((trade) => firstOf(trade, ["orderId"]) === orderId);
+        const qty = trades.reduce((sum, trade) => sum + num(trade.qty), 0);
+        const quote = trades.reduce((sum, trade) => sum + num(trade.qty) * num(trade.price), 0);
+        if (qty > 0 && Math.abs(qty - filledBase) <= filledBase * 1e-9) price = quote / qty;
+      } catch {
+        // The price the row names is used below, when it names one.
+      }
+    }
+    if (!(price > 0)) price = firstNumber(row, ["price"], 0);
+    if (price > 0) {
+      this.unpriced.delete(orderId);
+      return price;
+    }
+    const since = this.unpriced.get(orderId) ?? Date.now();
+    this.unpriced.set(orderId, since);
+    if (Date.now() - since < 60_000) throw new VenueOrderUnreadable(`bitunix: order ${orderId} filled, but its price is not listed yet`);
+    return 0;
+  }
+
+  /** `parseFuturesOrder`: the size filled is the row's own total, the price comes from `fillPrice`. */
+  private async parseOrder(symbol: string, orderId: string, row: unknown): Promise<OrderState> {
     const record = (row ?? {}) as Record<string, unknown>;
     if (record.symbol !== undefined && record.symbol !== symbol) {
       throw new VenueOrderUnreadable("bitunix: exact order row contradicts its requested symbol");
@@ -864,8 +997,6 @@ export class BitunixVenue implements VenueAdapter {
     );
     const orderQty = firstNumber(record, ["qty"]);
     const orderPrice = firstNumber(record, ["price"]);
-    const avgPrice =
-      firstNumber(record, ["price"], 0) || firstNumber(record, ["avgPrice", "dealAvgPrice", "averagePrice"], 0);
     const filledBaseStated = ["tradeQty", "dealVolume", "cumQty", "filledQty", "executedQty"].some((name) => {
       const value = record[name];
       return (
@@ -878,6 +1009,7 @@ export class BitunixVenue implements VenueAdapter {
         `bitunix: ${status} order ${orderId} has no indexed fills yet`,
       );
     }
+    const avgPrice = filledBase > 0 ? await this.fillPrice(symbol, orderId, record, filledBase) : firstNumber(record, ["price"], 0);
     return {
       status,
       filledBase,
@@ -907,7 +1039,7 @@ export class BitunixVenue implements VenueAdapter {
         if (echoed !== orderId) {
           throw new VenueOrderUnreadable(`detail returned order ${echoed || "<missing>"} instead of ${orderId}`);
         }
-        return this.parseOrder(symbol, orderId, row);
+        return await this.parseOrder(symbol, orderId, row);
       }
     } catch (error) {
       if (error instanceof VenueOrderUnreadable) throw error;
@@ -926,7 +1058,7 @@ export class BitunixVenue implements VenueAdapter {
           ((data as Record<string, unknown> | null)?.list as unknown[]) ??
           [];
       const match = rows.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
-      if (match) return this.parseOrder(symbol, orderId, match);
+      if (match) return await this.parseOrder(symbol, orderId, match);
       if (rows.length) {
         throw new VenueOrderUnreadable(`pending query returned other orders instead of ${orderId}`);
       }
@@ -950,7 +1082,7 @@ export class BitunixVenue implements VenueAdapter {
             ((data as Record<string, unknown> | null)?.list as unknown[]) ??
             [];
         const match = rows.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
-        if (match) return this.parseOrder(symbol, orderId, match);
+        if (match) return await this.parseOrder(symbol, orderId, match);
         if (rows.length) {
           throw new VenueOrderUnreadable(`history query returned other orders instead of ${orderId}`);
         }
@@ -978,7 +1110,7 @@ export class BitunixVenue implements VenueAdapter {
           ((rows as Record<string, unknown> | null)?.list as unknown[]) ??
           [];
       const match = list.find((row) => firstOf(row, ["orderId", "order_id", "id"]) === orderId);
-      if (match) return this.parseOrder(symbol, orderId, match);
+      if (match) return await this.parseOrder(symbol, orderId, match);
       return null;
     }
     throw new Error(
@@ -1052,7 +1184,7 @@ export class BitunixVenue implements VenueAdapter {
         }
         const orderId = firstOf(match, ["orderId", "order_id", "id"]);
         if (!orderId) throw new VenueOrderUnreadable("matching row omitted orderId");
-        return { orderId, state: this.parseOrder(symbol, orderId, match) };
+        return { orderId, state: await this.parseOrder(symbol, orderId, match) };
       } catch (error) {
         if (error instanceof VenueOrderUnreadable) throw error;
         lastError = error;
@@ -1075,7 +1207,7 @@ export class BitunixVenue implements VenueAdapter {
       if (match) {
         const orderId = firstOf(match, ["orderId", "order_id", "id"]);
         if (!orderId) throw new VenueOrderUnreadable("matching unfiltered pending row omitted orderId");
-        return { orderId, state: this.parseOrder(symbol, orderId, match) };
+        return { orderId, state: await this.parseOrder(symbol, orderId, match) };
       }
       return null;
     }
