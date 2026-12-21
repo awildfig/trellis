@@ -2,7 +2,7 @@
  * Moving a desk's settings to another computer.
  *
  *   GET  /api/settings/export-bundle            a settings file to download
- *   POST /api/settings/import-bundle[?replace=1] { bundle }
+ *   POST /api/settings/import-bundle[?replace=1] { bundle, ctx? }
  *
  * A bundle carries the trading defaults, saved strategies and averaging bots.
  * It never carries exchange keys, the install secret, the sign-in password,
@@ -120,10 +120,15 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
 
   // Averaging bots, onto a market of the same kind, switched off.
   if (replace) for (const ctx of contexts) next.contexts[ctx].averagingBots = {};
+  // The market the person is looking at comes first, then any connected account's; the
+  // market from before an account was connected is the last resort, as its bots are
+  // not shown once there is an account.
+  const shown = typeof body.ctx === "string" && contexts.includes(body.ctx) ? [body.ctx] : [];
+  const places = [...shown, ...contexts.filter((c) => !c.startsWith("env:")), ...contexts];
   let bots = 0;
   for (const raw of Array.isArray(bundle.bots) ? bundle.bots : []) {
     const market = String(raw?.market ?? "futures");
-    const ctx = contexts.find((c) => c.endsWith(`:${market}`)) ?? contexts.find((c) => c.endsWith(":futures"));
+    const ctx = places.find((c) => c.endsWith(`:${market}`)) ?? places.find((c) => c.endsWith(":futures"));
     const name = String(raw?.name ?? "").trim().slice(0, 48) || "Imported bot";
     if (!ctx) { problems.push(`"${name}" was skipped: this desk has no ${market} market yet. Connect an account first.`); continue; }
     const fromFile = raw?.settings ?? {};
