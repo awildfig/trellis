@@ -21,6 +21,9 @@ import type { EngineConfig, EngineTransport } from "./config.ts";
 /** Largest frame either side accepts: 16 MiB. */
 const MAX_FRAME_BYTES = 0x1000000;
 
+/** An engine that ran this long before it stopped gets a fresh restart budget. */
+const STABLE_RUN_MS = 5 * 60_000;
+
 /** Envelope keys the client writes itself; a body may not smuggle them in. */
 const ENVELOPE_KEYS = new Set(["op", "requestId", "protocolVersion", "algorithmVersion", "expiresAtMs"]);
 
@@ -428,6 +431,12 @@ export class EngineClient {
       return;
     }
 
+    // The budget is for an engine that cannot stay up, not for a few stops
+    // spread over months: those would add up and switch the bands off for good.
+    if (this.readyAt !== null && this.readyAt >= (this.startedAt ?? 0) && Date.now() - this.readyAt >= STABLE_RUN_MS) {
+      this.restarts = 0;
+      this.lastError = null;
+    }
     this.restarts += 1;
     this.lastError = this.lastError
       ? `${this.lastError}; trellis-engine exited (${how})`

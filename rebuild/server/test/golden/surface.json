@@ -425,7 +425,7 @@
      "question": "Is Trellis really free?"
     },
     {
-     "answer": "No. It never asks for a key that can withdraw, and it refuses one if you paste it. Make your key with read and trade permissions only.",
+     "answer": "No. It never asks for a key that can withdraw, and it refuses one wherever the exchange says what a key may do (Bitunix, BloFin and Aster do not say). Make your key with read and trade permissions only.",
      "question": "Can Trellis withdraw my money?"
     },
     {

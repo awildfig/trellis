@@ -68,7 +68,8 @@ import {
   type ClientIdLookup,
 } from "./types.ts";
 import type { ClosedTrade } from "./types.ts";
-import { closesFromFills, newestSince, num, weekWindows } from "./closed-history.ts";
+import { closesFromFills, everyRow, newestSince, num, parseKeepingLongIds, weekWindows } from "./closed-history.ts";
+import { RateHold } from "./rate-hold.ts";
 
 /** The codes that mean "unknown", i.e. ambiguous on a mutation. */
 const AMBIGUOUS_CODES = new Set(["-1000", "-1001", "-1006", "-1007"]);
@@ -194,6 +195,7 @@ export class BinanceVenue implements VenueAdapter {
   private readonly rules = new Map<string, ExchangeRule>();
   private readonly instrumentRows: Instrument[] = [];
   private infoAt = 0;
+  private readonly hold = new RateHold();
   private readonly spotBaseUrl: string;
   private readonly fetchFn: FetchLike | undefined;
   private readonly timeoutMs: number | undefined;
@@ -234,6 +236,12 @@ export class BinanceVenue implements VenueAdapter {
     beforeSend?: OrderRequest["beforeSend"],
     positionOrder = false,
   ): Promise<unknown> {
+    const wait = this.hold.secondsLeft();
+    if (wait) {
+      const message = `binance: too many requests; Binance asked for a pause, ${wait} s left. Nothing was sent.`;
+      if (method !== "GET") throw VenueSubmitError.beforeOrderDispatch(message);
+      throw new VenueHttpError(message, { status: 429 });
+    }
     const query = signed
       ? binanceSignedQuery({
           params,
@@ -266,7 +274,7 @@ export class BinanceVenue implements VenueAdapter {
         }
         return JSON.parse(answer.text, path === ALGO_ORDER ? parseExactOrderFields : parsePositionOrderFields);
       }
-      return answer.body;
+      return answer.text && !answer.bodyUnreadable ? parseKeepingLongIds(answer.text) : answer.body;
     }
 
     const body = answer.body && typeof answer.body === "object" && !Array.isArray(answer.body)
@@ -279,6 +287,8 @@ export class BinanceVenue implements VenueAdapter {
       code,
       bodyUnreadable: answer.bodyUnreadable === true,
     });
+
+    this.hold.observe(answer.status, code, answer.retryAfterMs);
 
     // -1021 is a clock skew: one resync, one replay, latched.
     if (signed && code === "-1021" && !replay) {
@@ -573,10 +583,19 @@ export class BinanceVenue implements VenueAdapter {
       );
     }
 
-    const quantity =
-      request.closing === true || request.reduceOnly === true
-        ? await this.hedgeCloseQuantity(request)
-        : request.qty;
+    let quantity = request.qty;
+    if (request.closing === true || request.reduceOnly === true) {
+      try {
+        quantity = await this.hedgeCloseQuantity(request);
+      } catch (error) {
+        if (error instanceof VenueSubmitError) throw error;
+        // Only the position read failed: the close itself was never sent.
+        throw VenueSubmitError.beforeOrderDispatch(
+          `binance: the position could not be read, so no close was sent — ${(error as Error)?.message ?? String(error)}`,
+          error,
+        );
+      }
+    }
 
     const params: Record<string, unknown> = {
       symbol: request.symbol,
@@ -664,7 +683,7 @@ export class BinanceVenue implements VenueAdapter {
         positionSide: intent.positionSide.toUpperCase(),
         type: algoType(intent),
         triggerPrice,
-        workingType: "CONTRACT_PRICE",
+        workingType: "MARK_PRICE",
         closePosition: "true",
         clientAlgoId: intent.clientId,
       }, true, false, beforeSend));
@@ -704,7 +723,7 @@ export class BinanceVenue implements VenueAdapter {
     if (!algoId || (expected && algoId !== expected.algoId) || row.clientAlgoId !== intent.clientId ||
         row.symbol !== intent.symbol || row.positionSide !== intent.positionSide.toUpperCase() ||
         row.side !== closingSide(intent) || row.algoType !== "CONDITIONAL" || row.orderType !== algoType(intent) ||
-        row.closePosition !== true || row.workingType !== "CONTRACT_PRICE" ||
+        row.closePosition !== true || !["MARK_PRICE", "CONTRACT_PRICE"].includes(asText(row.workingType)) ||
         firstNumber(row, ["triggerPrice"], -1) !== intent.triggerPrice) {
       throw new VenueOrderUnreadable("binance: conditional read omitted or contradicted the owned order");
     }
@@ -1059,16 +1078,24 @@ export class BinanceVenue implements VenueAdapter {
    * pairs that had a realised result, because the trade list is read per pair.
    */
   async closedTrades(since: number): Promise<ClosedTrade[]> {
-    const income = await this.call("GET", "/fapi/v1/income", { incomeType: "REALIZED_PNL", startTime: since, limit: 1000 });
-    if (!Array.isArray(income)) throw new Error("binance: income history is unreadable");
-    const symbols = [...new Set(income.map((row) => String((row as Record<string, unknown>)?.symbol ?? "")).filter(Boolean))];
+    const now = Math.floor(this.clock.now());
+    const start = Math.max(0, Math.floor(since));
+    const income = await everyRow({ startTime: start, endTime: now }, async (query) => {
+      const rows = await this.call("GET", "/fapi/v1/income", { incomeType: "REALIZED_PNL", ...query });
+      if (!Array.isArray(rows)) throw new Error("binance: income history is unreadable");
+      return rows as Record<string, unknown>[];
+    }, (row) => `${row.symbol}|${row.tradeId}|${row.time}`);
+    const symbols = [...new Set(income.map((row) => String(row?.symbol ?? "")).filter(Boolean))];
     const fills = [];
     for (const symbol of symbols) {
       // Seven days per request at most, each with both ends stated.
-      for (const window of weekWindows(since, Date.now())) {
-        const rows = await this.call("GET", "/fapi/v1/userTrades", { symbol, ...window, limit: 1000 });
-        if (!Array.isArray(rows)) throw new Error(`binance: trade list for ${symbol} is unreadable`);
-        for (const row of rows as Record<string, unknown>[]) {
+      for (const window of weekWindows(start, now)) {
+        const rows = await everyRow(window, async (query) => {
+          const page = await this.call("GET", "/fapi/v1/userTrades", { symbol, ...query });
+          if (!Array.isArray(page)) throw new Error(`binance: trade list for ${symbol} is unreadable`);
+          return page as Record<string, unknown>[];
+        }, (row) => String(row.id));
+        for (const row of rows) {
           fills.push({
             symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
             positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),

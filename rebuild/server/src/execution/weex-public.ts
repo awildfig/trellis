@@ -91,7 +91,13 @@ function entrySymbol(row: unknown, keys: readonly string[], uncertain: Set<strin
   const record = recordOf(row);
   const symbols = record ? keys.map((key) => weexSymbolEcho(record[key])).filter((value) => value !== null) : [];
   const first = symbols[0];
-  if (!record || !first) throw new WeexEntryDataInvalid("WEEX public entry data has an unverifiable instrument identity");
+  if (!record || !first) {
+    // WEEX lists a few pairs whose names are not plain letters and digits (Chinese names).
+    // They cannot be traded here, and one of them must not stop every other pair.
+    const named = record && keys.some((key) => typeof record[key] === "string" && record[key].trim() !== "");
+    if (named) return null;
+    throw new WeexEntryDataInvalid("WEEX public entry data has an unverifiable instrument identity");
+  }
   if (matchingOrderEcho(record, keys, first, true, weexSymbolEcho)) return first;
   for (const symbol of symbols) uncertain.add(symbol);
   return null;
@@ -142,7 +148,8 @@ function instrumentOf(row: unknown, eligible: ReadonlySet<string>): WeexInstrume
     symbol,
     qtyStep,
     priceStep,
-    minQty,
+    // One pair (VVVUSDT) states a minimum below its own step; the smallest size that can be sent is one step.
+    minQty: Math.max(minQty, qtyStep),
     maxOrderQty,
     maxPositionQty,
     ...(typeof record.maxPositionSize === "string" ? { maxPositionQtyText: record.maxPositionSize } : {}),

@@ -41,6 +41,9 @@
 # repair, never a second install. Uninstalling keeps your data folder.
 set -euo pipefail
 
+# Everything below sits in one { ... } block. Bash reads the whole block before it
+# runs any of it, so a download cut off half way through runs nothing at all.
+{
 BRAND="trellis"
 DISPLAY_NAME="Trellis"
 REPO="${TRELLIS_REPO:-awildfig/trellis}"
@@ -62,6 +65,10 @@ HOST_GIVEN=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --prefix|--port|--host|--server|--tls-cert|--tls-key|--version)
+      [ $# -ge 2 ] || { echo "$1 needs a value after it (try --help)" >&2; exit 2; } ;;
+  esac
+  case "$1" in
     --prefix) PREFIX="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --host) HOST="$2"; HOST_GIVEN=1; shift 2 ;;
@@ -75,7 +82,10 @@ while [ $# -gt 0 ]; do
     --version) WANT_VERSION="${2#v}"; shift 2 ;;
     --download) FORCE_DOWNLOAD=1; shift ;;
     --uninstall) MODE="uninstall"; shift ;;
-    -h|--help) sed -n '2,44p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)
+      if [ -f "${BASH_SOURCE[0]:-}" ]; then sed -n '2,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      else echo "The options are listed at the top of https://github.com/$REPO/blob/main/rebuild/install.sh"; fi
+      exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -83,6 +93,7 @@ done
 abs_path() { case "$1" in ""|/*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
 TLS_CERT="$(abs_path "$TLS_CERT")"
 TLS_KEY="$(abs_path "$TLS_KEY")"
+PREFIX="$(abs_path "${PREFIX%/}")"
 
 say() { printf '  %s\n' "$*"; }
 fail() { printf '\n[install] %s\n' "$*" >&2; exit 1; }
@@ -120,11 +131,46 @@ AGENT_LABEL="com.currents.trellis"
 AGENT_FILE="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 LINK_DIR="$HOME/.local/bin"
 
+# ---------------------------------------------------------------------------
+# Whose folder and whose login service is it?
+# ---------------------------------------------------------------------------
+# The program folder is replaced on every update and removed on uninstall, so it
+# must never be a folder that holds something else (/usr/local, a home folder).
+is_our_prefix() { [ -f "$ENV_FILE" ] || [ -f "$PREFIX/install.state" ] || [ -f "$APP/server/src/server.ts" ]; }
+
+foreign_entry() { # the first thing in the folder that is not Trellis's, if any
+  local entry name
+  for entry in "$PREFIX"/* "$PREFIX"/.[!.]*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name="${entry##*/}"
+    case "$name" in
+      logs|.DS_Store) continue ;;
+      # Kept by an earlier uninstall, or made by hand and still empty.
+      data) if [ -f "$DATA/install.secret" ] || [ -f "$DATA/trellis.json" ] || [ -f "$DATA/state.json" ] || [ -z "$(ls -A "$DATA" 2>/dev/null)" ]; then continue; fi ;;
+    esac
+    printf '%s' "$name"; return 0
+  done
+}
+
+# The login service has one fixed name per person. A second copy in another folder
+# must not stop, replace or remove the first one's.
+service_owner() { # the folder of the copy the login service starts, if any
+  if [ -f "$UNIT_FILE" ]; then
+    sed -n 's/^ExecStart="\{0,1\}\(.*\)\/bin\/trellis"\{0,1\} run$/\1/p' "$UNIT_FILE" | head -n1
+  elif [ -f "$AGENT_FILE" ]; then
+    sed -n 's/.*<string>\(.*\)\/bin\/trellis<\/string>.*/\1/p' "$AGENT_FILE" | head -n1
+  fi
+}
+unit_text() { printf '%s' "$1" | sed 's/[\\"]/\\&/g; s/%/%%/g'; }
+xml_text() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+service_is_ours() {
+  local owner; owner="$(service_owner)"
+  [ -n "$owner" ] && { [ "$owner" = "$(unit_text "$PREFIX")" ] || [ "$owner" = "$(xml_text "$PREFIX")" ]; }
+}
+
 # A previous install remembers its port and service kind; reuse them unless told otherwise.
-PREV_SERVICE=""
 if [ -f "$ENV_FILE" ]; then
   [ -n "$PORT" ] || PORT="$(sed -n 's/^PORT=//p' "$ENV_FILE" | head -n1)"
-  PREV_SERVICE="$(sed -n 's/^SERVICE=//p' "$ENV_FILE" | head -n1)"
   # A server install stays a server install across updates and repairs.
   [ -n "$SERVER_ORIGIN" ] || SERVER_ORIGIN="$(sed -n 's/^TRELLIS_PUBLIC_ORIGIN=//p' "$ENV_FILE" | head -n1)"
   [ -n "$INSECURE_HTTP" ] || INSECURE_HTTP="$(sed -n 's/^TRELLIS_ALLOW_INSECURE_HTTP=//p' "$ENV_FILE" | head -n1)"
@@ -135,7 +181,7 @@ fi
 HOST="${HOST:-127.0.0.1}"
 if [ -n "$SERVER_ORIGIN" ]; then
   case "$SERVER_ORIGIN" in
-    https://*) ;;
+    https://*) INSECURE_HTTP="" ;;   # moving from http:// to https:// drops the exception
     http://*) [ "$INSECURE_HTTP" = 1 ] || fail "--server $SERVER_ORIGIN is plain http, so the password would cross the network readable. Use an https:// address, or add --insecure-http on a private network you trust." ;;
     *) fail "--server needs the full address people will open, starting with https:// (for example https://trellis.example.com)." ;;
   esac
@@ -143,8 +189,30 @@ if [ -n "$SERVER_ORIGIN" ]; then
     fail "--tls-cert and --tls-key must both name files that exist."
   fi
   [ "$OS" = linux ] && AT_BOOT=1
+elif [ "$MODE" = install ]; then
+  case "$HOST" in
+    127.0.0.1|localhost|::1|"[::1]") ;;
+    *) fail "--host $HOST would let other computers in, so it needs a password: add --server with the address people will open." ;;
+  esac
+  [ -z "$TLS_CERT$TLS_KEY" ] || fail "--tls-cert and --tls-key are for a server desk: add --server with the address people will open."
 fi
 PORT="${PORT:-8790}"
+case "$PORT" in *[!0-9]*|??????*) fail "--port needs a number from 1 to 65535, not $PORT." ;; esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then fail "--port needs a number from 1 to 65535, not $PORT."; fi
+
+if [ "$MODE" = uninstall ]; then
+  is_our_prefix || fail "Trellis is not installed in $PREFIX, so nothing was removed. If it is somewhere else, add --prefix with that folder."
+else
+  if ! is_our_prefix; then
+    FOREIGN="$(foreign_entry)"
+    [ -z "$FOREIGN" ] || fail "$PREFIX already has other things in it (such as $FOREIGN), and Trellis needs a folder of its own. Choose a new one, for example --prefix $PREFIX/trellis"
+  fi
+  if [ "$SERVICE" = 1 ] && ! service_is_ours; then
+    OWNER="$(service_owner)"
+    [ -z "$OWNER" ] || [ ! -x "$OWNER/bin/trellis" ] ||
+      fail "Another Trellis, in $OWNER, already starts when you log in. Add --no-service to keep both, or remove that one first with: $OWNER/bin/trellis uninstall"
+  fi
+fi
 
 download() { # url file
   if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o "$2" "$1"
@@ -168,20 +236,34 @@ verify() { # file sums-file name
 # ---------------------------------------------------------------------------
 # Service control (shared with the trellis command)
 # ---------------------------------------------------------------------------
+# Reached through su or a remote command, this shell may not know its own user session.
+if [ "$OS" = linux ] && [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+  XDG_RUNTIME_DIR="/run/user/$(id -u)"; export XDG_RUNTIME_DIR
+fi
 has_systemd() {
   [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
 }
 
 stop_running() {
-  if [ -f "$UNIT_FILE" ] && command -v systemctl >/dev/null 2>&1; then
+  if service_is_ours && [ -f "$UNIT_FILE" ] && command -v systemctl >/dev/null 2>&1; then
     systemctl --user stop "$UNIT_NAME" 2>/dev/null || true
   fi
-  if [ -f "$AGENT_FILE" ]; then
+  if service_is_ours && [ -f "$AGENT_FILE" ]; then
     launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true
   fi
   if [ -x "$BIN/trellis" ]; then
     "$BIN/trellis" stop --quiet 2>/dev/null || true
   fi
+}
+
+port_busy() { # something still accepts connections on the desk's address
+  local probe_host="$HOST"
+  case "$probe_host" in 0.0.0.0|::|"[::]") probe_host=127.0.0.1 ;; esac
+  "$NODE_BIN" -e "
+    const s = require('node:net').connect($PORT, process.argv[1]);
+    s.once('connect', () => process.exit(0)); s.once('error', () => process.exit(1));
+    setTimeout(() => process.exit(1), 2000);
+  " "$probe_host" >/dev/null 2>&1
 }
 
 health() {
@@ -211,15 +293,19 @@ if [ "$MODE" = "uninstall" ]; then
   echo "Removing $DISPLAY_NAME from $PREFIX"
   NODE_BIN="$(sed -n 's/^NODE_BIN=//p' "$ENV_FILE" 2>/dev/null | head -n1)"
   stop_running
-  if [ -f "$UNIT_FILE" ]; then
-    systemctl --user disable "$UNIT_NAME" 2>/dev/null || true
-    rm -f "$UNIT_FILE"
-    systemctl --user daemon-reload 2>/dev/null || true
-    say "removed the login service"
+  if service_is_ours; then
+    if [ -f "$UNIT_FILE" ]; then
+      systemctl --user disable "$UNIT_NAME" 2>/dev/null || true
+      rm -f "$UNIT_FILE"
+      systemctl --user daemon-reload 2>/dev/null || true
+      say "removed the login service"
+    else rm -f "$AGENT_FILE"; say "removed the login agent"; fi
   fi
-  if [ -f "$AGENT_FILE" ]; then rm -f "$AGENT_FILE"; say "removed the login agent"; fi
-  if [ -L "$LINK_DIR/trellis" ]; then rm -f "$LINK_DIR/trellis"; fi
-  rm -rf "$APP" "$APP.prev" "$BIN" "$PREFIX/node" "$ENV_FILE" "$PREFIX/trellis.pid" "$PREFIX/install.state"
+  if [ "$(readlink "$LINK_DIR/trellis" 2>/dev/null)" = "$BIN/trellis" ]; then rm -f "$LINK_DIR/trellis"; fi
+  # Only what the installer put in bin/, in case something else was kept there.
+  rm -f "$BIN/trellis" "$BIN/install.sh"
+  rmdir "$BIN" 2>/dev/null || true
+  rm -rf "$APP" "$APP.prev" "$PREFIX"/.stage.* "$PREFIX/node" "$ENV_FILE" "$ENV_FILE.prev" "$PREFIX/trellis.pid" "$PREFIX/install.state"
   say "removed the program"
   say "kept your data in $DATA (it holds your settings and encrypted keys)"
   say "to delete that too: rm -rf \"$DATA\""
@@ -229,7 +315,7 @@ fi
 # ---------------------------------------------------------------------------
 # Download mode: fetch the release for this computer and run its installer
 # ---------------------------------------------------------------------------
-if [ "$FORCE_DOWNLOAD" = 1 ] || [ -z "$HERE" ] || [ ! -f "$HERE/server/src/server.ts" ]; then
+if [ "$FORCE_DOWNLOAD" = 1 ] || [ -n "$WANT_VERSION" ] || [ -z "$HERE" ] || [ ! -f "$HERE/server/src/server.ts" ]; then
   ASSET="$BRAND-$OS-$ARCH.tar.gz"
   if [ -n "${TRELLIS_RELEASE_BASE:-}" ]; then BASE="$TRELLIS_RELEASE_BASE"   # a mirror, or the CI test
   elif [ -n "$WANT_VERSION" ]; then BASE="https://github.com/$REPO/releases/download/v$WANT_VERSION"
@@ -264,8 +350,7 @@ VERSION="$(cat "$HERE/VERSION" 2>/dev/null || sed -n 's/.*"version": *"\([^"]*\)
 echo "Installing $DISPLAY_NAME $VERSION"
 echo
 
-mkdir -p "$PREFIX" "$DATA" "$LOGS" "$BIN"
-chmod 700 "$DATA"
+mkdir -p "$PREFIX"
 
 # The install is a state machine, recorded in install.state so an install cut
 # short (power cut, Ctrl-C, closed terminal) is finished or undone by the next run:
@@ -286,7 +371,10 @@ case "$(cat "$STATE_FILE" 2>/dev/null || echo none)" in
     fi
     ;;
   staging) rm -rf "$PREFIX"/.stage.* ;;
+  none) set_state staging ;;   # also marks the folder as ours, so a run cut short here can be repeated
 esac
+mkdir -p "$DATA" "$LOGS" "$BIN"
+chmod 700 "$DATA" "$LOGS"
 
 # 1. Node -------------------------------------------------------------------
 node_ok() { # path
@@ -303,6 +391,7 @@ done
 if [ -z "$NODE_BIN" ]; then
   say "no Node 22.13 or newer found: downloading Node $NODE_MAJOR for this install only"
   NTMP="$(mktemp -d)"
+  trap 'rm -rf "$NTMP"' EXIT
   NODE_BASE="https://nodejs.org/dist/latest-v$NODE_MAJOR.x"
   [ "$OS" = macos ] && NODE_OS=darwin || NODE_OS=linux
   download "$NODE_BASE/SHASUMS256.txt" "$NTMP/SHASUMS256.txt" || fail "Could not reach nodejs.org to download Node."
@@ -314,6 +403,7 @@ if [ -z "$NODE_BIN" ]; then
   mkdir -p "$PREFIX/node"
   tar -xzf "$NTMP/$NODE_TAR" -C "$PREFIX/node" --strip-components=1
   rm -rf "$NTMP"
+  trap - EXIT
   NODE_BIN="$PREFIX/node/bin/node"
   node_ok "$NODE_BIN" || fail "The downloaded Node does not run on this computer."
   say "Node $("$NODE_BIN" --version) installed in $PREFIX/node"
@@ -374,6 +464,18 @@ chmod 600 "$DATA/install.secret"
 
 # 5. Swap, keeping the previous copy until the new one answers
 stop_running
+if [ "$SERVICE" = 1 ]; then
+  TRIES=0
+  while port_busy; do
+    TRIES=$((TRIES + 1))
+    if [ "$TRIES" -ge 10 ]; then
+      rm -rf "$STAGE"
+      if [ -d "$APP" ]; then set_state installed; "$BIN/trellis" start --quiet 2>/dev/null || true; fi
+      fail "Another program is already using port $PORT on this computer, so nothing was changed. Close it, or choose another port, for example --port $((PORT < 65535 ? PORT + 1 : PORT - 1))"
+    fi
+    sleep 1
+  done
+fi
 if [ -d "$APP" ]; then rm -rf "$APP.prev"; mv "$APP" "$APP.prev"; fi
 mv "$STAGE" "$APP"
 set_state swapped
@@ -390,6 +492,8 @@ if [ "$SERVICE" = 1 ]; then
   else KIND="background"; fi
 fi
 
+# The settings belong to the copy that wrote them: kept until the new one answers.
+if [ -d "$APP.prev" ] && [ -f "$ENV_FILE" ]; then cp -p "$ENV_FILE" "$ENV_FILE.prev"; else rm -f "$ENV_FILE.prev"; fi
 cat > "$ENV_FILE" <<ENV
 # Written by the installer. Edit PORT here and run: trellis restart
 PORT=$PORT
@@ -416,6 +520,15 @@ if [ -n "$SERVER_ORIGIN" ]; then
   fi
 fi
 
+# Said on every way out from here: only its hash is kept, so it cannot be shown later.
+show_first_password() {
+  [ -n "${FIRST_PASSWORD:-}" ] || return 0
+  echo
+  echo "  Sign-in password: $FIRST_PASSWORD"
+  echo "  It is shown only this once. Change it any time with: trellis password"
+}
+
+STARTED=1
 case "$KIND" in
   systemd)
     mkdir -p "$(dirname "$UNIT_FILE")"
@@ -426,7 +539,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN/trellis run
+ExecStart="$(unit_text "$BIN")/trellis" run
 Restart=on-failure
 RestartSec=3
 
@@ -450,7 +563,7 @@ UNIT
 <dict>
   <key>Label</key><string>$AGENT_LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$BIN/trellis</string><string>run</string></array>
+  <array><string>$(xml_text "$BIN")/trellis</string><string>run</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>5</integer>
@@ -462,19 +575,26 @@ PLIST
     say "starts when you log in (launchd agent $AGENT_LABEL)"
     ;;
   background)
-    "$BIN/trellis" start --quiet || true
+    "$BIN/trellis" start --quiet || STARTED=0
     say "no login service manager here, so it runs in the background until you restart"
     say "start it again after a restart with: trellis start"
     ;;
   none)
-    rm -f "$UNIT_FILE"
-    [ "$PREV_SERVICE" = launchd ] && rm -f "$AGENT_FILE"
+    if service_is_ours; then
+      if [ -f "$UNIT_FILE" ]; then systemctl --user disable "$UNIT_NAME" >/dev/null 2>&1 || true; fi
+      rm -f "$UNIT_FILE" "$AGENT_FILE"
+    fi
     ;;
 esac
 
 # 7. The trellis command on PATH
 mkdir -p "$LINK_DIR"
-ln -sf "$BIN/trellis" "$LINK_DIR/trellis"
+LINKED="$(readlink "$LINK_DIR/trellis" 2>/dev/null || true)"
+if [ "$LINKED" != "$BIN/trellis" ] && [ -e "$LINK_DIR/trellis" ]; then
+  say "left the trellis command in $LINK_DIR alone, because it belongs to something else; for this copy run $BIN/trellis"
+else
+  ln -sf "$BIN/trellis" "$LINK_DIR/trellis"
+fi
 case ":$PATH:" in
   *":$LINK_DIR:"*) ;;
   *) say "add $LINK_DIR to your PATH to use the trellis command (or run $BIN/trellis)" ;;
@@ -482,28 +602,27 @@ esac
 
 # 8. Check it answers; roll back if not
 URL="$([ -n "$TLS_CERT" ] && echo https || echo http)://$HOST:$PORT"
-OPEN_URL="${SERVER_ORIGIN:-$URL}"
 if [ "$KIND" = none ]; then
-  rm -rf "$APP.prev"
+  rm -rf "$APP.prev" "$ENV_FILE.prev"
   set_state installed
   echo
   echo "Installed, not started. Start it with: trellis start"
-  if [ -n "${FIRST_PASSWORD:-}" ]; then
-    echo "  Sign-in password: $FIRST_PASSWORD"
-    echo "  It is shown only this once. Change it any time with: trellis password"
-  fi
+  show_first_password
   exit 0
 fi
-if health; then
-  rm -rf "$APP.prev"
+if [ "$STARTED" = 1 ] && health; then
+  rm -rf "$APP.prev" "$ENV_FILE.prev"
   set_state installed
   say "running and answering on $URL"
 else
   stop_running
+  show_first_password
   if [ -d "$APP.prev" ]; then
     rm -rf "$APP"
     mv "$APP.prev" "$APP"
+    [ ! -f "$ENV_FILE.prev" ] || mv "$ENV_FILE.prev" "$ENV_FILE"
     install -m 0755 "$APP/trellis" "$BIN/trellis" 2>/dev/null || true
+    install -m 0755 "$APP/install.sh" "$BIN/install.sh" 2>/dev/null || true
     "$BIN/trellis" start --quiet 2>/dev/null || true
     set_state rolled-back
     fail "The new version did not start, so the previous one is back in place. The log is in $LOGS."
@@ -515,10 +634,10 @@ echo
 if [ -n "$SERVER_ORIGIN" ]; then
   echo "Done. $DISPLAY_NAME is running on this server, listening on $URL"
   echo "People open it at $SERVER_ORIGIN and sign in with its password."
-  if [ -n "${FIRST_PASSWORD:-}" ]; then
+  show_first_password
+  if [ "$INSECURE_HTTP" = 1 ] && [ "$HOST" = 127.0.0.1 ]; then
     echo
-    echo "  Sign-in password: $FIRST_PASSWORD"
-    echo "  It is shown only this once. Change it any time with: trellis password"
+    echo "  It listens on this computer only. Unless a proxy in front passes requests to it, run this again with --host 0.0.0.0"
   fi
   if [ -z "$TLS_CERT" ] && [ "${SERVER_ORIGIN#https://}" != "$SERVER_ORIGIN" ]; then
     echo
@@ -536,3 +655,5 @@ if [ "$OPEN" = 1 ] && [ -z "$SERVER_ORIGIN" ]; then
   elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 || true
   fi
 fi
+exit 0
+}

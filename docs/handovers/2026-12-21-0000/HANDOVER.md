@@ -30,3 +30,12 @@ A read-through of the money-handling code against the exchanges' public document
 - Not read line by line in this pass: `runtime/hedge-runner.ts`, `execution/service.ts`, `runtime/tick.ts`, and the Bitget, Bitunix, BloFin and WEEX adapters beyond their history reads. Bitunix and WEEX history window limits are not known from documents; check them in the live sitting (a trade open more than a week).
 - Live sitting, extra rows worth watching: the stop is on the position straight after a bot's first fill (L-04/06); a closed bot trade shows the exchange's result.
 
+## Addendum, 22 Dec: ten-area audit (PR 54)
+
+Ten agents, one area each, own worktrees, merged without file clashes; local verification PASS on the combined tree (68 server tests, 0 failed, 4 need; 17 screens). New tests: `rebuild/server/test/audit-*.test.mjs`. New small modules: `runtime/one-at-a-time.ts`, `runtime/in-flight.ts`, `execution/rate-hold.ts`.
+
+- Lead review covered the combined `runtime/deal-manager.ts` and `bot-runner.ts` diff line by line; the rest rests on each agent's tests and report.
+- The four "need" test files cover `execution/service.ts` and the adapters and could not run; the adapters changed, so run them wherever the unpublished fixtures exist.
+- Dead in a default install (evidence: no caller from `server.ts` or the routes): `runtime/tick.ts` `runTick` and below; `scheduler.ts` `startTickScheduler`, `ringSnapshotSource`, `fileSnapshotSource`, `contextsToTick`; `liq-overlay.ts` `LiqOverlay`; `service.ts` position-entry functions and that half of `holds.ts`; `state/deals.ts` `bookPositionFill`, `verifyBookedPositionFill`, `pendingCleanupSymbols`, `findOpenDeal`; `state/offers.ts` (no caller records an offer); Go `trigger.go`, `liqentry.go`, `hedge.go`, `lifecycle.go`. `ExecutionService` plan/submit is live only through `/api/terminal/order*`, which no screen calls.
+- Next: Stage 2 sitting with LIVE-SITTING-EXTRA.md; owner decisions O-6 to O-9 in ROADMAP.
+

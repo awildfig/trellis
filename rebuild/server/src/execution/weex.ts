@@ -70,14 +70,29 @@ import {
   type WeexOrderOwnership,
 } from "./types.ts";
 import type { ClosedTrade } from "./types.ts";
-import { closesFromFills, newestSince, num } from "./closed-history.ts";
+import { closesFromFills, newestSince, num, weekWindows } from "./closed-history.ts";
 
 /** The only strings that count as a WEEX success. */
 const SUCCESS_CODES = new Set(["", "0", "00000", "200", "200000", "SUCCESS"]);
 
-/** The order-history page cap a client-id lookup will walk. */
-const HISTORY_PAGE_CAP = 8;
+/** Codes where WEEX itself does not say whether the request took effect: unknown error, system error. */
+const UNKNOWN_OUTCOME_CODES = new Set(["-1000", "-1054"]);
+/** `CONTRACT_ORDER_NOT_EXIST`. */
+const ORDER_NOT_EXIST = "-3200";
+/** Timestamp refused as invalid or expired: this computer's clock moved since it was last compared. */
+const CLOCK_CODES = new Set(["-1043", "-1046"]);
+
+/** WEEX answers at most 100 orders or trades a page and refuses a larger `limit`. */
+const PAGE_ROWS = 100;
+/** The order-history page cap a client-id lookup will walk. Each page costs 10 of the 500 request weight per 10 s. */
+const HISTORY_PAGE_CAP = 20;
+/** Order and stop history: the start and end of one request may be at most 90 days apart. */
+const HISTORY_SPAN_MS = 89 * 86_400_000;
+/** The most trade-list requests one closed-trades read makes (weight 5 each). */
+const TRADE_READ_CAP = 80;
 const ORDER_IDS = ["orderId", "id"];
+/** Ids are 18-digit numbers on the wire, longer than a JavaScript number holds. */
+const LONG_IDS = new Set([...ORDER_IDS, "algoId", "actualOrderId"]);
 const CLIENT_IDS = ["clientOrderId", "newClientOrderId", "origClientOrderId"];
 const POSITION_LEGS = ["positionSide", "posSide", "holdSide"];
 const SYMBOLS = ["symbol", "contractCode"];
@@ -157,6 +172,25 @@ function exactWeexOrderId(row: unknown): string | null {
   return orderId && matchingOrderEcho(record, ORDER_IDS, orderId, true) ? orderId : null;
 }
 
+/**
+ * WEEX's v3 answers are the bare object or list; some calls (margin mode) and
+ * the older envelope carry `{ code, msg, data }`. Either way, the content.
+ */
+function payloadOf(body: unknown): unknown {
+  return body && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "data")
+    ? (body as Record<string, unknown>).data : body;
+}
+
+/** An order or stop WEEX did not take can still answer HTTP 200, with `success: false` and the reason. */
+function assertAccepted(row: unknown): void {
+  const record = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+  if (record.success !== false) return;
+  const code = asText(record.errorCode);
+  throw new VenueHttpError(`WEEX refused it: ${asText(record.errorMessage) || "no reason given"}${code ? ` (${code})` : ""}`, {
+    status: 200, code: code || undefined, ambiguous: UNKNOWN_OUTCOME_CODES.has(code),
+  });
+}
+
 /** The public-data instrument row WEEX trades from. */
 export interface WeexInstrument {
   readonly symbol: string;
@@ -195,7 +229,7 @@ export class WeexVenue implements VenueAdapter {
     place: (request) => this.placeStepStop(request),
     read: (symbol, clientId) => this.readStepStop(symbol, clientId),
     // An unknown or already-triggered stop answers `success: false`; the next read decides.
-    cancel: async (_symbol, orderId) => { await this.call("DELETE", "/capi/v3/algoOrder", { orderId }, undefined, undefined, false, true); },
+    cancel: async (_symbol, orderId) => { await this.requestCancel("/capi/v3/algoOrder", orderId); },
   };
   readonly conditionals: VenueProtection = {
     place: (intent, beforeSend) => this.placeProtection(intent, beforeSend),
@@ -222,7 +256,6 @@ export class WeexVenue implements VenueAdapter {
   private signedOffsetMs = 0;
   private signedAt = 0;
   private refreshingClock: Promise<void> | null = null;
-  private cachedInstruments: readonly WeexInstrument[] | null = null;
 
   constructor(
     apiKey: string,
@@ -293,7 +326,6 @@ export class WeexVenue implements VenueAdapter {
     body?: unknown,
     beforeSend?: OrderRequest["beforeSend"],
     exact: boolean | "position-sizes" = false,
-    bodyWhenNoData = false,
   ): Promise<unknown> {
     const queryString = sortedQuery(query);
     const bodyString = body === undefined ? "" : JSON.stringify(body);
@@ -333,54 +365,55 @@ export class WeexVenue implements VenueAdapter {
     }
     const code = asText(envelope.code);
     if (!isSuccessStatus(answer.status) || !SUCCESS_CODES.has(code)) {
+      if (CLOCK_CODES.has(code)) this.signedAt = 0; // compare clocks again before the next request
       throw new VenueHttpError(
         `weex ${path}: ${asText(envelope.msg) || answer.text || `HTTP ${answer.status}`} (${code || answer.status})`,
         {
           status: answer.status,
           code: code || undefined,
           bodyUnreadable: answer.bodyUnreadable === true,
+          ...(UNKNOWN_OUTCOME_CODES.has(code) ? { ambiguous: true } : {}),
         },
       );
     }
     if (exactIds) {
-      if (answer.bodyUnreadable || !answer.text || Array.isArray(envelope) || !Object.hasOwn(envelope, "data")) {
-        throw new VenueOrderUnreadable("WEEX bot entry response has no readable data envelope");
+      if (answer.bodyUnreadable || !answer.text || !answer.body || typeof answer.body !== "object") {
+        throw new VenueOrderUnreadable("WEEX bot entry response could not be read");
       }
-      return JSON.parse(answer.text, (key, value, context) => {
+      return payloadOf(JSON.parse(answer.text, (key, value, context) => {
         if (ORDER_IDS.includes(key)) return preserveOrderId(value, context);
         if (exactDetail && RAW_EXECUTION_AMOUNTS.has(key) && typeof value === "number") return context?.source ?? null;
         return value;
-      }).data;
+      }));
     }
     if (exact === "position-sizes") {
       if (answer.bodyUnreadable || !answer.text) throw new Error("WEEX allPosition response could not be read");
-      if (!Object.hasOwn(envelope, "data")) throw new WeexEntryDataInvalid("WEEX allPosition has no verifiable data envelope");
       if (hasRepeatedJsonMembers(answer.text, RAW_POSITION_FIELDS)) {
         throw new WeexEntryDataInvalid("WEEX allPosition repeats a position field");
       }
-      return JSON.parse(answer.text, (key, value, context) => {
+      return payloadOf(JSON.parse(answer.text, (key, value, context) => {
         if (!POSITION_SIZES.some((name) => name === key) || typeof value !== "number") return value;
         if (!context?.source) throw new Error("WEEX allPosition has no exact position size");
         return context.source;
-      }).data;
+      }));
     }
-    // Account and algo-order endpoints answer with the bare object or array.
-    if (bodyWhenNoData && (Array.isArray(answer.body) || !Object.hasOwn(envelope, "data"))) return answer.body;
-    return envelope.data;
+    if (answer.bodyUnreadable) throw new Error(`weex ${path}: the answer could not be read`);
+    if (!answer.text) return undefined;
+    return payloadOf(JSON.parse(answer.text, (key, value, context) =>
+      LONG_IDS.has(key) ? preserveOrderId(value, context) : value));
   }
 
   /* ------------------------------------------------------------- census */
 
   private async instrumentsList(): Promise<readonly WeexInstrument[]> {
-    if (this.cachedInstruments) return this.cachedInstruments;
     if (!this.marketData) {
       throw new VenueRefusal(
         "weex: instrument rules come from the public-data cache and none was injected; " +
           "refusing to size or pre-refuse an order without them",
       );
     }
-    this.cachedInstruments = await this.marketData.instruments();
-    return this.cachedInstruments;
+    // The public-data cache keeps its own age; holding a copy here would keep old steps until a restart.
+    return this.marketData.instruments();
   }
 
   async instruments(): Promise<Instrument[]> {
@@ -556,6 +589,7 @@ export class WeexVenue implements VenueAdapter {
 
     try {
       const data = await this.call("POST", "/capi/v3/order", {}, body, request.beforeSend, request.exactOrderId);
+      assertAccepted(data);
       const orderId = request.exactOrderId ? exactWeexOrderId(data) : firstOf(data, ORDER_IDS);
       if (!orderId) {
         throw new VenueSubmitError("ambiguous", "WEEX place-order response carried no orderId");
@@ -575,7 +609,7 @@ export class WeexVenue implements VenueAdapter {
   // Endpoints from WEEX's public contract API v3 documents (`/capi/v3/...`).
 
   private async accountConfig(): Promise<Record<string, unknown>> {
-    const body = await this.call("GET", "/capi/v3/account/accountConfig", {}, undefined, undefined, false, true);
+    const body = await this.call("GET", "/capi/v3/account/accountConfig", {});
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("WEEX accountConfig is unreadable");
     return body as Record<string, unknown>;
   }
@@ -605,7 +639,7 @@ export class WeexVenue implements VenueAdapter {
   }
 
   private async symbolConfig(symbol: string): Promise<Record<string, unknown>> {
-    const body = await this.call("GET", "/capi/v3/account/symbolConfig", { symbol }, undefined, undefined, false, true);
+    const body = await this.call("GET", "/capi/v3/account/symbolConfig", { symbol });
     const row = Array.isArray(body) ? body.find((r) => asText((r as Record<string, unknown>)?.symbol) === symbol) : body;
     if (!row || typeof row !== "object") throw new Error(`WEEX symbolConfig for ${symbol} is unreadable`);
     return row as Record<string, unknown>;
@@ -614,7 +648,7 @@ export class WeexVenue implements VenueAdapter {
   private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
     const wire = mode === "isolated" ? "ISOLATED" : "CROSSED";
     if (asText((await this.symbolConfig(symbol)).marginType) !== wire) {
-      await this.call("POST", "/capi/v3/account/marginType", {}, { symbol, marginType: wire }, undefined, false, true);
+      await this.call("POST", "/capi/v3/account/marginType", {}, { symbol, marginType: wire });
     }
     if (asText((await this.symbolConfig(symbol)).marginType) !== wire) {
       throw new VenueOrderUnreadable(`WEEX margin mode on ${symbol} did not change to ${mode}`);
@@ -628,7 +662,7 @@ export class WeexVenue implements VenueAdapter {
     const value = String(leverage);
     await this.call("POST", "/capi/v3/account/leverage", {}, isolated
       ? { symbol, marginType: "ISOLATED", isolatedLongLeverage: value, isolatedShortLeverage: value }
-      : { symbol, marginType: "CROSSED", crossLeverage: value }, undefined, false, true);
+      : { symbol, marginType: "CROSSED", crossLeverage: value });
     const after = await this.symbolConfig(symbol);
     const confirmed = isolated
       ? Number(after.isolatedLongLeverage) === leverage && Number(after.isolatedShortLeverage) === leverage
@@ -648,16 +682,60 @@ export class WeexVenue implements VenueAdapter {
   }
 
   private async algoRows(path: string, query: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
-    const body = await this.call("GET", path, query, undefined, undefined, false, true);
-    const rows = Array.isArray(body) ? body : (body as Record<string, unknown> | null)?.orders ?? [];
+    return (await this.algoPage(path, query)).rows;
+  }
+
+  private async algoPage(path: string, query: Record<string, unknown>): Promise<{ rows: Array<Record<string, unknown>>; more: boolean }> {
+    const body = await this.call("GET", path, query);
+    const rows = Array.isArray(body) ? body : (body as Record<string, unknown> | null)?.orders;
     if (!Array.isArray(rows)) throw new Error(`WEEX ${path} is unreadable`);
-    return rows as Array<Record<string, unknown>>;
+    return { rows: rows as Array<Record<string, unknown>>, more: (body as Record<string, unknown>).hasMore === true };
+  }
+
+  /** Every waiting stop: this list counts its pages from 1, the order lists from 0. */
+  private async openAlgoRows(scope: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+    const rows = new Map<string, Record<string, unknown>>();
+    for (let page = 1; page <= 20; page += 1) {
+      const list = await this.algoRows("/capi/v3/openAlgoOrders", { ...scope, limit: PAGE_ROWS, page });
+      for (const row of list) {
+        const id = asText(row.algoId);
+        if (!id) throw new Error("WEEX openAlgoOrders returned a row without algoId");
+        rows.set(id, row);
+      }
+      if (list.length < PAGE_ROWS) return [...rows.values()];
+    }
+    throw new Error("WEEX open-stop pagination exceeded the safety cap");
+  }
+
+  /**
+   * The stop carrying this client id: the waiting ones first, then the history.
+   * The history has no pages, only `hasMore`, so a window that did not fit is
+   * halved until it does. A stop is only called absent when all of it was read.
+   */
+  private async stopRows(symbol: string, clientId: string): Promise<Array<Record<string, unknown>>> {
+    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientAlgoId) === clientId);
+    const open = mine(await this.openAlgoRows({ symbol }));
+    if (open.length) return open;
+    const now = Date.now();
+    const windows = [{ startTime: now - HISTORY_SPAN_MS, endTime: now }];
+    for (let reads = 0; windows.length; reads += 1) {
+      if (reads === 40) throw new VenueOrderUnreadable(`WEEX stop history is too long to say whether ${clientId} exists`);
+      const span = windows.pop()!;
+      const { rows, more } = await this.algoPage("/capi/v3/allAlgoOrders", { symbol, ...span, limit: 1000 });
+      const found = mine(rows);
+      if (found.length) return found;
+      if (!more) continue;
+      if (span.endTime <= span.startTime) throw new VenueOrderUnreadable("WEEX stop history could not be read to its end");
+      const middle = Math.floor((span.startTime + span.endTime) / 2);
+      windows.push({ startTime: span.startTime, endTime: middle }, { startTime: middle + 1, endTime: span.endTime });
+    }
+    return [];
   }
 
   private async openOrders(symbol?: string): Promise<OpenOrder[]> {
-    const scope = symbol ? { symbol: this.symbolOf(symbol) } : {};
-    const plain = await this.algoRows("/capi/v3/openOrders", { ...scope, limit: 100, page: 0 });
-    const algos = await this.algoRows("/capi/v3/openAlgoOrders", scope);
+    const scope: { symbol?: string } = symbol ? { symbol: this.symbolOf(symbol) } : {};
+    const plain = (await this.openOrderRows(scope.symbol)) as Array<Record<string, unknown>>;
+    const algos = await this.openAlgoRows(scope);
     const out: OpenOrder[] = plain.map((row) => ({
       symbol: asText(row.symbol), orderId: firstOf(row, ORDER_IDS), clientId: firstOf(row, CLIENT_IDS),
       side: asText(row.side).toUpperCase() === "SELL" ? "sell" as const : "buy" as const, positionSide: WeexVenue.leg(row.positionSide),
@@ -678,8 +756,8 @@ export class WeexVenue implements VenueAdapter {
 
   private async cancelAll(symbol: string): Promise<void> {
     const scope = { symbol: this.symbolOf(symbol) };
-    await this.call("DELETE", "/capi/v3/allOpenOrders", scope, undefined, undefined, false, true);
-    await this.call("DELETE", "/capi/v3/algoOpenOrders", scope, undefined, undefined, false, true);
+    await this.call("DELETE", "/capi/v3/allOpenOrders", scope);
+    await this.call("DELETE", "/capi/v3/algoOpenOrders", scope);
     const left = await this.openOrders(symbol);
     if (left.length) throw new Error(`WEEX: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
   }
@@ -707,11 +785,9 @@ export class WeexVenue implements VenueAdapter {
         symbol: intent.symbol, clientAlgoId: intent.clientId, planType: intent.kind === "stop-loss" ? "STOP_LOSS" : "TAKE_PROFIT",
         triggerPrice, executePrice: "0", quantity: "0", positionSide: intent.positionSide.toUpperCase(),
         triggerPriceType: "MARK_PRICE", reduceOnly: true,
-      }, beforeSend, false, true);
+      }, beforeSend);
       const row = (Array.isArray(body) ? body[0] : body) as Record<string, unknown> | null;
-      if (row?.success === false) {
-        throw new VenueSubmitError("rejected", `WEEX refused the stop: ${asText(row.errorMessage) || asText(row.errorCode)}`);
-      }
+      assertAccepted(row);
       const id = asText(row?.orderId);
       if (!id) throw new VenueSubmitError("ambiguous", "WEEX stop acknowledgment omitted orderId");
       return id;
@@ -744,9 +820,9 @@ export class WeexVenue implements VenueAdapter {
       const body = await this.call("POST", "/capi/v3/placeTpSlOrder", {}, {
         symbol: request.symbol, clientAlgoId: request.clientId, planType: "STOP_LOSS", triggerPrice, executePrice: "0", quantity,
         positionSide: request.positionSide.toUpperCase(), triggerPriceType: "MARK_PRICE", reduceOnly: true,
-      }, undefined, false, true);
+      });
       const row = (Array.isArray(body) ? body[0] : body) as Record<string, unknown> | null;
-      if (row?.success === false) throw new VenueSubmitError("rejected", `WEEX refused the step stop: ${asText(row.errorMessage) || asText(row.errorCode)}`);
+      assertAccepted(row);
       const id = asText(row?.orderId);
       if (!id) throw new VenueSubmitError("ambiguous", "WEEX step stop acknowledgment omitted orderId");
       return id;
@@ -758,12 +834,7 @@ export class WeexVenue implements VenueAdapter {
 
   private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
     const venueSymbol = this.symbolOf(symbol);
-    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientAlgoId) === clientId);
-    let rows = mine(await this.algoRows("/capi/v3/openAlgoOrders", { symbol: venueSymbol }));
-    if (!rows.length) {
-      const now = Date.now();
-      rows = mine(await this.algoRows("/capi/v3/allAlgoOrders", { symbol: venueSymbol, startTime: now - 89 * 86_400_000, endTime: now, limit: 1000 }));
-    }
+    const rows = await this.stopRows(venueSymbol, clientId);
     if (rows.length > 1) throw new VenueOrderUnreadable(`WEEX step stop ${clientId} appears twice`);
     const row = rows[0];
     if (!row) return null;
@@ -771,12 +842,13 @@ export class WeexVenue implements VenueAdapter {
     const status = asText(row.algoStatus).toUpperCase();
     if (["NEW", "PENDING", "UNTRIGGERED"].includes(status)) return { orderId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
     if (status === "CANCELED") return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
-    if (status !== "FILLED") throw new VenueOrderUnreadable(`WEEX step stop status ${status || "<empty>"} is not settled`);
+    if (status !== "FILLED" && status !== "TRIGGERED") throw new VenueOrderUnreadable(`WEEX step stop status ${status || "<empty>"} is not settled`);
     const child = asText(row.actualOrderId);
     if (child && child !== "0") {
       const state = await this.getOrder(symbol, child);
       if (state) return { orderId, state };
     }
+    if (status !== "FILLED") throw new VenueOrderUnreadable("WEEX step stop has triggered but names no order yet");
     const qty = firstNumber(row, ["quantity"], 0);
     const trigger = firstNumber(row, ["triggerPrice"], 0);
     if (!(qty > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("WEEX triggered step stop has no readable size or price");
@@ -785,12 +857,7 @@ export class WeexVenue implements VenueAdapter {
 
   private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
     const symbol = this.symbolOf(intent.symbol);
-    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientAlgoId) === intent.clientId);
-    let rows = mine(await this.algoRows("/capi/v3/openAlgoOrders", { symbol }));
-    if (!rows.length) {
-      const now = Date.now();
-      rows = mine(await this.algoRows("/capi/v3/allAlgoOrders", { symbol, startTime: now - 89 * 86_400_000, endTime: now, limit: 1000 }));
-    }
+    const rows = await this.stopRows(symbol, intent.clientId);
     if (rows.length > 1) throw new VenueOrderUnreadable(`WEEX stop ${intent.clientId} appears twice`);
     if (!rows.length) return null;
     const row = rows[0];
@@ -799,7 +866,11 @@ export class WeexVenue implements VenueAdapter {
       throw new VenueOrderUnreadable("WEEX stop read contradicted the owned stop");
     }
     const status = asText(row.algoStatus).toUpperCase();
-    const state: OrderState["status"] = ["NEW", "PENDING", "UNTRIGGERED"].includes(status) ? "resting"
+    // Triggered: the market order it sent says whether the leg was closed.
+    const child = status === "TRIGGERED" ? asText(row.actualOrderId) : "";
+    const sent = child && child !== "0" ? await this.getOrder(symbol, child) : null;
+    const state: OrderState["status"] = sent?.status === "filled" || sent?.status === "gone" ? sent.status
+      : ["NEW", "PENDING", "UNTRIGGERED"].includes(status) ? "resting"
       : status === "FILLED" ? "filled"
       : status === "CANCELED" ? "gone"
       : (() => { throw new VenueOrderUnreadable(`WEEX stop status ${status || "<empty>"} is not settled`); })();
@@ -807,9 +878,23 @@ export class WeexVenue implements VenueAdapter {
   }
 
   private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
-    await this.call("DELETE", "/capi/v3/algoOrder", { orderId: identity.algoId }, undefined, undefined, false, true);
+    await this.requestCancel("/capi/v3/algoOrder", identity.algoId);
     const after = await this.readProtection(intent, identity);
     if (after && after.state.status === "resting") throw new Error(`WEEX stop ${intent.clientId} is still live after cancel`);
+  }
+
+  /**
+   * Ask for a cancel. "No such order" is not a failure: it filled, triggered or
+   * was cancelled a moment ago, and the caller's next read says which. WEEX
+   * says it with -3200, or with -1054 as its own FAQ explains.
+   */
+  private async requestCancel(path: string, orderId: string): Promise<void> {
+    try {
+      await this.call("DELETE", path, { orderId });
+    } catch (error) {
+      if (!(error instanceof VenueHttpError && !error.bodyUnreadable && error.status < 500 &&
+        (error.code === ORDER_NOT_EXIST || error.code === "-1054"))) throw error;
+    }
   }
 
   /**
@@ -818,11 +903,11 @@ export class WeexVenue implements VenueAdapter {
    */
   async cancelOrder(symbol: string, orderId: string): Promise<void> {
     if (!orderId) throw new VenueRefusal("WEEX cancel requires an order ID");
-    await this.call("DELETE", "/capi/v3/order", { orderId });
+    await this.requestCancel("/capi/v3/order", orderId);
     const state = await this.getOrder(symbol, orderId);
     if (state && (state.status === "resting" || state.status === "partial")) {
       throw new Error(
-        `weex: cancel ${orderId} was acknowledged but the order still reads ${state.status}; ` +
+        `weex: cancel ${orderId} was answered but the order still reads ${state.status}; ` +
           `a cancel that returns 200 and did nothing is not a cancel`,
       );
     }
@@ -942,7 +1027,7 @@ export class WeexVenue implements VenueAdapter {
         if (
           !error.bodyUnreadable &&
           absentCode &&
-          /not (exist|found)|unknown order|does not exist/i.test(message) &&
+          (code === ORDER_NOT_EXIST || /not (exist|found)|unknown order|does not exist/i.test(message)) &&
           error.status >= 200 &&
           error.status < 500 &&
           error.status !== 429
@@ -1003,13 +1088,18 @@ export class WeexVenue implements VenueAdapter {
     // the last 24 hours is only the fallback when nobody knows.
     const known = sentAfter !== undefined && sentAfter > 0 && sentAfter <= now ? sentAfter : null;
     const from = minted !== null ? minted - 10 * 60_000 : known !== null ? known - 10 * 60_000 : now - 24 * 3_600_000;
-    const { rows, truncated } = await this.orderHistoryRows(upper, from, now + 60_000);
+    // A search older than one request may span is cut short, and then proves nothing about what it did not read.
+    const oldest = now - HISTORY_SPAN_MS;
+    const { rows, truncated } = await this.orderHistoryRows(upper, Math.max(from, oldest), now + 60_000);
     for (const row of rows) if (carries(row)) return lookupOf(row);
     if (truncated) {
       throw new Error(
         `WEEX client-id lookup ${wanted} could not be resolved within ${HISTORY_PAGE_CAP} order-history pages ` +
-          `(${HISTORY_PAGE_CAP * 500} rows scanned); refusing to declare it absent`,
+          `(${HISTORY_PAGE_CAP * PAGE_ROWS} rows scanned); refusing to declare it absent`,
       );
+    }
+    if (from < oldest) {
+      throw new Error(`WEEX client-id lookup ${wanted} goes back further than WEEX's 90 days of order history; refusing to declare it absent`);
     }
     return null;
   }
@@ -1020,7 +1110,7 @@ export class WeexVenue implements VenueAdapter {
     const startTime = Math.max(0, Math.floor(minted === null ? now - 24 * 3_600_000 : minted - 10 * 60_000));
     const endTime = now + 60_000;
     const open = await this.positionList("/capi/v3/openOrders", { symbol }, 100, 20);
-    const history = await this.positionList("/capi/v3/order/history", { symbol, startTime, endTime }, 500, HISTORY_PAGE_CAP);
+    const history = await this.positionList("/capi/v3/order/history", { symbol, startTime, endTime }, PAGE_ROWS, HISTORY_PAGE_CAP);
     const rows = [...open, ...history];
     const wanted = rows.filter((row) => row.clientId === position.clientId);
     if (!wanted.length) return null;
@@ -1047,8 +1137,11 @@ export class WeexVenue implements VenueAdapter {
       for (const record of list) {
         const orderId = exactWeexOrderId(record);
         const key = orderId && CLIENT_IDS.find((alias) => Object.hasOwn(record, alias));
-        const clientId = key ? stringEcho(record[key]) : null;
-        if (!orderId || !clientId || !matchingOrderEcho(record, CLIENT_IDS, clientId, true, stringEcho) ||
+        // Every order sent from here has a client id. A row with an empty one is somebody else's
+        // (the WEEX app's, a stop's own market order) and must not make the whole list unreadable.
+        const nobody = Boolean(key) && CLIENT_IDS.every((alias) => !Object.hasOwn(record, alias) || record[alias] === "" || record[alias] === null);
+        const clientId = nobody ? "" : key ? stringEcho(record[key]) : null;
+        if (!orderId || clientId === null || (!nobody && !matchingOrderEcho(record, CLIENT_IDS, clientId, true, stringEcho)) ||
             !matchingOrderEcho(record, SYMBOLS, query.symbol, true, stringEcho)) {
           throw new VenueOrderUnreadable("WEEX bot entry ownership list contains an unreadable row identity");
         }
@@ -1064,12 +1157,13 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /** Open orders, 100 a page, 20 pages of cap. */
-  private async openOrderRows(symbol: string): Promise<unknown[]> {
+  private async openOrderRows(symbol?: string): Promise<unknown[]> {
     const rows: unknown[] = [];
     const seen = new Set<string>();
     for (let page = 0; page < 20; page += 1) {
-      const data = await this.call("GET", "/capi/v3/openOrders", { symbol, limit: 100, page });
-      const list = Array.isArray(data) ? data : [];
+      const list = await this.call("GET", "/capi/v3/openOrders", { symbol, limit: 100, page });
+      // Anything but a list says nothing about what is open; reading it as "none" could send an order twice.
+      if (!Array.isArray(list)) throw new Error("WEEX openOrders is unreadable");
       for (const row of list) {
         const id = firstOf(row, ["orderId", "id"]);
         if (!id) throw new Error("WEEX openOrders returned a row without orderId");
@@ -1086,7 +1180,7 @@ export class WeexVenue implements VenueAdapter {
   }
 
   /**
-   * Order history: pages of 500 inside a window, de-duplicated
+   * Order history: pages of 100 inside a window, de-duplicated
    * by order id, refusing to loop on a page that repeats itself.
    */
   private async orderHistoryRows(
@@ -1097,14 +1191,14 @@ export class WeexVenue implements VenueAdapter {
     const rows: unknown[] = [];
     const seen = new Set<string>();
     for (let page = 0; page < HISTORY_PAGE_CAP; page += 1) {
-      const data = await this.call("GET", "/capi/v3/order/history", {
+      const list = await this.call("GET", "/capi/v3/order/history", {
         symbol,
         startTime: Math.max(0, Math.floor(from)),
         endTime: Math.floor(to),
-        limit: 500,
+        limit: PAGE_ROWS,
         page,
       });
-      const list = Array.isArray(data) ? data : [];
+      if (!Array.isArray(list)) throw new Error("WEEX order history is unreadable");
       let fresh = 0;
       for (const row of list) {
         const id = firstOf(row, ["orderId", "id"]);
@@ -1113,7 +1207,7 @@ export class WeexVenue implements VenueAdapter {
         rows.push(row);
         fresh += 1;
       }
-      if (list.length < 500) return { rows, truncated: false };
+      if (list.length < PAGE_ROWS) return { rows, truncated: false };
       if (fresh === 0) {
         throw new Error("WEEX order-history repeated a full page; refusing to declare the client id absent");
       }
@@ -1125,9 +1219,22 @@ export class WeexVenue implements VenueAdapter {
 
   /** Closes since `since`, from the trade list (realised result on each closing fill). */
   async closedTrades(since: number): Promise<ClosedTrade[]> {
-    const data = await this.call("GET", "/capi/v3/userTrades", { startTime: since, endTime: Date.now(), limit: 1000 });
-    if (!Array.isArray(data)) throw new Error("WEEX trade list is unreadable");
-    const fills = (data as Record<string, unknown>[]).map((row) => ({
+    // One request covers at most seven days and 100 trades, with no pages: a full answer is read again in halves.
+    const windows = weekWindows(since, Date.now());
+    const trades = new Map<string, Record<string, unknown>>();
+    for (let reads = 0; windows.length; reads += 1) {
+      if (reads === TRADE_READ_CAP) throw new Error("WEEX has too many trades in this period to add up in one read");
+      const span = windows.shift()!;
+      const data = await this.call("GET", "/capi/v3/userTrades", { ...span, limit: PAGE_ROWS });
+      if (!Array.isArray(data)) throw new Error("WEEX trade list is unreadable");
+      if (data.length >= PAGE_ROWS && span.endTime > span.startTime) {
+        const middle = Math.floor((span.startTime + span.endTime) / 2);
+        windows.unshift({ startTime: middle + 1, endTime: span.endTime }, { startTime: span.startTime, endTime: middle });
+        continue;
+      }
+      for (const row of data as Record<string, unknown>[]) trades.set(asText(row.id) || `row-${trades.size}`, row);
+    }
+    const fills = [...trades.values()].map((row) => ({
       symbol: String(row.symbol ?? "").toUpperCase(), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
       positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
       realizedPnl: num(row.realizedPnl), time: num(row.time),

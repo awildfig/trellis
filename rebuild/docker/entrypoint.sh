@@ -12,6 +12,8 @@ if [ ! -s /data/install.secret ]; then
 fi
 TRELLIS_SECRET="$(cat /data/install.secret)"
 export TRELLIS_SECRET
+TRELLIS_VERSION="${TRELLIS_VERSION:-$(node -p "require('/app/server/package.json').version")}"
+export TRELLIS_VERSION
 if node -e "process.exit(process.features.typescript ? 0 : 1)"; then flags=""; else flags="--experimental-strip-types"; fi
 # The first start prints a sign-in password once: docker compose logs trellis
 exec node --disable-warning=ExperimentalWarning $flags /app/server/src/server.ts

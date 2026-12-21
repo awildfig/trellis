@@ -127,11 +127,13 @@ export interface DealRecord {
   /** Orders filled in this deal, the first one included. */
   filled: number;
   /** Averaging orders sent and not yet settled, by order id. */
-  pending: Record<string, { index: number; price: number | null; qty: number }>;
+  pending: Record<string, { index: number; price: number | null; qty: number; at?: number }>;
   trailPeak: number | null;
   entryArmed: boolean;
   entryExtreme: number | null;
   protectFailures: number;
+  /** The exchange has shown this deal's position at least once. */
+  positionSeen?: boolean;
   /** Close was asked for while the entry was still in flight. */
   closeWanted?: boolean;
   /** The account's margin mode read when the deal last opened; the bot trades with it. */
@@ -347,6 +349,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.levelRetries = {};
     rec.leverage = s.leverage;
     rec.closeWanted = false;
+    rec.positionSeen = false;
     rec.firstPrice = 0;
     rec.startedAt = now;
     move("enter");
@@ -370,8 +373,12 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 
   if (rec.state === "entering") {
     const pos = await venue.position(sym, rec.side);
-    const entry = await venue.lookup(sym, orderId(bot.id, rec.seq, "e"), rec.openedAt || undefined);
-    if (entry && (entry.status === "filled" || entry.status === "partial") && entry.filledQty > 0) {
+    // The pair was empty before the entry was sent, so a position is the
+    // entry's: a failed order lookup never keeps it waiting for its stop.
+    const entry = await venue.lookup(sym, orderId(bot.id, rec.seq, "e"), rec.openedAt || undefined)
+      .catch((error) => { if (pos && pos.size > 0) return null; throw error; });
+    // Any fill counts, even when the rest of the order was then cancelled.
+    if (entry && entry.filledQty > 0) {
       rec.firstPrice = entry.avgPrice || pos?.avgPrice || 0;
     } else if (pos && pos.size > 0) {
       rec.firstPrice = pos.avgPrice;
@@ -382,6 +389,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     } else {
       return done();
     }
+    if (pos && pos.size > 0) rec.positionSeen = true;
     rec.filled = 1;
     move("filled");
     actions.push(`entry filled at ${rec.firstPrice}`);
@@ -396,7 +404,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   if (rec.state === "unprotected" || rec.state === "open" || rec.state === "trailing" || rec.state === "closing") {
     const pos = await venue.position(sym, rec.side);
     const mine = (await venue.openOrders(sym)).filter((o) => o.clientId.startsWith(orderId(bot.id, rec.seq, "")));
+    if (pos && pos.size > 0) rec.positionSeen = true;
     if (!pos || pos.size <= 0) {
+      // An exchange can report the fill a moment before the position. Until
+      // the position has been seen once, an empty answer is not a close.
+      if (rec.positionSeen === false && now - rec.startedAt < 15_000) return done("The first order filled; waiting for the exchange to show the position.");
       // The exchange closed it: stop, target, forced close, or by hand. The
       // deal ends only once none of its orders is left to reopen it.
       for (const order of mine) {
@@ -450,6 +462,8 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
       if (found && (found.status === "filled" || (found.status === "gone" && found.filledQty > 0))) {
         rec.filled = Math.max(rec.filled, info.index + 1); averaged = true; delete rec.pending[id];
       }
+      // An order whose answer was lost gets time to show up before it may be sent again.
+      else if (!found && info.at !== undefined && now - info.at < 30_000) continue;
       else if (!found || found.status === "gone") { delete rec.pending[id]; if (found) retired(info.index); }
     }
     if (averaged) {
@@ -478,9 +492,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         rec.protectFailures = 0;
       } catch (error) {
         rec.protectFailures += 1;
-        if (rec.state === "unprotected" && s.stopPct > 0 && rec.protectFailures >= 3) {
+        // In "unprotected" the stop must be the wanted one; later, any stop still on the position holds.
+        const stopMissing = wantStop !== null && (rec.state === "unprotected" ? !near(pos.stopLoss, wantStop, rules.priceStep) : pos.stopLoss === null);
+        if (stopMissing && rec.protectFailures >= 3 && rec.state !== "closing") {
           // A trade that should have a stop and cannot get one is closed.
-          move("protectFailed");
+          move(rec.state === "unprotected" ? "protectFailed" : "close");
           return done(`The stop could not be placed (${(error as Error).message}), so the trade is being closed.`);
         }
         return done(`The stop and target could not be placed yet: ${(error as Error).message}`);
@@ -533,9 +549,14 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
             const margin = (rec.cycleBalance * shares[i]) / 100;
             if (bigEnough(qty, mark) && margin <= free) {
               const id = levelId(i);
-              rec.pending[id] = { index: i, price: null, qty };
+              rec.pending[id] = { index: i, price: null, qty, at: now };
               save();
-              await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: id });
+              try {
+                await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: id });
+              } catch (error) {
+                if (!isAmbiguous(error)) delete rec.pending[id];
+                throw error;
+              }
               actions.push(`averaging ${i + 1} on the bounce at ${mark}`);
             }
             rec.entryArmed = false;
@@ -563,7 +584,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         if (open.has(id) || rec.pending[id]) continue;
         const margin = (rec.cycleBalance * shares[want.index]) / 100;
         if (margin > free) { rec.note = "Not enough free balance for the next averaging order; it waits."; break; }
-        rec.pending[id] = want;
+        rec.pending[id] = { ...want, at: now };
         save();
         try {
           await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "limit", qty: want.qty, price: want.price, clientId: id });

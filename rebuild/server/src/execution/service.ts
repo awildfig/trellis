@@ -23,6 +23,7 @@
  * price, send, hold and reconcile; the caller decides what to send.
  */
 
+import { dirname } from "node:path";
 import {
   createVenue,
   decimalCountOfStep,
@@ -1259,7 +1260,7 @@ export class ExecutionService {
     clientId: string,
     resolved: { supported: boolean; why: string },
   ): ExecutionRefusal {
-    const hold = `pending-submits.json in ${this.dataFile}`;
+    const hold = `pending-submits.json in ${dirname(this.dataFile)}`;
     if (!resolved.supported) {
       return new ExecutionRefusal(
         502,

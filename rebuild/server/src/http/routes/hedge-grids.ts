@@ -26,6 +26,7 @@ import {
 import {
   gridRunnerActive, gridStoreFor, heldBySide, newGridRecord, restartGrid, stopGrid, tickGrid, type GridRecord,
 } from "../../runtime/grid-runner.ts";
+import { botsHalted } from "../../runtime/bot-safety.ts";
 import { bybitCandles } from "../../runtime/backfill.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { cleanSymbol, TradeRefusal, type TradingDesk } from "../../trading/desk.ts";
@@ -223,7 +224,7 @@ async function hedgeCheckNow(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const record = recordFor(deps, ctx, symbolOf(body.symbol));
   const venue = venueOf(deps, ctx);
   const cfg = hedgeConfig(deps.settings, ctx);
-  const report = await tickHedge(record, cfg, venue, hedgeStoreFor(deps.config.dataFile), Date.now());
+  const report = await tickHedge(record, cfg, venue, hedgeStoreFor(deps.config.dataFile), Date.now(), () => botsHalted(deps.settings));
   return { done: report.actions, hedge: await hedgeView(record, cfg, venue) };
 }
 
@@ -339,30 +340,42 @@ async function gridBacktest(rc: RequestContext, deps: FamilyDeps, body: Body) {
   return { spec, result: replayGrid(spec, await history(spec.symbol)) };
 }
 
+/** A grid needs its pair to itself: no other grid, hedge or bot deal on it. */
+function refuseUnlessFree(deps: FamilyDeps, ctx: string, symbol: string): void {
+  if (activeGridOn(deps, ctx, symbol)) throw new Refused(409, `A grid is already trading ${symbol} on this account. Stop it first.`);
+  const hedge = hedgeStoreFor(deps.config.dataFile).get(hedgeKey(ctx, symbol));
+  if (hedge && hedge.state !== "off") throw new Refused(409, `The Hedge bot is watching ${symbol} on this account. A grid needs its pair to itself, so stop hedging it first.`);
+  const botDeal = dealStoreFor(deps.config.dataFile).all()
+    .find((d) => dealIsOpen(d) && d.symbol === symbol && (d.account ?? ctx) === ctx);
+  if (botDeal) throw new Refused(409, `A bot has a deal open on ${symbol} on this account. A grid needs its pair to itself, so grid another pair or wait for the deal to close.`);
+}
+
+/** ...and nothing open or resting on it at the exchange. */
+async function refuseUnlessFlat(venue: LegVenue, symbol: string): Promise<void> {
+  const [legs, orders] = await Promise.all([venue.legs(symbol), venue.openOrders(symbol)]);
+  if (legs.length || orders.length) {
+    throw new Refused(409, `${symbol} already has a trade or orders open on this account. A grid needs its pair to itself: close them first, or grid another pair.`);
+  }
+}
+
 async function gridCreate(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const ctx = ctxOf(rc, body, deps);
   const spec = specFrom(body, deps);
   if (!gridRunnerActive) throw new Refused(409, "Bots are switched off on this install, so nothing would look after this grid.");
   const venue = gridVenueOf(deps, ctx);
-  if (activeGridOn(deps, ctx, spec.symbol)) throw new Refused(409, `A grid is already trading ${spec.symbol} on this account. Stop it first.`);
-  const hedge = hedgeStoreFor(deps.config.dataFile).get(hedgeKey(ctx, spec.symbol));
-  if (hedge && hedge.state !== "off") throw new Refused(409, `The Hedge bot is watching ${spec.symbol} on this account. A grid needs its pair to itself, so stop hedging it first.`);
-  const botDeal = dealStoreFor(deps.config.dataFile).all()
-    .find((d) => dealIsOpen(d) && d.symbol === spec.symbol && (d.account ?? ctx) === ctx);
-  if (botDeal) throw new Refused(409, `A bot has a deal open on ${spec.symbol} on this account. A grid needs its pair to itself, so grid another pair or wait for the deal to close.`);
+  refuseUnlessFree(deps, ctx, spec.symbol);
   const rules = await venue.rules(spec.symbol);
-  if (!rules) throw new Refused(400, `${spec.symbol} is not a pair Bybit trades.`);
+  if (!rules) throw new Refused(400, `${spec.symbol} is not a pair this exchange trades.`);
   if (rules.maxLeverage && spec.leverage > rules.maxLeverage) throw new Refused(400, `${spec.symbol} allows at most ${rules.maxLeverage}x.`);
-  const [legs, orders] = await Promise.all([venue.legs(spec.symbol), venue.openOrders(spec.symbol)]);
-  if (legs.length || orders.length) {
-    throw new Refused(409, `${spec.symbol} already has a trade or orders open on this account. A grid needs its pair to itself: close them first, or grid another pair.`);
-  }
+  await refuseUnlessFlat(venue, spec.symbol);
+  // Asked again now that the exchange has answered: a second press may have started one meanwhile.
+  refuseUnlessFree(deps, ctx, spec.symbol);
   const store = gridStoreFor(deps.config.dataFile);
   const now = Date.now();
   const record = newGridRecord(ctx, spec, String(body.name ?? "").trim().slice(0, 40), now);
   store.put(record.id, record);
   // The first round runs now so the answer says whether the orders went in.
-  await tickGrid(record, venue, store, now).catch(() => undefined);
+  await tickGrid(record, venue, store, now, () => botsHalted(deps.settings)).catch(() => undefined);
   return { grid: gridView(record) };
 }
 
@@ -385,12 +398,15 @@ function gridStop(rc: RequestContext, deps: FamilyDeps, body: Body) {
   return { grid: gridView(record) };
 }
 
-function gridRestart(rc: RequestContext, deps: FamilyDeps, body: Body) {
+async function gridRestart(rc: RequestContext, deps: FamilyDeps, body: Body) {
   const { ctx, record } = gridOf(rc, deps, body);
   if (record.state !== "attention") refuseUnless(record, "restart", "This grid cannot be started again now.");
   if (record.state === "stopped") {
-    const other = activeGridOn(deps, ctx, record.symbol);
-    if (other) throw new Refused(409, `Another grid is trading ${record.symbol} on this account.`);
+    // As strict as creating one: what it could not close last time may still be there.
+    refuseUnlessFree(deps, ctx, record.symbol);
+    await refuseUnlessFlat(gridVenueOf(deps, ctx), record.symbol);
+    refuseUnlessFree(deps, ctx, record.symbol);
+    refuseUnless(record, "restart", "This grid cannot be started again now.");
   }
   restartGrid(record, gridStoreFor(deps.config.dataFile), Date.now());
   return { grid: gridView(record) };

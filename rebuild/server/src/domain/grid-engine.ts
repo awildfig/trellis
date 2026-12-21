@@ -21,6 +21,9 @@
  *      │                 │  ▲                                        │   │
  *      └──problem──▶ attention ─resolved─┘                 restart ─┘   └─ delete ─▶ deleted
  *
+ * A grid waiting for you (attention) still closes at its stop line, and goes
+ * back to starting (retry) when it never got as far as planning its steps.
+ *
  * Which cells are long and which short depends on the direction and where
  * price stood when the grid started:
  *   - neutral: cells below price are long, cells above are short, so the grid
@@ -35,7 +38,7 @@ import type { Machine } from "./lifecycle.ts";
 /* ------------------------------------------------------------- machines */
 
 export type GridState = "starting" | "running" | "attention" | "stopping" | "stopped" | "deleted";
-export type GridEvent = "placed" | "problem" | "resolved" | "stop" | "stopLine" | "flat" | "restart" | "delete";
+export type GridEvent = "placed" | "problem" | "resolved" | "retry" | "stop" | "stopLine" | "flat" | "restart" | "delete";
 
 export const GRID: Machine<GridState, GridEvent> = {
   name: "Grid",
@@ -43,7 +46,7 @@ export const GRID: Machine<GridState, GridEvent> = {
   moves: {
     starting: { placed: "running", problem: "attention", stop: "stopping" },
     running: { stop: "stopping", stopLine: "stopping", problem: "attention" },
-    attention: { resolved: "running", stop: "stopping" },
+    attention: { resolved: "running", retry: "starting", stop: "stopping", stopLine: "stopping" },
     stopping: { flat: "stopped" },
     stopped: { restart: "starting", delete: "deleted" },
     deleted: {},

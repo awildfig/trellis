@@ -87,13 +87,11 @@ export class BandWorker {
       if (this.running || this.stopped) return;
       this.running = true;
       try {
-        const settings = this.cache.syncConfig(this.settingsFor());
+        this.cache.syncConfig(this.settingsFor());
         const watched = watchedFor();
-        if (settings.refusal || settings.targetRefusal) {
-          // One line per pass would be a flood; the sentence is already on every
-          // record the UI reads, and the cache reports a key change once.
-          return;
-        }
+        // Settings the cache refuses (a window above the candle cap) go through
+        // too: nothing is fetched, and the reason lands on the record a reader
+        // sees instead of a band that is "being worked out" forever.
         if (watched.length === 0) return;
         await this.cache.warmDue(watched, this.maxPerPass);
         this.passes += 1;

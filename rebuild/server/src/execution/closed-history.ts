@@ -73,7 +73,44 @@ export function num(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/** Newest first, and only closes at or after `since`. */
+/**
+ * JSON with whole numbers too long for JavaScript kept as their digits.
+ * Order ids on some Binance pairs have 19 digits; read as a plain number the
+ * last ones are rounded, and the exchange then says the order does not exist.
+ */
+export function parseKeepingLongIds(text: string): unknown {
+  return JSON.parse(text, function (_key: string, value: unknown, context?: { source?: string }) {
+    return typeof value === "number" && !Number.isSafeInteger(value) && context?.source && /^[1-9][0-9]*$/.test(context.source)
+      ? context.source : value;
+  } as (key: string, value: unknown) => unknown);
+}
+
+const PAGE = 1000;
+const MOST_PAGES = 40;
+
+/**
+ * Every row of a Binance-style list between two times. These lists answer the
+ * oldest 1000 rows first, so a full page means newer rows were left out: the
+ * next read starts at the last row's time, and rows seen twice count once.
+ */
+export async function everyRow(
+  window: { startTime: number; endTime: number },
+  read: (query: { startTime: number; endTime: number; limit: number }) => Promise<Record<string, unknown>[]>,
+  keyOf: (row: Record<string, unknown>) => string,
+): Promise<Record<string, unknown>[]> {
+  const rows = new Map<string, Record<string, unknown>>();
+  let startTime = window.startTime;
+  for (let page = 0; page < MOST_PAGES; page++) {
+    const got = await read({ startTime, endTime: window.endTime, limit: PAGE });
+    for (const row of got) rows.set(keyOf(row), row);
+    if (got.length < PAGE) return [...rows.values()];
+    const last = got.reduce((latest, row) => Math.max(latest, num(row.time)), 0);
+    startTime = last > startTime ? last : startTime + 1;
+    if (startTime > window.endTime) return [...rows.values()];
+  }
+  throw new Error("there are too many trades in this period to read them all");
+}
+
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -90,6 +127,7 @@ export function weekWindows(since: number, now: number, most = 26): { startTime:
   return out;
 }
 
+/** Newest first, and only closes at or after `since`. */
 export function newestSince(rows: ClosedTrade[], since: number): ClosedTrade[] {
   return rows.filter((row) => (row.closedAt ?? 0) >= since).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
 }

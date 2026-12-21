@@ -42,7 +42,8 @@ const bands = await engine.call("bands", { period: 3, candles });
    core's own rule, kept on this side too: an answer computed after its deadline
    is worse than no answer.
 6. **Supervision.** A child that exits is restarted with exponential backoff
-   (`restartBackoffMs`, doubling, capped at 30 s, up to `maxRestarts`). Pending
+   (`restartBackoffMs`, doubling, capped at 30 s, up to `maxRestarts`; a child
+   that ran for five minutes or more starts that count again). Pending
    calls are rejected with `engine_exited`; they are never completed with a
    guess. When the restart budget is spent the state is `degraded` and stays
    there.
@@ -68,7 +69,7 @@ the engine is unlicensed without replaying a request.
 | `channel`, `sessionNonce` | handshake identity for this session |
 | `pid` | child pid, `null` when nothing is running |
 | `binary`, `command`, `transport` | exactly what was spawned, and how (`"native"` or `"wsl"`) |
-| `restarts` | restarts attempted in this client's life |
+| `restarts` | restarts attempted since the core last ran for five minutes |
 | `lastError` / `lastErrorCode` | the last thing that went wrong, and its code |
 | `lastStderr` | the core's last line on stderr (it never writes errors to stdout) |
 | `lastRefusal` | `{ op, reply, at }` for the last refusal frame, verbatim |

@@ -15,17 +15,18 @@
  * The pair and each step move only along `HEDGE` and `HEDGE_LEG`.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { step } from "../domain/lifecycle.ts";
 import {
   HEDGE, HEDGE_LEG, decideHedge, liveLegs, newHedgeRecord,
-  type HedgeConfig, type HedgeEvent, type HedgeLeg, type HedgeRecord, type LegEvent, type MainTrade,
+  type HedgeConfig, type HedgeEvent, type HedgeLeg, type HedgeRecord, type LegEvent, type MainTrade, type OldStop,
 } from "../domain/hedge-engine.ts";
 import {
   closeSide, floorTo, isRefusal, openSide, roundTo,
   type Leg, type LegOrder, type LegRules, type LegSide, type LegVenue,
 } from "./leg-venue.ts";
 import { sharedFileStore, type KeyedStore } from "./json-store.ts";
+import { oneAtATime } from "./one-at-a-time.ts";
 
 export type HedgeStore = KeyedStore<HedgeRecord>;
 
@@ -37,14 +38,22 @@ export function hedgeKey(ctx: string, symbol: string): string {
   return `${ctx}|${symbol}`;
 }
 
-/** Six characters that name this pair on this market in every order id. */
-export function hedgeId(ctx: string, symbol: string): string {
-  return createHash("sha256").update(`${ctx}|${symbol}`).digest("hex").slice(0, 6);
+/**
+ * Six characters that name this hedge in every order id. They change each time
+ * hedging starts, so a fresh install or a restored backup never reuses an id
+ * the exchange already knows, which would read an old order as a new step.
+ */
+export function hedgeId(ctx: string, symbol: string, startedAt: number): string {
+  return createHash("sha256").update(`${ctx}|${symbol}|${startedAt}|${randomBytes(4).toString("hex")}`).digest("hex").slice(0, 6);
 }
 
 const KEEP_CLOSED = 30;
 /** A sent order the exchange has never heard of after this long was lost before it arrived. */
 const LOST_AFTER_MS = 20_000;
+/** How the note about a failed read begins; the next good read clears it. */
+const UNREAD = "Could not read";
+const HALTED = "All bots are stopped, so no new hedge step opens until you resume bots.";
+const BY_STOP = "Its stop closed it, keeping the profit.";
 
 export interface HedgeReport {
   readonly key: string;
@@ -85,19 +94,43 @@ function legPnl(mainSide: LegSide, leg: HedgeLeg, exit: number): number {
   return (mainSide === "long" ? leg.entry - exit : exit - leg.entry) * leg.qty;
 }
 
-function finishLeg(record: HedgeRecord, leg: HedgeLeg, exit: number, by: string, event: LegEvent, now: number, safeZone: number): void {
-  moveLeg(leg, event, now);
+function finishLeg(record: HedgeRecord, leg: HedgeLeg, exit: number, by: string, byStop: boolean, now: number, safeZone: number): void {
+  if (leg.state === "protected" && byStop) moveLeg(leg, "stopFilled", now);
+  else {
+    if (leg.state !== "closing") moveLeg(leg, "close", now);
+    moveLeg(leg, "done", now);
+  }
+  const pnl = legPnl(record.mainSide ?? "long", leg, exit);
   leg.exit = exit;
   leg.closedAt = now;
   leg.closedBy = by;
-  leg.pnl = legPnl(record.mainSide ?? "long", leg, exit);
-  record.cycleRealized += leg.pnl;
-  record.realized += leg.pnl;
+  leg.pnl = (leg.takenPnl ?? 0) + pnl;
+  leg.qty += leg.takenQty ?? 0;
+  record.cycleRealized += pnl;
+  record.realized += pnl;
   // After a step closes on its stop, wait for price to move further against
   // the trade before opening another, so the hedge does not chop in and out.
-  if (event === "stopFilled" && safeZone > 0 && record.mainSide) {
+  if (byStop && safeZone > 0 && record.mainSide) {
     record.safeZone = record.mainSide === "long" ? exit * (1 - safeZone / 100) : exit * (1 + safeZone / 100);
   }
+}
+
+/**
+ * Book the coins an order closed. True when that was the whole step; when it
+ * was only part, the step carries on with what is left.
+ */
+function bookClose(record: HedgeRecord, leg: HedgeLeg, qty: number, exit: number, by: string, byStop: boolean, rules: LegRules, now: number, safeZone: number): boolean {
+  if (qty >= leg.qty - rules.qtyStep / 2) {
+    finishLeg(record, leg, exit, by, byStop, now, safeZone);
+    return true;
+  }
+  const pnl = (legPnl(record.mainSide ?? "long", leg, exit) / leg.qty) * qty;
+  leg.takenQty = (leg.takenQty ?? 0) + qty;
+  leg.takenPnl = (leg.takenPnl ?? 0) + pnl;
+  leg.qty = roundTo(leg.qty - qty, rules.qtyStep);
+  record.cycleRealized += pnl;
+  record.realized += pnl;
+  return false;
 }
 
 /* ---------------------------------------------------------------- tick */
@@ -116,31 +149,119 @@ async function read(venue: LegVenue, symbol: string): Promise<Seen> {
   return { rules, price, legs, orders };
 }
 
+type Settled =
+  | { kind: "filled"; qty: number; price: number; orderId: string }
+  /** `gone` closed with nothing filled; `lost` never reached the exchange. */
+  | { kind: "gone" | "lost" }
+  /** Still open (`orderId` names it), or not known to the exchange yet (`null`). */
+  | { kind: "wait"; orderId: string | null };
+
 /** Settle one in-flight order by its id. */
-async function settle(venue: LegVenue, symbol: string, clientId: string, sentAt: number, now: number) {
+async function settle(venue: LegVenue, symbol: string, clientId: string, sentAt: number, now: number): Promise<Settled> {
   const found = await venue.lookup(symbol, clientId, sentAt > 0 ? sentAt : undefined);
-  if (!found) return now - sentAt > LOST_AFTER_MS ? ({ kind: "lost" } as const) : ({ kind: "wait" } as const);
+  if (!found) return now - sentAt > LOST_AFTER_MS ? { kind: "lost" } : { kind: "wait", orderId: null };
   if (found.status === "filled" || (found.status === "gone" && found.filledQty > 0)) {
-    return { kind: "filled", qty: found.filledQty, price: found.avgPrice, orderId: found.orderId } as const;
+    return { kind: "filled", qty: found.filledQty, price: found.avgPrice, orderId: found.orderId };
   }
-  if (found.status === "gone") return { kind: "gone" } as const;
-  return { kind: "wait" } as const;
+  if (found.status === "gone") return { kind: "gone" };
+  return { kind: "wait", orderId: found.orderId };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Take one stop off the exchange and learn how it ended. It may have fired
+ * just before the cancel arrived, and then what it closed must not be closed
+ * a second time.
+ */
+async function takeDown(venue: LegVenue, symbol: string, stop: OldStop, now: number): Promise<Settled> {
+  if (!stop.orderId) {
+    const seen = await settle(venue, symbol, stop.clientId, stop.sentAt, now);
+    if (seen.kind !== "wait" || !seen.orderId) return seen;
+    stop.orderId = seen.orderId;
+  }
+  const cancelled = await venue.cancel(symbol, stop.orderId).then(() => true, () => false);
+  for (let tries = 1; ; tries++) {
+    const r = await settle(venue, symbol, stop.clientId, stop.sentAt, now);
+    // Some exchanges stop listing a cancelled stop altogether.
+    if (r.kind === "wait" && r.orderId === null && cancelled) return { kind: "gone" };
+    if (r.kind !== "wait" || tries >= 3) return r;
+    await pause(200); // a cancel is answered a moment before it takes effect
+  }
+}
+
+/** What every part of one round shares. */
+interface Round {
+  readonly record: HedgeRecord;
+  readonly venue: LegVenue;
+  readonly rules: LegRules;
+  readonly hedgeSide: LegSide;
+  readonly price: number;
+  readonly safeZone: number;
+  readonly now: number;
+  readonly actions: string[];
+  readonly save: () => void;
+}
+
+/** Take down every stop that is no longer wanted. One that will not go stays on the list for the next round. */
+async function clearOldStops(round: Omit<Round, "hedgeSide" | "price">): Promise<void> {
+  const { record, venue, rules, now, actions, save, safeZone } = round;
+  const queue = record.oldStops ?? [];
+  if (!queue.length) return;
+  const keep: OldStop[] = [];
+  while (queue.length) {
+    const stop = queue[0]!;
+    const r = await takeDown(venue, record.symbol, stop, now).catch((): Settled => ({ kind: "wait", orderId: stop.orderId }));
+    queue.shift();
+    if (r.kind === "wait") keep.push(stop);
+    if (r.kind === "filled") {
+      // It fired before it could be taken down, so its step closed on it.
+      const leg = record.legs.find((l) => l.id === stop.legId);
+      if (leg && (leg.state === "open" || leg.state === "protected") && bookClose(record, leg, r.qty, r.price, BY_STOP, true, rules, now, safeZone)) {
+        actions.push(`step ${leg.id} closed on its stop at ${r.price}`);
+        if (leg.stopClientId) queue.push({ clientId: leg.stopClientId, orderId: leg.stopOrderId, sentAt: leg.stopSentAt ?? leg.openedAt, legId: leg.id });
+      }
+    }
+    record.oldStops = [...queue, ...keep];
+    save();
+  }
+  record.oldStops = keep;
+  save();
+}
+
+/** Put a step's stops on the list to be taken down. */
+function retireStops(record: HedgeRecord, leg: HedgeLeg): void {
+  const old: OldStop[] = [];
+  if (leg.stopClientId) old.push({ clientId: leg.stopClientId, orderId: leg.stopOrderId, sentAt: leg.stopSentAt ?? leg.openedAt, legId: leg.id });
+  if (leg.newStop) old.push({ clientId: leg.newStop.clientId, orderId: null, sentAt: leg.newStop.sentAt, legId: leg.id });
+  leg.stopClientId = null;
+  leg.stopOrderId = null;
+  leg.newStop = null;
+  if (old.length) record.oldStops = [...(record.oldStops ?? []), ...old];
 }
 
 /**
  * One safe step for one hedged pair. Throws only for a read failure (the
  * runner logs it and tries again next round); an exchange refusal is written
- * on the record as a note.
+ * on the record as a note. Rounds on the same record never overlap.
  */
-export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted: boolean | (() => boolean) = false): Promise<HedgeReport> {
+export function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted: boolean | (() => boolean) = false): Promise<HedgeReport> {
+  return oneAtATime(record, () => hedgeRound(record, cfg, venue, store, now, halted));
+}
+
+async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue, store: HedgeStore, now: number, halted: boolean | (() => boolean)): Promise<HedgeReport> {
   // Read live: Stop all bots can be pressed while this tick waits on the exchange.
   const isHalted = typeof halted === "function" ? halted : () => halted;
   const actions: string[] = [];
   const save = () => { record.updatedAt = now; store.put(record.key, record); };
-  if (record.state === "off") return { key: record.key, state: record.state, actions };
+  const report = (): HedgeReport => ({ key: record.key, state: record.state, actions });
+  if (record.state === "off" && !record.oldStops?.length) return report();
   const symbol = record.symbol;
   const seen = await read(venue, symbol);
   const { rules, price } = seen;
+  if (record.note?.startsWith(UNREAD) || (record.note === HALTED && !isHalted())) record.note = null;
+  await clearOldStops({ record, venue, rules, safeZone: cfg.safeZone, now, actions, save });
+  if (record.state === "off") return report();
 
   // Which side is the trade being hedged. Learnt once there is exactly one side open.
   if (!record.mainSide && !liveLegs(record).length) {
@@ -150,18 +271,40 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
   const mainSide = record.mainSide;
   const hedgeSide: LegSide | null = mainSide ? (mainSide === "long" ? "short" : "long") : null;
   const mainLeg = mainSide ? seen.legs.find((l) => l.side === mainSide) ?? null : null;
-  const hedgeLeg = hedgeSide ? seen.legs.find((l) => l.side === hedgeSide) ?? null : null;
   const main: MainTrade | null = mainLeg ? { size: mainLeg.size, entry: mainLeg.avgPrice } : null;
   const openIds = new Set(seen.orders.map((o) => o.clientId));
+  const round: Round | null = hedgeSide ? { record, venue, rules, hedgeSide, price, safeZone: cfg.safeZone, now, actions, save } : null;
 
   // 1. Settle orders still in flight.
+  const settleStop = async (leg: HedgeLeg) => {
+    const r = await settle(venue, symbol, leg.stopClientId!, leg.stopSentAt ?? leg.openedAt, now);
+    if (r.kind === "wait") return;
+    leg.stopClientId = null; // gone without closing anything: placed again below
+    leg.stopOrderId = null;
+    if (r.kind !== "filled") return;
+    if (bookClose(record, leg, r.qty, r.price, BY_STOP, true, rules, now, cfg.safeZone)) {
+      actions.push(`step ${leg.id} closed on its stop at ${r.price}`);
+    } else {
+      // It closed only part: close the rest too, as the stop was meant to.
+      moveLeg(leg, "close", now);
+      leg.closedBy = BY_STOP;
+      leg.stopOut = true;
+    }
+  };
   for (const leg of record.legs) {
+    if (leg.newStop && round && (leg.state === "open" || leg.state === "protected")) {
+      const r = await settle(venue, symbol, leg.newStop.clientId, leg.newStop.sentAt, now);
+      if (r.kind === "filled" || (r.kind === "wait" && r.orderId)) await adoptStop(round, leg, r.orderId!);
+      else if (r.kind !== "wait") leg.newStop = null;
+      save();
+    }
     if (leg.state === "opening") {
       const r = await settle(venue, symbol, leg.openClientId, leg.openedAt, now);
       if (r.kind === "filled") {
         leg.qty = r.qty;
         leg.entry = r.price;
         moveLeg(leg, "filled", now);
+        record.note = `Step ${leg.level} reached: hedged ${leg.qty} ${symbol}.`;
         actions.push(`step ${leg.id} opened: ${r.qty} at ${r.price}`);
       } else if (r.kind === "gone" || r.kind === "lost") {
         moveLeg(leg, "refused", now);
@@ -169,41 +312,62 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       }
     } else if (leg.state === "closing" && leg.closeClientId) {
       const r = await settle(venue, symbol, leg.closeClientId, leg.closedAt ?? now, now);
-      if (r.kind === "filled") {
-        finishLeg(record, leg, r.price, leg.closedBy ?? "Closed", "done", now, cfg.safeZone);
+      if (r.kind === "wait") continue;
+      leg.closeClientId = null; // whatever is left is sent again below
+      if (r.kind === "filled" && bookClose(record, leg, r.qty, r.price, leg.closedBy ?? "Closed", leg.stopOut === true, rules, now, cfg.safeZone)) {
         actions.push(`step ${leg.id} closed at ${r.price}`);
-      } else if (r.kind === "gone" || r.kind === "lost") {
-        leg.closeClientId = null; // send the close again below
       }
     } else if (leg.state === "protected" && leg.stopClientId && !openIds.has(leg.stopClientId)) {
-      const r = await settle(venue, symbol, leg.stopClientId, leg.lastTrailAt ?? leg.openedAt, now);
-      if (r.kind === "filled") {
-        finishLeg(record, leg, r.price, "Its stop closed it, keeping the profit.", "stopFilled", now, cfg.safeZone);
-        actions.push(`step ${leg.id} closed on its stop at ${r.price}`);
-      } else if (r.kind === "gone" || r.kind === "lost") {
-        leg.stopClientId = null; // the stop went missing: place it again below
-        leg.stopOrderId = null;
-      }
+      await settleStop(leg);
     }
+    save();
   }
 
   // 2. The exchange is the truth: steps the hedge side no longer holds were closed outside the desk.
-  const holding = record.legs.filter((l) => l.state === "open" || l.state === "protected");
-  let tracked = holding.reduce((sum, l) => sum + l.qty, 0);
-  const onExchange = hedgeLeg?.size ?? 0;
-  for (const leg of [...holding].reverse()) {
-    if (tracked <= onExchange + rules.qtyStep / 2) break;
-    if (leg.stopOrderId) await venue.cancel(symbol, leg.stopOrderId).catch(() => undefined);
-    moveLeg(leg, "close", now);
-    finishLeg(record, leg, price, "Closed outside the desk.", "done", now, 0);
-    tracked -= leg.qty;
-    actions.push(`step ${leg.id} was closed outside the desk`);
+  // An order still in flight explains a difference, so nothing is concluded until it settles.
+  const inFlight = record.legs.some((l) => l.state === "opening" || (l.state === "closing" && l.closeClientId));
+  const holding = () => record.legs.filter((l) => l.state === "open" || l.state === "protected" || l.state === "closing");
+  const missing = (legs: Leg[]) => {
+    const onExchange = legs.find((l) => l.side === hedgeSide)?.size ?? 0;
+    const gap = holding().reduce((sum, l) => sum + l.qty, 0) - onExchange;
+    return gap > rules.qtyStep / 2 ? gap : 0;
+  };
+  if (!inFlight && missing(seen.legs)) {
+    // The first read may be older than a fill: ask every stop directly, then read the pair again.
+    for (const leg of record.legs) if (leg.state === "protected" && leg.stopClientId) await settleStop(leg);
+    let gap = missing(await venue.legs(symbol));
+    if (gap && !record.shortSince) {
+      // One read can lag behind a fill. Believe it when the next round says the same.
+      record.shortSince = now;
+      archive(record);
+      save();
+      return report();
+    }
+    if (gap) {
+      const newest = holding().reverse();
+      for (const leg of [...newest.filter((l) => l.state === "closing"), ...newest.filter((l) => l.state !== "closing")]) {
+        if (gap <= rules.qtyStep / 2) break;
+        const taken = Math.min(gap, leg.qty);
+        gap -= taken;
+        if (bookClose(record, leg, taken, price, "Closed outside the desk.", false, rules, now, 0)) {
+          retireStops(record, leg);
+          actions.push(`step ${leg.id} was closed outside the desk`);
+        } else {
+          actions.push(`part of step ${leg.id} (${taken}) was closed outside the desk`);
+        }
+      }
+      await clearOldStops({ record, venue, rules, safeZone: cfg.safeZone, now, actions, save });
+    }
   }
+  record.shortSince = null;
   archive(record);
 
   // 3. Follow the trade being hedged.
   const live = liveLegs(record).length;
-  if (record.state === "waiting" && main) move(record, "mainOpened", now);
+  if (record.state === "waiting" && main) {
+    move(record, "mainOpened", now);
+    record.note = null;
+  }
   if (record.state === "watching" && !main) {
     move(record, "mainClosed", now);
     record.mainSide = null;
@@ -219,16 +383,20 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
 
   // 4. Unwinding: close every step (and the main trade for the shared target), then settle.
   if (record.state === "unwinding") {
-    await unwind(record, venue, rules, price, main, mainSide, hedgeSide, actions, now, save);
-    return { key: record.key, state: record.state, actions };
+    await unwind(record, round, rules, main, mainSide, now, save);
+    return report();
   }
-  if (!main || !mainSide || !hedgeSide) return { key: record.key, state: record.state, actions };
+  if (!main || !mainSide || !round) return report();
 
   // 5. Do what the rules ask.
+  const closeAgain = record.legs.filter((l) => l.state === "closing" && !l.closeClientId);
   const intents = decideHedge(record, cfg, {
     price, main, now, minQty: rules.minQty, minNotional: rules.minNotional, qtyStep: rules.qtyStep,
   });
+  // The person can stop hedging or close the steps while this round waits on the exchange.
+  const toldToStop = () => (record.state as string) === "unwinding" || (record.state as string) === "off";
   for (const intent of intents) {
+    if (toldToStop()) break;
     if (intent.do === "clearSafeZone") {
       record.safeZone = null;
       save();
@@ -237,12 +405,12 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       move(record, "unwind", now);
       save();
       actions.push(intent.reason);
-      await unwind(record, venue, rules, price, main, mainSide, hedgeSide, actions, now, save);
-      break;
+      await unwind(record, round, rules, main, mainSide, now, save);
+      return report();
     } else if (intent.do === "open") {
       // Stop all bots: no new hedge step. Steps already open keep their stops.
       if (isHalted()) {
-        record.note = "All bots are stopped, so no new hedge step opens until you resume bots.";
+        record.note = HALTED;
         save();
         continue;
       }
@@ -256,15 +424,16 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       if (record.state === "watching") move(record, "legOpened", now);
       save();
       try {
-        await venue.place({ symbol, side: openSide(hedgeSide), leg: hedgeSide, type: "market", qty: leg.qty, clientId: leg.openClientId });
+        await venue.place({ symbol, side: openSide(round.hedgeSide), leg: round.hedgeSide, type: "market", qty: leg.qty, clientId: leg.openClientId });
+        record.note = `Step ${intent.level} reached: its order is with the exchange.`;
         const r = await settle(venue, symbol, leg.openClientId, now, now);
         if (r.kind === "filled") {
           leg.qty = r.qty;
           leg.entry = r.price;
           moveLeg(leg, "filled", now);
+          record.note = `Step ${intent.level} reached: hedged ${leg.qty} ${symbol}.`;
+          actions.push(`opened step ${leg.id} (${leg.qty})`);
         }
-        record.note = `Step ${intent.level} reached: hedged ${leg.qty} ${symbol}.`;
-        actions.push(`opened step ${leg.id} (${leg.qty})`);
       } catch (error) {
         if (isRefusal(error)) {
           moveLeg(leg, "refused", now);
@@ -274,123 +443,196 @@ export async function tickHedge(record: HedgeRecord, cfg: HedgeConfig, venue: Le
       }
       save();
     } else if (intent.do === "protect" || intent.do === "trail") {
-      await placeStop(record, intent.legId, roundTo(intent.stop, rules.priceStep), intent.do, venue, hedgeSide, actions, now, save);
+      const leg = record.legs.find((l) => l.id === intent.legId);
+      if (leg) await placeStop(round, leg, roundTo(intent.stop, rules.priceStep), intent.do === "trail");
     } else if (intent.do === "closeLeg") {
       const leg = record.legs.find((l) => l.id === intent.legId);
-      if (leg) await closeLeg(record, leg, intent.reason, venue, hedgeSide, now, save);
+      if (leg) {
+        leg.stopOut = true;
+        await closeLeg(round, leg, intent.reason);
+      }
     }
   }
 
-  // 6. A protected step whose stop went missing gets it back.
+  // 6. A protected step whose stop went missing, or no longer fits its size, gets a new one.
   for (const leg of record.legs) {
-    if (leg.state === "protected" && leg.stop && !leg.stopClientId) {
-      await placeStop(record, leg.id, leg.stop, "protect", venue, hedgeSide, actions, now, save);
-    } else if (leg.state === "closing" && !leg.closeClientId) {
-      await closeLeg(record, leg, leg.closedBy ?? "Closing the step.", venue, hedgeSide, now, save);
+    if (toldToStop()) break;
+    if (leg.state === "protected" && leg.stop && (!leg.stopClientId || (leg.stopQty != null && Math.abs(leg.stopQty - leg.qty) > rules.qtyStep / 2))) {
+      await placeStop(round, leg, leg.stop, false);
+    } else if (closeAgain.includes(leg)) {
+      await closeLeg(round, leg, leg.closedBy ?? "Closing the step.");
     }
   }
   archive(record);
   save();
-  return { key: record.key, state: record.state, actions };
+  return report();
 }
 
-async function placeStop(
-  record: HedgeRecord, legId: number, stop: number, kind: "protect" | "trail", venue: LegVenue,
-  hedgeSide: LegSide, actions: string[], now: number, save: () => void,
-): Promise<void> {
-  const leg = record.legs.find((l) => l.id === legId);
-  if (!leg || (leg.state !== "open" && leg.state !== "protected")) return;
-  const old = leg.stopOrderId;
-  const clientId = nextClientId(record);
+/** The exchange holds the new stop: it becomes the step's stop, and the one before it comes off. */
+async function adoptStop(round: Round, leg: HedgeLeg, orderId: string): Promise<void> {
+  const { record, now, actions, save } = round;
+  const next = leg.newStop!;
+  const old: OldStop | null = leg.stopClientId
+    ? { clientId: leg.stopClientId, orderId: leg.stopOrderId, sentAt: leg.stopSentAt ?? leg.openedAt, legId: leg.id } : null;
+  leg.newStop = null;
+  leg.stop = next.price;
+  leg.stopClientId = next.clientId;
+  leg.stopOrderId = orderId;
+  leg.stopSentAt = next.sentAt;
+  leg.stopQty = next.qty;
+  if (leg.state === "open") moveLeg(leg, "inProfit", now);
+  else {
+    moveLeg(leg, "trail", now);
+    if (next.trail) leg.lastTrailAt = now;
+  }
+  actions.push(`${next.trail ? "moved" : "placed"} the stop on step ${leg.id} at ${next.price}`);
+  // The new stop is in place before the old one goes, so the step is never bare.
+  if (old) record.oldStops = [...(record.oldStops ?? []), old];
   save();
+  if (old) await clearOldStops(round);
+}
+
+async function placeStop(round: Round, leg: HedgeLeg, stop: number, trail: boolean): Promise<void> {
+  const { record, venue, hedgeSide, now, save } = round;
+  if (leg.newStop || (leg.state !== "open" && leg.state !== "protected")) return;
+  const next = { clientId: nextClientId(record), price: stop, qty: leg.qty, sentAt: now, trail };
+  leg.newStop = next;
+  save();
+  let placed: { orderId: string };
   try {
     // A short hedge is closed by buying when price rises back to the stop; a long one by selling on a fall.
-    const placed = await venue.place({
+    placed = await venue.place({
       symbol: record.symbol, side: closeSide(hedgeSide), leg: hedgeSide, type: "market", qty: leg.qty, reduceOnly: true,
-      trigger: { price: stop, direction: hedgeSide === "short" ? "rise" : "fall" }, clientId,
+      trigger: { price: stop, direction: hedgeSide === "short" ? "rise" : "fall" }, clientId: next.clientId,
     });
-    leg.stop = stop;
-    leg.stopClientId = clientId;
-    leg.stopOrderId = placed.orderId;
-    if (leg.state === "open") moveLeg(leg, "inProfit", now);
-    else {
-      moveLeg(leg, "trail", now);
-      leg.lastTrailAt = now;
-    }
-    // The new stop is in place before the old one goes, so the step is never bare.
-    if (old) await venue.cancel(record.symbol, old).catch(() => undefined);
-    actions.push(`${kind === "trail" ? "moved" : "placed"} the stop on step ${leg.id} at ${stop}`);
   } catch (error) {
-    if (isRefusal(error)) {
-      // Price may already be through the stop: take the profit at the market instead.
-      record.note = `The stop for step ${leg.id} was refused (${(error as Error).message}); closing the step instead.`;
-      await closeLeg(record, leg, "Its stop could not be placed, so it was closed to keep the profit.", venue, hedgeSide, now, save);
+    // A lost answer stays written down: the next round looks it up before anything else is sent.
+    if (!isRefusal(error)) return save();
+    leg.newStop = null;
+    if (leg.stopClientId) {
+      // The stop it already has still stands, so the step stays protected.
+      if (trail) leg.lastTrailAt = now;
+      record.note = `The stop on step ${leg.id} could not be changed (${(error as Error).message}). The one at ${leg.stop} stays.`;
+      return save();
     }
+    // Price may already be through the stop: take the profit at the market instead.
+    record.note = `The stop for step ${leg.id} was refused (${(error as Error).message}); closing the step instead.`;
+    leg.stopOut = true;
+    return closeLeg(round, leg, "Its stop could not be placed, so it was closed to keep the profit.");
   }
+  await adoptStop(round, leg, placed.orderId);
   save();
 }
 
-async function closeLeg(record: HedgeRecord, leg: HedgeLeg, reason: string, venue: LegVenue, hedgeSide: LegSide, now: number, save: () => void): Promise<void> {
-  if (leg.state === "open" || leg.state === "protected") moveLeg(leg, "close", now);
+/**
+ * Close one step at the market. Its stop comes off first, and if that stop
+ * fired in the meantime, nothing more is sent: a second close would take coins
+ * that belong to another step or to the person.
+ */
+async function closeLeg(round: Round, leg: HedgeLeg, reason: string): Promise<void> {
+  const { record, venue, rules, hedgeSide, safeZone, now, actions, save } = round;
+  if (leg.state === "open" || leg.state === "protected") {
+    moveLeg(leg, "close", now);
+    leg.closedBy = reason;
+  }
   if (leg.state !== "closing" || leg.closeClientId) return;
+  save();
+  if (leg.stopClientId) {
+    const stop: OldStop = { clientId: leg.stopClientId, orderId: leg.stopOrderId, sentAt: leg.stopSentAt ?? leg.openedAt, legId: leg.id };
+    leg.stopDownSince ??= now;
+    const r = await takeDown(venue, record.symbol, stop, now).catch((): Settled => ({ kind: "wait", orderId: stop.orderId }));
+    // Not known to be off yet: ask again next round, but do not hold the close back for long.
+    if (r.kind === "wait" && now - leg.stopDownSince <= LOST_AFTER_MS) return save();
+    if (r.kind !== "wait") {
+      leg.stopClientId = null;
+      leg.stopOrderId = null;
+    }
+    if (r.kind === "filled" && bookClose(record, leg, r.qty, r.price, BY_STOP, true, rules, now, safeZone)) {
+      actions.push(`step ${leg.id} closed on its stop at ${r.price}`);
+      retireStops(record, leg);
+      return save();
+    }
+  }
+  retireStops(record, leg);
   leg.closeClientId = nextClientId(record);
-  leg.closedBy = reason;
   leg.closedAt = now;
   save();
-  if (leg.stopOrderId) {
-    await venue.cancel(record.symbol, leg.stopOrderId).catch(() => undefined);
-    leg.stopOrderId = null;
-  }
   try {
     await venue.place({ symbol: record.symbol, side: closeSide(hedgeSide), leg: hedgeSide, type: "market", qty: leg.qty, reduceOnly: true, clientId: leg.closeClientId });
   } catch (error) {
-    if (isRefusal(error)) leg.closeClientId = null; // try again next round
+    if (isRefusal(error)) {
+      leg.closeClientId = null; // try again next round
+      record.note = `Closing step ${leg.id} was refused (${(error as Error).message}). It is tried again every round.`;
+    }
   }
   save();
 }
 
 async function unwind(
-  record: HedgeRecord, venue: LegVenue, rules: LegRules, price: number, main: MainTrade | null,
-  mainSide: LegSide | null, hedgeSide: LegSide | null, actions: string[], now: number, save: () => void,
+  record: HedgeRecord, round: Round | null, rules: LegRules, main: MainTrade | null, mainSide: LegSide | null, now: number, save: () => void,
 ): Promise<void> {
   const plan = record.unwind ?? { reason: "Closing the hedge.", closeMain: false, detach: false, mainClientId: null };
   record.unwind = plan;
-  if (hedgeSide) {
+  if (round) {
     for (const leg of liveLegs(record)) {
       if (leg.state === "opening") continue; // settled next round
-      await closeLeg(record, leg, plan.reason, venue, hedgeSide, now, save);
+      await closeLeg(round, leg, plan.reason);
     }
   }
-  if (plan.closeMain && main && mainSide && !plan.mainClientId) {
-    plan.mainClientId = nextClientId(record);
-    save();
-    try {
-      await venue.place({ symbol: record.symbol, side: closeSide(mainSide), leg: mainSide, type: "market", qty: floorTo(main.size, rules.qtyStep), reduceOnly: true, clientId: plan.mainClientId });
-      actions.push("closed the main trade with the hedge");
-    } catch (error) {
-      if (isRefusal(error)) plan.mainClientId = null;
+  let mainRefused: string | null = null;
+  let mainClosed = !main;
+  if (plan.closeMain && main && mainSide && round) {
+    const { venue, actions } = round;
+    if (plan.mainClientId) {
+      const r = await settle(venue, record.symbol, plan.mainClientId, plan.mainSentAt ?? now, now);
+      if (r.kind !== "wait") {
+        if (r.kind === "filled") plan.mainQty = Math.max(0, roundTo((plan.mainQty ?? r.qty) - r.qty, rules.qtyStep));
+        plan.mainClientId = null; // whatever is left is sent again
+        save();
+      }
     }
+    const qty = floorTo(Math.min(plan.mainQty ?? main.size, main.size), rules.qtyStep);
+    if (!plan.mainClientId && qty > 0) {
+      plan.mainQty = qty;
+      plan.mainSentAt = now;
+      plan.mainClientId = nextClientId(record);
+      save();
+      try {
+        await venue.place({ symbol: record.symbol, side: closeSide(mainSide), leg: mainSide, type: "market", qty, reduceOnly: true, clientId: plan.mainClientId });
+        actions.push("sent the main trade's close with the hedge");
+      } catch (error) {
+        if (isRefusal(error)) {
+          plan.mainClientId = null;
+          mainRefused = (error as Error).message;
+        }
+      }
+    }
+    mainClosed = qty <= 0;
   }
   // Settle: every step closed and, when asked, the main trade gone.
   archive(record);
-  if (liveLegs(record).length) { save(); return; }
-  const mainGone = !main || (plan.closeMain && plan.mainClientId !== null);
-  record.note = plan.reason;
+  if (liveLegs(record).length || record.oldStops?.length) { save(); return; }
+  if (plan.closeMain && !mainClosed && mainRefused === null) { save(); return; }
+  record.note = mainRefused === null ? plan.reason
+    : `${plan.reason} The hedge steps are closed, but closing the main trade was refused (${mainRefused}), so it is still open.`;
   record.unwind = null;
   if (plan.detach) {
     move(record, "unwoundDetach", now);
     record.mainSide = null;
-  } else if (mainGone) {
+  } else if (mainClosed) {
     move(record, "unwoundNoMain", now);
     record.mainSide = null;
   } else {
     move(record, "unwoundKeepMain", now);
+    // Price is still past the steps: without a wait the next round would open them all again.
+    if (round && round.safeZone > 0) {
+      record.safeZone ??= mainSide === "long" ? round.price * (1 - round.safeZone / 100) : round.price * (1 + round.safeZone / 100);
+    }
   }
   if (record.state !== "watching") {
     record.cycleRealized = 0;
     record.safeZone = null;
   }
-  void price;
   save();
 }
 
@@ -401,7 +643,7 @@ export class HedgeCommandRefused extends Error {}
 /** Start hedging a pair. The pair is switched to hedge mode when it can be. */
 export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, store: HedgeStore, now: number): Promise<HedgeRecord> {
   const key = hedgeKey(ctx, symbol);
-  const record = store.get(key) ?? newHedgeRecord(ctx, symbol, hedgeId(ctx, symbol), now);
+  const record = store.get(key) ?? newHedgeRecord(ctx, symbol, hedgeId(ctx, symbol, now), now);
   if (record.state !== "off") return record;
   if (!(await venue.rules(symbol))) throw new HedgeCommandRefused(`${symbol} is not a pair this exchange trades.`);
   if ((await venue.mode(symbol).catch(() => "hedge")) !== "hedge") {
@@ -414,6 +656,10 @@ export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, 
       );
     }
   }
+  // A second press while the exchange was answering: the first one already started it.
+  const started = store.get(key);
+  if (started && started.state !== "off") return started;
+  record.hid = hedgeId(ctx, symbol, now);
   move(record, "attach", now);
   record.attachedAt = now;
   record.mainSide = null;
@@ -472,7 +718,7 @@ export async function runHedgesOnce(options: HedgeRunnerOptions): Promise<Map<st
   const results = new Map<string, HedgeReport | { error: string }>();
   const byCtx = new Map<string, HedgeRecord[]>();
   for (const record of options.store.all()) {
-    if (record.state === "off") continue;
+    if (record.state === "off" && !record.oldStops?.length) continue;
     byCtx.set(record.ctx, [...(byCtx.get(record.ctx) ?? []), record]);
   }
   await Promise.all([...byCtx].map(async ([ctx, records]) => {
@@ -487,7 +733,7 @@ export async function runHedgesOnce(options: HedgeRunnerOptions): Promise<Map<st
         results.set(record.key, report);
         if (report.actions.length) options.log?.(`${record.key}: ${report.actions.join("; ")}`);
       } catch (error) {
-        record.note = `Could not read ${record.symbol} from the exchange: ${(error as Error).message}`;
+        record.note = `${UNREAD} ${record.symbol} from the exchange: ${(error as Error).message}`;
         options.store.put(record.key, record);
         results.set(record.key, { error: (error as Error).message });
       }

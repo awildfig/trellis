@@ -15,7 +15,7 @@
  * the settings, because credentials are never served through one.
  */
 
-import { readFileSync, renameSync } from "node:fs";
+import { closeSync, copyFileSync, constants, fsyncSync, openSync, readFileSync, renameSync } from "node:fs";
 import { readJsonObject, writeJsonObject } from "./files.ts";
 import { WEBHOOK_SECRET } from "./runtime.ts";
 
@@ -68,6 +68,9 @@ export function seedSettings(): Settings {
   return restoreTokens(readSeed());
 }
 
+/** Settings files that were there at boot but could not be used. */
+const unusableAtBoot = new Set<string>();
+
 /**
  * The live document for a data file, created from the seed when it does not
  * exist yet.
@@ -75,7 +78,8 @@ export function seedSettings(): Settings {
  * A file that exists but will not parse is reported and left alone: the seed is
  * served so the control plane can start and say what is wrong, but nothing is
  * written over the evidence. A boot that overwrote it would make the one
- * recoverable failure in this store unrecoverable.
+ * recoverable failure in this store unrecoverable. The first save after such a
+ * boot copies the file aside before it replaces it.
  */
 export function loadSettings(dataFile: string): SettingsLoad {
   const read = readJsonObject(dataFile, { verifyAbsence: true });
@@ -92,6 +96,7 @@ export function loadSettings(dataFile: string): SettingsLoad {
   }
   if (read.problem) {
     console.warn(`[state] ${dataFile} ${read.problem}; serving the seed and leaving the file untouched`);
+    unusableAtBoot.add(dataFile);
     return { settings: seedSettings(), settingsAvailableAtBoot: false };
   }
   return { settings: read.value as Settings, settingsAvailableAtBoot: true };
@@ -114,9 +119,29 @@ function replaceWindowsSettings(temporary: string, dataFile: string): void {
   }
 }
 
-/** Write the live document, with a short Windows retry only at the final rename. */
+/**
+ * Write the live document, with a short Windows retry only at the final rename.
+ * The new file is on the disk before it takes the old one's place, so a power
+ * cut cannot leave an empty one.
+ */
 export function saveSettings(dataFile: string, settings: Settings): void {
-  writeJsonObject(dataFile, settings, process.platform === "win32" ? replaceWindowsSettings : undefined);
+  if (unusableAtBoot.has(dataFile)) keepUnusableSettings(dataFile);
+  writeJsonObject(dataFile, settings, (temporary, path) => {
+    const file = openSync(temporary, "r+");
+    try { fsyncSync(file); } finally { closeSync(file); }
+    (process.platform === "win32" ? replaceWindowsSettings : renameSync)(temporary, path);
+  });
+}
+
+/** Copy settings that could not be used at boot aside. If that fails, so does the save. */
+function keepUnusableSettings(dataFile: string): void {
+  // Someone may have repaired or removed the file since; either way it is only replaced after a copy.
+  if (readJsonObject(dataFile, { verifyAbsence: true }).exists) {
+    const aside = `${dataFile}.unreadable-${Date.now()}`;
+    copyFileSync(dataFile, aside, constants.COPYFILE_EXCL);
+    console.warn(`[state] ${dataFile} could not be used when the desk started; kept as ${aside} before saving new settings`);
+  }
+  unusableAtBoot.delete(dataFile);
 }
 
 /**

@@ -122,7 +122,7 @@ const FAQS: readonly { question: string; answer: string }[] = [
   { question: "Is Trellis really free?",
     answer: "Yes. It is open source under the MIT licence, with no paid tier, licence key or account. Orders Trellis sends to Bybit carry the project's Bybit broker ID, which is how the project is supported." },
   { question: "Can Trellis withdraw my money?",
-    answer: "No. It never asks for a key that can withdraw, and it refuses one if you paste it. Make your key with read and trade permissions only." },
+    answer: "No. It never asks for a key that can withdraw, and it refuses one wherever the exchange says what a key may do (Bitunix, BloFin and Aster do not say). Make your key with read and trade permissions only." },
   { question: "Where are my exchange keys kept?",
     answer: "On this computer only, locked with a key that only this install has. They are sent to the exchange you connected and nowhere else." },
   { question: "How do I try it without real money?",

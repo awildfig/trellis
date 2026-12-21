@@ -2,6 +2,8 @@
 
 Updated 21 Dec 2026, base `a15bd2c`; checkpoint per [docs/handovers/LATEST.md](docs/handovers/LATEST.md). The full plan is [ROADMAP.md](ROADMAP.md). Work top to bottom; do not stop at a plan. Stage 1 items are independent: run them as parallel threads/PRs where your harness allows.
 
+**22 Dec:** the pre-release audit is merged (PR 54; ROADMAP Stage 1b). The sitting now also runs [docs/verification/LIVE-SITTING-EXTRA.md](docs/verification/LIVE-SITTING-EXTRA.md).
+
 **Immediate objective:** Stage 1 is done (PRs 43-50), plus a hardening read-through (PR 52, 21 Dec: week-window trade history, stop on a bot's first order, crash-safe record books; see the addendum in the latest handover). Next is the owner's single live sitting (Stage 2), asked for on 21 Dec; G-15 waits on the owner's answer.
 
 1. ~~**G-04 Hedge bot on the six other exchanges.**~~ Done 20 Dec: `stepStops` on every adapter, hedge cycle and unwind pass on all six fakes (`test/hedge-other-exchanges.test.mjs`). Original note: First action: read `rebuild/server/src/runtime/hedge-runner.ts`, `runtime/adapter-leg-venue.ts` and the comment at `rebuild/server/src/trading/desk.ts` (~line 748) that keeps Hedge on Bybit today, then add a per-step reduce-only trigger order to the `VenueAdapter` interface (`rebuild/server/src/execution/types.ts`, ~line 266) and the Binance adapter (`rebuild/server/src/execution/binance.ts`) with its conformance fake (`rebuild/server/test/conformance/fake-binance.mjs`), then the other five. First checkpoint: a new test runs attach → leg opens → leg protected → unwind on the Binance fake and `bash scripts/verify-local.sh` passes. Done when the same test passes on all six fakes.

@@ -16,7 +16,7 @@ Trellis v1 is done when all of these are true, with evidence:
 
 ## Practice exchange recipe
 
-Verified 18 Dec 2026 on `0451731`. Run from the repository root:
+Verified again 21 Dec 2026. Run from the repository root:
 
 ```sh
 (cd rebuild/engine && CGO_ENABLED=0 go build -o trellis-engine .)
@@ -29,21 +29,20 @@ cd rebuild/server && TRELLIS_OFFLINE=1 TRELLIS_BYBIT_REST=http://127.0.0.1:9911 
 
 Expected: the account connects with equity 10000. Practice liquidation feed: `node rebuild/server/test/fake-liq/server.mjs <port>` and start the desk with `TRELLIS_BYBIT_WS=ws://127.0.0.1:<port>`. The other six exchanges have practice copies in `rebuild/server/test/conformance/fake-*.mjs` (point the desk at one with `TRELLIS_<EXCHANGE>_REST`). Stop the processes you started when done.
 
-
 Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-bybit` / conformance fakes.
 
 ## A. Automated (cloud)
 
 | Test ID | Requirement | Procedure | Expected | Evidence | Status |
 |---|---|---|---|---|---|
-| A-01 | Engine correct | `cd rebuild/engine && go vet ./... && go test ./...` | ok | handover log 18 Dec | PASS 18 Dec |
-| A-00 | Everything local | `bash scripts/verify-local.sh` | "Result: PASS" | 18 Dec on 0451731 (49 s) | PASS 18 Dec |
-| A-02 | Server behaviour | build engine (`CGO_ENABLED=0 go build -o trellis-engine .`), then `node rebuild/server/test/run.mjs` from repo root | 0 failed; 4 "need" | 52/0/4 on 0451731 | PASS 18 Dec |
+| A-01 | Engine correct | `cd rebuild/engine && go vet ./... && go test ./...` | ok | part of A-00 | PASS 21 Dec |
+| A-00 | Everything local | `bash scripts/verify-local.sh` | "Result: PASS" | 21 Dec, on Linux | PASS 21 Dec |
+| A-02 | Server behaviour | build engine (`CGO_ENABLED=0 go build -o trellis-engine .`), then `node rebuild/server/test/run.mjs` from repo root | 0 failed; 4 "need" | 59/0/4 on Linux 21 Dec | PASS 21 Dec |
 | A-03 | Every screen renders | `node rebuild/ui/test/smoke.cjs` (Playwright preinstalled in cloud) | "ok 17 screens"; offline 503 warnings on Terminal only | evidence | PASS 18 Dec |
 | A-04 | API surface unchanged unless intended | `node rebuild/server/test/surface.test.mjs` (`--update` after an intended change, review diff) | ok | part of A-02 | PASS 18 Dec |
-| A-05 | Install/uninstall on 3 OSes | CI `install-test.yml` | green | CI on main | PARTIAL |
-| A-06 | Packages build | CI `package.yml` | .deb/.exe green, .dmg queued at capture | same | PARTIAL |
-| A-07 | Server mode sign-in | CI "Server container" | green | same | PASS 18 Dec |
+| A-05 | Install, repair, roll back, uninstall | `node rebuild/server/test/run.mjs audit-install` (Linux and macOS); on Windows by hand, following the steps in `.github/workflows/install-test.yml` | ok | Linux 21 Dec, without a login service; `install.ps1` run on Linux PowerShell with stand-ins for the Windows parts | PARTIAL: login services, macOS and Windows not run on this code |
+| A-06 | Packages build | `bash scripts/release-draft.sh build <version>` on a Mac; the .exe on Windows | five archives, two .dmg, two .deb, one .exe | Archives and .deb on Linux 21 Dec | PARTIAL: .dmg and .exe not built from this code |
+| A-07 | Server mode sign-in | `node rebuild/server/test/run.mjs server-mode` and `audit-install`; container: `bash scripts/verify-local.sh --docker` | ok | Tests 21 Dec; container last built 18 Dec | PASS 21 Dec (tests); container NOT_RUN on this code |
 | A-08 | Practice Bybit connect | [Practice exchange recipe](#practice-exchange-recipe); `POST /api/accounts` with practice key | `connection: connected`, equity 10000 | Re-run by handover agent 18 Dec | PASS 18 Dec |
 | A-09 | Conformance on all six fakes | part of A-02 (`conformance-*.test.mjs`, `adapter-deal-venue.test.mjs`) | ok | A-02 | PASS 18 Dec |
 | A-10 | No old names in tree | `git grep -niE` with the old-name pattern (kept out of this public file) | empty | 18 Dec grep | PASS 18 Dec |
@@ -92,17 +91,18 @@ When an exchange's run is green, add a `key-checked` step to its history in `reb
 ## C. Known defects with reproduction
 
 1. ~~**`botTrading` flag false** (G-19)~~ fixed 18 Dec: the flag and the legacy slot loop are gone; `/api/bots/builder`, `/create`, `/preflight` answer 410 and point to Create a bot.
-2. **Stale README** (G-08): read `rebuild/README.md` bullets "Manual trading works on Bybit only" and "Partial persistence", and section "Pointing it at a fake venue".
+2. ~~**Stale README** (G-08)~~ fixed: both READMEs, SECURITY.md and CONTRIBUTING.md were checked line by line against the code on 21 Dec.
 3. ~~**Stop-limit refused** (G-12)~~ fixed 21 Dec (D-34): the option is gone; every stop is a market order. A bot saved earlier with a stop-limit stop is refused in words until it is saved again.
 4. **Stale release draft** (G-02): `gh api repos/awildfig/trellis/releases --jq '.[0].assets[]|.name+" "+.updated_at'` shows 17 Dec times.
 
 ## D. Final release checklist
 
-- [ ] All P2 PRs merged; main CI fully green **including macOS** install and .dmg jobs (for merges, queued macOS jobs may be skipped per D-29; for the release they must pass)
+- [ ] All PRs merged; `bash scripts/verify-local.sh` passes on final main (D-30); the archive, .dmg and .exe each installed, opened and removed once on a real Mac and a real Windows computer
 - [ ] Live matrix B passed on Bybit Demo; exchanges' status agreed with the owner
 - [ ] READMEs and CHANGELOG match the code; screenshots re-captured (including live ones)
 - [ ] Broker IDs: Bybit present; others filled or noted as absent in README
 - [ ] History scrubbed (A-11 empty); About text fixed; vulnerability reporting on
+- [ ] `rebuild/server/package.json` carries the release version
 - [ ] Release rebuilt from final main; the owner says publish; published as normal release
 - [ ] One-liner verified on the owner's computer from the published release
 - [ ] Landing page claims verified; the owner's go to index

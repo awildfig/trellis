@@ -26,17 +26,19 @@ node rebuild/ui/test/smoke.cjs            # opens every screen in Chromium (need
 bash rebuild/release.sh --host            # builds the release archive for this computer
 ```
 
-CI runs all of these on Linux, macOS and Windows for every pull request, and
-installs the built archives on all three systems. A pull request needs them
-green.
+`bash scripts/verify-local.sh` runs the first three in one go (add `--release`
+to build every archive too), and that is what a pull request needs to pass: the
+project has no GitHub-hosted runners, so say in the pull request which of these
+you ran, and on which system.
 
 ## Adding an exchange
 
 Each exchange is an adapter under `rebuild/server/src` with its own tests. An
-exchange is switched on for everyone only when it passes the shared conformance
-suite: placing, reading back and cancelling orders, positions, leverage and
-margin mode, stop-loss and take-profit, and its error answers. Until then it
-stays hidden behind its feature flag (`GET /api/features`). Test against the
+exchange is listed as "Preview" once it passes the shared conformance suite
+(placing, reading back and cancelling orders, positions, leverage and margin
+mode, stop-loss and take-profit, and its error answers), and loses that label
+only after a check with a key on the real exchange
+(`rebuild/server/src/domain/readiness.ts`). Test against the
 exchange's own demo or testnet, never with real funds.
 
 ## Writing for the desk

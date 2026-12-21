@@ -14,7 +14,7 @@ import { ownerOf } from "./state/desk-book.ts";
 import { averagingPairTaken, botsHalted, otherBotsOwn } from "./runtime/bot-safety.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { authGate, ensurePassword } from "./http/auth.ts";
 import { loadConfig } from "./env.ts";
 import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./http/pipeline.ts";
@@ -31,6 +31,7 @@ import { bybitBars } from "./runtime/candles.ts";
 import { createStartGate, signalStoreFor } from "./runtime/start-gate.ts";
 import { hedgeStoreFor, startHedgeRunner } from "./runtime/hedge-runner.ts";
 import { gridStoreFor, startGridRunner } from "./runtime/grid-runner.ts";
+import { InFlight } from "./runtime/in-flight.ts";
 import { hedgeConfigOf } from "./domain/hedge-engine.ts";
 import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import { contextWatchList } from "./runtime/scheduler.ts";
@@ -39,6 +40,14 @@ import { setUniverseFacts } from "./state/runtime.ts";
 import { ensureLiqFeed, stopLiqFeed } from "./feed/liq.ts";
 import { BybitMarketData } from "./feed/market.ts";
 import { botBandsOn, createBotBands, setBotBands, type BotBandSource } from "./runtime/bot-bands.ts";
+
+/**
+ * A failure nobody was waiting for is reported, not fatal. Node ends the
+ * process on one by default, and that would leave every open trade unattended.
+ */
+process.on("unhandledRejection", (reason) => {
+  console.error(`[server] a background task failed: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`);
+});
 
 const config = loadConfig();
 const unsupported = unsupportedGates(config);
@@ -205,6 +214,9 @@ const botsOff = (process.env.TRELLIS_BOTS ?? "").trim() === "0";
  * list and, when a Discord webhook is saved, to Discord.
  */
 const activity = activityFor(config.dataFile);
+if (!loaded.settingsAvailableAtBoot && existsSync(config.dataFile)) {
+  activity.record("warn", "The settings file could not be read, so the desk started with fresh settings: your averaging bots are not loaded and their open trades are not being looked after. The old file has not been changed; the log says what is wrong with it.");
+}
 function botNameOf(botId: string): string {
   for (const context of Object.values((deps.settings.contexts ?? {}) as Record<string, any>)) {
     const bot = context?.averagingBots?.[botId];
@@ -220,36 +232,41 @@ function tellDealEvent(event: DealEvent): void {
 }
 /** A runner's own line, kept in the activity list as well as the console. */
 const runnerLog = (tag: string) => (line: string) => { console.log(`[${tag}] ${line}`); activity.record(/fail|could not|refus|error/i.test(line) ? "warn" : "info", tag === "bots" ? line.replace(/^(avg-[a-z0-9]+)/, (id) => botNameOf(id)) : `${tag === "hedge" ? "Hedge" : "Grid"} ${line}`); };
-const stopBots = botsOff
-  ? null
-  : startBotRunner({
-      settings: () => deps.settings,
-      venueFor: (ctx) => trading.botVenue(ctx),
-      store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
-      gate: startGate,
-      pairTaken: averagingPairTaken(config.dataFile),
-      ownedElsewhere: otherBotsOwn(config.dataFile),
-      log: runnerLog("bots"),
-    });
-/**
- * The Hedge bot and grid runners: they look after hedged pairs and grids on
- * the exchange every few seconds. On by default, so a hedge or grid keeps
- * running after a restart; `TRELLIS_BOTS=0` turns them off.
- */
-const stopHedges = botsOff ? null : startHedgeRunner({
-  settings: () => deps.settings,
-  configFor: (ctx) => hedgeConfigOf((deps.settings as any).contexts?.[ctx]?.hedge ?? (deps.settings as any).hedge),
-  venueFor: (ctx) => trading.legVenue(ctx),
-  store: hedgeStoreFor(config.dataFile),
-  halted: () => botsHalted(deps.settings),
-  log: runnerLog("hedge"),
-});
-const stopGrids = botsOff ? null : startGridRunner({
-  venueFor: (ctx) => trading.gridVenue(ctx),
-  store: gridStoreFor(config.dataFile),
-  halted: () => botsHalted(deps.settings),
-  log: runnerLog("grids"),
-});
+/** The exchange calls the runners have open, and the requests being answered. */
+const inFlight = new InFlight();
+const stopRunners: (() => void)[] = [];
+/** Called once the port is ours, so a second copy started by mistake never trades. */
+function startRunners(): void {
+  if (botsOff) return;
+  stopRunners.push(startBotRunner({
+    settings: () => deps.settings,
+    venueFor: (ctx) => inFlight.watch(trading.botVenue(ctx)),
+    store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
+    gate: startGate,
+    pairTaken: averagingPairTaken(config.dataFile),
+    ownedElsewhere: otherBotsOwn(config.dataFile),
+    log: runnerLog("bots"),
+  }));
+  /**
+   * The Hedge bot and grid runners: they look after hedged pairs and grids on
+   * the exchange every few seconds. On by default, so a hedge or grid keeps
+   * running after a restart; `TRELLIS_BOTS=0` turns them off.
+   */
+  stopRunners.push(startHedgeRunner({
+    settings: () => deps.settings,
+    configFor: (ctx) => hedgeConfigOf((deps.settings as any).contexts?.[ctx]?.hedge ?? (deps.settings as any).hedge),
+    venueFor: (ctx) => inFlight.watch(trading.legVenue(ctx)),
+    store: hedgeStoreFor(config.dataFile),
+    halted: () => botsHalted(deps.settings),
+    log: runnerLog("hedge"),
+  }));
+  stopRunners.push(startGridRunner({
+    venueFor: (ctx) => inFlight.watch(trading.gridVenue(ctx)),
+    store: gridStoreFor(config.dataFile),
+    halted: () => botsHalted(deps.settings),
+    log: runnerLog("grids"),
+  }));
+}
 
 /**
  * The universe worker (`TRELLIS_UNIVERSE=1`): the pairs this install watches.
@@ -330,9 +347,13 @@ function remoteAddress(req: IncomingMessage): string {
 const tlsFiles = process.env.TRELLIS_TLS_CERT?.trim() && process.env.TRELLIS_TLS_KEY?.trim()
   ? { cert: readFileSync(process.env.TRELLIS_TLS_CERT.trim()), key: readFileSync(process.env.TRELLIS_TLS_KEY.trim()) }
   : null;
+/** Set by the first stop signal. */
+let shuttingDown = false;
 const strictTransport = config.publicOrigin?.protocol === "https:";
 
 const handler = async (req: IncomingMessage, res: ServerResponse) => {
+  // Over when the answer has left, or the browser has gone away.
+  res.once("close", inFlight.begin());
   let answer;
   try {
     const body = await readBody(req);
@@ -352,26 +373,50 @@ const handler = async (req: IncomingMessage, res: ServerResponse) => {
 };
 const server = tlsFiles ? createTlsServer(tlsFiles, handler) : createServer(handler);
 
+server.on("error", (error: NodeJS.ErrnoException) => {
+  if (server.listening) {
+    console.error(`[server] ${error.message}`);
+    return;
+  }
+  console.error(error.code === "EADDRINUSE"
+    ? `[server] port ${config.port} on ${config.host} is already in use. Trellis may already be running there; open it in your browser, or set PORT to another number.`
+    : `[server] could not listen on ${config.host}:${config.port}: ${error.message}`);
+  process.exit(1);
+});
 server.listen(config.port, config.host, () => {
+  if (shuttingDown) return;
+  startRunners();
   console.log(`[server] listening on ${tlsFiles ? "https" : "http"}://${config.host}:${config.port} mode=${config.mode}`);
   if (config.publicOrigin) console.log(`[server] open it at ${config.publicOrigin.origin}`);
   console.log(`[server] data ${config.dataFile}`);
 });
 
+/**
+ * Stopping. Every save here is written before the call that makes it returns,
+ * so what can be cut short is work waiting on an exchange: the runners start no
+ * new round, and the round, order or request already under way gets a moment to
+ * finish. The wait is short of the five seconds `trellis stop` allows; anything
+ * cut off is picked up from its saved record on the next start.
+ */
+const SHUTDOWN_WAIT_MS = 3_500;
+async function shutDown(): Promise<void> {
+  // A second signal (a terminal sends one to the whole group) changes nothing.
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const stop of stopRunners) stop();
+  clearInterval(homeTopicTimer);
+  botBandSource?.stop();
+  stopLiqFeed();
+  server.close();
+  if (!(await inFlight.settled(SHUTDOWN_WAIT_MS))) {
+    console.warn("[server] stopping with an exchange call still open; its record is checked on the next start");
+  }
+  // A browser keeps connections open that carry nothing; they must not hold the exit.
+  server.closeAllConnections();
+  await engine.stop();
+}
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    server.close(() => {
-      // The runners stop first, so nothing starts an order while the core is being
-      // ended; then the core is stopped before the process leaves: end its stdin,
-      // let it drain, and only then exit.
-      stopBots?.();
-      stopHedges?.();
-      stopGrids?.();
-      clearInterval(homeTopicTimer);
-      stopLiqFeed();
-      void engine.stop().finally(() => process.exit(0));
-    });
-  });
+  process.on(signal, () => void shutDown().finally(() => process.exit(0)));
 }
 
 export { config, engine, server, execution };

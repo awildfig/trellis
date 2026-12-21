@@ -202,6 +202,26 @@ export interface HedgeLeg {
   /** Why it closed, in words. */
   closedBy: string | null;
   history: { state: LegState; at: number }[];
+  /** When the stop now on the exchange was sent, and the size it was sent for. */
+  stopSentAt?: number | null;
+  stopQty?: number | null;
+  /** A stop sent whose answer has not been read yet. Written down before it is sent, so it is never sent twice. */
+  newStop?: { clientId: string; price: number; qty: number; sentAt: number; trail: boolean } | null;
+  /** This step is closing because price came back to its stop. */
+  stopOut?: boolean;
+  /** Set while its stop is being taken down before a close: when that began. */
+  stopDownSince?: number | null;
+  /** Coins and profit already taken when an order closed only part of the step. */
+  takenQty?: number;
+  takenPnl?: number;
+}
+
+/** A stop that is no longer wanted but not yet known to be gone from the exchange. */
+export interface OldStop {
+  clientId: string;
+  orderId: string | null;
+  sentAt: number;
+  legId: number;
 }
 
 export interface HedgeRecord {
@@ -227,7 +247,15 @@ export interface HedgeRecord {
   /** Profit taken by legs since attaching. */
   realized: number;
   /** Set while unwinding: why, and whether the main trade closes too. */
-  unwind: { reason: string; closeMain: boolean; detach: boolean; mainClientId: string | null } | null;
+  unwind: {
+    reason: string; closeMain: boolean; detach: boolean; mainClientId: string | null;
+    /** What is left of the main trade to close, and when its close was sent. */
+    mainQty?: number; mainSentAt?: number;
+  } | null;
+  /** Stops still to be taken off the exchange. */
+  oldStops?: OldStop[];
+  /** Since when the exchange has held less than the steps say. Believed only when a second round sees it too. */
+  shortSince?: number | null;
   note: string | null;
   attachedAt: number;
   updatedAt: number;

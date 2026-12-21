@@ -27,7 +27,7 @@ $Prefix = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $Prefix "trellis.env"
 if (-not (Test-Path $EnvFile)) { Write-Host "Trellis is not installed here ($EnvFile is missing). Run the installer again."; exit 1 }
 $cfg = @{}
-foreach ($line in Get-Content $EnvFile) {
+foreach ($line in Get-Content $EnvFile -Encoding UTF8) {
   if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
   $key, $value = $line -split '=', 2
   $cfg[$key.Trim()] = $value
@@ -59,11 +59,13 @@ function Start-Desk {
 }
 
 function Stop-Desk {
-  if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }
-  Get-NetTCPConnection -LocalPort ([int]$cfg.PORT) -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-    $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
-    if ($proc -and $proc.ProcessName -eq "node") { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
-  }
+  if ($cfg.SERVICE -eq "task") { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }
+  # Found by its own path, not by port: after PORT is edited the running copy is
+  # still on the old one, and leaving it there would run two desks on one account.
+  $entry = Join-Path $cfg.APP "server\src\server.ts"
+  Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($entry, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Wait-Until $false | Out-Null
   Say "Stopped"
 }
@@ -135,6 +137,9 @@ switch ($Command) {
       $pa = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($a))
       $pb = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($b))
       if ($pa -ne $pb) { Write-Host "Those did not match. Nothing changed."; exit 1 }
+      # Windows PowerShell pipes plain ASCII unless told otherwise, which would turn an
+      # accented letter into "?" and save a different password from the one typed.
+      $OutputEncoding = New-Object Text.UTF8Encoding $false
       $pa | & $cfg.NODE_BIN @flags $tool
       if ($LASTEXITCODE -ne 0) { exit 1 }
       Write-Host "Password changed."

@@ -25,7 +25,8 @@
  *     the wrong book.
  *
  * A missing or malformed file is an empty store with a fresh salt, not a crash: an install that has never connected an account has no
- * key store yet.
+ * key store yet. A malformed one is never lost: it is kept aside under a dated
+ * name before anything is written in its place.
  */
 
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
@@ -148,6 +149,7 @@ export class AccountStore {
   readonly path: string;
   private readonly fixedSecret: string;
   private readonly secretFile: ((create: boolean) => string) | null;
+  private saidUnusable = false;
 
   constructor(options: { path?: string; secret?: string; secretFile?: (create: boolean) => string } = {}) {
     this.path = options.path ?? DEFAULT_ACCOUNTS_FILE;
@@ -165,17 +167,21 @@ export class AccountStore {
   read(): AccountStoreFile {
     if (!existsSync(this.path)) return emptyFile();
     try {
-      const parsed = readAccountDocument(this.path);
+      // An editor on Windows may have put a byte-order mark in front.
+      const parsed = JSON.parse(readFileSync(this.path, "utf8").replace(/^\uFEFF/, "")) as Partial<AccountStoreFile> | null;
       const accounts = Array.isArray(parsed?.accounts) ? (parsed.accounts as StoredAccount[]) : [];
       return {
         salt: typeof parsed?.salt === "string" && parsed.salt ? parsed.salt : emptyFile().salt,
         activeId: typeof parsed?.activeId === "string" ? parsed.activeId : null,
         accounts,
       };
-    } catch {
-      // A malformed store is an empty store with a fresh salt: the next write
-      // replaces it, which is the one place this plane can lose data, accepted
-      // rather than guessing at a broken file.
+    } catch (error) {
+      // A malformed store is an empty store with a fresh salt; `write` keeps
+      // the broken file aside before it replaces it.
+      if (!this.saidUnusable) {
+        this.saidUnusable = true;
+        console.warn(`[accounts] ${this.path} could not be used (${(error as Error).message}); no saved exchange key can be read from it`);
+      }
       return emptyFile();
     }
   }
@@ -184,7 +190,37 @@ export class AccountStore {
   write(file: AccountStoreFile): void {
     // Encrypted API keys: readable by the owner only, and written whole (a crash
     // mid-save must not leave half a key file).
+    this.protectExisting(file);
     writeFileAtomic(this.path, JSON.stringify(file, null, 2));
+  }
+
+  /**
+   * Called before the file is replaced. The keys in it open only with its own
+   * salt, so a file that cannot be used, or one the new content was not made
+   * from, must not disappear under it.
+   */
+  private protectExisting(next: AccountStoreFile): void {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(this.path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw new Error(`the key file ${this.path} is there but cannot be read, so it was not replaced: ${(error as Error).message}`);
+    }
+    let current: Partial<AccountStoreFile> | null = null;
+    try {
+      current = JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, ""));
+    } catch {
+      // Kept aside below.
+    }
+    const usable = Boolean(current && typeof current.salt === "string" && current.salt && Array.isArray(current.accounts));
+    // Same salt, or every account carried over: the new content was made from this file.
+    if (usable && (current?.salt === next.salt ||
+        current?.accounts?.every((row) => next.accounts.some((kept) => kept?.id === row?.id)))) return;
+    // Otherwise the read before this save failed for a moment, and saw no accounts.
+    const aside = `${this.path}.${usable ? "replaced" : "unreadable"}-${Date.now()}`;
+    writeFileSync(aside, bytes, { mode: 0o600, flag: "wx", flush: true });
+    console.warn(`[accounts] ${this.path} ${usable ? "was not read before this save" : "could not be used"}; kept as ${aside} before a new key file was written`);
   }
 
   /** Seal one value for this store's file (its salt), with this install's secret. */
@@ -300,11 +336,17 @@ export const SECRET_FILE = "install.secret";
 export function installSecret(directory: string, create = true): string {
   const file = join(directory, SECRET_FILE);
   try {
-    if (existsSync(file)) return readFileSync(file, "utf8").trim();
+    const there = existsSync(file);
+    if (there) {
+      const saved = readFileSync(file, "utf8").trim();
+      if (saved) return saved;
+    }
     if (!create) return "";
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const secret = randomBytes(32).toString("hex");
-    writeFileSync(file, `${secret}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    writeFileSync(file, `${secret}\n`, { encoding: "utf8", mode: 0o600, flush: true,
+      // An empty file is one a power cut left before anything was in it: no key was ever sealed with it.
+      flag: there ? "w" : "wx" });
     return secret;
   } catch (error) {
     // Two servers racing on first boot: the other one wrote it first.

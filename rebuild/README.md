@@ -15,7 +15,7 @@ Two programs and one page.
 | Part | Language | State |
 |---|---|---|
 | `rebuild/server` | TypeScript on Node 22.13 or newer, using Node's built-in type stripping and SQLite | the control plane: HTTP surface, gate chain, state document, catalogues |
-| `rebuild/engine` | Go, standard library only | the decision core: stdio frame protocol and the `bands` op |
+| `rebuild/engine` | Go, standard library only | the decision core: a stdio frame protocol and the liquidation-band, trigger, hedge and lifecycle decisions |
 | `rebuild/ui` | one HTML file, inline styles and script, no build step | the operator interface: dashboard, bots, accounts, deals, positions, terminal, screener, bands, hedge, grids, strategy builder, indicator catalogue, settings, diagnostics, help and getting started |
 | `rebuild/install.sh`, `rebuild/install.ps1` | bash, PowerShell | single-file installers, idempotent, with rollback |
 
@@ -46,7 +46,7 @@ This matters more than the list above, so it is not buried:
   no hosted marketplace. `trellis update` downloads the latest release, checks
   it against its published SHA-256 list, swaps it in and rolls back if it does
   not start.
-- **Manual trading is fully checked on Bybit.** Connect a Bybit Demo or Bybit
+- **Manual trading.** Connect a Bybit Demo or Bybit
   account on the Accounts screen; the key is checked with Bybit first, and a
   key that can withdraw is refused. The Terminal previews every order before
   it is sent, sets leverage, and attaches a stop and target to the position.
@@ -55,7 +55,9 @@ This matters more than the list above, so it is not buried:
   (`server/src/trading/lifecycle.ts`), and every order is written to
   `data/manual-orders.json` before it is sent, so a lost answer is looked up
   rather than sent twice. The six other exchanges work the same way in
-  preview (below).
+  preview (below). A key that can withdraw is refused on every exchange that
+  says so; Bitunix, BloFin and Aster do not say, so the desk tells you to check
+  that yourself.
 - **Bots look after their own trades.** Averaging bots, strategy bots,
   TradingView signal bots, the liquidation scalper and the liquidation bands
   bot all run on one deal engine (`server/src/runtime/deal-manager.ts`): entry, averaging orders, a
@@ -81,15 +83,17 @@ This matters more than the list above, so it is not buried:
   the liquidation band" works out its pair's band from Bybit's public price
   history, whichever exchange it trades on, and only while it is switched on.
   `TRELLIS_BANDS=0` switches bands off.
-- **Bybit is fully checked; six more exchanges are in preview.** Binance,
+- **Bybit comes first; six more exchanges are in preview.** Everything on Bybit
+  is checked against a practice copy of it, and the check on Bybit's own Demo
+  Trading comes before the first release. Binance,
   Bitget, Bitunix, BloFin, Aster and WEEX can be connected in Accounts. Bots,
   grids, the Hedge bot and trading by hand work on them. They
-  pass the same checks as Bybit against practice copies, and their public
-  price and pair reads have been checked against the real exchanges, but no
-  order has been placed on them with a real key yet. They are marked "Preview"
+  pass the same checks as Bybit against practice copies, and the public
+  price and pair reads of all but Binance have been checked against the real
+  exchanges, but no order has been placed on them with a real key yet. They are marked "Preview"
   everywhere and are at your own risk. `TRELLIS_PREVIEW_EXCHANGES=0` hides them.
 
-`rebuild/server/README.md` lists what the server implements and what is still
+[server/README.md](server/README.md) lists what the server implements and what is still
 open.
 
 ## Requirements
@@ -111,6 +115,7 @@ macOS, Linux and Windows. From a release archive or a checkout:
 ./install.sh --port 8790        # choose the port
 ./install.sh --no-service       # files only; start it with: trellis start
 ./install.sh --at-boot          # Linux: also start at boot, keep running after logout
+./install.sh --server https://trellis.example.com   # a server desk with a password
 ./install.sh --uninstall        # stop and remove the program, keep the data folder
 ```
 
@@ -129,7 +134,7 @@ systemd) it runs in the background and `trellis start` starts it again.
 The installer stages the new files beside the old ones, swaps them, keeps the
 previous copy until the new one answers `/api/health`, and puts it back if it
 does not. Running it twice is a repair. It writes `trellis.env` (port, paths) in
-the install folder and, once, `data/install.secret`, the random secret that
+the install folder, `install.state` (how far the last run got) and, once, `data/install.secret`, the random secret that
 seals your exchange keys on disk; keep it with the data, because keys saved
 under one secret cannot be opened with another. An earlier `data/state.json`
 is renamed to `data/trellis.json`.
@@ -142,22 +147,30 @@ when a newer package is installed) and then opens it; the Windows setup
 entry in Settings > Apps. To sign them later, set `MAC_SIGN_IDENTITY` for
 `packaging/mac/build-app.sh` and pass `/DSignTool=…` to the Inno Setup compiler.
 
-Releases are built by `rebuild/release.sh` (every system and processor from one
-Linux machine, since the engine is pure Go) and published by
-`.github/workflows/release.yml` when a `v*` tag is pushed, as a draft that a
-maintainer publishes by hand. Every release is installed and uninstalled on
-Linux, macOS and Windows by `.github/workflows/install-test.yml` first, and the
-same test runs on every pull request.
+The install folder has to be its own: a folder that already holds something else
+is refused, because an update replaces and an uninstall removes the program
+inside it. A second copy in another folder needs `--no-service` (`-NoTask`) and
+its own port, and leaves the first copy's login service alone.
+
+Releases are built on the maintainer's own computer by
+`scripts/release-draft.sh`, which runs `rebuild/release.sh` (every system and
+processor from one Linux or macOS machine, since the engine is pure Go), uploads
+the files to a draft and writes the checksum list; a maintainer publishes the
+draft by hand. The workflows in `.github/workflows/` describe the same build and
+an install test on each system, but the project has no GitHub-hosted runners, so
+they are not what a release is checked by. See
+[docs/operations/INFRASTRUCTURE.md](../docs/operations/INFRASTRUCTURE.md).
 
 ## Run it from a checkout
 
 ```sh
+(cd rebuild/engine && CGO_ENABLED=0 go build -o trellis-engine .)   # once
 cd rebuild/server
 PORT=8790 node --experimental-strip-types src/server.ts
 ```
 
 Then `curl http://127.0.0.1:8790/api/health` and open the same address in a
-browser for the shell page.
+browser for the desk.
 
 Configuration is read from the environment once, at boot, and a contradictory
 combination stops the process with a sentence rather than half working.
@@ -169,11 +182,26 @@ combination stops the process with a sentence rather than half working.
 | `TRELLIS_DATA` | `./data/trellis.json` | state file location |
 | `TRELLIS_PUBLIC_ORIGIN` | unset | the address people open (`https://trellis.example.com`); turns on server mode with sign-in |
 | `TRELLIS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
-| `TRELLIS_LOGIN_PASSWORD`, `TRELLIS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `trellis password` instead |
+| `TRELLIS_LOGIN_PASSWORD`, `TRELLIS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `trellis password` instead. The scrypt record wins over that file, and the file wins over the plain password |
 | `TRELLIS_TLS_CERT`, `TRELLIS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
-| `TRELLIS_GRID_CREATE_TEST` | unset | opens the grid creation path in tests |
-| `TRELLIS_VERSION` | `0.1.0` | the version the health route reports |
+| `TRELLIS_VERSION` | `0.1.0` | the version the health route reports; the installer and the container set it |
+| `TRELLIS_BOTS` | on | `0` stops the server looking after bots, grids and hedges |
+| `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE`, `TRELLIS_BANDS` | on | `0` switches off the liquidation feed, the pair list or the liquidation bands |
+| `TRELLIS_OFFLINE` | unset | `1` switches those three off together |
+| `TRELLIS_PREVIEW_EXCHANGES` | on | `0` hides the six preview exchanges |
+| `TRELLIS_SECRET` | `install.secret` beside the data file | the secret that seals exchange keys |
+| `TRELLIS_ACCOUNTS` | `accounts.json` beside the data file | where the sealed exchange keys are kept |
+| `TRELLIS_ORDER_TIMEOUT_MS` | unset | how long one request to an exchange may take |
+| `TRELLIS_BANDS_MAX_CANDLES` | `12000` | most candles kept per pair for the bands |
+| `TRELLIS_ENGINE_BIN` | `engine/trellis-engine` | the decision core; its other `TRELLIS_ENGINE_` settings are in [server/src/engine/README.md](server/src/engine/README.md) |
 
+Setting `TRELLIS_LOGIN_PASSWORD` or its hash also turns on server mode, so it
+needs `TRELLIS_PUBLIC_ORIGIN` too.
+
+`TRELLIS_<EXCHANGE>_REST` and the feed addresses such as `TRELLIS_BYBIT_WS` point
+the desk at a practice copy; leave them unset for real use. The installers also
+read `TRELLIS_NODE` (the Node to use), `TRELLIS_REPO` and `TRELLIS_RELEASE_BASE`
+(where to download from), and `install.sh` reads `TRELLIS_PREFIX`.
 
 ## Tests
 
@@ -208,7 +236,7 @@ In Accounts, connect Bybit, Demo, with key `FAKEKEY0000000001` and secret
 `test/fake-liq/server.mjs 8797`, drop `TRELLIS_OFFLINE=1`, and add
 `TRELLIS_BYBIT_WS=ws://127.0.0.1:8797`; push one with
 `curl -X POST 127.0.0.1:8797/push -d '{"s":"ETHUSDT","S":"Buy","v":"20","p":"3000"}'`.
-`docs/screenshots/capture-bots.cjs` does all of this and takes the screenshots.
+`docs/screenshots/capture-bots.cjs` (from the repository root, with Playwright) does all of this and takes the screenshots.
 
 ## Architecture
 
@@ -240,6 +268,8 @@ rebuild/
   engine/        the decision core
   ui/            the interface, one HTML file
   install.sh     the installer, and install.ps1 for Windows
+  packaging/     the double-click installers (.dmg, setup .exe, .deb)
+  docker/        the container's start script, used by the root Dockerfile
   LICENSE        MIT, for this code
   NOTICE.md      licence, brand and broker ID notices
 ```

@@ -6,7 +6,7 @@ no dependencies.
 
 ```sh
 cd rebuild/engine
-GOOS=linux GOARCH=amd64 go build -o trellis-engine .
+CGO_ENABLED=0 go build -o trellis-engine .   # on Windows: -o trellis-engine.exe
 ```
 
 ## Flags

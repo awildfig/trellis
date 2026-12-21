@@ -12,13 +12,13 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R06 | Every screen dense, design sweep with Impeccable/Better UI and brand; full screenshot suite | The owner 17 Dec 12:25 | VERIFIED_COMPLETE (17 Dec) | PR 1 | Apply to new screens (bands, preview exchanges) |
 | R07 | Run Opus audits to ensure it actually works | The owner 17 Dec 12:47 | VERIFIED_COMPLETE | private audit report | none |
 | R08 | Fable re-audit, design fixes, "ready for anyone to download install and use in full" | The owner 17 Dec 13:11 | IN_PROGRESS | fix-plan.md; most fixes merged | Live checks, release |
-| R09 | End goal: "the whole thing working as desined, all features, all exchanges" | The owner 17 Dec 13:27 | PARTIALLY_COMPLETE | All features on practice Bybit; six exchanges preview; Hedge Bybit-only | See GAP-ANALYSIS |
+| R09 | End goal: "the whole thing working as desined, all features, all exchanges" | The owner 17 Dec 13:27 | PARTIALLY_COMPLETE | All features on the practice copies of all seven exchanges, the Hedge bot included (D-31); six exchanges in preview | Live checks |
 | R10 | "trellis v1 ready for release, open source and free" | The owner 17 Dec 13:30 | IN_PROGRESS | Draft release exists (stale) | Path to completion |
 | R11 | "no reference to [old vendor name] or any [old vendor name] terminology anywhere frontend backend or code" | The owner 17 Dec 13:31 | VERIFIED_COMPLETE in the current tree; history PLANNED | grep 18 Dec: none in tree; 6 matching commits in history | R12 |
 | R12 | Rewrite public git history to remove old names | owner "yes" 17 Dec 13:33 | PLANNED (do last) | — | PATH P6 |
 | R13 | Use multiple threads; plan from here to done | The owner 17 Dec 13:33 | VERIFIED_COMPLETE | 12 threads | none |
 | R14 | Refuse keys that can withdraw | owner "yes" 17 Dec 13:34 | VERIFIED_COMPLETE on practice | PR 5 | Live check |
-| R15 | New bot defaults: 5% stop, 3x leverage, 20 USDT, created switched off | owner "yes" 17 Dec 13:34 | PARTIALLY_COMPLETE (fix in PR 37) | Created-off holds (BOT machine). 5%/3x applied only to rules/alert/scalper presets in the UI (`index.html:2690-2696`); the plain averaging default is the SOL starter with no stop (`domain/averaging-bot.ts:607`); `bot-builder.ts:156-163` is the legacy scalper builder | G-20 |
+| R15 | New bot defaults: 5% stop, 3x leverage, 20 USDT, created switched off | owner "yes" 17 Dec 13:34 | VERIFIED_COMPLETE (PR 37) | Every bot built from scratch starts at a 5% stop and 3x in the bot builder, and is created switched off (BOT machine). Starter templates keep their own values, stop off included (R22) | none |
 | R16 | No unlock passphrase in v1 | The owner "no" 17 Dec 13:34 | VERIFIED_COMPLETE (not built) | — | none |
 | R17 | Phone access: "maybe", after v1 | The owner 17 Dec 13:34 | OUT_OF_SCOPE v1 | — | none |
 | R18 | Build from what we have and the repo docs, not the original vendor file | The owner 17 Dec 13:37 ("work with whayt we hve. do some reading on all docs in repo") | Standing rule | — | Never request or use vendor originals |
@@ -51,10 +51,10 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 
 ## Requirements at risk of being forgotten
 
-1. **R09 "all exchanges" vs the Hedge bot**: an agent decided the Hedge bot stays Bybit-only (D-14). That conflicts with "all features, all exchanges". Either build per-step reduce-only trigger orders on the six adapters, or get the owner's explicit OK to ship Hedge as Bybit-only in v1.
+1. ~~**R09 "all exchanges" vs the Hedge bot**~~ resolved 20 Dec: the Hedge bot runs on all seven exchanges (D-31), on practice copies until the live checks.
 2. **R32 seven-bot pitch**: every bot kind needs a live check before the page is indexed.
 3. **R22 real-data backfill**: never run against live Bybit candles from the cloud (blocked).
 4. **R19 "run on a server"**: only tested in CI's container; nobody has installed a real server.
 5. **R01 brand sign-off**: the owner never explicitly approved the final look; new screens (bands, Preview exchanges) were added after the brand sweep.
-6. **R15 defaults**: a plain new averaging bot starts from a starter with no stop (G-20).
-7. **Implicit**: README accuracy. `rebuild/README.md` contradicts itself (G-08), which a stranger will read first.
+6. ~~**R15 defaults**~~ fixed (PR 37): a plain new averaging bot starts at a 5% stop and 3x.
+7. **Implicit**: README accuracy. Checked line by line against the code on 21 Dec; keep it true in the same change as the code.
