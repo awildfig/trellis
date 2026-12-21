@@ -1,18 +1,28 @@
 // A fake Aster USDT-M futures exchange (Binance grammar on `/fapi/v3`) behind
 // an injected fetch. Stops are ordinary STOP_MARKET / TAKE_PROFIT_MARKET
 // orders with closePosition, listed among the open orders.
-import { createLedger, paramsOf, reply, SYMBOL } from "./ledger.mjs";
+import { createLedger, paramsOf, SYMBOL } from "./ledger.mjs";
 
 const STEP = "0.001";
 const TICK = "0.1";
 
 export function fakeAster() {
   const ledger = createLedger();
+  // Order ids on some real pairs have 19 digits, more than a JavaScript number
+  // holds, and travel as bare numbers: `wide` marks one for `reply` below.
+  let wideId = 8389765489680000000n;
+  ledger.nextId = () => String(++wideId);
+  const wide = (id) => `#${id}#`;
+  const reply = (body, status = 200) => new Response(JSON.stringify(body).replace(/"#(\d+)#"/g, "$1"), { status, headers: { "content-type": "application/json" } });
+  // A list read answers the oldest rows first and at most 1000 of them.
+  const page = (rows, p) => rows.sort((a, b) => a.time - b.time).slice(0, Math.min(1000, Number(p.limit || 500)));
   const fail = (code, msg, status = 400) => reply({ code, msg }, status);
   const leg = (value) => (value === "LONG" ? "long" : value === "SHORT" ? "short" : null);
   const row = (o) => ({
-    orderId: Number(o.id), symbol: o.symbol, clientOrderId: o.clientId ?? "", side: o.side.toUpperCase(),
-    positionSide: (o.positionSide ?? "both").toUpperCase(), type: o.wireType ?? o.type.toUpperCase(),
+    orderId: wide(o.id), symbol: o.symbol, clientOrderId: o.clientId ?? "", side: o.side.toUpperCase(),
+    positionSide: (o.positionSide ?? "both").toUpperCase(), 
+    // Once a stop has fired its `type` reads MARKET; `origType` keeps what was sent.
+    type: o.wireType && o.status === "resting" ? o.wireType : o.type === "limit" ? "LIMIT" : "MARKET", origType: o.wireType ?? o.type.toUpperCase(),
     status: { resting: "NEW", filled: "FILLED", gone: "CANCELED" }[o.status], origQty: String(o.qty),
     executedQty: String(o.filled), cumQuote: String(o.filled * o.avg), avgPrice: String(o.avg), price: String(o.price ?? 0),
     stopPrice: String(o.stopPrice ?? 0), reduceOnly: Boolean(o.reduceOnly), closePosition: Boolean(o.closePosition),
@@ -68,17 +78,17 @@ export function fakeAster() {
         return reply([...ledger.positions.values()].map((x) => ({ symbol: x.symbol, positionSide: x.side.toUpperCase(),
           positionAmt: String(x.side === "long" ? x.size : -x.size), entryPrice: String(x.entry), leverage: "20" })));
       case "GET /fapi/v3/income":
-        return reply(ledger.closes.filter((c) => p.incomeType === "REALIZED_PNL" && (!p.startTime || c.at >= Number(p.startTime)))
-          .map((c) => ({ symbol: c.symbol, incomeType: "REALIZED_PNL", income: String(c.pnl), asset: "USDT", time: c.at, tradeId: c.id })));
+        return reply(page(ledger.closes.filter((c) => p.incomeType === "REALIZED_PNL" && (!p.startTime || c.at >= Number(p.startTime)) && (!p.endTime || c.at <= Number(p.endTime)))
+          .map((c) => ({ symbol: c.symbol, incomeType: "REALIZED_PNL", income: String(c.pnl), asset: "USDT", time: c.at, tradeId: c.id })), p));
       case "GET /fapi/v3/userTrades":
         if (!p.symbol) return fail(-1102, "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed.");
         // As the exchange does: seven days at most, and a start alone means the week after it.
         if (p.startTime && p.endTime && Number(p.endTime) - Number(p.startTime) > 7 * 86_400_000) return fail(-4165, "Invalid time interval.");
-        return reply(ledger.fills.filter((t) => t.symbol === p.symbol && (!p.startTime || t.at >= Number(p.startTime))
+        return reply(page(ledger.fills.filter((t) => t.symbol === p.symbol && (!p.startTime || t.at >= Number(p.startTime))
           && (!p.startTime && !p.endTime ? t.at >= Date.now() - 7 * 86_400_000 : t.at <= Number(p.endTime || Number(p.startTime) + 7 * 86_400_000)))
-          .map((t) => ({ symbol: t.symbol, id: Number(t.id), orderId: Number(t.orderId), side: t.side.toUpperCase(),
+          .map((t) => ({ symbol: t.symbol, id: wide(t.id), orderId: wide(t.orderId), side: t.side.toUpperCase(),
             positionSide: ledger.positionMode === "hedge" ? t.positionSide.toUpperCase() : "BOTH", price: String(t.price),
-            qty: String(t.qty), realizedPnl: String(t.realizedPnl), commission: "0", commissionAsset: "USDT", time: t.at })));
+            qty: String(t.qty), realizedPnl: String(t.realizedPnl), commission: "0", commissionAsset: "USDT", time: t.at })), p));
       case "POST /fapi/v3/order": {
         const stop = /STOP|TAKE_PROFIT/.test(p.type);
         if (!stop) ledger.orderSends += 1;
@@ -90,6 +100,12 @@ export function fakeAster() {
           const whole = p.closePosition === "true";
           if (whole === (p.quantity !== undefined)) return fail(-1106, "Send either closePosition or quantity.");
           if (!whole && !ledger.onGrid(p.quantity, STEP)) return fail(-1111, "Precision is over the maximum defined for this asset.");
+          if (whole && open().some((o) => o.closePosition && o.wireType === p.type && o.positionSide === leg(p.positionSide))) {
+            return fail(-4130, "An open stop or take profit order with GTE and closePosition in the direction is existing.");
+          }
+          const falls = (leg(p.positionSide) === "long") === (p.type === "STOP_MARKET");
+          const mark = ledger.marks.get(p.symbol);
+          if (falls ? Number(p.stopPrice) >= mark : Number(p.stopPrice) <= mark) return fail(-2021, "Order would immediately trigger.");
           const order = { id: ledger.nextId(), symbol: p.symbol, clientId: p.newClientOrderId, side: p.side.toLowerCase(),
             positionSide: leg(p.positionSide), type: "stop", wireType: p.type, qty: whole ? 0 : Number(p.quantity), stopPrice: Number(p.stopPrice),
             closePosition: whole, reduceOnly: !whole, status: "resting", filled: 0, avg: 0 };

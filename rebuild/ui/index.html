@@ -475,11 +475,13 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 @media (min-width:601px){
   .tabs{position:relative}
   .tabs-lit{position:absolute;top:0;left:0;bottom:0;display:flex;gap:inherit;align-items:stretch;padding:inherit;pointer-events:none;clip-path:inset(50%);transition:clip-path var(--m-macro) var(--ease-move);overflow:visible}
-  .tabs-lit>.tab{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--paper)}
+  .tabs-lit>.tab{background:var(--paper);color:var(--ink);border-color:var(--paper)}
   .tabs-lit>.tab .tabmark{opacity:1;color:var(--ink)}
   .tabs.lit>.tab[aria-current="page"]{background:transparent;border-color:transparent}
 }
 @media (max-width:600px){.tabs-lit{display:none}}
+/* The tabs are wider than most windows: a mouse needs a bar to reach the last ones. */
+@media (hover:hover) and (min-width:601px){.tabs{scrollbar-width:thin;scrollbar-color:var(--on-ink-soft) transparent}.tabs::-webkit-scrollbar{display:block}}
 
 /* Disclosures: the body eases down 4px out of its summary; closing is instant. */
 #view details[open]>:not(summary){animation:disclose var(--m-macro) var(--ease-enter)}
@@ -556,6 +558,8 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 .bookrow.head{color:var(--muted);border-bottom:1px solid var(--line-row)}
 .bookmid{padding:4px 6px;border-top:1px solid var(--line-row);border-bottom:1px solid var(--line-row);color:var(--muted)}
 .inlineedit{display:flex;gap:4px;align-items:center}
+.inlineedit .btn{flex:none}
+@media (max-width:600px){.inlineedit{flex-wrap:wrap;justify-content:flex-end}}
 .inlineedit input{width:96px;min-height:30px;padding:2px 6px;border:1px solid var(--line-input);background:var(--white);font:inherit;font-size:13px}
 ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.45}
 .okblock{display:grid;gap:8px}
@@ -579,7 +583,7 @@ ol.firststeps li.done span{color:var(--muted)}
 .replay .bfact.lead .v{font-size:30px}
 .replay .bfact .v{font-size:18px}
 @media (max-width:1100px){.cols.split-form{grid-template-columns:minmax(0,1fr)}.cols.split-form>:last-child{order:-1}}
-@media (max-width:640px){.levelrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.levelrow .k{grid-column:1/-1}}
+@media (max-width:640px){.levelrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.levelrow .k{grid-column:1/-1}.levelrow input,.levelrow .u{padding-left:6px;padding-right:6px}}
 </style>
 </head>
 <body>
@@ -726,7 +730,7 @@ async function api(path, options = {}) {
       if (typeof data[field] === "string" && data[field].trim()) parts.push(data[field].trim());
     }
     if (Array.isArray(data.errors)) {
-      for (const item of data.errors) if (typeof item === "string" && item.trim()) parts.push(item.trim());
+      for (const item of data.errors) if (typeof item === "string" && item.trim() && !parts.join(" ").includes(item.trim())) parts.push(item.trim());
     }
     result.message = parts.join(" ");
     if (!result.message) result.message = `The desk server turned this down (code ${response.status}).`;
@@ -777,7 +781,10 @@ const BOT_KINDS = {
 };
 /** The trades that belong to one bot, from the desk's open and closed lists. */
 function botTrades(d, bot) {
-  const mine = (row) => row && (row.botId === bot.id || row.bot === bot.id || (bot.name && row.botName === bot.name));
+  // By id: two bots may carry the same name. The name only decides for a trade whose id no bot has.
+  const known = new Set((Array.isArray(d.bots) ? d.bots : []).map((item) => item && item.id));
+  const mine = (row) => row && (row.botId === bot.id || row.bot === bot.id
+    || (!known.has(row.botId) && !known.has(row.bot) && bot.name && row.botName === bot.name));
   const open = (Array.isArray(d.positions) ? d.positions : []).filter(mine);
   const closed = (Array.isArray(d.closed) ? d.closed : []).filter(mine)
     .sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0));
@@ -865,6 +872,7 @@ const PLAIN_WORDS = [
   [/,? its engine is stopped\b/gi, ", and it is stopped"],
   [/\bthe Create gallery\b/g, "Create a bot"],
   [/ \(bot\d+\)/g, ""],
+  [/\bbybit https?:\/\/\S+ retCode -?\d+: /gi, "Bybit answered: "],
   [/\bctx\b/g, "market"],
   [/\bcontext\b/g, "market"],
 ];
@@ -1000,12 +1008,26 @@ function table(spec) {
   return h("div.tw", null, h("table", null, h("thead", null, head), h("tbody", null, body)));
 }
 
-/** An action result panel: success line or refusal, never a silent click. */
-function log() {
+/**
+ * An action result panel: success line or refusal, never a silent click.
+ *
+ * Most actions read the screen again, and the live screens do so by themselves.
+ * A log made with a key is the same one after such a redraw, so the answer stays
+ * until the next action or another screen is opened. A plain "Done" leaves at the
+ * first redraw after half a minute.
+ */
+const LOGS = new Map();
+function log(key) {
+  if (key && LOGS.has(key)) {
+    const kept = LOGS.get(key);
+    if (kept.doneAt && Date.now() - kept.doneAt > 30_000) { kept.clear(); kept.doneAt = 0; }
+    return kept;
+  }
   const node = h("div.log", { "aria-live": "polite" });
-  return {
-    node,
+  const made = {
+    node, doneAt: 0,
     show(result, what, okText) {
+      made.doneAt = result.ok ? Date.now() : 0;
       node.replaceChildren(result.ok
         ? h("p.okline", null, badge("Done", "good"), h("span", { text: plain(`${what}: ${okText || "saved."}`) }))
         : refusal(result, what));
@@ -1013,6 +1035,37 @@ function log() {
     notice(message) { node.replaceChildren(h("p.hint", { text: plain(message) })); },
     clear() { node.replaceChildren(); },
   };
+  if (key) LOGS.set(key, made);
+  return made;
+}
+
+/** Redraws a list that updates itself, keeping opened details open and an armed button armed. */
+function openDetails(root) {
+  const key = (el) => el.dataset.key || (el.querySelector("summary") || {}).textContent;
+  const open = new Set([...root.querySelectorAll("details[open]")].filter((el) => !el.closest(".log")).map(key));
+  return (next) => next.querySelectorAll("details:not([open])").forEach((el) => { if (!el.closest(".log") && open.has(key(el))) el.open = true; });
+}
+function redraw(box, kids) {
+  if (box.querySelector("[data-armed]")) return;
+  const reopen = openDetails(box);
+  box.replaceChildren(...kids);
+  reopen(box);
+}
+
+/** A button that asks twice: the first press arms it for four seconds, the second acts. */
+function twice(label, armedLabel, handler, options) {
+  const btn = button(label, async () => {
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = "1";
+      btn.textContent = armedLabel;
+      setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; }, 4000);
+      return;
+    }
+    delete btn.dataset.armed;
+    btn.textContent = label;
+    await handler();
+  }, options);
+  return btn;
 }
 
 function button(label, handler, options = {}) {
@@ -1021,9 +1074,14 @@ function button(label, handler, options = {}) {
     { type: "button", text: label });
   if (handler) btn.addEventListener("click", async () => {
     if (btn.disabled) return;
+    // Disabling a button drops the keyboard's place on the page, so it is given back.
+    const byKeyboard = btn.matches(":focus-visible");
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
-    try { await handler(); } catch (error) { report(error, label); } finally { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+    try { await handler(); } catch (error) { report(error, label); } finally {
+      btn.disabled = false; btn.removeAttribute("aria-busy");
+      if (byKeyboard && btn.isConnected && document.activeElement === document.body) btn.focus({ preventScroll: true });
+    }
   });
   return btn;
 }
@@ -1471,12 +1529,13 @@ function configForm(source, options = {}) {
 
   function patch() {
     const out = {};
+    const blank = [];
     let touched = 0;
     for (const item of fields) {
       let next;
       if (item.type === "boolean") next = item.input.checked;
       else if (item.type === "number") {
-        if (item.input.value === "") continue;
+        if (item.input.value === "") { blank.push(configFieldCopy(item.path, item.path[item.path.length - 1]).label); continue; }
         next = Number(item.input.value);
         if (!Number.isFinite(next)) continue;
       } else if (item.type === "list") {
@@ -1491,7 +1550,7 @@ function configForm(source, options = {}) {
       setPath(out, item.path, next);
       touched += 1;
     }
-    return { patch: out, touched };
+    return { patch: out, touched, blank };
   }
 
   return { node: root, patch, fields };
@@ -1731,6 +1790,12 @@ function market() {
   return part === "futures" ? "Futures USDT" : part.replace(/^./, (c) => c.toUpperCase());
 }
 
+/** The exchange behind the account in use, by name, even when its read failed. */
+function tradeRowName() {
+  const rows = (gateway.accounts && gateway.accounts.ok && gateway.accounts.data && gateway.accounts.data.accounts) || [];
+  return globalThis.exchangeName(rows.find((row) => `${row.id}:futures` === gateway.ctx));
+}
+
 function renderChrome() {
   const facts = document.getElementById("facts");
   facts.replaceChildren();
@@ -1759,7 +1824,7 @@ function renderChrome() {
       addFact(`Equity ${fmt.usdt(a.wallet.equity)}`, "mute");
       if (a.positions.some((p) => !p.stopLoss)) addFact("A position has no stop", "warn");
     } else {
-      addFact("Could not read Bybit", "warn", plain(trade.message));
+      addFact(`Could not read ${tradeRowName()}`, "warn", plain(trade.message));
     }
     return;
   }
@@ -1852,6 +1917,7 @@ async function route() {
   // Read again of the screen already showing: remember what it said, so changes can be cued.
   const again = view.dataset.shown === location.hash && !view.querySelector(":scope > .load");
   const before = again ? snapshotView(view) : null;
+  if (!again) LOGS.clear();
   const scrollY = window.scrollY;
   view.dataset.shown = location.hash;
   // A first open shows the loading line; a read again keeps the old screen up and
@@ -1868,7 +1934,9 @@ async function route() {
     if (target !== view) {
       // Another screen was opened while this one read: leave that one alone.
       if (view.dataset.shown !== location.hash || parsedHash()[0] !== parts[0]) return;
+      const reopen = openDetails(view);
       view.replaceChildren(...target.childNodes);
+      reopen(view);
     }
     markFocalCard();
     if (before) {
@@ -1933,7 +2001,10 @@ async function start() {
     if (!LIVE.has(id) || location.hash.replace(/^#\//, "").includes("/")) return;
     const view = document.getElementById("view");
     const active = document.activeElement;
-    if (active && view.contains(active) && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName)) return;
+    if (active && view.contains(active) && (/^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName) || (active.tagName === "BUTTON" && active.matches(":focus-visible")))) return;
+    if (view.querySelector("[data-armed], [aria-busy=true]")) return;
+    // A stop or a target typed but not saved yet stays typed.
+    if ([...view.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="file"])')].some((input) => input.value !== input.defaultValue)) return;
     reading = true;
     refresh().catch(() => {}).finally(() => { reading = false; });
   }, 8000);
@@ -1945,7 +2016,7 @@ async function start() {
 }
 
 globalThis.DESK = {
-  plain, strip, moneyNum, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button,
+  plain, strip, moneyNum, botKind, sideLabel, botFacts, botFeed, botTrades, market, api, h, card, tiles, kv, table, badge, refusal, show, empty, nil, loading, log, button, twice, redraw, tradeRowName,
   configForm, setPath, fmt, screen, gateway, ctxPath, registrations, needContext, refresh, route, report, start,
   screens, go(hash) { location.hash = hash; },
 };
@@ -1997,9 +2068,9 @@ screen({
 
     const W = globalThis.DESK;
     const metrics = W.strip([
-      { k: "Equity", v: W.moneyNum(d.equity), unit: d.equity === null ? "" : "USDT", d: d.accountReadError ? "The exchange did not answer just now" : d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
+      { k: "Equity", v: accountsMissing ? "No account" : W.moneyNum(d.equity), unit: accountsMissing || d.equity === null ? "" : "USDT", d: accountsMissing ? "Connect one to see its balance" : d.accountReadError ? "The exchange did not answer just now" : d.usdtEquity === null ? "Not read from the exchange yet" : "Held as USDT" },
       { k: "Result today", v: W.moneyNum(d.dayPnl, true), unit: d.dayPnl === null ? "" : "USDT", tone: fmt.tone(d.dayPnl), d: d.dayPnlUnpriced ? `${fmt.num(d.dayPnlUnpriced)} not priced yet` : "Priced from the last marks" },
-      { k: "Result, all closed trades", v: W.moneyNum(pnl.netProfit, true), unit: "USDT", tone: fmt.tone(pnl.netProfit), d: pnl.closedTrades ? `${fmt.int(pnl.closedTrades)} trades, ${Math.round(pnl.winRate || 0)}% won` : "No closed trades yet" },
+      { k: "Result, all closed trades", v: W.moneyNum(pnl.netProfit, true), unit: "USDT", tone: fmt.tone(pnl.netProfit), d: pnl.closedTrades ? `${fmt.int(pnl.closedTrades)} ${Number(pnl.closedTrades) === 1 ? "trade" : "trades"}, ${Math.round(pnl.winRate || 0)}% won` : "No closed trades yet" },
       { k: "Open deals", v: fmt.num(d.openCount), d: d.openCount ? "Trades your bots hold now" : "No bot holds a trade" },
       { k: "Bots running", v: `${running} of ${bots.length}`, d: bots.length ? `${created} set up on this market` : "None set up yet" },
       { k: "Watched pairs", v: fmt.int(d.watchedCount), d: `Of ${fmt.int(d.universeCount)} listed` },
@@ -2157,7 +2228,7 @@ screen({
     // Only bots that can be set up here are listed; the rest arrive as each kind is finished.
     // Every bot on this market, whatever its kind: the desk's one read lists them all.
     const bots = W.registrations(d.bots, d.ctx).filter((bot) => bot.created);
-    const outcome = log();
+    const outcome = log("bots");
 
     const send = async (what, path, body, okText) => {
       const result = await api(path, { method: "POST", body });
@@ -2247,7 +2318,7 @@ screen({
     // The emergency stop for every bot, and positions on the exchange no bot owns.
     const safety = await api("/api/bots/safety");
     const safe = safety.ok && safety.data ? safety.data : null;
-    const safetyLog = log();
+    const safetyLog = log("safety");
     const stopAll = button("Stop all bots", async () => {
       // Read the open trades now, not from when the screen was drawn.
       const fresh = await api("/api/bots/safety");
@@ -2283,15 +2354,6 @@ screen({
         h("span", { text: `Could not read ${safe.failed.map((row) => row.account).join(", ")} on the last check. Trying again every half minute.` })) : null,
       safetyLog.node) : safetyLog.node;
 
-    const orderLog = log();
-    const orderBox = h("details.quietbox", null,
-      h("summary", { text: "Change the order bots appear in" }),
-      h("p.hint", { text: "Saves the order your bots appear in on this market. It changes nothing about how they trade." }),
-      h("div.actions", null, button("Save the current order", async () => {
-        orderLog.show(await api("/api/bots/order", { method: "POST", body: { ctx: d.ctx, order: bots.map((bot) => bot.id) } }), "Order", "saved for this market.");
-      }, { kind: "ghost", sm: true })),
-      orderLog.node);
-
     root.replaceChildren(
       h("div.hero.compact", null,
         h("div", null,
@@ -2306,7 +2368,6 @@ screen({
       summary,
       ledger,
       h("div.cols", null, latest, openCard),
-      orderBox,
     );
   },
 });
@@ -2353,20 +2414,23 @@ const KINDS = {
   averaging: { check: "/api/bots/averaging/check", create: "/api/bots/averaging/create", update: "/api/bots/averaging/update", name: "Averaging bot" },
 };
 
-function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start }) {
+function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, noun = "averager" }) {
   const K = KINDS[kind];
   const presets = doc.presets || [];
   let settings = structuredClone(mode === "edit" && bot ? bot.settings : start || (presets[0] && presets[0].settings) || doc.defaults);
   let preset = mode === "edit" || !presets.length ? null : presets[0].id;
   let dirty = false;
   let lastCheck = null;
-  const outcome = log();
+  const outcome = log(mode === "edit" ? `builder:${bot.id}` : null);
   const inputs = new Map();
   const errors = new Map();
   const rows = new Map();
 
-  const nameInput = h("input", { id: "botName", type: "text", maxlength: "48", value: (bot && bot.name) || (kind === "averaging" ? `${settings.symbol || "New"} averager` : K.name), spellcheck: "false" });
-  nameInput.addEventListener("input", () => { dirty = true; markDirty(); });
+  // The offered name follows the pair until the person types their own.
+  const offeredName = () => (kind === "averaging" ? `${String(settings.symbol || "New").trim().toUpperCase()} ${noun}` : K.name);
+  let ownName = mode === "edit";
+  const nameInput = h("input", { id: "botName", type: "text", maxlength: "48", value: (bot && bot.name) || offeredName(), spellcheck: "false" });
+  nameInput.addEventListener("input", () => { ownName = nameInput.value.trim() !== ""; dirty = true; markDirty(); });
 
   const fieldNode = (field) => {
     const id = "bb-" + field.path.replace(/\./g, "-");
@@ -2454,6 +2518,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start })
 
   function change(field, raw) {
     setPath(settings, field.path, raw);
+    if (!ownName) nameInput.value = offeredName();
     dirty = true;
     markDirty();
     applyVisibility();
@@ -2475,8 +2540,11 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start })
     timer = setTimeout(check, 220);
   }
 
+  let asked = 0;
   async function check() {
+    const mine = ++asked;
     const result = await api(K.check, { method: "POST", body: { ctx, preset, settings } });
+    if (mine !== asked) return; // An older answer must not mark the settings typed since.
     if (!result.ok || !result.data) {
       checkList.replaceChildren(refusal(result, "Check"));
       return;
@@ -2486,7 +2554,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start })
     figures.replaceChildren(kind === "averaging"
       ? strip([
           { k: "Orders your balance pays for", v: `${s.ordersAffordable} of ${settings.orders}`, lead: true },
-          { k: "Reaches", v: `${s.deepestPct}%`, d: "below the first entry" },
+          { k: "Reaches", v: `${s.deepestPct}%`, d: `${settings.side === "short" ? "above" : "below"} the first entry` },
           { k: "Balance used", v: `${s.marginAllPct}%`, d: "if every order fills" },
           { k: "Stop", v: s.hasStop ? `${settings.stopPct}%` : "Off", tone: s.hasStop ? "" : "down" },
         ])
@@ -2632,7 +2700,7 @@ screen({
       const paint = (b) => {
         if (b && b.ok && b.result) body.replaceChildren(backfillFigures(b.result));
         else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Measuring on real prices..." }));
-        else body.replaceChildren(h("p.hint", { text: (b && b.error) || "No result yet." }));
+        else body.replaceChildren(h("p.hint", { text: (b && b.error) ? globalThis.DESK.plain(b.error) : "No result yet." }));
       };
       paint(starter.backfill);
       const use = button("Use this bot", async () => {
@@ -2698,6 +2766,7 @@ screen({
           // A plain averaging bot gets the same new-bot defaults: a 5% stop and 3x.
           : safe;
         holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: avg, mode: "create", kind: "averaging", start: preset,
+          noun: { rules: "strategy bot", alert: "signal bot", "liq-scalper": "scalper", bands: "band scalper" }[kind] || "averager",
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       }
       if (start) holder.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2742,8 +2811,8 @@ globalThis.DESK.closeOutcome = (result) => {
   const c = result.ok && result.data ? result.data.close : null;
   if (!c || c.complete !== false) return result;
   const message = c.confirmed
-    ? `Only ${c.filledQty} of ${c.qty} was closed. Bybit cancelled the rest, so part of the position is still open.`
-    : "The close was sent, but Bybit has not confirmed the fill yet. Check the position before trying again.";
+    ? `Only ${c.filledQty} of ${c.qty} was closed. ${globalThis.DESK.tradeRowName()} cancelled the rest, so part of the position is still open.`
+    : `The close was sent, but ${globalThis.DESK.tradeRowName()} has not confirmed the fill yet. Check the position before trying again.`;
   return { ...result, ok: false, status: 409, kind: "refused", message };
 };
 
@@ -2757,7 +2826,7 @@ screen({
 
     // Each connected Bybit account, with its balance read live.
     const balances = await Promise.all(rows.map((row) => api(`/api/trade/account?ctx=${encodeURIComponent(`${row.id}:futures`)}`)));
-    const listLog = log();
+    const listLog = log("accounts");
     const listCard = card({ title: "Connected accounts", sub: "Keys stay on this computer, locked with a key only this install has. The desk never withdraws." },
       table({
         cols: [
@@ -2781,10 +2850,16 @@ screen({
               await globalThis.DESK.refresh();
             }, { kind: "ghost", sm: true }) },
           { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
-            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer. Open positions and waiting orders stay open on the exchange.`)) return;
+            // Disconnecting also removes the bots set up on the account, so that is said before, not found out after.
+            const read = await api(`/api/bots/averaging?ctx=${encodeURIComponent(`${row.id}:futures`)}&results=0`);
+            const bots = read.ok && read.data ? read.data.bots.length : 0;
+            const botsLine = bots ? ` The ${bots === 1 ? "bot" : `${bots} bots`} set up on it ${bots === 1 ? "is" : "are"} deleted too: to keep ${bots === 1 ? "it" : "them"}, press Cancel and save your settings to a file under Settings first.`
+              : read.ok ? "" : " Any bots set up on it are deleted too.";
+            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer.${botsLine} Open positions and waiting orders stay open on the exchange.`)) return;
             const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
             listLog.show(result, "Disconnect", `${row.label} is disconnected and its key is deleted from this computer.`);
-            if (result.ok) await globalThis.DESK.refresh();
+            // "Connected" from earlier would now be untrue.
+            if (result.ok) { log("connect").clear(); log("connect-other").clear(); await globalThis.DESK.refresh(); }
           }, { kind: "danger", sm: true }) },
         ],
         rows,
@@ -2827,7 +2902,7 @@ screen({
     const nameInput = h("input", { id: "acctName", type: "text", placeholder: "Bybit Demo", maxlength: "40", autocomplete: "off" });
     const keyInput = h("input", { id: "acctKey", type: "text", placeholder: "The API key", autocomplete: "off", spellcheck: "false" });
     const secretInput = h("input", { id: "acctSecret", type: "password", placeholder: "The API secret", autocomplete: "off", spellcheck: "false" });
-    const addLog = log();
+    const addLog = log("connect");
     const signup = bybit.signupUrl
       ? h("p.hint", null, "No Bybit account yet? ", h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open one on Bybit" }), ", then come back here. Demo Trading is included.")
       : null;
@@ -2892,7 +2967,7 @@ screen({
       const secretLabel = h("label", { for: "pvSecret" });
       const passLabel = h("label", { for: "pvPass" });
       const passField = h("div.field", null, passLabel, pvPass);
-      const pvLog = log();
+      const pvLog = log("connect-other");
       const paint = () => {
         const row = previews.find((item) => item.id === pick.value) || previews[0];
         const wallet = row.id === "aster";
@@ -2930,7 +3005,8 @@ screen({
             const check = result.data.check || {};
             pvLog.node.replaceChildren(h("div.okblock", null,
               h("p.okline", null, badge("Connected", "good"), h("span", { text: `${result.data.account.label}, equity ${fmt.usdt(check.equity)}.` })),
-              ...(check.notes || []).map((note) => h("p.hint", { text: plain(note) }))));
+              ...(check.notes || []).map((note) => h("p.hint", { text: plain(note) })),
+              rows.length ? h("p.hint", { text: "The desk still trades on the account marked \"This one\" above. Press Trade with this to use the new one." }) : null));
             await globalThis.DESK.refresh();
           }),
         ),
@@ -3020,7 +3096,7 @@ async function startCard(ctx, me) {
       r && r.error ? h("p.hint", { text: r.error }) : null,
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/liquidity", text: "Watch forced closes on the Screener" })));
   }
-  const alertLog = log();
+  const alertLog = log(`alerts:${me.id}`);
   const res = await api(`/api/bots/averaging/alerts?ctx=${encodeURIComponent(ctx)}&id=${encodeURIComponent(me.id)}`);
   if (!res.ok || !res.data) return card({ title: "TradingView alerts" }, refusal(res, "Alerts"));
   const a = res.data;
@@ -3078,7 +3154,8 @@ async function renderAveraging(root, g, id) {
         : card({ title: "This bot did not load", focal: true }, refusal(result, "Averaging bots")));
     return;
   }
-  const actionLog = log();
+  const actionLog = log(`bot:${id}`);
+  const controlsFor = (me) => {
   const toggle = async () => {
     const res = await api("/api/bots/averaging/update", { method: "POST", body: { id, ctx, enabled: !me.enabled } });
     if (!res.ok && res.data && Array.isArray(res.data.checks)) {
@@ -3087,11 +3164,9 @@ async function renderAveraging(root, g, id) {
       return;
     }
     actionLog.show(res, me.enabled ? "Pause" : "Switch on", me.enabled ? "no new trades. Its open trade is still looked after." : "the bot is on.");
-    if (res.ok) setTimeout(() => W.route(), 400);
+    if (res.ok) await redrawTop();
   };
-  let armed = false;
-  const del = button("Delete bot", async () => {
-    if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete bot"; }, 4000); return; }
+  const del = W.twice("Delete bot", "Press again to delete", async () => {
     const res = await api("/api/bots/averaging/delete", { method: "POST", body: { id, ctx } });
     actionLog.show(res, "Delete", "the bot is deleted.");
     if (res.ok) setTimeout(() => { location.hash = "#/bots"; W.refresh(); }, 500);
@@ -3104,7 +3179,7 @@ async function renderAveraging(root, g, id) {
     badge(deal.open ? "Trade open" : "No trade open", deal.open ? "good" : "mute"),
     h("span", { text: `Trade ${deal.number}: ${deal.words}${deal.open ? `, ${deal.ordersFilled} of ${me.settings.orders} orders filled` : ""}. ${deal.trades} closed so far.` }),
     deal.note ? h("span.k", { text: " " + deal.note }) : null) : null;
-  const controls = card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("averaging"), "mute"), stateBadge) },
+  return card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("averaging"), "mute"), stateBadge) },
     W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
     dealLine,
     h("div.actions", null,
@@ -3112,14 +3187,48 @@ async function renderAveraging(root, g, id) {
       me.actions.includes("delete") ? del : null,
       !me.enabled && !me.checks.every((c) => c.ok) ? h("span.k", { text: "Switching on needs every check under the form to pass." }) : null),
     actionLog.node);
+  };
+
+  // The top of the page follows the bot: its state, its open trade and what it waits for.
+  // The settings below are left alone, so nothing typed there is lost.
+  const topFor = async (me) => {
+    const start = await startCard(ctx, me);
+    return [
+      W.botJourney(me.enabled ? 5 : me.checks.every((c) => c.ok) ? 4 : 3),
+      W.botNextStep(me.checks, me.enabled),
+      controlsFor(me),
+      start,
+    ].filter(Boolean);
+  };
+  let top = await topFor(me);
+  const redrawTop = async () => {
+    const [state, again] = await Promise.all([
+      api(`/api/state?ctx=${encodeURIComponent(ctx)}`),
+      api(`/api/bots/averaging?ctx=${encodeURIComponent(ctx)}&results=0`),
+    ]);
+    const now = again.ok && again.data ? again.data.bots.find((b) => b.id === id) : null;
+    if (!now || !top[0].isConnected) return;
+    if (state.ok) g.state = state;
+    const next = await topFor(now);
+    if (!top[0].isConnected) return;
+    top[0].before(...next);
+    for (const node of top) node.remove();
+    top = next;
+  };
+  const live = () => setTimeout(async () => {
+    if (!top[0].isConnected) return;
+    const active = document.activeElement;
+    const inUse = top.some((node) => node.querySelector("[data-armed], [aria-busy=true]") || (active && node.contains(active) && active.matches("input, :focus-visible")));
+    if (!document.hidden && !inUse) await redrawTop();
+    live();
+  }, 6000);
+  live();
+
   root.replaceChildren(
     h("div.hero.compact", null,
       h("div", null, h("h1", { text: me.name }), h("p", { text: `Averaging bot on ${me.settings.symbol}, ${W.market()}.` })),
       h("div.spacer"), back),
-    W.botJourney(me.enabled ? 5 : me.checks.every((c) => c.ok) ? 4 : 3),
-    W.botNextStep(me.checks, me.enabled),
-    controls,
-    await startCard(ctx, me),
+    ...top,
     W.botBuilder({ ctx, doc: result.data, mode: "edit", kind: "averaging", bot: me, onSaved: () => setTimeout(() => W.route(), 400) }),
   );
 }
@@ -3386,7 +3495,7 @@ screen({
     const exchangeOnly = Array.isArray(d.exchangeOnlyPositions) ? d.exchangeOnlyPositions : [];
     const pending = Array.isArray(d.pendingEntries) ? d.pendingEntries : [];
     const closed = Array.isArray(d.closed) ? d.closed : [];
-    const actionLog = log();
+    const actionLog = log("deals");
     const symbolInput = h("input", { id: "dealSymbol", type: "text", placeholder: "BTCUSDT", spellcheck: "false" });
     const usdInput = h("input", { id: "dealUsd", type: "number", step: "1", min: "0", value: "10" });
 
@@ -3417,16 +3526,11 @@ screen({
       empty: { title: emptyTitle, sub: emptySub },
     });
     // Closing asks twice: the first press arms the button, the second sends a market order.
-    const closeButton = (row) => {
-      let armed = false;
-      const b = button("Close trade", async () => {
-        if (!armed) { armed = true; b.textContent = "Press again to close at market"; setTimeout(() => { armed = false; b.textContent = "Close trade"; }, 4000); return; }
-        const result = await api("/api/bots/averaging/close", { method: "POST", body: { ctx: d.ctx, id: row.botId } });
-        actionLog.show(result, "Close", `${row.pair} is closing at the market price.`);
-        if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
-      }, { kind: "danger", sm: true });
-      return b;
-    };
+    const closeButton = (row) => globalThis.DESK.twice("Close trade", "Press again to close at market", async () => {
+      const result = await api("/api/bots/averaging/close", { method: "POST", body: { ctx: d.ctx, id: row.botId } });
+      actionLog.show(result, "Close", `${row.pair} is closing at the market price.`);
+      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
+    }, { kind: "danger", sm: true });
     // The older step-in controls work on liquidation scalper deals only, so they show only when one is open.
     const scalperDeals = positions.filter((row) => !row.kind);
 
@@ -3519,17 +3623,10 @@ screen({
     const trades = closed.ok ? closed.data.trades : [];
     const closedNet = trades.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
     const wins = trades.filter((t) => Number(t.pnl) > 0).length;
-    // The screen is drawn again after each action, so the last answer is carried
-    // into the new drawing instead of vanishing with the old one.
-    const carried = globalThis.DESK.positionsCarry || [];
-    globalThis.DESK.positionsCarry = [];
-    const actionLog = log();
-    for (const entry of carried) actionLog.show(...entry);
-    const shown = [];
-    const realShow = actionLog.show.bind(actionLog);
-    actionLog.show = (...args) => { shown.push(args); realShow(...args); };
-    const closeOutcome = globalThis.DESK.closeOutcome;
-    const again = () => { globalThis.DESK.positionsCarry = shown.slice(-1); globalThis.DESK.route(); };
+    const actionLog = log("positions");
+    const { closeOutcome, twice } = globalThis.DESK;
+    const again = () => globalThis.DESK.route();
+    const exchange = globalThis.exchangeName(a);
 
     const tilesRow = globalThis.DESK.strip([
       { k: "Equity", v: globalThis.DESK.moneyNum(w.equity), unit: "USDT", d: `${a.label}, ${a.kind === "demo" ? "Demo" : "real money"}` },
@@ -3537,14 +3634,15 @@ screen({
       { k: "Free margin", v: globalThis.DESK.moneyNum(w.available), unit: "USDT" },
       { k: "Margin in use", v: globalThis.DESK.moneyNum(w.initialMargin), unit: "USDT", d: w.equity ? `${((w.initialMargin || 0) / w.equity * 100).toFixed(1)}% of equity` : "" },
       closed.ok
-        ? { k: "Closed, last 7 days", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: trades.length ? `${trades.length} trades, ${Math.round(wins / trades.length * 100)}% won` : "No trades yet" }
-        : { k: "Closed, last 7 days", v: "Not read", d: "Bybit's trade history did not load" },
+        ? { k: "Closed, last 7 days", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: trades.length ? `${trades.length} ${trades.length === 1 ? "trade" : "trades"}, ${Math.round(wins / trades.length * 100)}% won` : "No trades yet" }
+        : { k: "Closed, last 7 days", v: "Not read", d: `${exchange}'s trade history did not load` },
     ]);
 
     const editor = (row) => {
       const stop = h("input", { type: "number", step: "any", value: row.stopLoss ?? "", placeholder: "None", "aria-label": `Stop for ${row.symbol}` });
       const target = h("input", { type: "number", step: "any", value: row.takeProfit ?? "", placeholder: "None", "aria-label": `Target for ${row.symbol}` });
       const wrap = h("div.inlineedit", null, stop, target, button("Save", async () => {
+        if (row.stopLoss && !(Number(stop.value) > 0) && !confirm(`Remove the stop on ${row.symbol}? Nothing then limits what this position can lose.`)) return;
         const result = await api("/api/trade/protect", { method: "POST", body: {
           ctx, symbol: row.symbol, side: row.side, stop: stop.value === "" ? 0 : Number(stop.value), target: target.value === "" ? 0 : Number(target.value),
         } });
@@ -3577,11 +3675,16 @@ screen({
           { k: "protect", label: "Stop, target", get: (r) => h("div", null, !r.stopLoss ? badge("No stop", "bad") : null, editor(r)) },
           { k: "owner", label: "Opened by", get: (r) => r.owner },
           { k: "close", label: "", get: (r) => h("div.rowacts", null,
-            button("Close half", async () => {
+            twice("Close half", "Press again to close half", async () => {
               const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side, fraction: 0.5 } });
-              actionLog.show(closeOutcome(result), `Half of ${r.symbol}`, "closed."); again();
+              // The exchange's smallest order can be more than half, even all, of a small position.
+              const done = result.ok ? Number(result.data.close.filledQty) : 0;
+              const all = done >= r.size * (1 - 1e-9);
+              actionLog.show(closeOutcome(result), all ? r.symbol : `Half of ${r.symbol}`, all
+                ? "the whole position is closed. It was already the smallest order the exchange takes, so half was not possible."
+                : `closed, ${fmt.price(done)} of ${fmt.price(r.size)}.`); again();
             }, { kind: "quiet", sm: true }),
-            button("Close", async () => {
+            twice("Close", "Press again to close", async () => {
               const result = await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } });
               actionLog.show(closeOutcome(result), r.symbol, "closed at market."); again();
             }, { kind: "ghost", sm: true })) },
@@ -3656,8 +3759,11 @@ function readCandles(data) {
  * The brand candle chart: sky bodies rising, gold falling, horizontal grid only.
  * Lines mark the open position's entry (ink), stop (loss red) and target (gain).
  */
-function candleChart(candles, marks) {
-  const W = 1200, H = 380, padR = 88, padT = 12, padB = 24;
+function candleChart(all, marks) {
+  // A phone gets fewer candles on a narrower drawing, so the prices stay readable.
+  const narrow = matchMedia("(max-width:600px)").matches;
+  const candles = narrow ? all.slice(-60) : all;
+  const W = narrow ? 420 : 1200, H = 380, padR = 88, padT = 12, padB = 24;
   const levels = (marks || []).filter((m) => Number.isFinite(m.v));
   const lo = Math.min(...candles.map((c) => c.l), ...levels.map((m) => m.v));
   const hi = Math.max(...candles.map((c) => c.h), ...levels.map((m) => m.v));
@@ -3719,6 +3825,8 @@ screen({
     const tradeable = Boolean(g.trade && g.trade.ok);
     const acct = tradeable ? g.trade.data.account : null;
     const start = (location.hash.split("/")[2] || localStorage.getItem("desk.pair") || "BTCUSDT").toUpperCase();
+    // Without an account the prices are Bybit's; with one they are that exchange's own.
+    const exchange = acct ? globalThis.exchangeName(acct) : "Bybit";
     let symbol = start;
     let tf = localStorage.getItem("desk.tf") || "15m";
     let rules = null;
@@ -3736,7 +3844,7 @@ screen({
 
     /* ------------------------------------------------------------ book */
     const bookBox = h("div.book");
-    const bookCard = card({ title: "Order book", sub: "Best eight prices each side, from Bybit, every few seconds." }, bookBox);
+    const bookCard = card({ title: "Order book", sub: `Best eight prices each side, from ${exchange}, every few seconds.` }, bookBox);
 
     /* ----------------------------------------------------------- ticket */
     let side = "long", type = "market", sizeMode = "usdt";
@@ -3796,9 +3904,10 @@ screen({
     });
     const sizeSeg = seg("Size in", [["usdt", "USDT"], ["qty", "Coins"]], sizeMode, (v) => {
       sizeMode = v;
-      sizeLabel.textContent = v === "usdt" ? "Size, USDT position value" : `Size, ${symbol.replace(/USDT$/, "")}`;
+      nameSize();
       helpers();
     });
+    const nameSize = () => { sizeLabel.textContent = sizeMode === "usdt" ? "Size, USDT position value" : `Size, ${symbol.replace(/USDT$/, "")}`; };
 
     const doPreview = async () => {
       const body = {
@@ -3827,27 +3936,14 @@ screen({
       const base = p.symbol.replace(/USDT$/, "");
       const placeLog = log();
       const word = p.side === "long" ? "Buy" : "Sell";
-      previewBox.replaceChildren(h("div.previewcard", null,
-        h("p.previewhead", null, h("strong", { text: `${word} ${p.qty} ${base}` }), ` ${p.type === "market" ? "at market" : `at ${fmt.price(Number(p.price))}`}, ${p.leverage}x `, globalThis.DESK.kindBadge(p.account.kind)),
-        kv([
-          ["Position value", fmt.usdt(p.notional)],
-          ["Margin used", fmt.usdt(p.margin)],
-          ["Fee, about", fmt.usdt(p.fee)],
-          ["Stop", p.stop ? `${fmt.price(Number(p.stop))}, ${p.stopPct.toFixed(2)}% away` : "None"],
-          ["If the stop hits", p.lossAtStop !== null ? fmt.signed(-p.lossAtStop) : "No limit"],
-          ["Target", p.target ? `${fmt.price(Number(p.target))}, ${p.targetPct.toFixed(2)}% away` : "None"],
-          ["If the target hits", p.gainAtTarget !== null ? fmt.signed(p.gainAtTarget) : null],
-          ["Free margin now", fmt.usdt(p.available)],
-        ].filter((row) => row[1] !== null)),
-        p.rounded ? h("p.hint", { text: `Rounded down to ${p.qty} ${base}, Bybit's step for ${p.symbol} is ${p.qtyStep}.` }) : null,
-        ...(p.warnings || []).map((w) => h("p.warnline", { text: plain(w) })),
-        h("div.actions.flush", null,
+      const placeHint = h("p.hint", { text: `This preview is good for ${Math.round(p.expiresInSec / 60)} minutes. Nothing is sent until you press Place.` });
+      const placeRow = h("div.actions.flush", null,
           button(`Place ${p.side}, ${p.qty} ${base}`, async () => {
             const result = await api("/api/trade/order", { method: "POST", body: { token: p.token } });
             if (!result.ok) { placeLog.node.replaceChildren(refusal(result, "Order")); return; }
             const o = result.data.order;
             const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : "Filled", "good"),
-              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : "Sent to Bybit. The fill is not confirmed yet, so check Positions before trading this pair again." }))];
+              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : `Sent to ${exchange}. The fill is not confirmed yet, so check Positions before trading this pair again.` }))];
             if (o.protection && !o.protection.ok) {
               lines.push(h("div.dangerline", null, h("strong", { text: `No stop on ${globalThis.exchangeName(acct)}. ` }), plain(o.protection.message),
                 button("Close it now", async () => {
@@ -3861,11 +3957,28 @@ screen({
               lines.push(h("p.hint", { text: `Stop ${o.protection.stop ? fmt.price(o.protection.stop) : "none"} and target ${o.protection.target ? fmt.price(o.protection.target) : "none"} are on ${globalThis.exchangeName(acct)}.` }));
             }
             placeLog.node.replaceChildren(...lines);
+            // A preview places one order. A second press would be refused and hide this answer.
+            placeRow.remove();
+            placeHint.remove();
             refreshAccount();
-          }, { kind: p.side === "long" ? "" : "" }),
-          button("Change", () => previewBox.replaceChildren(), { kind: "quiet", sm: true }),
-        ),
-        h("p.hint", { text: `This preview is good for ${Math.round(p.expiresInSec / 60)} minutes. Nothing is sent until you press Place.` }),
+          }),
+          button("Change", () => previewBox.replaceChildren(), { kind: "quiet", sm: true }));
+      previewBox.replaceChildren(h("div.previewcard", null,
+        h("p.previewhead", null, h("strong", { text: `${word} ${p.qty} ${base}` }), ` ${p.type === "market" ? "at market" : `at ${fmt.price(Number(p.price))}`}, ${p.leverage}x `, globalThis.DESK.kindBadge(p.account.kind)),
+        kv([
+          ["Position value", fmt.usdt(p.notional)],
+          ["Margin used", fmt.usdt(p.margin)],
+          ["Fee, about", fmt.usdt(p.fee)],
+          ["Stop", p.stop ? `${fmt.price(Number(p.stop))}, ${p.stopPct.toFixed(2)}% away` : "None"],
+          ["If the stop hits", p.lossAtStop !== null ? fmt.signed(-p.lossAtStop) : "No limit"],
+          ["Target", p.target ? `${fmt.price(Number(p.target))}, ${p.targetPct.toFixed(2)}% away` : "None"],
+          ["If the target hits", p.gainAtTarget !== null ? fmt.signed(p.gainAtTarget) : null],
+          ["Free margin now", fmt.usdt(p.available)],
+        ].filter((row) => row[1] !== null)),
+        p.rounded ? h("p.hint", { text: `Rounded down to ${p.qty} ${base}, ${exchange}'s step for ${p.symbol} is ${p.qtyStep}.` }) : null,
+        ...(p.warnings || []).map((w) => h("p.warnline", { text: plain(w) })),
+        placeRow,
+        placeHint,
         placeLog.node,
       ));
     };
@@ -3917,7 +4030,7 @@ screen({
           { k: "avg", label: "Entry", num: true, get: (r) => fmt.price(r.avgPrice) },
           { k: "stop", label: "Stop", num: true, get: (r) => (r.stopLoss ? fmt.price(r.stopLoss) : h("span.down", { text: "None" })) },
           { k: "pnl", label: "Open result", num: true, get: (r) => globalThis.DESK.resultCell(r.unrealisedPnl) },
-          { k: "close", label: "", get: (r) => button("Close", async () => {
+          { k: "close", label: "", get: (r) => globalThis.DESK.twice("Close", "Press again to close", async () => {
             const result = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: r.symbol, side: r.side } }));
             posLog.show(result, r.symbol, "closed at market.");
             refreshAccount();
@@ -3932,10 +4045,10 @@ screen({
           { k: "at", label: "Time (UTC)", get: (e) => fmt.short(e.at) },
           { k: "what", label: "Order", get: (e) => `${e.kind === "close" ? "Close" : e.side === "long" ? "Long" : "Short"} ${e.qty || ""} ${e.symbol.replace(/USDT$/, "")}` },
           { k: "price", label: "Price", num: true, get: (e) => (e.avgPrice ? fmt.price(e.avgPrice) : e.price ? fmt.price(Number(e.price)) : "Market") },
-          { k: "outcome", label: "Outcome", get: (e) => ({ filled: badge("Filled", "good"), placed: badge("On Bybit", "mute"), refused: badge("Refused", "bad"), unknown: badge("Not confirmed", "warn"), sending: badge("Sending", "mute"), done: badge("Done", "good"), cancelled: badge("Cancelled", "mute") }[e.outcome] || e.outcome) },
+          { k: "outcome", label: "Outcome", get: (e) => ({ filled: badge("Filled", "good"), placed: badge(`On ${exchange}`, "mute"), refused: badge("Refused", "bad"), unknown: badge("Not confirmed", "warn"), sending: badge("Sending", "mute"), done: badge("Done", "good"), cancelled: badge("Cancelled", "mute") }[e.outcome] || e.outcome) },
         ],
         rows: entries,
-        empty: { title: "No orders yet.", sub: "Orders you place here are listed with what Bybit did with them." },
+        empty: { title: "No orders yet.", sub: `Orders you place here are listed with what ${exchange} did with them.` },
       }));
       const mine = positions.find((r) => r.symbol === symbol);
       chartMarks = mine ? [
@@ -3951,7 +4064,9 @@ screen({
     let lastCandles = [];
     const ctxq = ctx && acct ? `&ctx=${encodeURIComponent(ctx)}` : "";
     const loadChart = async () => {
+      const wanted = `${symbol} ${tf}`;
       const candles = await api(`/api/kline/${encodeURIComponent(symbol)}?tf=${encodeURIComponent(tf)}&limit=160${ctxq}`);
+      if (wanted !== `${symbol} ${tf}`) return;
       lastCandles = candles.ok ? readCandles(candles.data) : [];
       if (lastCandles.length) {
         chartBox.classList.add("drawn");
@@ -3964,7 +4079,9 @@ screen({
       }
     };
     const loadBook = async () => {
+      const wanted = symbol;
       const book = await api(`/api/terminal/book?symbol=${encodeURIComponent(symbol)}&depth=12${ctxq}`);
+      if (wanted !== symbol) return;
       if (!book.ok) { bookBox.replaceChildren(h("p.hint", { text: plain(book.message) })); return; }
       const b = book.data.book;
       const max = Math.max(...b.bids.map((l) => l[1]), ...b.asks.map((l) => l[1]), 1);
@@ -3979,12 +4096,20 @@ screen({
       );
     };
     const loadPair = async () => {
-      localStorage.setItem("desk.pair", symbol);
+      const wanted = symbol;
       pairInput.value = symbol;
-      chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: " Bybit USDT perpetual" }));
+      // Nothing of the last pair may stay in the ticket: its price, its order step or a typed limit.
+      ticker = null;
+      rules = null;
+      priceInput.value = "";
+      nameSize();
+      helpers();
+      chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: ` ${exchange} USDT perpetual` }));
       const info = await api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`);
+      if (wanted !== symbol) return;
       priceStrip.replaceChildren();
       if (info.ok) {
+        localStorage.setItem("desk.pair", symbol);
         // On another exchange the chart, book and price are that exchange's own.
         const elsewhere = info.data.exchange && info.data.exchange !== "Bybit" ? info.data.exchange : null;
         chartCard.querySelector("h2").replaceChildren(symbol, h("small.h2sub", { text: ` ${elsewhere || "Bybit"} USDT perpetual` }));
@@ -4002,6 +4127,7 @@ screen({
           fact("Most leverage", `${rules.maxLeverage}x`),
         );
         levInput.max = String(rules.maxLeverage);
+        if (type === "limit" && t.last) priceInput.value = String(t.last);
         // Start above Bybit's smallest order for this pair, so the first preview works.
         const smallest = Number(rules.minQty) * Number(t.last || 0);
         const floor = Math.max(Number(rules.minNotional) || 5, smallest) * 1.1;
@@ -4033,9 +4159,10 @@ screen({
       if (!document.body.contains(bookBox)) { clearInterval(timer); return; }
       if (document.hidden) return;
       loadBook();
+      const wanted = symbol;
       // The ticket's helper text uses this price too.
       api(`/api/trade/market?symbol=${encodeURIComponent(symbol)}${ctxq}`).then((info) => {
-        if (info.ok && info.data.ticker) { ticker = info.data.ticker; helpers({ keepPreview: true }); }
+        if (wanted === symbol && info.ok && info.data.ticker) { ticker = info.data.ticker; helpers({ keepPreview: true }); }
       });
     }, 4000);
   },
@@ -4228,7 +4355,8 @@ function numField(id, label, value, unit, help) {
 function hedgeRow(hedge, ctx, refresh) {
   const live = hedge.live || {};
   const main = live.main;
-  const actionLog = log();
+  const actionLog = log(`hedge:${hedge.symbol}`);
+  const { twice } = globalThis.DESK;
   const post = async (path, what, okText) => {
     const res = await api(path, { method: "POST", body: { ctx, symbol: hedge.symbol } });
     actionLog.show(res, what, okText);
@@ -4258,7 +4386,7 @@ function hedgeRow(hedge, ctx, refresh) {
       ],
       rows: steps,
     }) : null,
-    (hedge.closed || []).length ? h("details.bbmore", null,
+    (hedge.closed || []).length ? h("details.bbmore", { data: { key: hedge.symbol } },
       h("summary", { text: `Closed steps (${hedge.closed.length})` }),
       table({
         cols: [
@@ -4272,8 +4400,8 @@ function hedgeRow(hedge, ctx, refresh) {
         rows: hedge.closed,
       })) : null,
     h("div.actions", null,
-      can("detach") || hedge.state === "unwinding" ? button("Stop hedging", () => post("/api/hedge-attach/detach", "Hedge", "stopping. Open steps close; your trade stays."), { kind: "quiet", sm: true }) : null,
-      can("unwind") ? button("Close the hedge steps", () => post("/api/hedge-attach/close-tranches", "Hedge steps", "closing."), { kind: "quiet", sm: true }) : null,
+      can("detach") || hedge.state === "unwinding" ? twice("Stop hedging", steps.length ? "Press again: open steps close at market" : "Press again to stop", () => post("/api/hedge-attach/detach", "Hedge", "stopping. Open steps close; your trade stays."), { kind: "quiet", sm: true }) : null,
+      can("unwind") ? twice("Close the hedge steps", "Press again to close them at market", () => post("/api/hedge-attach/close-tranches", "Hedge steps", "closing."), { kind: "quiet", sm: true }) : null,
       hedge.state !== "off" ? button("Check now", () => post("/api/hedge-attach/retry-stops", "Check", "done."), { kind: "ghost", sm: true }) : null,
     ),
     actionLog.node);
@@ -4292,9 +4420,9 @@ screen({
     const listBody = h("div.hedgelist");
     const drawList = (d) => {
       const hedges = (d && d.hedges) || [];
-      listBody.replaceChildren(...(hedges.length
+      globalThis.DESK.redraw(listBody, (hedges.length
         ? hedges.map((row) => hedgeRow(row, ctx, refreshList))
-        : [empty("No pairs hedged yet.", "Start hedging a pair above. It waits for a trade on that pair, then watches it.")]));
+        : [empty("No pairs hedged yet.", "Start hedging a pair with the form. It waits for a trade on that pair, then watches it.")]));
     };
     const refreshList = async () => {
       const again = await api(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`);
@@ -4399,7 +4527,12 @@ screen({
       h("div.actions", null, button("Save settings", async () => {
         const hedge = { levels, trail: trail.checked };
         for (const [key, field] of Object.entries(f)) hedge[key] = Number(field.input.value);
-        saveLog.show(await api("/api/hedge-attach/settings", { method: "POST", body: { ctx, hedge } }), "Hedge settings", "saved.");
+        const res = await api("/api/hedge-attach/settings", { method: "POST", body: { ctx, hedge } });
+        // The desk names a setting by its key; the form knows its label.
+        for (const [key, field] of Object.entries(f)) {
+          if (!res.ok) res.message = String(res.message).replace(new RegExp(`\\b${key}\\b`, "g"), `"${field.node.querySelector("label").textContent}"`);
+        }
+        saveLog.show(res, "Hedge settings", "saved.");
       }, { sm: true })),
       (cfg.problems || []).length ? h("p.hint", { text: cfg.problems.join(" ") }) : null,
       saveLog.node);
@@ -4469,7 +4602,8 @@ function resultStrip(r) {
 }
 
 function gridRow(grid, ctx, refresh) {
-  const rowLog = log();
+  const rowLog = log(`grid:${grid.id}`);
+  const { twice } = globalThis.DESK;
   const post = async (path, what, okText) => {
     const res = await api(path, { method: "POST", body: { ctx, gridId: grid.id } });
     rowLog.show(res, what, okText);
@@ -4478,7 +4612,6 @@ function gridRow(grid, ctx, refresh) {
   const can = (event) => (grid.actions || []).includes(event);
   const s = grid.spec;
   const held = grid.held || {};
-  let armed = false;
   return h("div.gridrow", null,
     h("div.sectionhead", null,
       h("h3", { text: grid.name }),
@@ -4491,7 +4624,7 @@ function gridRow(grid, ctx, refresh) {
       { k: "Stops at", v: grid.stops ? `${fmt.price(grid.stops.low)} / ${fmt.price(grid.stops.high)}` : "No stop", lead: false },
     ]),
     grid.note ? h("p.hint", { text: plain(grid.note) }) : null,
-    (grid.cells || []).length ? h("details.bbmore", null,
+    (grid.cells || []).length ? h("details.bbmore", { data: { key: grid.id } },
       h("summary", { text: `Steps (${grid.cells.length})` }),
       table({
         cols: [
@@ -4505,16 +4638,10 @@ function gridRow(grid, ctx, refresh) {
         rows: grid.cells,
       })) : null,
     h("div.actions", null,
-      can("stop") ? button("Stop and close", () => post("/api/grids/stop", "Grid", "stopping. Its orders are cancelled and what it holds is closed."), { kind: "quiet", sm: true }) : null,
+      can("stop") ? twice("Stop and close", "Press again to close at market", () => post("/api/grids/stop", "Grid", "stopping. Its orders are cancelled and what it holds is closed."), { kind: "quiet", sm: true }) : null,
       can("resolved") ? button("Carry on", () => post("/api/grids/restart", "Grid", "running again."), { sm: true }) : null,
       can("restart") ? button("Start again", () => post("/api/grids/restart", "Grid", "starting from today's price."), { sm: true }) : null,
-      can("delete") ? (() => {
-        const del = button("Delete", async () => {
-          if (!armed) { armed = true; del.textContent = "Press again to delete"; setTimeout(() => { armed = false; del.textContent = "Delete"; }, 4000); return; }
-          await post("/api/grids/delete", "Grid", "deleted.");
-        }, { kind: "danger", sm: true });
-        return del;
-      })() : null),
+      can("delete") ? twice("Delete", "Press again to delete", () => post("/api/grids/delete", "Grid", "deleted."), { kind: "danger", sm: true }) : null),
     rowLog.node);
 }
 
@@ -4544,8 +4671,8 @@ screen({
         { k: "Profit from round trips", v: fmt.signed(grids.reduce((s, x) => s + x.profit, 0)), tone: fmt.tone(grids.reduce((s, x) => s + x.profit, 0)), d: "Before fees" },
         { k: "Pairs you can grid", v: fmt.int(pairRows.length) },
       ]));
-      listBody.replaceChildren(...(grids.length ? grids.map((grid) => gridRow(grid, ctx, refreshList))
-        : [globalThis.DESK.empty("No grids yet.", "Start one on the left. It shows here with its steps and what it has made.")]));
+      globalThis.DESK.redraw(listBody, (grids.length ? grids.map((grid) => gridRow(grid, ctx, refreshList))
+        : [globalThis.DESK.empty("No grids yet.", "Start one with the form. It shows here with its steps and what it has made.")]));
     };
     const refreshList = async () => {
       const again = await api(`/api/grids?ctx=${encodeURIComponent(ctx)}`);
@@ -4597,7 +4724,18 @@ screen({
         (info && info.lev ? ` ${s.symbol} allows up to ${fmt.int(info.lev)}x.` : "");
     };
     for (const field of Object.values(f)) field.input.addEventListener("input", describe);
-    symbolInput.addEventListener("input", describe);
+    // A range belongs to one pair's prices. Changing the pair empties it, so a grid
+    // on the new pair never starts at the old pair's prices.
+    let rangeFor = null;
+    for (const field of [f.lower, f.upper]) field.input.addEventListener("input", () => { rangeFor = spec().symbol; });
+    symbolInput.addEventListener("input", () => {
+      const now = spec().symbol;
+      if (rangeFor && now !== rangeFor && (!pairInfo.size || pairInfo.has(now))) {
+        f.lower.input.value = ""; f.upper.input.value = ""; rangeFor = null;
+        result.replaceChildren();
+      }
+      describe();
+    });
     direction.onChange(describe);
     spacing.onChange(describe);
     describe();
@@ -4615,6 +4753,7 @@ screen({
               const res = await api(`/api/grids/suggest?ctx=${encodeURIComponent(ctx)}&symbol=${encodeURIComponent(spec().symbol)}`);
               if (!res.ok) { formLog.show(res, "Suggestion"); return; }
               const s = res.data.spec;
+              rangeFor = spec().symbol;
               f.lower.input.value = String(Number(s.lower.toPrecision(6)));
               f.upper.input.value = String(Number(s.upper.toPrecision(6)));
               f.levels.input.value = String(s.levels);
@@ -4721,7 +4860,7 @@ screen({
     let draft = chosen ? structuredClone(chosen.def) : { long: [{ conditions: [blankCondition(byId.get("rsi") || inds[0])] }], short: [] };
     let name = chosen ? chosen.name : "";
     let side = draft.long.length || !draft.short.length ? "long" : "short";
-    const saveLog = log();
+    const saveLog = log("strategy");
     const tryLog = log();
 
     /* ---------------- the saved list */
@@ -4735,9 +4874,12 @@ screen({
           { k: "updatedAt", label: "Saved", get: (row) => fmt.short(row.updatedAt) },
         ],
         rows: doc.strategies,
-        empty: { title: "No strategies yet.", sub: "Build one on the right, test it, then save it." },
+        empty: { title: "No strategies yet.", sub: "Build one here, test it, then save it." },
       }),
-      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/strategies", text: "New strategy" })));
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/strategies", text: "New strategy", on: { click: () => {
+        // Already on a new one: the address does not change, so draw a fresh form here.
+        if (!chosenId) W.route();
+      } } })));
 
     /* ---------------- the editor */
     const nameInput = h("input", { id: "strategyName", type: "text", maxlength: "48", value: name, placeholder: "RSI dip buyer", spellcheck: "false" });
@@ -4806,7 +4948,10 @@ screen({
     const save = button(chosen ? "Save changes" : "Save strategy", async () => {
       const result = await api("/api/strategy/save", { method: "POST", body: { id: chosen ? chosen.id : undefined, name: nameInput.value, def: draft } });
       saveLog.show(result, "Strategy", chosen ? "saved. Bots using it follow the new rules from their next check." : "saved.");
-      if (result.ok && result.data && result.data.strategy) setTimeout(() => { location.hash = `#/strategies/${encodeURIComponent(result.data.strategy.id)}`; }, 400);
+      if (result.ok && result.data && result.data.strategy) setTimeout(() => {
+        const next = `#/strategies/${encodeURIComponent(result.data.strategy.id)}`;
+        if (location.hash === next) W.route(); else location.hash = next;
+      }, 400);
     }, { kind: "primary" });
     let armed = false;
     const del = chosen ? button("Delete", async () => {
@@ -4972,15 +5117,16 @@ screen({
     const d = state && state.ok ? state.data : null;
     const settings = (d && d.settings) || {};
 
-    const saveLog = log();
-    const notifyLog = log();
-    const bundleLog = log();
+    const saveLog = log("settings");
+    const notifyLog = log("notify");
+    const bundleLog = log("bundle");
 
     // Each bot keeps its own trading settings on its own page; what is shared is the pair list.
     const form = configForm({ filters: settings.filters || {} }, { skip: ["liqSources"] });
 
     const saveDefaults = async () => {
       const built = form.patch();
+      if (built.blank.length) { saveLog.notice(`Nothing was saved. These need a number: ${built.blank.join(", ")}.`); return; }
       if (!built.touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
       saveLog.show(result, "Defaults", `${built.touched} ${built.touched === 1 ? "change" : "changes"} saved.`);
@@ -5031,7 +5177,7 @@ screen({
         card({ title: "Updates", sub: "Trellis is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
           kv([
             ["This version", channel.ok && channel.data ? channel.data.version : null],
-            ["Sign-in", session.ok && session.data && session.data.localOnly ? "None needed, this computer only" : "Not read"],
+            ["Sign-in", !(session.ok && session.data) ? null : session.data.localOnly ? "None needed, this computer only" : session.data.authed ? "Signed in with a password" : "Signed out"],
           ]),
           h("div.actions", null,
             h("a.btn.quiet.sm", { href: "https://github.com/awildfig/trellis/releases", target: "_blank", rel: "noopener", text: "See new versions" }),
@@ -5077,7 +5223,7 @@ screen({
                 button("Import settings", async () => {
                   const bundle = await read();
                   if (!bundle) return;
-                  const res = await api(`/api/settings/import-bundle${replaceBox.checked ? "?replace=1" : ""}`, { method: "POST", body: { bundle } });
+                  const res = await api(`/api/settings/import-bundle${replaceBox.checked ? "?replace=1" : ""}`, { method: "POST", body: { bundle, ctx } });
                   const got = res.ok && res.data ? res.data.imported : null;
                   bundleLog.show(res, "Import", got ? `done: ${got.strategies} ${got.strategies === 1 ? "strategy" : "strategies"} and ${got.bots} ${got.bots === 1 ? "bot" : "bots"}, switched off.${res.data.problems.length ? " " + res.data.problems.join(" ") : ""}` : "done.");
                   if (res.ok) setTimeout(() => globalThis.DESK.refresh(), 600);

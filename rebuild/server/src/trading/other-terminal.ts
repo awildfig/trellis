@@ -323,23 +323,44 @@ async function readFill(account: OtherAccount, host: OtherHost, symbol: string, 
   return null;
 }
 
+interface Protected { ok: boolean; stop: number | null; target: number | null; message?: string; /** The position has no stop although one was asked for. */ unprotected?: boolean }
+
 /** Put the stop and target on the exchange, and say whether they are there. */
-async function protectNow(account: OtherAccount, symbol: string, side: PositionSide, stop: number | null | undefined, target: number | null | undefined): Promise<{ ok: boolean; stop: number | null; target: number | null; message?: string }> {
+async function protectNow(account: OtherAccount, host: OtherHost, symbol: string, side: PositionSide, stop: number | null | undefined, target: number | null | undefined, justFilled = false): Promise<Protected> {
   let failure: unknown = null;
-  try {
-    await account.deal.protect({ symbol, leg: side, ...(stop !== undefined ? { stopLoss: stop } : {}), ...(target !== undefined ? { takeProfit: target } : {}) });
-  } catch (error) {
-    failure = error;
+  // An exchange can report a fill a moment before it shows the position.
+  for (const wait of justFilled ? [0, 500, 1_500] : [0]) {
+    if (wait) await host.sleep(wait);
+    try {
+      failure = null;
+      await account.deal.protect({ symbol, leg: side, ...(stop !== undefined ? { stopLoss: stop } : {}), ...(target !== undefined ? { takeProfit: target } : {}) });
+      break;
+    } catch (error) {
+      failure = error;
+      const seen = await account.deal.position(symbol, side).catch(() => undefined);
+      if (seen !== null) break; // the position is there (or cannot be read): this is a real failure
+    }
   }
-  const position = await account.deal.position(symbol, side).catch(() => null);
-  const missingStop = typeof stop === "number" && position?.stopLoss == null;
-  const missingTarget = typeof target === "number" && position?.takeProfit == null;
-  if (!failure && !missingStop && !missingTarget) return { ok: true, stop: position?.stopLoss ?? null, target: position?.takeProfit ?? null };
+  const position = await account.deal.position(symbol, side).catch(() => undefined);
+  if (failure && position === null) {
+    return { ok: false, stop: null, target: null, unprotected: true,
+      message: `${account.name} shows no open ${side} on ${symbol}, so no stop or target was set. Check Positions: if the position is there, set them again.` };
+  }
+  const onNow = { stop: position?.stopLoss ?? null, target: position?.takeProfit ?? null };
+  const missingStop = typeof stop === "number" && onNow.stop !== stop;
+  const missingTarget = typeof target === "number" && onNow.target !== target;
+  if (!failure && !missingStop && !missingTarget) return { ok: true, ...onNow };
+  const why = failure ? ` (${otherSentence(account.name, failure).replace(/\.$/, "")})` : "";
   const what = missingStop && missingTarget ? "The stop and the target are" : missingStop ? "The stop is" : missingTarget ? "The target is" : "The stop or target is";
-  return {
-    ok: false, stop: position?.stopLoss ?? null, target: position?.takeProfit ?? null,
-    message: `${what} not on ${account.name}${failure ? ` (${otherSentence(account.name, failure)})` : ""}. The position is open without ${missingStop || !missingTarget ? "its stop" : "its target"}: set it again on Positions, or close the position.`,
-  };
+  const kept = [
+    ...(missingStop && onNow.stop !== null ? [`the earlier stop at ${onNow.stop}`] : []),
+    ...(missingTarget && onNow.target !== null ? [`the earlier target at ${onNow.target}`] : []),
+  ];
+  const without = [...(missingStop && onNow.stop === null ? ["its stop"] : []), ...(missingTarget && onNow.target === null ? ["its target"] : [])];
+  const unprotected = missingStop && onNow.stop === null;
+  const state = !missingStop && !missingTarget ? "Check it on Positions."
+    : `${kept.length ? `The position still has ${kept.join(" and ")}. ` : ""}${without.length ? `The position is open without ${without.join(" and ")}: set it again on Positions, or close the position.` : "Set it again on Positions."}`;
+  return { ok: false, ...onNow, unprotected, message: `${what} ${missingStop || missingTarget ? "not on" : "not confirmed by"} ${account.name}${why}. ${state}` };
 }
 
 export async function otherPlace(account: OtherAccount, host: OtherHost, plan: OtherPlan): Promise<Record<string, unknown>> {
@@ -348,6 +369,11 @@ export async function otherPlace(account: OtherAccount, host: OtherHost, plan: O
     await account.deal.setLeverage(plan.symbol, plan.leverage);
   } catch (error) {
     throw host.refuse(409, "leverage-refused", `The leverage could not be set, so nothing was sent. ${otherSentence(account.name, error)}`);
+  }
+  // A stop or target left by an earlier trade that ended on the exchange would
+  // act on this one: this read takes it off when no position is open.
+  if ((["stop-loss", "take-profit"] as const).some((kind) => account.book.get(`${plan.symbol}|${plan.side}|${kind}`))) {
+    await account.deal.position(plan.symbol, plan.side).catch(() => null);
   }
   const entry = host.entry({
     ctx: plan.ctx, accountId: plan.accountId, kind: "open", symbol: plan.symbol, side: plan.side, type: plan.type, qty: String(plan.qty),
@@ -380,9 +406,9 @@ export async function otherPlace(account: OtherAccount, host: OtherHost, plan: O
     result.avgPrice = filled.avgPrice;
   }
   if (plan.stop !== undefined || plan.target !== undefined) {
-    const protection = await protectNow(account, plan.symbol, plan.side, plan.stop, plan.target);
+    const protection = await protectNow(account, host, plan.symbol, plan.side, plan.stop, plan.target, true);
     result.protection = protection;
-    if (!protection.ok) { entry.unprotected = true; entry.message = protection.message; }
+    if (!protection.ok) { entry.unprotected = protection.unprotected === true; entry.message = protection.message; }
   }
   host.journal(entry);
   return result;
@@ -410,10 +436,10 @@ export async function otherProtect(account: OtherAccount, host: OtherHost, input
     ...(typeof stop === "number" ? { stop: String(stop) } : {}), ...(typeof target === "number" ? { target: String(target) } : {}),
   });
   host.journal(entry);
-  const protection = await protectNow(account, symbol, side, stop, target);
+  const protection = await protectNow(account, host, symbol, side, stop, target);
   if (!protection.ok) {
     entry.message = protection.message;
-    entry.unprotected = true;
+    entry.unprotected = protection.unprotected === true;
     host.advance(entry, "refused");
     throw host.refuse(409, "protect-refused", protection.message ?? "The stop or target could not be set.");
   }
@@ -439,6 +465,11 @@ export async function otherClose(account: OtherAccount, host: OtherHost, input: 
     symbol, side: side === "long" ? "sell" : "buy", positionSide: side, type: "market", qty, reduceOnly: true, closing: true, clientId: entry.id,
   })).orderId);
   const filled = await readFill(account, host, symbol, orderId);
+  if (filled && !(filled.filledBase > 0)) {
+    entry.message = `${account.name} took the close, then cancelled it without trading. The position is still open.`;
+    host.advance(entry, "cancelled");
+    throw host.refuse(409, "close-not-filled", entry.message);
+  }
   const complete = Boolean(filled) && filled!.filledBase >= qty - step / 2;
   if (filled) {
     entry.filledQty = filled.filledBase;
@@ -450,8 +481,8 @@ export async function otherClose(account: OtherAccount, host: OtherHost, input: 
   // A part close leaves them sized for the old position: put them back at the new size.
   const after = await account.deal.position(symbol, side).catch(() => null);
   if (after && before && (before.stopLoss !== null || before.takeProfit !== null)) {
-    const protection = await protectNow(account, symbol, side, before.stopLoss ?? undefined, before.takeProfit ?? undefined);
-    if (!protection.ok) { result.unprotected = true; result.message = protection.message; entry.unprotected = true; entry.message = protection.message; host.journal(entry); }
+    const protection = await protectNow(account, host, symbol, side, before.stopLoss ?? undefined, before.takeProfit ?? undefined);
+    if (!protection.ok) { result.unprotected = protection.unprotected === true; result.message = protection.message; entry.unprotected = protection.unprotected === true; entry.message = protection.message; host.journal(entry); }
   }
   return result;
 }
@@ -460,9 +491,10 @@ export async function otherCancel(account: OtherAccount, host: OtherHost, input:
   const { symbol, orderId } = input;
   const entry = host.entry({ ctx: account.ctx, accountId: account.accountId, kind: "cancel", symbol, orderId });
   host.journal(entry);
+  let wasProtection = false;
+  let traded = 0;
   try {
     // A stop or target Trellis placed is taken off through the book that remembers it.
-    let wasProtection = false;
     for (const side of ["long", "short"] as const) {
       for (const kind of ["stop-loss", "take-profit"] as const) {
         if (account.book.get(`${symbol}|${side}|${kind}`)?.algoId !== orderId) continue;
@@ -471,60 +503,89 @@ export async function otherCancel(account: OtherAccount, host: OtherHost, input:
       }
     }
     if (!wasProtection) await account.adapter.cancelOrder(symbol, orderId);
+    // It may have traded, in part or whole, before the cancel landed: say so.
+    if (!wasProtection) traded = (await account.adapter.getOrder(symbol, orderId).catch(() => null))?.filledBase ?? 0;
   } catch (error) {
     entry.message = otherSentence(account.name, error);
     host.advance(entry, "refused");
     throw host.refuse(409, "cancel-refused", `The order could not be cancelled. ${entry.message}`);
   }
+  if (traded > 0) entry.message = `The order traded ${traded} before it was cancelled. That position is open: check its stop on Positions.`;
   host.advance(entry, "done");
-  return { cancelled: true, orderId };
+  return { cancelled: true, orderId, ...(traded > 0 ? { filledQty: traded, message: entry.message } : {}) };
 }
 
 export async function otherCloseAll(account: OtherAccount, host: OtherHost): Promise<Record<string, unknown>> {
   const problems: string[] = [];
   const closed: string[] = [];
   const setup = account.adapter.setup!;
-  let symbols = new Set<string>();
-  try {
-    const [orders, held] = await Promise.all([setup.openOrders(), account.adapter.positions()]);
-    symbols = new Set([...orders.map((order) => order.symbol), ...held.filter((position) => position.size > 0).map((position) => position.symbol)]);
-  } catch (error) {
-    problems.push(`Could not read the account. ${otherSentence(account.name, error)}`);
-  }
-  for (const symbol of symbols) {
+  const keyOf = (position: { symbol: string; side: PositionSide }) => `${position.symbol} ${position.side}`;
+  const openNow = async () => (await account.adapter.positions()).filter((position) => position.size > 0);
+  const clear = async (symbol: string) => {
     try {
       await setup.cancelAll(symbol);
       for (const side of ["long", "short"] as const) for (const kind of ["stop-loss", "take-profit"] as const) account.book.put(`${symbol}|${side}|${kind}`, null);
     } catch (error) {
       problems.push(`Open orders on ${symbol}: ${otherSentence(account.name, error)}`);
     }
+  };
+  // Waiting orders come off first, so nothing new opens. A pair that holds a
+  // position keeps its stops until that position is closed: if the close is
+  // refused, the position is still protected.
+  const touched = new Set<string>();
+  try {
+    const [orders, held] = await Promise.all([setup.openOrders(), openNow()]);
+    const holding = new Set(held.map((position) => position.symbol));
+    for (const symbol of new Set([...orders.map((order) => order.symbol), ...holding])) {
+      touched.add(symbol);
+      if (!holding.has(symbol)) { await clear(symbol); continue; }
+      const waiting = orders.filter((order) => order.symbol === symbol && !order.conditional);
+      for (let i = 0; i < waiting.length; i += 5) {
+        // One that will not come off (it may just have filled) is tried again by the clearing below.
+        await Promise.all(waiting.slice(i, i + 5).map((order) => account.adapter.cancelOrder(symbol, order.orderId).catch(() => {})));
+      }
+    }
+  } catch (error) {
+    problems.push(`Could not read the account. ${otherSentence(account.name, error)}`);
   }
   // Two passes: the second closes anything that filled during the first.
+  const failed = new Map<string, string>();
   for (let pass = 0; pass < 2; pass++) {
     let held;
     try {
-      held = (await account.adapter.positions()).filter((position) => position.size > 0);
+      held = await openNow();
     } catch (error) {
       problems.push(`Positions: ${otherSentence(account.name, error)}`);
       break;
     }
     if (!held.length) break;
     for (const position of held) {
+      const key = keyOf(position);
+      touched.add(position.symbol);
       try {
         const result = await otherClose(account, host, { symbol: position.symbol, side: position.side });
-        if (result.complete) closed.push(`${position.symbol} ${position.side}`);
-        else if (result.confirmed) problems.push(`${position.symbol} ${position.side}: only ${result.filledQty} of ${result.qty} was closed; the rest is still open.`);
-        else problems.push(`${position.symbol} ${position.side}: the close was sent but not confirmed. Check Positions.`);
+        if (result.complete) { failed.delete(key); if (!closed.includes(key)) closed.push(key); }
+        else if (result.confirmed) failed.set(key, `${key}: only ${result.filledQty} of ${result.qty} was closed; the rest is still open.`);
+        else failed.set(key, `${key}: the close was sent but not confirmed. Check Positions.`);
       } catch (error) {
-        problems.push(`${position.symbol} ${position.side}: ${(error as Error).message}`);
+        failed.set(key, `${key}: ${(error as Error).message}`);
       }
     }
   }
   try {
-    const still = (await account.adapter.positions()).filter((position) => position.size > 0);
+    const still = await openNow();
+    const open = new Set(still.map(keyOf));
+    // A close that looked uncertain and whose position is gone went through.
+    for (const [key, message] of failed) { if (open.has(key)) problems.push(message); else if (!closed.includes(key)) closed.push(key); }
+    const holding = new Set(still.map((position) => position.symbol));
+    for (const symbol of touched) {
+      if (!holding.has(symbol)) { await clear(symbol); continue; }
+      const waiting = (await setup.openOrders(symbol)).filter((order) => !order.conditional);
+      if (waiting.length) problems.push(`${waiting.length} order${waiting.length === 1 ? " is" : "s are"} still waiting on ${symbol}. Cancel ${waiting.length === 1 ? "it" : "them"} on Positions.`);
+    }
     if (still.length) problems.push(`${still.length} position${still.length === 1 ? " is" : "s are"} still open on ${account.name}. Check Positions.`);
   } catch (error) {
-    problems.push(`Could not check that every position is closed. ${otherSentence(account.name, error)}`);
+    problems.push(...failed.values(), `Could not check that every position is closed. ${otherSentence(account.name, error)}`);
   }
-  return { closed, problems };
+  return { closed, problems: [...new Set(problems)] };
 }

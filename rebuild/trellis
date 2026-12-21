@@ -51,6 +51,10 @@ LOG_FILE="$LOGS/trellis.log"
 UNIT_NAME="trellis.service"
 AGENT_LABEL="com.currents.trellis"
 AGENT_FILE="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+# Reached through su or a remote command, this shell may not know its own user session.
+if [ "$SERVICE" = systemd ] && [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+  XDG_RUNTIME_DIR="/run/user/$(id -u)"; export XDG_RUNTIME_DIR
+fi
 quiet=0
 for arg in "$@"; do [ "$arg" = "--quiet" ] && quiet=1; done
 say() { [ "$quiet" = 1 ] || printf '%s\n' "$*"; }
@@ -67,16 +71,23 @@ wait_until() { # up|down
   local i=0
   while [ "$i" -lt 30 ]; do
     if [ "$1" = up ] && answering; then return 0; fi
+    # A copy started here that has already ended will not answer, however long we wait.
+    if [ "$1" = up ] && [ "$i" -gt 0 ] && [ -f "$PID_FILE" ] && ! bg_pid >/dev/null; then return 1; fi
     if [ "$1" = down ] && ! answering; then return 0; fi
     i=$((i + 1)); sleep 1
   done
   return 1
 }
 
+# The number in the file may belong to another program by now (after a restart of
+# the computer or container), so check that it is still this desk.
 bg_pid() {
   [ -f "$PID_FILE" ] || return 1
-  local pid; pid="$(cat "$PID_FILE")"
-  kill -0 "$pid" 2>/dev/null && echo "$pid"
+  local pid args; pid="$(cat "$PID_FILE")"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  if [ -r "/proc/$pid/cmdline" ]; then args="$(tr '\0' ' ' < "/proc/$pid/cmdline")"
+  else args="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"; fi
+  case "$args" in *"$APP/server/src/server.ts"*) echo "$pid" ;; *) return 1 ;; esac
 }
 
 do_start() {
@@ -150,8 +161,7 @@ case "$cmd" in
   backup)
     data_dir="$(dirname "$TRELLIS_DATA")"
     out="$PWD/trellis-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-    tar -czf "$out" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
-    chmod 600 "$out"
+    (umask 077 && tar -czf "$out" -C "$(dirname "$data_dir")" "$(basename "$data_dir")")
     echo "Saved $out"
     echo "Keep it private: it holds your encrypted exchange keys and the secret that unlocks them."
     ;;

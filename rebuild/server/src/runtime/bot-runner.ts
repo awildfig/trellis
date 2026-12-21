@@ -57,6 +57,8 @@ export function averagingRuns(
   const out = new Map<string, AveragingBotRun[]>();
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
+      // A damaged row is passed over, so it cannot stop the other bots' rounds.
+      if (!bot || typeof bot !== "object") continue;
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
       const record = store.get(id);
       // A deal is only ever managed on the account it opened on.
@@ -73,19 +75,35 @@ export function averagingRuns(
   return out;
 }
 
-/** One round over every market. Returns each bot's report, or its error. */
-export async function runOnce(options: RunnerOptions): Promise<Map<string, TickReport | { error: string }>> {
+/**
+ * One round over every market. Returns each bot's report, or its error.
+ * `busy` holds the markets an earlier round is still working on: they are
+ * left out, so a slow account never holds up the others or runs twice at once.
+ */
+export async function runOnce(options: RunnerOptions, busy: Set<string> = new Set()): Promise<Map<string, TickReport | { error: string }>> {
   const now = options.now ?? Date.now;
   const results = new Map<string, TickReport | { error: string }>();
   const runs = averagingRuns(options.settings(), options.store, options.settings, options.pairTaken);
-  await Promise.all([...runs].map(async ([ctx, bots]) => {
-    const venue = options.venueFor(ctx);
+  await Promise.all([...runs].filter(([ctx]) => !busy.has(ctx)).map(async ([ctx, bots]) => {
+    busy.add(ctx);
+    try { await runMarket(ctx, bots); } finally { busy.delete(ctx); }
+  }));
+  return results;
+
+  async function runMarket(ctx: string, bots: AveragingBotRun[]): Promise<void> {
+    let venue: DealVenue | null = null;
+    try {
+      venue = options.venueFor(ctx);
+    } catch (error) {
+      options.log?.(`${ctx}: the account could not be opened: ${(error as Error).message}`);
+    }
     if (!venue) {
       for (const bot of bots) results.set(bot.id, { error: "This market has no exchange key the desk can use." });
       return;
     }
     for (const bot of bots) {
       let seqBefore: number | null = null;
+      let told = false;
       try {
         let run = bot;
         const before = options.store.get(bot.id);
@@ -100,6 +118,14 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
           }
           const flat = !before || before.state === "flat" || before.state === "cooldown";
           if (bot.opensTrades && flat && !(await options.gate.allows(bot, at))) run = { ...bot, opensTrades: false };
+          // The alert is marked used just before the entry is written down and
+          // sent, so a crash in between can lose it but never use it twice.
+          run = { ...run, stillOpens: () => {
+            if (bot.stillOpens && !bot.stillOpens()) return false;
+            options.gate!.opened(bot.id, now());
+            told = true;
+            return true;
+          } };
         }
         const report = await tickAveraging(run, venue, options.store, now());
         results.set(bot.id, report);
@@ -109,15 +135,14 @@ export async function runOnce(options: RunnerOptions): Promise<Map<string, TickR
         options.log?.(`${bot.id}: ${(error as Error).message}`);
       } finally {
         // An entry was started (even if the exchange then failed): the alert that opened it is used.
-        const after = seqBefore === null ? null : options.store.get(bot.id);
+        const after = told || seqBefore === null ? null : options.store.get(bot.id);
         if (options.gate && after && seqBefore !== null && after.seq > seqBefore) options.gate.opened(bot.id, now());
       }
     }
-  }));
-  return results;
+  }
 }
 
-/** Start the runner. Rounds never overlap. Returns a stop function. */
+/** Start the runner. Rounds on one account never overlap. Returns a stop function. */
 export function startBotRunner(options: RunnerOptions & { intervalMs?: number }): () => void {
   let stopped = false;
   runnerActive = true;
@@ -125,10 +150,21 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
   let lastCheck = -Infinity;
   let checking = false;
   const now = options.now ?? Date.now;
+  const busy = new Set<string>();
+  let waited = false;
+  const interval = options.intervalMs ?? 5000;
   const round = async () => {
     if (stopped) return;
     try {
-      await runOnce(options);
+      // An account that is slow to answer is left to finish on its own; the
+      // others get their next round on time.
+      let patience: ReturnType<typeof setTimeout> | undefined;
+      waited = false;
+      await Promise.race([
+        runOnce(options, busy).catch((error) => options.log?.(`round: ${(error as Error).message}`)),
+        new Promise<void>((resolve) => { patience = setTimeout(() => { waited = true; resolve(); }, Math.min(interval, 5000)); patience.unref?.(); }),
+      ]);
+      clearTimeout(patience);
       // The account check runs beside the rounds, never inside one: a slow or
       // unreachable account must not hold up looking after open trades.
       if (!checking && now() - lastCheck >= (options.reconcileMs ?? 30_000)) {
@@ -144,7 +180,7 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
           .finally(() => { checking = false; });
       }
     } finally {
-      if (!stopped) schedule(options.intervalMs ?? 5000);
+      if (!stopped) schedule(waited ? 0 : interval);
     }
   };
   // The runner never keeps the process alive on its own: the HTTP server does.

@@ -136,13 +136,19 @@ export function adapterLegVenue(
       const s = found.state.status;
       const status: LegLookup["status"] = s === "filled" ? "filled" : s === "partial" ? "partial"
         : s === "resting" ? (stop ? "waiting" : "resting") : "gone";
-      return { orderId: stop ? STOP + found.orderId : found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
+      const stopId = remembers ? `${STOP}${found.orderId}|${clientId}` : STOP + found.orderId;
+      return { orderId: stop ? stopId : found.orderId, status, filledQty: found.state.filledBase, avgPrice: found.state.avgPrice };
     },
     async cancel(symbol, orderId) {
       if (!orderId.startsWith(STOP)) return adapter.cancelOrder(symbol, orderId);
       const [id, clientId] = orderId.slice(STOP.length).split("|");
       await adapter.stepStops!.cancel(symbol, id!);
-      if (clientId) remember(clientId, null);
+      if (!clientId) return;
+      // The exchange answers the same whether the stop was taken down or had
+      // just fired. Only a stop it lists as cancelled is forgotten; one that
+      // fired is still found by the next look-up, so its fill is counted.
+      const after = await adapter.stepStops!.read(symbol, clientId, undefined, known(clientId)).catch(() => null);
+      if (after?.state.status === "gone") remember(clientId, null);
     },
   };
 }

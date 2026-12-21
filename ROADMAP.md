@@ -53,6 +53,21 @@ Everything else is agent work. Hedge on all seven exchanges is built (D-31, 20 D
 | G-05a | P1 | Terminal chart and order book per exchange | | DONE (PR 36) |
 | G-13, G-19 | P1 | Legacy scalper loop and `botTradingReady` retired | | DONE (PR 40) |
 
+## Stage 1b: pre-release audit (DONE 22 Dec, PRs 52 and 54)
+
+One lead read the Bybit path (PR 52); ten agents then each read one area line by line against the exchanges' public documents and fixed what they found, each fix with a test that fails on the old code (PR 54): Hedge and Grids, Bitget, Bitunix, BloFin, WEEX, Binance and Aster, the shared six-exchange path and the bot deal manager, the core (engine, state files, shutdown), every screen as a first-time user, and installers, sign-in and documents. By the documents, Bitget and WEEX could not have connected before this pass. All proof is on practice copies. What only a real exchange can settle is listed in [docs/verification/LIVE-SITTING-EXTRA.md](docs/verification/LIVE-SITTING-EXTRA.md) and is part of Stage 2.
+
+Owner decisions the audit raised (defaults apply if unanswered):
+
+| # | Question | Default |
+|---|---|---|
+| O-6 | WEEX's documents name a simulation host. Try it in the sitting with ordinary keys? | Yes, try; WEEX stays Preview unless it passes |
+| O-7 | Disconnecting an account deletes its bots (the prompt now says so). Keep the bots, or add "replace key"? | Leave as is for v1 |
+| O-8 | Two copies of Trellis on one data folder would both trade (no lock). Add a lock file? | Add it in Stage 3 |
+| O-9 | Dead code in a default install (old tick loop, position-entry path, four engine operations; list in the 22 Dec handover addendum). Remove after v1? | Keep for v1, remove after |
+
+Left for Stage 3 (small, known, not blocking the sitting): largest market order is not checked in the preview (the exchange refuses instead); `execution/position-order-read.ts` compares average price times size to the quote exactly; Hedge is not shrunk when the main trade is reduced by hand; refused hedge steps retry every round with no back-off; settings values are not range-checked by the server; `trellis.log` is never trimmed; `scripts/live-check.mjs` leaves its test trade open on Ctrl-C; `rebuild/server/package.json` still says 0.1.1 (set to 1.0.0 when the draft is rebuilt); README screenshots predate the two-press close buttons (re-capture in Stage 4).
+
 ## Stage 2: the live sitting (BLOCKED on Stage 1, O-4)
 
 Agent prepares: fresh `main`, the sitting's checklist, Remote Control on the owner's Mac. During the sitting the agent runs, on the Mac, `brew install dpkg` (free, so the .deb files build there too), `bash scripts/release-draft.sh build 1.0.0` and `upload 1.0.0 dist/* packages/*` (the owner approved replacing draft files on 18 Dec); builds and uploads the `.exe` on the PC; then `seal 1.0.0`, which refuses while any draft file is older than the released commit; installs from the refreshed draft; runs `scripts/live-check.mjs` on Bybit Demo (rows L-01 to L-20 of [VERIFICATION](docs/verification/VERIFICATION.md)), then Binance, Bitget and BloFin demos (L-21 to L-26). Any unprotected position or double order: Stop all bots with close-everything, record, stop the sitting.

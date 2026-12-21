@@ -6,8 +6,8 @@
  * `GET /api/v3/account/settings` once and refuses to run the Classic grammar
  * against a Unified account:
  *
- *   `bitget: <mode> UTA account is unsupported by this Classic-v2 adapter; no v2
- *    request was sent`
+ *   `this is a unified account, and Trellis only trades classic Bitget accounts
+ *    for now; nothing was sent`
  *
  * Classic v2 sends `size` as a plain decimal with **no contract conversion**,
  * `marginMode: "crossed"` hardcoded, and `side` derived from the leg rather than
@@ -124,6 +124,25 @@ const AMBIGUOUS_CODES = new Set(["40010", "40725", "45001"]);
 /** Codes for "Bitget has no such order record yet". */
 const ORDER_ABSENT_CODES = new Set(["40109", "40768"]);
 
+/** "No order to cancel" and "Plan order does not exist": nothing left to take off. */
+const NOTHING_TO_CANCEL_CODES = new Set(["22001", "43025"]);
+
+/**
+ * Bitget answers history for the last 90 days only and refuses a request that
+ * reaches back further (40704, 40705). A day is left spare for clock
+ * differences and the time a request takes.
+ */
+const HISTORY_MS = 89 * 86_400_000;
+
+const PAGE = 100;
+const MAX_PAGES = 20;
+
+/** The permission codes `spot/account/info` lists, read-only and read-write. */
+const AUTHORITY_CODES = new Set([
+  "coor", "coow", "cpor", "cpow", "stor", "stow", "smor", "smow", "ttor", "ttow", "wtor", "wtow",
+  "wwow", "taxr", "taxw", "chor", "chow", "p2pr", "p2p", "pllr", "pllw",
+]);
+
 export interface BitgetOptions {
   baseUrl?: string;
   demo?: boolean;
@@ -154,7 +173,7 @@ export class BitgetVenue implements VenueAdapter {
   readonly protectionStyle = "position" as const;
   readonly stepStops: StepStops = {
     place: (request) => this.placeStepStop(request),
-    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    read: (symbol, clientId, sentAfter) => this.readStepStop(symbol, clientId, sentAfter),
     cancel: (symbol, orderId) => this.cancelStepStop(symbol, orderId),
   };
   readonly conditionals: VenueProtection = {
@@ -183,7 +202,6 @@ export class BitgetVenue implements VenueAdapter {
   private resolvedMode: "classic" | "uta" | null = null;
 
   private readonly markets = new Map<string, BitgetMarket>();
-  private readingMarket = false;
   private marketLoad: Promise<void> | null = null;
   private readonly openRestricted = new Set<string>();
 
@@ -283,6 +301,8 @@ export class BitgetVenue implements VenueAdapter {
           status: answer.status,
           code: code || undefined,
           bodyUnreadable: answer.bodyUnreadable === true,
+          // A success status without Bitget's own code says nothing about the outcome.
+          ...(isSuccessStatus(answer.status) && !code ? { ambiguous: true } : {}),
         },
       );
     }
@@ -324,23 +344,29 @@ export class BitgetVenue implements VenueAdapter {
         this.refreshingClock = null;
       }
     }
-    return String(Date.now() + this.signedOffsetMs);
+    return String(this.exchangeNow());
+  }
+
+  /** This computer's clock corrected to Bitget's, as last read. */
+  private exchangeNow(): number {
+    return Date.now() + this.signedOffsetMs;
   }
 
   /* ----------------------------------------------------------- account model */
 
-  /** Which grammar to speak: Classic or UTA. */
+  /** Which grammar to speak: Classic or UTA. The settings read is private, so it is signed. */
   async mode(): Promise<"classic" | "uta"> {
     if (this.requestedMode !== "auto") return this.requestedMode;
     if (this.resolvedMode) return this.resolvedMode;
     let accountMode = "";
     try {
-      const data = await this.call("GET", "/api/v3/account/settings", {}, undefined, false);
+      const data = await this.call("GET", "/api/v3/account/settings", {});
       accountMode = String((data as Record<string, unknown> | null)?.accountMode ?? "").toLowerCase();
-    } catch {
-      // An unreadable settings read is not a decision either way; the Classic
-      // call will refuse on its own if the account is Unified.
-      this.resolvedMode = "classic";
+    } catch (error) {
+      // Bitget refuses this read on a Classic account. A lost or overloaded
+      // answer decides nothing: the Classic call refuses on its own if the
+      // account is Unified, and the next call asks again.
+      if (error instanceof VenueHttpError && error.code && !error.ambiguous && error.status !== 429) this.resolvedMode = "classic";
       return "classic";
     }
     if (["unified", "hybrid", "upgrading", "switching"].includes(accountMode)) {
@@ -354,7 +380,7 @@ export class BitgetVenue implements VenueAdapter {
   private async requireClassic(): Promise<void> {
     if ((await this.mode()) !== "classic") {
       throw new VenueRefusal(
-        "bitget: unified UTA account is unsupported by this Classic-v2 path; no v2 request was sent",
+        "this is a unified account, and Trellis only trades classic Bitget accounts for now; nothing was sent",
       );
     }
   }
@@ -368,7 +394,7 @@ export class BitgetVenue implements VenueAdapter {
    * exposure rather than being silently traded.
    */
   private async ensureMarkets(): Promise<void> {
-    if (this.markets.size || this.readingMarket) return;
+    if (this.markets.size) return;
     if (this.marketLoad) return this.marketLoad;
     const load = (async () => {
       for (const market of ["futures", "usdc", "inverse"] as const) {
@@ -439,12 +465,10 @@ export class BitgetVenue implements VenueAdapter {
       }
       if (!this.markets.size) throw new Error("bitget: product discovery returned no futures instruments");
     })();
-    this.readingMarket = true;
     this.marketLoad = load;
     try {
       await load;
     } finally {
-      this.readingMarket = false;
       if (this.marketLoad === load) this.marketLoad = null;
     }
   }
@@ -668,7 +692,8 @@ export class BitgetVenue implements VenueAdapter {
     const classicOpen = !uta && lowerEcho(record.tradeSide) === BITGET_TRADE_SIDE.open;
     if (exactBitgetOrderId(record) !== orderId ||
         !matchingOrderEcho(record, ["symbol"], symbol, true, stringEcho) ||
-        !matchingOrderEcho(record, ["category", "productType"], market.toLowerCase(), true, lowerEcho) ||
+        // Classic order rows carry no product type; the request named it. Unified rows do.
+        !matchingOrderEcho(record, ["category", "productType"], market.toLowerCase(), uta, lowerEcho) ||
         !matchingOrderEcho(record, CLIENT_IDS, position.clientId, true, bitgetClientEcho) ||
         !matchingOrderEcho(record, ["side"], position.side, true, lowerEcho) ||
         !matchingOrderEcho(record, leg, position.leg, !classicOpen, lowerEcho) ||
@@ -719,17 +744,17 @@ export class BitgetVenue implements VenueAdapter {
 
   /** Absence is only concluded from a readable history. */
   private async exactHistoricalOrder(symbol: string, orderId: string, position?: PositionOrderRead): Promise<OrderState | null> {
-    const now = Date.now();
+    const now = this.exchangeNow();
     const data = await this.call("GET", "/api/v2/mix/order/orders-history", {
       symbol,
       productType: this.ptFor(symbol),
       orderId,
-      startTime: String(now - 90 * 86_400_000),
+      startTime: String(now - HISTORY_MS),
       endTime: String(now),
       limit: "100",
     }, undefined, true, undefined, Boolean(position));
     const envelope = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
-    const rows = Array.isArray(envelope.entrustedList) ? envelope.entrustedList : null;
+    const rows = Array.isArray(envelope.entrustedList) ? envelope.entrustedList : data && envelope.entrustedList === null ? [] : null;
     if (!rows) throw new Error(`bitget: orders-history for ${orderId} is unreadable`);
     const matches = rows.filter((row) => position
       ? row && typeof row === "object" && ORDER_IDS.some((key) => orderEcho(Reflect.get(row, key)) === orderId)
@@ -789,9 +814,9 @@ export class BitgetVenue implements VenueAdapter {
    * `orderId`, and the row must echo the id we asked with — compared through
    * `unwrapClientOid`, because a broker-prefixed `BITGET#` is the same order.
    *
-   * Two absences are typed, one is not: 40109 and 40768 mean "Bitget has no such
-   * order record" and are proved absence; a null body is also absence; anything
-   * else is raised, because a contradiction must never license a fresh order.
+   * 40109, 40768 and a null body mean "Bitget has no such order record"; the
+   * order history is then asked too before it counts as absent. Anything else
+   * is raised, because a contradiction must never license a fresh order.
    *
    * UTA mode does not have its own version of this read: both account models
    * ask the same Classic endpoint, since a different read in UTA mode would be
@@ -805,7 +830,7 @@ export class BitgetVenue implements VenueAdapter {
         productType: this.ptFor(symbol),
         clientOid: clientId,
       }, undefined, true, undefined, Boolean(position));
-      if (!data) return null;
+      if (!data) return this.historicalOrderByClientId(symbol, clientId, position);
       if (typeof data !== "object" || Array.isArray(data)) {
         throw new VenueOrderUnreadable(
           `bitget: clientOid ${clientId} lookup returned a malformed success body; refusing to read it as gone`,
@@ -830,10 +855,27 @@ export class BitgetVenue implements VenueAdapter {
       return { orderId, state: this.parseClassicOrder(symbol, orderId, record) };
     } catch (error) {
       if (error instanceof VenueHttpError && !error.ambiguous && ORDER_ABSENT_CODES.has(venueCode(error))) {
-        return null;
+        return this.historicalOrderByClientId(symbol, clientId, position);
       }
       throw error;
     }
+  }
+
+  /** As with an order id, absence is only concluded from a readable history. */
+  private async historicalOrderByClientId(symbol: string, clientId: string, position?: PositionOrderRead): Promise<ClientIdLookup | null> {
+    const now = this.exchangeNow();
+    const data = await this.call("GET", "/api/v2/mix/order/orders-history", {
+      symbol, productType: this.ptFor(symbol), clientOid: clientId,
+      startTime: String(now - HISTORY_MS), endTime: String(now), limit: String(PAGE),
+    }, undefined, true, undefined, Boolean(position)) as Record<string, unknown> | null;
+    const rows = data?.entrustedList ?? [];
+    if (!data || !Array.isArray(rows)) throw new VenueOrderUnreadable(`bitget: orders-history for ${clientId} is unreadable`);
+    const matches = rows.filter((row) => unwrapClientOid(firstOf(row, CLIENT_IDS)) === unwrapClientOid(clientId));
+    if (matches.length > 1) throw new VenueOrderUnreadable(`bitget: order history repeated ${clientId}`);
+    if (!matches.length) return null;
+    const orderId = position ? exactBitgetOrderId(matches[0]) : firstOf(matches[0], ORDER_IDS);
+    if (!orderId) throw new VenueOrderUnreadable(`bitget: clientOid ${clientId} history row omitted orderId`);
+    return { orderId, state: this.readClassicPositionOrder(symbol, orderId, matches[0], position) };
   }
 
   /* ------------------------------------------------------ account setup */
@@ -847,9 +889,10 @@ export class BitgetVenue implements VenueAdapter {
 
   async accountPositionMode(): Promise<AccountPositionMode> {
     await this.requireClassic();
-    const data = await this.call("GET", "/api/v2/mix/account/accounts", { productType: PRODUCT_TYPE.futures });
-    const row = Array.isArray(data) ? (data as Array<Record<string, unknown>>).find((r) => asText(r?.marginCoin).toUpperCase() === "USDT") : null;
-    const mode = asText(row?.posMode);
+    // Only the single-account read says the position mode (the account list does
+    // not). It wants a pair, and the mode is one setting for every USDT pair.
+    const data = await this.call("GET", "/api/v2/mix/account/account", this.accountQuery("BTCUSDT"));
+    const mode = asText((data as Record<string, unknown> | null)?.posMode);
     return mode === "hedge_mode" ? "hedge" : mode === "one_way_mode" ? "one-way" : "unknown";
   }
 
@@ -881,6 +924,8 @@ export class BitgetVenue implements VenueAdapter {
 
   private async setPositionMode(mode: "hedge" | "one-way"): Promise<void> {
     await this.requireClassic();
+    // Bitget refuses this call while anything is open, even when nothing would change.
+    if ((await this.accountPositionMode()) === mode) return;
     const data = await this.call("POST", "/api/v2/mix/account/set-position-mode", {}, {
       productType: PRODUCT_TYPE.futures, posMode: mode === "hedge" ? "hedge_mode" : "one_way_mode",
     });
@@ -896,6 +941,9 @@ export class BitgetVenue implements VenueAdapter {
   private async setMarginMode(symbol: string, mode: MarginMode): Promise<void> {
     await this.requireClassic();
     const wire = mode === "isolated" ? "isolated" : "crossed";
+    // Bitget refuses this call while anything is open on the pair, even when nothing would change.
+    this.marginModes.delete(symbol);
+    if ((await this.marginModeOf(symbol)) === wire) return;
     await this.call("POST", "/api/v2/mix/account/set-margin-mode", {}, { ...this.accountQuery(symbol), marginMode: wire });
     this.marginModes.delete(symbol);
     if ((await this.marginModeOf(symbol)) !== wire) {
@@ -911,13 +959,14 @@ export class BitgetVenue implements VenueAdapter {
     if (!Number.isInteger(leverage) || leverage < 1 || (max !== null && leverage > max)) {
       throw new VenueRefusal(`bitget: leverage ${leverage} is outside 1 to ${max ?? "the pair's maximum"} on ${symbol}`);
     }
+    this.marginModes.delete(symbol); // it may have been changed on Bitget since it was last read
     const isolated = (await this.marginModeOf(symbol)) === "isolated";
     for (const holdSide of isolated ? ["long", "short"] : [undefined]) {
       const data = await this.call("POST", "/api/v2/mix/account/set-leverage", {}, {
         ...this.accountQuery(symbol), leverage: String(leverage), ...(holdSide ? { holdSide } : {}),
       }) as Record<string, unknown> | null;
       const echoed = isolated
-        ? firstNumber(data, [holdSide === "long" ? "longLeverage" : "shortLeverage"], Number.NaN)
+        ? firstNumber(data, holdSide === "long" ? ["longLeverage"] : ["shortLeverage", "shortLeveage"] /* spelled so in Bitget's documents */, Number.NaN)
         : firstNumber(data, ["crossMarginLeverage"], Number.NaN);
       if (echoed !== leverage) throw new VenueOrderUnreadable(`bitget: leverage answer did not confirm ${leverage}x on ${symbol}`);
     }
@@ -925,7 +974,8 @@ export class BitgetVenue implements VenueAdapter {
 
   /**
    * `GET /api/v2/spot/account/info` lists the key's permissions in
-   * `authorities`. Any permission naming withdrawal counts as "can withdraw".
+   * `authorities` as short codes: `coow` places futures orders (`coor` only
+   * reads them) and `wwow` withdraws. A list with no known code says nothing.
    */
   private async verifyCredentials(): Promise<CredentialCheck> {
     await this.requireClassic();
@@ -935,11 +985,11 @@ export class BitgetVenue implements VenueAdapter {
     const notes: string[] = [];
     if (this.demo) notes.push("Practice key: it cannot move real money");
     if (asText(data?.ips)) notes.push("Limited to listed IP addresses");
-    if (!authorities) return { canRead: true, canTrade: null, canWithdraw: this.demo ? false : null, notes: [...notes, "Bitget did not say what this key may do"] };
+    if (!authorities?.some((a) => AUTHORITY_CODES.has(a))) return { canRead: true, canTrade: null, canWithdraw: this.demo ? false : null, notes: [...notes, "Bitget did not say what this key may do"] };
     return {
       canRead: true,
-      canTrade: authorities.some((a) => /trade|^cot$|^cpot$|contract/.test(a)),
-      canWithdraw: this.demo ? false : authorities.some((a) => /withdraw|^wtr$|transfer/.test(a)),
+      canTrade: authorities.includes("coow"),
+      canWithdraw: this.demo ? false : authorities.includes("wwow"),
       notes,
     };
   }
@@ -949,41 +999,98 @@ export class BitgetVenue implements VenueAdapter {
     return text === "long" ? "long" : text === "short" ? "short" : null;
   }
 
+  /**
+   * Every row of an order list, page by page (100 at most each, newest first).
+   * `until` ends the walk early, once the page holding the wanted row is read.
+   * A list too long to finish is an error, never a short answer.
+   */
+  private async listed(
+    path: string, query: Record<string, unknown>, until?: (row: Record<string, unknown>) => boolean,
+  ): Promise<Array<Record<string, unknown>>> {
+    const out: Array<Record<string, unknown>> = [];
+    let cursor = "";
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const data = (await this.call("GET", path, { ...query, limit: String(PAGE), ...(cursor ? { idLessThan: cursor } : {}) })) as Record<string, unknown> | null;
+      const rows = data?.entrustedList ?? [];
+      if (!Array.isArray(rows)) throw new VenueOrderUnreadable("bitget: order list is unreadable");
+      out.push(...(rows as Array<Record<string, unknown>>));
+      const next = asText(data?.endId);
+      if (rows.length < PAGE || !next || next === cursor || (until && rows.some((row) => until(row)))) return out;
+      cursor = next;
+    }
+    throw new VenueOrderUnreadable("bitget: the order list is too long to read to its end");
+  }
+
+  /**
+   * Two-sided rows name the position, not the trade: Bitget says "buy" for
+   * everything on the long side, closing it included.
+   */
+  private static tradeSide(row: Record<string, unknown>, leg: PositionSide | null, closing: boolean): "buy" | "sell" {
+    if (!leg) return asText(row.side).toLowerCase() === "sell" ? "sell" : "buy";
+    return (leg === "long") !== closing ? "buy" : "sell";
+  }
+
   private async openOrders(symbol?: string): Promise<OpenOrder[]> {
     await this.requireClassic();
     const query = { productType: PRODUCT_TYPE.futures, ...(symbol ? { symbol } : {}) };
-    const plain = (await this.call("GET", "/api/v2/mix/order/orders-pending", query)) as Record<string, unknown> | null;
-    const plans = (await this.call("GET", "/api/v2/mix/order/orders-plan-pending", { ...query, planType: "profit_loss" })) as Record<string, unknown> | null;
-    const rows = (value: Record<string, unknown> | null) =>
-      value === null ? [] : Array.isArray(value.entrustedList) ? value.entrustedList as Array<Record<string, unknown>> :
-        value.entrustedList == null ? [] : (() => { throw new Error("bitget: open orders response is unreadable"); })();
-    const out: OpenOrder[] = [];
-    for (const row of rows(plain)) {
-      out.push({
+    // Without a status Bitget lists only the orders nothing has filled yet.
+    const plain = [
+      ...await this.listed("/api/v2/mix/order/orders-pending", { ...query, status: "partially_filled" }),
+      ...await this.listed("/api/v2/mix/order/orders-pending", { ...query, status: "live" }),
+    ];
+    // Stops and targets, then trigger orders set by hand on Bitget, which would open a trade later.
+    const plans = [
+      ...await this.listed("/api/v2/mix/order/orders-plan-pending", { ...query, planType: "profit_loss" }),
+      ...await this.listed("/api/v2/mix/order/orders-plan-pending", { ...query, planType: "normal_plan" }),
+    ];
+    const out = new Map<string, OpenOrder>();
+    for (const row of plain) {
+      const leg = BitgetVenue.leg(row.posSide);
+      const reduceOnly = asText(row.tradeSide) === "close" || asText(row.reduceOnly).toUpperCase() === "YES";
+      out.set(asText(row.orderId), {
         symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: unwrapClientOid(asText(row.clientOid)),
-        side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BitgetVenue.leg(row.posSide), type: asText(row.orderType),
+        side: BitgetVenue.tradeSide(row, leg, reduceOnly), positionSide: leg, type: asText(row.orderType),
         qty: firstNumber(row, ["size"], 0), price: asNumber(row.price) || null, triggerPrice: null,
-        reduceOnly: asText(row.tradeSide) === "close" || asText(row.reduceOnly).toUpperCase() === "YES", conditional: false,
+        reduceOnly, conditional: false,
       });
     }
-    for (const row of rows(plans)) {
-      out.push({
+    for (const row of plans) {
+      const leg = BitgetVenue.leg(row.posSide ?? row.holdSide);
+      const reduceOnly = asText(row.planType) !== "normal_plan" || asText(row.tradeSide) === "close" || asText(row.reduceOnly).toUpperCase() === "YES";
+      out.set(`plan:${asText(row.orderId)}`, {
         symbol: asText(row.symbol), orderId: asText(row.orderId), clientId: unwrapClientOid(asText(row.clientOid)),
-        side: asText(row.side) === "sell" ? "sell" : "buy", positionSide: BitgetVenue.leg(row.posSide ?? row.holdSide),
+        side: BitgetVenue.tradeSide(row, leg, reduceOnly), positionSide: leg,
         type: asText(row.planType), qty: firstNumber(row, ["size"], 0), price: null,
-        triggerPrice: asNumber(row.triggerPrice), reduceOnly: true, conditional: true,
+        triggerPrice: asNumber(row.triggerPrice), reduceOnly, conditional: true,
       });
     }
-    return out;
+    return [...out.values()];
+  }
+
+  /**
+   * Cancels stops by id. Each id goes with its own plan type: the cancel call
+   * does not take the `profit_loss` group name the list calls use. It answers
+   * success even when an id is in its failure list, so callers read back.
+   */
+  private async cancelPlans(symbol: string, planType: string, ids: Array<{ orderId: string; clientOid?: string }>): Promise<void> {
+    for (let at = 0; at < ids.length; at += 50) {
+      try {
+        await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, { ...this.accountQuery(symbol), planType, orderIdList: ids.slice(at, at + 50) });
+      } catch (error) {
+        if (!NOTHING_TO_CANCEL_CODES.has(venueCode(error))) throw error;
+      }
+    }
   }
 
   private async cancelAll(symbol: string): Promise<void> {
     await this.requireClassic();
-    const scope = this.accountQuery(symbol);
     // 22001: "No order to cancel". Nothing open counts as done.
-    const tolerate = (error: unknown) => { if (venueCode(error) !== "22001") throw error; };
-    await this.call("POST", "/api/v2/mix/order/batch-cancel-orders", {}, scope).catch(tolerate);
-    await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, { ...scope, planType: "profit_loss" }).catch(tolerate);
+    await this.call("POST", "/api/v2/mix/order/batch-cancel-orders", {}, this.accountQuery(symbol))
+      .catch((error) => { if (!NOTHING_TO_CANCEL_CODES.has(venueCode(error))) throw error; });
+    const plans = (await this.openOrders(symbol)).filter((order) => order.conditional);
+    for (const planType of new Set(plans.map((order) => order.type))) {
+      await this.cancelPlans(symbol, planType, plans.filter((order) => order.type === planType).map(({ orderId }) => ({ orderId })));
+    }
     const left = await this.openOrders(symbol);
     if (left.length) throw new Error(`bitget: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
   }
@@ -1027,22 +1134,26 @@ export class BitgetVenue implements VenueAdapter {
     }
   }
 
-  private async findPlan(intent: ProtectionIntent, path: string, extra: Record<string, string> = {}): Promise<Record<string, unknown> | null> {
-    const data = (await this.call("GET", path, {
-      productType: PRODUCT_TYPE.futures, symbol: intent.symbol, planType: "profit_loss", ...extra,
-    })) as Record<string, unknown> | null;
-    const rows = data?.entrustedList == null ? [] : data.entrustedList;
-    if (!Array.isArray(rows)) throw new VenueOrderUnreadable("bitget: stop list is unreadable");
-    const matches = (rows as Array<Record<string, unknown>>).filter((row) => unwrapClientOid(asText(row.clientOid)) === intent.clientId);
-    if (matches.length > 1) throw new VenueOrderUnreadable(`bitget: stop ${intent.clientId} appears twice`);
-    return matches[0] ?? null;
+  /** The stop carrying this client id: waiting, or in the history back to `since`. */
+  private async findPlan(symbol: string, clientId: string, since = 0): Promise<Record<string, unknown> | null> {
+    const query = { productType: PRODUCT_TYPE.futures, symbol, planType: "profit_loss" };
+    const mine = (row: Record<string, unknown>) => unwrapClientOid(asText(row.clientOid)) === clientId;
+    const pick = (rows: Array<Record<string, unknown>>) => {
+      const matches = rows.filter(mine);
+      if (matches.length > 1) throw new VenueOrderUnreadable(`bitget: stop ${clientId} appears twice`);
+      return matches[0] ?? null;
+    };
+    const waiting = pick(await this.listed("/api/v2/mix/order/orders-plan-pending", query, mine));
+    if (waiting) return waiting;
+    const now = this.exchangeNow();
+    return pick(await this.listed("/api/v2/mix/order/orders-plan-history", {
+      ...query, startTime: String(Math.floor(Math.max(since, now - HISTORY_MS))), endTime: String(now),
+    }, mine));
   }
 
   private async readProtection(intent: ProtectionIntent, expected?: ProtectionIdentity): Promise<ProtectionRead | null> {
     await this.requireClassic();
-    const now = Date.now();
-    const row = await this.findPlan(intent, "/api/v2/mix/order/orders-plan-pending") ??
-      await this.findPlan(intent, "/api/v2/mix/order/orders-plan-history", { startTime: String(now - 90 * 86_400_000), endTime: String(now) });
+    const row = await this.findPlan(intent.symbol, intent.clientId);
     if (!row) return null;
     const algoId = asText(row.orderId);
     if (!algoId || (expected && expected.algoId !== algoId) || asText(row.planType) !== BitgetVenue.planType(intent) ||
@@ -1052,17 +1163,14 @@ export class BitgetVenue implements VenueAdapter {
     const state = asText(row.planStatus).toLowerCase();
     const status: OrderState["status"] = state === "live" || state === "not_trigger" ? "resting"
       : state === "executed" || state === "triggered" ? "filled"
-      : state === "cancelled" || state === "canceled" || state === "fail_trigger" || state === "expired" ? "gone"
+      : state === "cancelled" || state === "canceled" || state === "fail_execute" || state === "fail_trigger" || state === "expired" ? "gone"
       : (() => { throw new VenueOrderUnreadable(`bitget: stop status ${state || "<empty>"} is unreadable`); })();
     return { algoId, state: { status, filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: status === "resting" };
   }
 
   private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
     await this.requireClassic();
-    await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, {
-      ...this.accountQuery(intent.symbol), planType: "profit_loss",
-      orderIdList: [{ orderId: identity.algoId, clientOid: intent.clientId }],
-    });
+    await this.cancelPlans(intent.symbol, BitgetVenue.planType(intent), [{ orderId: identity.algoId, clientOid: intent.clientId }]);
     const after = await this.readProtection(intent, identity);
     if (after && after.state.status === "resting") throw new Error(`bitget: stop ${intent.clientId} is still live after cancel`);
   }
@@ -1099,15 +1207,14 @@ export class BitgetVenue implements VenueAdapter {
   }
 
   /**
-   * The plan lists do not carry the fill of the market order a stop sent, so
-   * a triggered stop counts as its size filled at its trigger price.
+   * A triggered stop is the market order it sent: its fill comes from the
+   * history row, or from that order (`executeOrderId`). Only when Bitget gives
+   * neither does it count as its size filled at its trigger price.
    */
-  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+  private async readStepStop(symbol: string, clientId: string, sentAfter?: number): Promise<ClientIdLookup | null> {
     await this.requireClassic();
-    const now = Date.now();
-    const probe = { symbol, clientId } as ProtectionIntent;
-    const row = await this.findPlan(probe, "/api/v2/mix/order/orders-plan-pending") ??
-      await this.findPlan(probe, "/api/v2/mix/order/orders-plan-history", { startTime: String(now - 90 * 86_400_000), endTime: String(now) });
+    // An hour spare, for a computer whose clock runs ahead of Bitget's.
+    const row = await this.findPlan(symbol, clientId, sentAfter ? sentAfter - 3_600_000 : 0);
     if (!row) return null;
     const orderId = asText(row.orderId);
     if (!orderId || asText(row.planType) !== "loss_plan") throw new VenueOrderUnreadable("bitget: step stop read contradicted the owned order");
@@ -1116,22 +1223,25 @@ export class BitgetVenue implements VenueAdapter {
     const trigger = firstNumber(row, ["triggerPrice"], 0);
     if (state === "live" || state === "not_trigger") return { orderId, state: { status: "resting", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
     if (state === "executed" || state === "triggered") {
+      const filled = firstNumber(row, ["baseVolume"], 0);
+      const average = firstNumber(row, ["priceAvg"], 0);
+      if (filled > 0 && average > 0) return { orderId, state: { status: "filled", filledBase: filled, filledQuote: filled * average, avgPrice: average } };
+      const sent = asText(row.executeOrderId);
+      const child = sent ? await this.getOrder(symbol, sent) : null;
+      if (child) return { orderId, state: child };
       if (!(size > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("bitget: triggered step stop has no readable size or price");
       return { orderId, state: { status: "filled", filledBase: size, filledQuote: size * trigger, avgPrice: trigger } };
     }
-    if (["cancelled", "canceled", "fail_trigger", "expired"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (["cancelled", "canceled", "fail_execute", "fail_trigger", "expired"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
     throw new VenueOrderUnreadable(`bitget: step stop status ${state || "<empty>"} is unreadable`);
   }
 
   private async cancelStepStop(symbol: string, orderId: string): Promise<void> {
     await this.requireClassic();
-    try {
-      await this.call("POST", "/api/v2/mix/order/cancel-plan-order", {}, {
-        ...this.accountQuery(symbol), planType: "profit_loss", orderIdList: [{ orderId }],
-      });
-    } catch (error) {
-      if (venueCode(error) !== "22001") throw error; // already triggered or cancelled
-    }
+    await this.cancelPlans(symbol, "loss_plan", [{ orderId }]); // one that already triggered or was cancelled is fine
+    const mine = (row: Record<string, unknown>) => asText(row.orderId) === orderId;
+    const waiting = await this.listed("/api/v2/mix/order/orders-plan-pending", { productType: PRODUCT_TYPE.futures, symbol, planType: "profit_loss" }, mine);
+    if (waiting.some(mine)) throw new Error(`bitget: stop ${orderId} is still live after cancel`);
   }
 
   /* ----------------------------------------------------------- account */
@@ -1143,10 +1253,12 @@ export class BitgetVenue implements VenueAdapter {
     if ((await this.mode()) === "uta") throw new VenueRefusal("bitget: closed trades are not read on a unified account yet");
     await this.requireClassic();
     const out: ClosedTrade[] = [];
+    const now = this.exchangeNow();
+    const startTime = Math.floor(Math.max(since, now - HISTORY_MS));
     let cursor = "";
     for (let page = 0; page < 20; page += 1) {
       const data = (await this.call("GET", "/api/v2/mix/position/history-position", {
-        productType: PRODUCT_TYPE.futures, startTime: since, endTime: Date.now(), limit: 100, ...(cursor ? { idLessThan: cursor } : {}),
+        productType: PRODUCT_TYPE.futures, startTime, endTime: now, limit: 100, ...(cursor ? { idLessThan: cursor } : {}),
       })) as Record<string, unknown> | null;
       const rows = Array.isArray(data?.list) ? (data.list as Record<string, unknown>[]) : null;
       if (!rows) throw new Error("bitget: position history is unreadable");
