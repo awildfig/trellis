@@ -68,7 +68,7 @@ import {
   type ClientIdLookup,
 } from "./types.ts";
 import type { ClosedTrade } from "./types.ts";
-import { closesFromFills, newestSince, num } from "./closed-history.ts";
+import { closesFromFills, newestSince, num, weekWindows } from "./closed-history.ts";
 
 /** The codes that mean "unknown", i.e. ambiguous on a mutation. */
 const AMBIGUOUS_CODES = new Set(["-1000", "-1001", "-1006", "-1007"]);
@@ -1064,14 +1064,17 @@ export class BinanceVenue implements VenueAdapter {
     const symbols = [...new Set(income.map((row) => String((row as Record<string, unknown>)?.symbol ?? "")).filter(Boolean))];
     const fills = [];
     for (const symbol of symbols) {
-      const rows = await this.call("GET", "/fapi/v1/userTrades", { symbol, startTime: since, limit: 1000 });
-      if (!Array.isArray(rows)) throw new Error(`binance: trade list for ${symbol} is unreadable`);
-      for (const row of rows as Record<string, unknown>[]) {
-        fills.push({
-          symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
-          positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
-          realizedPnl: num(row.realizedPnl), time: num(row.time),
-        });
+      // Seven days per request at most, each with both ends stated.
+      for (const window of weekWindows(since, Date.now())) {
+        const rows = await this.call("GET", "/fapi/v1/userTrades", { symbol, ...window, limit: 1000 });
+        if (!Array.isArray(rows)) throw new Error(`binance: trade list for ${symbol} is unreadable`);
+        for (const row of rows as Record<string, unknown>[]) {
+          fills.push({
+            symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
+            positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
+            realizedPnl: num(row.realizedPnl), time: num(row.time),
+          });
+        }
       }
     }
     return newestSince(closesFromFills(fills), since);

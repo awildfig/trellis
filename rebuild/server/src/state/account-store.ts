@@ -31,7 +31,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isMissingFile } from "./files.ts";
+import { isMissingFile, writeFileAtomic } from "./files.ts";
 
 /** One sealed value, exactly the stored hex triple. */
 export interface SealedValue {
@@ -182,9 +182,9 @@ export class AccountStore {
 
   /** Write the file back, creating the directory the data file lives in. */
   write(file: AccountStoreFile): void {
-    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
-    // Encrypted API keys: readable by the owner only.
-    writeFileSync(this.path, JSON.stringify(file, null, 2), { encoding: "utf8", mode: 0o600 });
+    // Encrypted API keys: readable by the owner only, and written whole (a crash
+    // mid-save must not leave half a key file).
+    writeFileAtomic(this.path, JSON.stringify(file, null, 2));
   }
 
   /** Seal one value for this store's file (its salt), with this install's secret. */

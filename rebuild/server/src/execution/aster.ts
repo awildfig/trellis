@@ -66,7 +66,7 @@ import {
   type VenueAdapter,
 } from "./types.ts";
 import type { ClosedTrade } from "./types.ts";
-import { closesFromFills, newestSince, num } from "./closed-history.ts";
+import { closesFromFills, newestSince, num, weekWindows } from "./closed-history.ts";
 
 /** Every Aster route is `/fapi/v3/...`, not `/fapi/v1/...`. */
 const ROUTES = {
@@ -768,14 +768,17 @@ export class AsterVenue implements VenueAdapter {
     const symbols = [...new Set(income.map((row) => String((row as Record<string, unknown>)?.symbol ?? "")).filter(Boolean))];
     const fills = [];
     for (const symbol of symbols) {
-      const rows = await this.call("GET", "/fapi/v3/userTrades", { symbol, startTime: since, limit: 1000 });
-      if (!Array.isArray(rows)) throw new Error(`aster: trade list for ${symbol} is unreadable`);
-      for (const row of rows as Record<string, unknown>[]) {
-        fills.push({
-          symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
-          positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
-          realizedPnl: num(row.realizedPnl), time: num(row.time),
-        });
+      // Seven days per request at most, each with both ends stated.
+      for (const window of weekWindows(since, Date.now())) {
+        const rows = await this.call("GET", "/fapi/v3/userTrades", { symbol, ...window, limit: 1000 });
+        if (!Array.isArray(rows)) throw new Error(`aster: trade list for ${symbol} is unreadable`);
+        for (const row of rows as Record<string, unknown>[]) {
+          fills.push({
+            symbol: String(row.symbol ?? symbol), orderId: String(row.orderId ?? ""), side: String(row.side ?? ""),
+            positionSide: String(row.positionSide ?? "BOTH"), price: num(row.price), qty: num(row.qty),
+            realizedPnl: num(row.realizedPnl), time: num(row.time),
+          });
+        }
       }
     }
     return newestSince(closesFromFills(fills), since);

@@ -27,7 +27,8 @@ import type { DealVenue } from "../runtime/deal-manager.ts";
 import { bybitLegVenue } from "../runtime/bybit-leg-venue.ts";
 import type { LegVenue } from "../runtime/leg-venue.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { begin, CONNECTION, move, ORDER, type ConnectionState, type OrderState, type Step, type Tracked } from "./lifecycle.ts";
 import {
@@ -1730,10 +1731,7 @@ export class TradingDesk {
     const rows = this.readJournal().filter((row) => fresh || row.id !== full.id);
     rows.unshift(full);
     const path = this.journalPath();
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ entries: rows.slice(0, JOURNAL_LIMIT) }, null, 1), { mode: 0o600 });
-    renameSync(temporary, path);
+    writeFileAtomic(path, JSON.stringify({ entries: rows.slice(0, JOURNAL_LIMIT) }, null, 1));
   }
 
   journalFor(ctx: string): JournalEntry[] {

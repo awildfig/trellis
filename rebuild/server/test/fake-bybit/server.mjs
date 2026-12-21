@@ -375,8 +375,13 @@ export async function startFakeBybit(options = {}) {
       return ok({});
     }
     if (path === "/v5/position/closed-pnl") {
-      const since = Number(params.startTime || 0);
-      const list = state.closed.filter((row) => Number(row.createdTime) >= since);
+      // As Bybit does: seven days at most, and a start alone means the seven days after it.
+      const week = 7 * 24 * 60 * 60 * 1000;
+      const given = Number(params.startTime || 0);
+      const until = Number(params.endTime || 0) || (given ? given + week : Date.now() + 60_000);
+      const since = given || until - week;
+      if (until - since > week) return err(10001, "The time range between startTime and endTime cannot exceed 7 days");
+      const list = state.closed.filter((row) => Number(row.createdTime) >= since && Number(row.createdTime) <= until);
       const limit = Math.min(100, Number(params.limit) || 50);
       const start = Number(params.cursor || 0);
       const next = start + limit < list.length ? String(start + limit) : "";

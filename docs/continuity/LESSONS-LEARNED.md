@@ -80,3 +80,9 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 ### L19 Batch the owner's part
 - Trigger: the owner asked for completion "with you doing as much as possible without me".
 - Improved: keep one short list of owner-only asks with a default for each (ROADMAP "What only the owner can do"), proceed on the defaults, and bundle every step that needs the owner's computer into one sitting.
+
+### L20 A practice copy must refuse what the real exchange refuses
+- Evidence: 21 Dec, a read-through against the exchanges' public documents found that Bybit, Binance and Aster answer closed trades seven days per request, and a start time alone means "the week after it". A bot trade open for more than a week would never have found its own result. Every practice copy accepted any period, so every test passed.
+- Improved: the practice copies now apply the seven-day rule and refuse a longer period (`test/hardening.test.mjs`). When adding an exchange read with a time range, look up its window limit and default, and teach the practice copy the same rule before writing the adapter.
+- Also from that read-through: every record book is flushed to disk before it replaces the old one, and an unreadable book is kept aside under a dated name instead of being overwritten (`state/files.ts`).
+
