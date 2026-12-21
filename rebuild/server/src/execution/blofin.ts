@@ -33,7 +33,7 @@ import {
   Transport,
   VenueHttpError,
 } from "./wire.ts";
-import { classifySubmit } from "./classify.ts";
+import { classifySubmit, looksAmbiguous, looksDuplicate } from "./classify.ts";
 import { withBlofinBroker } from "../exchange-brokers.ts";
 import { gridAssert, nearestLot, plainDecimal } from "./format.ts";
 import {
@@ -73,18 +73,31 @@ export interface BlofinOptions {
   timeoutMs?: number;
 }
 
+/** The most rows one list request answers (it answers 20 unless asked for more). */
+const PAGE = 100;
+/** The most orders one batch cancel takes. */
+const BATCH = 20;
+
 export class BlofinVenue implements VenueAdapter {
   readonly venue = "blofin" as const;
   readonly label = "BloFin";
   readonly protectionStyle = "order" as const;
   readonly stepStops: StepStops = {
     place: (request) => this.placeStepStop(request),
-    read: (symbol, clientId) => this.readStepStop(symbol, clientId),
+    read: (symbol, clientId, sentAfter) => this.readStepStop(symbol, clientId, sentAfter),
     cancel: async (symbol, tpslId) => {
-      const rows = await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(symbol), tpslId }]);
-      const row = Array.isArray(rows) ? (rows[0] ?? {}) as Record<string, unknown> : {};
-      // 102012: no such stop (already triggered or cancelled).
-      if (row.code !== undefined && !["0", "102012"].includes(String(row.code))) throw new Error(`blofin: stop ${tpslId} was not cancelled: ${asText(row.msg)}`);
+      let refusal: unknown = null;
+      try {
+        const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(symbol), tpslId }]));
+        if (row.code === undefined || String(row.code) === "0") return;
+        refusal = asText(row.msg) || `code ${asText(row.code)}`;
+      } catch (error) {
+        refusal = (error as Error).message;
+      }
+      // Refused: fine when the stop has already triggered or been cancelled, so look at the waiting list.
+      if ((await this.pendingStops(symbol)).some((row) => asText(row.tpslId) === tpslId)) {
+        throw new Error(`blofin: stop ${tpslId} was not cancelled: ${refusal}`);
+      }
     },
   };
   readonly conditionals: VenueProtection = {
@@ -113,7 +126,9 @@ export class BlofinVenue implements VenueAdapter {
   private readonly marketOfSymbol = new Map<string, "futures" | "usdc" | "inverse">();
   private readonly contractValueOf = new Map<string, number>();
   private readonly lotSizeOf = new Map<string, number>();
-  private readonly instrumentRows: Instrument[] = [];
+  private instrumentRows: Instrument[] = [];
+  /** Pairs the exchange listed after the last full load, asked about once each. */
+  private readonly askedAgain = new Set<string>();
   private loading: Promise<void> | null = null;
 
   constructor(apiKey: string, apiSecret: string, passphrase: string, options: BlofinOptions = {}) {
@@ -180,16 +195,66 @@ export class BlofinVenue implements VenueAdapter {
       answer.body && typeof answer.body === "object" ? (answer.body as Record<string, unknown>) : {};
     const code = String(envelope.code ?? "");
     if (!isSuccessStatus(answer.status) || code !== "0") {
+      // A refused order can answer with a general code outside ("All operations
+      // failed") and the real reason on its row, so the row's words are used.
+      const rows = (Array.isArray(envelope.data) ? envelope.data : [envelope.data]) as Array<Record<string, unknown> | null | undefined>;
+      const failed = rows.find((row) => row && typeof row === "object" && asText(row.code) && asText(row.code) !== "0" && asText(row.msg));
+      const shown = failed ? asText(failed.code) : code;
       throw new VenueHttpError(
-        `blofin ${path}: ${asText(envelope.msg) || answer.text || `HTTP ${answer.status}`} (${code || answer.status})`,
+        `blofin ${path}: ${(failed ? asText(failed.msg) : asText(envelope.msg)) || answer.text || `HTTP ${answer.status}`} (${shown || answer.status})`,
         {
           status: answer.status,
-          code: code || undefined,
+          code: shown || undefined,
+          // A success status with no result code says nothing about what happened.
+          ...(isSuccessStatus(answer.status) && !code ? { ambiguous: true } : {}),
           bodyUnreadable: answer.bodyUnreadable === true,
         },
       );
     }
     return envelope.data;
+  }
+
+  /**
+   * A list read page by page, newest first; `after` is the last id seen.
+   * It stops early once `until` says so. `complete` is false when the page
+   * limit was reached first, so a missing row is not proof of absence.
+   */
+  private async pages(
+    path: string, query: Record<string, unknown>, idKey: string, most: number,
+    until?: (page: Array<Record<string, unknown>>) => boolean,
+  ): Promise<{ rows: Array<Record<string, unknown>>; complete: boolean }> {
+    const rows: Array<Record<string, unknown>> = [];
+    const seen = new Set<string>();
+    let after = "";
+    for (let count = 0; count < most; count += 1) {
+      const data = await this.call("GET", path, { ...query, limit: String(PAGE), ...(after ? { after } : {}) });
+      if (data != null && !Array.isArray(data)) throw new Error(`blofin: the list from ${path} is unreadable`);
+      const page = (data ?? []) as Array<Record<string, unknown>>;
+      const fresh = page.filter((row) => !seen.has(asText(row[idKey])));
+      for (const row of fresh) seen.add(asText(row[idKey]));
+      rows.push(...fresh);
+      if (page.length < PAGE || until?.(fresh)) return { rows, complete: true };
+      after = asText(page.at(-1)?.[idKey]);
+      if (!after || !fresh.length) break;
+    }
+    return { rows, complete: false };
+  }
+
+  /** Every row of a list of waiting orders; a list that cannot be read to its end is refused. */
+  private async waiting(path: string, query: Record<string, unknown>, idKey: string): Promise<Array<Record<string, unknown>>> {
+    const { rows, complete } = await this.pages(path, query, idKey, 20);
+    if (!complete) throw new Error(`blofin: the list from ${path} could not be read to its end`);
+    return rows;
+  }
+
+  /** One row of a history list, back to just before `sentAfter` when that is known. */
+  private async findInHistory(
+    path: string, symbol: string, idKey: string, wanted: (row: Record<string, unknown>) => boolean, sentAfter?: number,
+  ): Promise<{ rows: Array<Record<string, unknown>>; complete: boolean }> {
+    const from = sentAfter && sentAfter > 0 ? sentAfter - 60_000 : 0;
+    const read = await this.pages(path, { instId: BlofinVenue.toInst(symbol) }, idKey, 10, (page) =>
+      page.some(wanted) || (from > 0 && page.some((row) => num(row.createTime) > 0 && num(row.createTime) < from)));
+    return { rows: read.rows.filter(wanted), complete: read.complete };
   }
 
   /* ------------------------------------------------------- symbol & census */
@@ -216,19 +281,18 @@ export class BlofinVenue implements VenueAdapter {
   }
 
   /** `instruments`. */
-  private async ensureInstruments(): Promise<void> {
-    if (this.instrumentRows.length) return;
+  private async ensureInstruments(again = false): Promise<void> {
+    if (this.instrumentRows.length && !again) return;
     if (this.loading) return this.loading;
     const load = (async () => {
       const data = await this.call("GET", "/api/v1/market/instruments", { instType: "SWAP" });
       const rows = Array.isArray(data) ? data : [];
+      const live: Instrument[] = [];
       for (const row of rows) {
         const record = (row ?? {}) as Record<string, unknown>;
         const instId = firstOf(record, ["instId"]);
         const market = BlofinVenue.marketOfInst(instId);
         if (!market) continue;
-        const state = firstOf(record, ["state", "status"]).toLowerCase();
-        if (state && state !== "live" && state !== "normal") continue;
         const symbol = BlofinVenue.fromInst(instId);
         this.marketOfSymbol.set(symbol, market);
         const contractValue = firstNumber(
@@ -243,18 +307,23 @@ export class BlofinVenue implements VenueAdapter {
         const lotSize = firstNumber(record, ["lotSize", "lotSz"], 1);
         this.lotSizeOf.set(symbol, lotSize > 0 ? lotSize : 1);
         const minSize = firstNumber(record, ["minSize", "minSz"], lotSize);
-        this.instrumentRows.push({
+        // A paused pair is not offered, but a position already held on it still
+        // needs its contract size above, or it would read many times too large.
+        const state = firstOf(record, ["state", "status"]).toLowerCase();
+        if (state && state !== "live" && state !== "normal") continue;
+        live.push({
           symbol,
           base: firstOf(record, ["baseCurrency", "baseCoin", "base"]) || undefined,
-          qtyStep: lotSize * contractValue,
+          qtyStep: undust(lotSize * contractValue),
           priceStep: firstNumber(record, ["tickSize", "tickSz"], 1e-4),
-          minQty: minSize * contractValue,
+          minQty: undust(minSize * contractValue),
           minNotional: firstNumber(record, ["minNotional", "minTradeUSDT"], 0) || 0,
-          maxQty: (firstNumber(record, ["maxLimitSize"], 0) || 0) * contractValue || null,
+          maxQty: undust((firstNumber(record, ["maxLimitSize"], 0) || 0) * contractValue) || null,
           market,
         });
       }
-      if (!this.instrumentRows.length) throw new Error("blofin: instruments returned no SWAP rows");
+      if (!live.length) throw new Error("blofin: instruments returned no SWAP rows");
+      this.instrumentRows = live;
     })();
     this.loading = load;
     try {
@@ -293,7 +362,7 @@ export class BlofinVenue implements VenueAdapter {
 
   /** `baseOf`: contracts back to base quantity. */
   private baseOf(symbol: string, contracts: number): number {
-    return contracts * this.contractValue(symbol);
+    return undust(contracts * this.contractValue(symbol));
   }
 
   /* -------------------------------------------------------------- orders */
@@ -362,12 +431,7 @@ export class BlofinVenue implements VenueAdapter {
       }
       if (code !== "0") {
         const message = firstOf(record, ["msg", "message"]) || `event code ${code}`;
-        throw new VenueSubmitError(
-          /duplicate|client(?:order)?id.*(?:exist|used)|already\s+(?:exists?|used)/i.test(message)
-            ? "ambiguous"
-            : "rejected",
-          `blofin: place-order event rejected: ${message} (${code})`,
-        );
+        throw refusedRow(`blofin: place-order event rejected: ${message} (${code})`);
       }
       const orderId = firstOf(record, ["orderId", "ordId"]);
       if (!orderId) {
@@ -375,8 +439,20 @@ export class BlofinVenue implements VenueAdapter {
       }
       return { orderId };
     } catch (error) {
-      throw classifySubmit("blofin", error);
+      throw this.submitFailure(error);
     }
+  }
+
+  /**
+   * A refused order may mean the account's modes were changed on BloFin itself,
+   * so the remembered ones are dropped and the next order reads them again.
+   */
+  private submitFailure(error: unknown): VenueSubmitError {
+    this.hedgeConfirmed = false;
+    this.accountMarginMode = null;
+    const failure = classifySubmit("blofin", error);
+    return failure.notAttempted || error instanceof VenueSubmitError || !ID_USED.test(failure.message)
+      ? failure : new VenueSubmitError("ambiguous", failure.message, error);
   }
 
   /** `cancelOrder`: the echo must match and `code` must be `"0"`. */
@@ -419,6 +495,9 @@ export class BlofinVenue implements VenueAdapter {
     if (state === "filled") return { ...body, status: "filled" };
     if (state === "partially_filled") return { ...body, status: "partial" };
     if (state === "live" || state === "new") return { ...body, status: "resting" };
+    if (!["canceled", "cancelled", "partially_canceled", "partially_cancelled", "failed", "order_failed", "rejected", "expired"].includes(state)) {
+      throw new VenueOrderUnreadable(`blofin: order state ${state || "<empty>"} is unreadable`);
+    }
     return body;
   }
 
@@ -446,8 +525,7 @@ export class BlofinVenue implements VenueAdapter {
 
     let pendingProved = false;
     try {
-      const data = await this.call("GET", "/api/v1/trade/orders-pending", { instId, limit: "100" });
-      const rows = Array.isArray(data) ? data : [];
+      const rows = await this.waiting("/api/v1/trade/orders-pending", { instId }, "orderId");
       const match = rows.find((row) => firstOf(row, ["orderId", "ordId"]) === orderId);
       if (match) return this.parseOrder(symbol, match);
       pendingProved = true;
@@ -457,10 +535,9 @@ export class BlofinVenue implements VenueAdapter {
 
     let historyProved = false;
     try {
-      const data = await this.call("GET", "/api/v1/trade/orders-history", { instId, limit: "100" });
-      const rows = Array.isArray(data) ? data : [];
-      const match = rows.find((row) => firstOf(row, ["orderId", "ordId"]) === orderId);
-      if (match) return this.parseOrder(symbol, match);
+      const { rows, complete } = await this.findInHistory("/api/v1/trade/orders-history", symbol, "orderId", (row) => firstOf(row, ["orderId", "ordId"]) === orderId);
+      if (rows[0]) return this.parseOrder(symbol, rows[0]);
+      if (!complete) throw new Error("not in the last 1000 orders");
       historyProved = true;
     } catch (error) {
       lastError = error;
@@ -479,7 +556,7 @@ export class BlofinVenue implements VenueAdapter {
    * 32 characters cannot be looked up without truncation, so this refuses
    * rather than guess.
    */
-  async getOrderByClientId(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
+  async getOrderByClientId(symbol: string, clientId: string, _position?: unknown, sentAfter?: number): Promise<ClientIdLookup | null> {
     await this.ensureInstruments();
     const lookupId = clientId.replace(/[^a-zA-Z0-9]/g, "");
     if (!lookupId || lookupId.length > 32) {
@@ -487,11 +564,25 @@ export class BlofinVenue implements VenueAdapter {
         "blofin: legacy client order ID cannot be looked up without truncation; exact identity is unprovable",
       );
     }
-    const data = await this.call("GET", "/api/v1/trade/order-detail", {
-      instId: BlofinVenue.toInst(symbol),
-      clientOrderId: lookupId,
-    });
-    const row = Array.isArray(data) ? data[0] : data;
+    let row: unknown;
+    try {
+      const data = await this.call("GET", "/api/v1/trade/order-detail", {
+        instId: BlofinVenue.toInst(symbol),
+        clientOrderId: lookupId,
+      });
+      row = Array.isArray(data) ? data[0] : data;
+    } catch (error) {
+      // An answer with a refusal code can simply mean "no such order". The
+      // order lists settle it; a read that got no answer settles nothing.
+      if (!(error instanceof VenueHttpError) || !error.code || error.ambiguous) throw error;
+      const wanted = (candidate: Record<string, unknown>) => firstOf(candidate, ["clientOrderId", "clOrdId"]) === lookupId;
+      row = (await this.waiting("/api/v1/trade/orders-pending", { instId: BlofinVenue.toInst(symbol) }, "orderId")).find(wanted);
+      if (!row) {
+        const past = await this.findInHistory("/api/v1/trade/orders-history", symbol, "orderId", wanted, sentAfter);
+        if (!past.rows.length && !past.complete) throw error;
+        row = past.rows[0];
+      }
+    }
     if (!row) return null;
     const echoed = firstOf(row, ["clientOrderId", "clOrdId"]);
     if (echoed !== lookupId) {
@@ -565,7 +656,9 @@ export class BlofinVenue implements VenueAdapter {
     }
     const rows = await this.call("GET", "/api/v1/account/batch-leverage-info", { instId, marginMode });
     const list = Array.isArray(rows) ? rows as Array<Record<string, unknown>> : [];
-    if (!legs.every((leg) => list.some((row) => asText(row.positionSide) === leg && Number(row.leverage) === leverage))) {
+    // A cross account can answer one row for the pair ("net", or no side) instead of one per leg.
+    const shared = list.find((row) => ["", "net"].includes(asText(row.positionSide)));
+    if (!legs.every((leg) => Number((list.find((row) => asText(row.positionSide) === leg) ?? shared)?.leverage) === leverage)) {
       throw new VenueOrderUnreadable(`blofin: leverage on ${symbol} did not change to ${leverage}x`);
     }
   }
@@ -589,18 +682,14 @@ export class BlofinVenue implements VenueAdapter {
     return text === "long" ? "long" : text === "short" ? "short" : null;
   }
 
-  private async pendingStops(symbol?: string, extra: Record<string, string> = {}): Promise<Array<Record<string, unknown>>> {
-    const data = await this.call("GET", "/api/v1/trade/orders-tpsl-pending", { ...(symbol ? { instId: BlofinVenue.toInst(symbol) } : {}), ...extra });
-    if (data == null) return [];
-    if (!Array.isArray(data)) throw new Error("blofin: pending stop list is unreadable");
-    return data as Array<Record<string, unknown>>;
+  private async pendingStops(symbol?: string): Promise<Array<Record<string, unknown>>> {
+    return this.waiting("/api/v1/trade/orders-tpsl-pending", symbol ? { instId: BlofinVenue.toInst(symbol) } : {}, "tpslId");
   }
 
   private async openOrders(symbol?: string): Promise<OpenOrder[]> {
     await this.ensureInstruments();
-    const data = await this.call("GET", "/api/v1/trade/orders-pending", symbol ? { instId: BlofinVenue.toInst(symbol) } : {});
-    if (data != null && !Array.isArray(data)) throw new Error("blofin: open orders response is unreadable");
-    const out: OpenOrder[] = ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    const data = await this.waiting("/api/v1/trade/orders-pending", symbol ? { instId: BlofinVenue.toInst(symbol) } : {}, "orderId");
+    const out: OpenOrder[] = data.map((row) => {
       const sym = BlofinVenue.fromInst(asText(row.instId));
       return {
         symbol: sym, orderId: asText(row.orderId), clientId: asText(row.clientOrderId),
@@ -626,10 +715,22 @@ export class BlofinVenue implements VenueAdapter {
     const open = await this.openOrders(symbol);
     const plain = open.filter((row) => !row.conditional);
     const stops = open.filter((row) => row.conditional);
-    if (plain.length) await this.call("POST", "/api/v1/trade/cancel-batch-orders", {}, plain.map((row) => ({ instId, orderId: row.orderId })));
-    if (stops.length) await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, stops.map((row) => ({ instId, tpslId: row.orderId })));
+    // One order that filled meanwhile must not stop the rest from being cancelled;
+    // what is still open afterwards decides whether this worked.
+    let refusal = "";
+    const send = async (path: string, rows: Array<Record<string, string>>) => {
+      for (let at = 0; at < rows.length; at += BATCH) {
+        try {
+          await this.call("POST", path, {}, rows.slice(at, at + BATCH));
+        } catch (error) {
+          refusal ||= ` (${(error as Error).message})`;
+        }
+      }
+    };
+    await send("/api/v1/trade/cancel-batch-orders", plain.map((row) => ({ instId, orderId: row.orderId })));
+    await send("/api/v1/trade/cancel-tpsl", stops.map((row) => ({ instId, tpslId: row.orderId })));
     const left = await this.openOrders(symbol);
-    if (left.length) throw new Error(`blofin: ${left.length} order(s) on ${symbol} are still open after cancel-all`);
+    if (left.length) throw new Error(`blofin: ${left.length} order(s) on ${symbol} are still open after cancel-all${refusal}`);
   }
 
   /* -------------------------------------------------------------- stops */
@@ -661,14 +762,13 @@ export class BlofinVenue implements VenueAdapter {
     try {
       const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, withBlofinBroker(body), beforeSend));
       if (row.code !== undefined && String(row.code) !== "0") {
-        throw new VenueSubmitError("rejected", `blofin: stop refused: ${asText(row.msg)} (${asText(row.code)})`);
+        throw refusedRow(`blofin: stop refused: ${asText(row.msg)} (${asText(row.code)})`);
       }
       const id = asText(row.tpslId);
       if (!id) throw new VenueSubmitError("ambiguous", "blofin: stop acknowledgment omitted tpslId");
       return id;
     } catch (error) {
-      if (error instanceof VenueSubmitError) throw error;
-      throw classifySubmit("blofin", error);
+      throw this.submitFailure(error);
     }
   }
 
@@ -699,24 +799,24 @@ export class BlofinVenue implements VenueAdapter {
     try {
       const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, withBlofinBroker(body)));
       if (row.code !== undefined && String(row.code) !== "0") {
-        throw new VenueSubmitError("rejected", `blofin: step stop refused: ${asText(row.msg)} (${asText(row.code)})`);
+        throw refusedRow(`blofin: step stop refused: ${asText(row.msg)} (${asText(row.code)})`);
       }
       const id = asText(row.tpslId);
       if (!id) throw new VenueSubmitError("ambiguous", "blofin: step stop acknowledgment omitted tpslId");
       return id;
     } catch (error) {
-      if (error instanceof VenueSubmitError) throw error;
-      throw classifySubmit("blofin", error);
+      throw this.submitFailure(error);
     }
   }
 
-  private async readStepStop(symbol: string, clientId: string): Promise<ClientIdLookup | null> {
-    const mine = (rows: Array<Record<string, unknown>>) => rows.filter((row) => asText(row.clientOrderId) === clientId);
-    let rows = mine(await this.pendingStops(symbol));
+  private async readStepStop(symbol: string, clientId: string, sentAfter?: number): Promise<ClientIdLookup | null> {
+    const mine = (row: Record<string, unknown>) => asText(row.clientOrderId) === clientId;
+    let rows = (await this.pendingStops(symbol)).filter(mine);
     const live = rows.length > 0;
     if (!live) {
-      const data = await this.call("GET", "/api/v1/trade/orders-tpsl-history", { instId: BlofinVenue.toInst(symbol), limit: "100" });
-      rows = mine(Array.isArray(data) ? data as Array<Record<string, unknown>> : []);
+      const past = await this.findInHistory("/api/v1/trade/orders-tpsl-history", symbol, "tpslId", mine, sentAfter);
+      if (!past.rows.length && !past.complete) throw new VenueOrderUnreadable(`blofin: step stop ${clientId} is not in the last 1000 stops`);
+      rows = past.rows;
     }
     if (rows.length > 1) throw new VenueOrderUnreadable(`blofin: step stop ${clientId} appears twice`);
     const row = rows[0];
@@ -730,7 +830,7 @@ export class BlofinVenue implements VenueAdapter {
       if (!(qty > 0) || !(trigger > 0)) throw new VenueOrderUnreadable("blofin: triggered step stop has no readable size or price");
       return { orderId, state: { status: "filled", filledBase: qty, filledQuote: qty * trigger, avgPrice: trigger } };
     }
-    if (["canceled", "cancelled", "failed"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
+    if (["canceled", "cancelled", "failed", "order_failed"].includes(state)) return { orderId, state: { status: "gone", filledBase: 0, filledQuote: 0, avgPrice: 0 } };
     throw new VenueOrderUnreadable(`blofin: step stop state ${state || "<empty>"} is unreadable`);
   }
 
@@ -754,15 +854,21 @@ export class BlofinVenue implements VenueAdapter {
     const state = asText(row.state).toLowerCase();
     const status: OrderState["status"] = live || state === "live" ? "resting"
       : state === "effective" || state === "filled" || state === "triggered" ? "filled"
-      : state === "canceled" || state === "cancelled" || state === "failed" ? "gone"
+      : ["canceled", "cancelled", "failed", "order_failed"].includes(state) ? "gone"
       : (() => { throw new VenueOrderUnreadable(`blofin: stop state ${state || "<empty>"} is unreadable`); })();
     return { algoId, state: { status, filledBase: 0, filledQuote: 0, avgPrice: 0 }, cancellable: status === "resting" };
   }
 
   private async cancelProtection(intent: ProtectionIntent, identity: ProtectionIdentity): Promise<void> {
-    await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(intent.symbol), tpslId: identity.algoId }]);
+    // Refused is fine when the stop already fired or was removed by hand: the read decides.
+    let refusal = "";
+    try {
+      await this.call("POST", "/api/v1/trade/cancel-tpsl", {}, [{ instId: BlofinVenue.toInst(intent.symbol), tpslId: identity.algoId }]);
+    } catch (error) {
+      refusal = ` (${(error as Error).message})`;
+    }
     const after = await this.readProtection(intent, identity);
-    if (after && after.state.status === "resting") throw new Error(`blofin: stop ${intent.clientId} is still live after cancel`);
+    if (after && after.state.status === "resting") throw new Error(`blofin: stop ${intent.clientId} is still live after cancel${refusal}`);
   }
 
   /* ------------------------------------------------------------ account */
@@ -771,12 +877,19 @@ export class BlofinVenue implements VenueAdapter {
   async closedTrades(since: number): Promise<ClosedTrade[]> {
     await this.ensureInstruments();
     const out: ClosedTrade[] = [];
+    const seen = new Set<string>();
     let after = "";
     for (let page = 0; page < 20; page += 1) {
       const data = await this.call("GET", "/api/v1/account/positions-history", { limit: 100, ...(after ? { after } : {}) });
       if (!Array.isArray(data)) throw new Error("blofin: position history is unreadable");
       let older = false;
+      let added = false;
       for (const row of data as Record<string, unknown>[]) {
+        // One position id can carry several closes, and a page can repeat rows: count each close once.
+        const key = [row.historyId, row.positionId, row.instId, row.positionSide, row.updateTime, row.closePositions, row.realizedPnl].map(asText).join("|");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        added = true;
         const symbol = BlofinVenue.fromInst(String(row.instId ?? ""));
         const closedAt = num(row.updateTime) || num(row.createTime);
         if (closedAt && closedAt < since) { older = true; continue; }
@@ -786,11 +899,12 @@ export class BlofinVenue implements VenueAdapter {
         out.push({
           symbol, side, qty: Math.abs(this.baseOf(symbol, Math.abs(contracts))), entry: num(row.openAveragePrice) || null,
           exit: num(row.closeAveragePrice) || null, pnl: num(row.realizedPnl), leverage: num(row.leverage) || null,
-          orderId: String(row.positionId ?? ""), closedAt: closedAt || null,
+          orderId: asText(row.historyId) || asText(row.positionId), closedAt: closedAt || null,
         });
       }
-      after = String((data.at(-1) as Record<string, unknown> | undefined)?.positionId ?? "");
-      if (older || data.length < 100 || !after) break;
+      const last = data.at(-1) as Record<string, unknown> | undefined;
+      after = asText(last?.historyId) || asText(last?.positionId);
+      if (older || !added || data.length < 100 || !after) break;
     }
     return newestSince(out, since);
   }
@@ -802,6 +916,13 @@ export class BlofinVenue implements VenueAdapter {
       throw new Error(
         "blofin: positions response data is unreadable; refusing to read it as flat",
       );
+    }
+    // A pair listed since the pairs were loaded has no contract size yet: load them again, once per pair.
+    const unknown = data.map((row) => BlofinVenue.fromInst(firstOf(row, ["instId"])))
+      .filter((symbol) => symbol && !this.contractValueOf.has(symbol) && !this.askedAgain.has(symbol));
+    if (unknown.length) {
+      await this.ensureInstruments(true);
+      for (const symbol of unknown) this.askedAgain.add(symbol);
     }
     const positions: Position[] = [];
     for (const row of data) {
@@ -861,6 +982,19 @@ export class BlofinVenue implements VenueAdapter {
       marginUsedPct: null,
     };
   }
+}
+
+/** Contracts times contract size, without float dust (0.1 x 0.1 is 0.01, not 0.010000000000000002). */
+function undust(value: number): number {
+  return Number.isFinite(value) ? Number(value.toPrecision(14)) : value;
+}
+
+/** BloFin's words for an order id it has already seen. */
+const ID_USED = /client(?:order)?id.*(?:exist|used)/i;
+
+/** A refusal on an order's own row. A repeated id or an internal error may still have left an order there. */
+function refusedRow(message: string): VenueSubmitError {
+  return new VenueSubmitError(looksDuplicate(message) || ID_USED.test(message) || looksAmbiguous(message) ? "ambiguous" : "rejected", message);
 }
 
 function randomNonce(): string {
