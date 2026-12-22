@@ -57,9 +57,9 @@ Everything else is agent work. Hedge on all seven exchanges is built (D-31, 20 D
 
 One lead read the Bybit path (PR 52); ten agents then each read one area line by line against the exchanges' public documents and fixed what they found, each fix with a test that fails on the old code (PR 54): Hedge and Grids, Bitget, Bitunix, BloFin, WEEX, Binance and Aster, the shared six-exchange path and the bot deal manager, the core (engine, state files, shutdown), every screen as a first-time user, and installers, sign-in and documents. By the documents, Bitget and WEEX could not have connected before this pass. All proof is on practice copies. What only a real exchange can settle is listed in [docs/verification/LIVE-SITTING-EXTRA.md](docs/verification/LIVE-SITTING-EXTRA.md) and is part of Stage 2.
 
-Owner decisions the audit raised (defaults apply if unanswered):
+Owner decisions the audit raised. All four settled 22 Dec: the owner did not object to the defaults, so each default stands.
 
-| # | Question | Default |
+| # | Question | Decided (22 Dec) |
 |---|---|---|
 | O-6 | WEEX's documents name a simulation host. Try it in the sitting with ordinary keys? | Yes, try; WEEX stays Preview unless it passes |
 | O-7 | Disconnecting an account deletes its bots (the prompt now says so). Keep the bots, or add "replace key"? | Leave as is for v1 |
