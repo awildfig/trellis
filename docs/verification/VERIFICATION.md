@@ -37,7 +37,7 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 |---|---|---|---|---|---|
 | A-01 | Engine correct | `cd rebuild/engine && go vet ./... && go test ./...` | ok | part of A-00 | PASS 21 Dec |
 | A-00 | Everything local | `bash scripts/verify-local.sh` | "Result: PASS" | 21 Dec, on Linux | PASS 21 Dec |
-| A-02 | Server behaviour | build engine (`CGO_ENABLED=0 go build -o trellis-engine .`), then `node rebuild/server/test/run.mjs` from repo root | 0 failed; 4 "need" | 59/0/4 on Linux 21 Dec | PASS 21 Dec |
+| A-02 | Server behaviour | build engine (`CGO_ENABLED=0 go build -o trellis-engine .`), then `node rebuild/server/test/run.mjs` from repo root | 0 failed | 59/0/4 on Linux 21 Dec | PASS 21 Dec |
 | A-03 | Every screen renders | `node rebuild/ui/test/smoke.cjs` (Playwright preinstalled in cloud) | "ok 17 screens"; offline 503 warnings on Terminal only | evidence | PASS 18 Dec |
 | A-04 | API surface unchanged unless intended | `node rebuild/server/test/surface.test.mjs` (`--update` after an intended change, review diff) | ok | part of A-02 | PASS 18 Dec |
 | A-05 | Install, repair, roll back, uninstall | `node rebuild/server/test/run.mjs audit-install` (Linux and macOS); on Windows by hand, following the steps in `.github/workflows/install-test.yml` | ok | Linux 21 Dec, without a login service; `install.ps1` run on Linux PowerShell with stand-ins for the Windows parts | PARTIAL: login services, macOS and Windows not run on this code |

@@ -17,7 +17,7 @@
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
     "at": "33a0177",
-    "serverTests": "58 passed, 0 failed, 4 need",
+    "serverTests": "58 passed, 0 failed",
     "screens": "ok 17 screens, 4 warning(s) (Terminal 503 offline)",
     "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
     "liveChecks": "NOT_RUN"
@@ -29,8 +29,7 @@
   },
   "inFlight": [],
   "next": [
-    "Stage 2: owner's live sitting (asked 21 Dec): refresh draft, live-check.mjs on Bybit Demo then Binance, Bitget, BloFin demos",
-    "G-15 need-tests (owner asked 21 Dec: delete? default leave them)"
+    "Stage 2: owner's live sitting (asked 21 Dec): refresh draft, live-check.mjs on Bybit Demo then Binance, Bitget, BloFin demos"
   ],
   "ownerDecisions": [
     "O-1 broker IDs Bitget/BloFin/Binance (default: none yet)",

@@ -19,7 +19,7 @@ run() { "$@" || { echo "FAILED: $*"; fail=1; }; }
 step "Engine: vet, test, build"
 ( cd rebuild/engine && go vet ./... && go test ./... && CGO_ENABLED=0 go build -o trellis-engine . ) || { echo "FAILED: engine"; fail=1; }
 
-step "Server tests (expect: 0 failed; 4 'need' unpublished fixtures is normal)"
+step "Server tests (expect: 0 failed)"
 run node rebuild/server/test/run.mjs
 
 step "Screen crawl"
