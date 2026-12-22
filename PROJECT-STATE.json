@@ -37,7 +37,8 @@
     "O-2 real-money check or Preview for Bitunix/Aster/WEEX (default: Preview)",
     "O-3 About text + private vulnerability reporting",
     "O-4 stage 2 live sitting (~2 h)",
-    "O-5 go for history scrub, publish, indexing"
+    "O-5 go for history scrub, publish, indexing",
+    "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
   ],
   "release": {
     "v1.0.0": "draft, 13 assets dated 18 Dec 09:31-09:53 (before PR 40); refresh with scripts/release-draft.sh on the owner's computer; owner approved replacing draft files on 18 Dec; never publish without the owner's go"
