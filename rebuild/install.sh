@@ -165,7 +165,8 @@ unit_text() { printf '%s' "$1" | sed 's/[\\"]/\\&/g; s/%/%%/g'; }
 xml_text() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
 service_is_ours() {
   local owner; owner="$(service_owner)"
-  [ -n "$owner" ] && { [ "$owner" = "$(unit_text "$PREFIX")" ] || [ "$owner" = "$(xml_text "$PREFIX")" ]; }
+  # The same folder can be written two ways (a "..", a link), so compare the folders too.
+  [ -n "$owner" ] && { [ "$owner" = "$(unit_text "$PREFIX")" ] || [ "$owner" = "$(xml_text "$PREFIX")" ] || [ "$owner" -ef "$PREFIX" ]; }
 }
 
 # A previous install remembers its port and service kind; reuse them unless told otherwise.
@@ -250,6 +251,9 @@ stop_running() {
   fi
   if service_is_ours && [ -f "$AGENT_FILE" ]; then
     launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true
+    # macOS takes it down in the background and refuses a new start until it is gone.
+    local waited=0
+    while [ "$waited" -lt 60 ] && launchctl print "gui/$(id -u)/$AGENT_LABEL" >/dev/null 2>&1; do waited=$((waited + 1)); sleep 0.5; done
   fi
   if [ -x "$BIN/trellis" ]; then
     "$BIN/trellis" stop --quiet 2>/dev/null || true

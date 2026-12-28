@@ -5,6 +5,13 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### Restarts and updates
+
+- On a Mac, `trellis restart`, and a start straight after a stop, wait for the
+  old copy to be fully gone. Before, the desk could stay stopped.
+- `trellis update` works again when the install folder was given with `..` in
+  its path. It used to mistake its own copy for another Trellis and stop.
+
 ### Hedge bot on every exchange
 
 - The Hedge bot now runs on Binance, Bitget, Bitunix, BloFin, Aster and WEEX

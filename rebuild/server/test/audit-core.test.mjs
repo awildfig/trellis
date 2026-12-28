@@ -284,7 +284,7 @@ test("a second copy on a port in use says so and never touches the exchange", { 
   const exchange = await slowBybit(t, 0);
   const install = await installWithBot(t, exchange);
   const busy = createServer(() => {});
-  busy.listen(0, "127.0.0.1");
+  busy.listen(0, "localhost");   // the same address the desk will get, IPv4 or IPv6
   await once(busy, "listening");
   t.after(() => busy.close());
   // By name, the refusal comes a moment later than the bots' first round would.

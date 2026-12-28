@@ -90,10 +90,31 @@ bg_pid() {
   case "$args" in *"$APP/server/src/server.ts"*) echo "$pid" ;; *) return 1 ;; esac
 }
 
+# macOS takes a login agent down in the background: for a moment after "bootout"
+# the old one is still listed, refuses a new start, and answers "kickstart" with a
+# yes that starts nothing. So a stop waits until it is gone.
+agent_listed() { launchctl print "gui/$(id -u)/$AGENT_LABEL" >/dev/null 2>&1; }
+
+agent_stop() {
+  launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true
+  local i=0
+  while [ "$i" -lt 60 ] && agent_listed; do i=$((i + 1)); sleep 0.5; done
+}
+
+agent_start() {
+  local i=0
+  while [ "$i" -lt 5 ]; do
+    launchctl bootstrap "gui/$(id -u)" "$AGENT_FILE" 2>/dev/null && return 0
+    if agent_listed; then launchctl kickstart "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null && return 0; fi
+    i=$((i + 1)); sleep 1
+  done
+  launchctl load -w "$AGENT_FILE"
+}
+
 do_start() {
   case "$SERVICE" in
     systemd) systemctl --user start "$UNIT_NAME" ;;
-    launchd) launchctl bootstrap "gui/$(id -u)" "$AGENT_FILE" 2>/dev/null || launchctl kickstart "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl load -w "$AGENT_FILE" ;;
+    launchd) agent_start ;;
     *)
       if bg_pid >/dev/null; then say "Already running at $URL"; return 0; fi
       mkdir -p "$LOGS"
@@ -108,7 +129,7 @@ do_start() {
 do_stop() {
   case "$SERVICE" in
     systemd) systemctl --user stop "$UNIT_NAME" 2>/dev/null || true ;;
-    launchd) launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || launchctl unload "$AGENT_FILE" 2>/dev/null || true ;;
+    launchd) agent_stop ;;
   esac
   local pid
   if pid="$(bg_pid)"; then

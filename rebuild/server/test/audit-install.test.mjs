@@ -240,6 +240,57 @@ test("a second copy leaves the first one's login service and command alone", { s
   assert.ok(!existsSync(join(home, "first-was-stopped")));
 });
 
+test("a folder given with .. in it is still the same copy at the next update", { skip: noBash }, async () => {
+  const dir = release("dotted");
+  const home = person();
+  mkdirSync(join(home, "work"));
+  const prefix = join(home, "desk");
+  const first = await run(home, "bash", [join(dir, "install.sh"), "--prefix", prefix, "--no-service"]);
+  assert.equal(first.code, 0, first.out);
+  // The login service as an install with --prefix work/../desk wrote it down.
+  const unit = join(home, ".config/systemd/user/trellis.service");
+  mkdirSync(dirname(unit), { recursive: true });
+  writeFileSync(unit, `[Service]\nExecStart="${home}/work/../desk/bin/trellis" run\n`);
+  const removed = await run(home, join(prefix, "bin", "trellis"), ["uninstall"]);
+  assert.equal(removed.code, 0, removed.out);
+  assert.ok(!existsSync(unit), "its own login service was recognised and removed");
+});
+
+test("on a Mac, a start straight after a stop waits for the old login agent to be gone", { skip: noBash }, async (t) => {
+  const dir = release("agent");
+  const home = person();
+  const prefix = join(home, "desk");
+  const port = await freePort();
+  const installed = await run(home, "bash", [join(dir, "install.sh"), "--prefix", prefix, "--port", String(port), "--no-service"]);
+  assert.equal(installed.code, 0, installed.out);
+  writeFileSync(join(prefix, "trellis.env"), envOf(prefix).replace(/^SERVICE=.*$/m, "SERVICE=launchd"));
+  // launchctl as macOS behaves: "bootout" returns at once, and for two seconds more the
+  // agent is still listed, cannot be started again, and "kickstart" says yes to nothing.
+  const tools = join(home, "tools");
+  mkdirSync(tools);
+  writeFileSync(join(tools, "launchctl"), `#!/bin/bash
+S="$HOME/agent"; now=$(date +%s)
+if [ -f "$S.gone-at" ] && [ "$now" -ge "$(cat "$S.gone-at")" ]; then rm -f "$S.gone-at" "$S.pid"; fi
+case "$1" in
+  bootstrap) [ ! -f "$S.pid" ] || exit 5
+    "$HOME/desk/bin/trellis" run >/dev/null 2>&1 </dev/null & echo $! > "$S.pid" ;;
+  bootout) [ -f "$S.pid" ] || exit 3
+    kill "$(cat "$S.pid")" 2>/dev/null; echo $((now + 2)) > "$S.gone-at" ;;
+  print|kickstart) [ -f "$S.pid" ] || exit 113 ;;
+  *) exit 1 ;;
+esac
+`);
+  chmodSync(join(tools, "launchctl"), 0o755);
+  const env = { PATH: `${tools}:${shim}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin` };
+  const trellis = (...args) => run(home, join(prefix, "bin", "trellis"), args, { env });
+  t.after(() => trellis("stop"));
+  const first = await trellis("start");
+  assert.equal(first.code, 0, first.out);
+  const again = await trellis("restart");
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /Running at/);
+});
+
 test("options that cannot work are refused in words", { skip: noBash }, async () => {
   const dir = release("options");
   const home = person();
