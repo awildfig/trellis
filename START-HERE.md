@@ -1,6 +1,6 @@
 # Start here
 
-You are picking up **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and seven bot kinds, for Bybit first and six more exchanges. This repository is the complete source of truth; no chat history is needed.
+You are picking up **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and eight bot kinds, for Bybit first and six more exchanges. This repository is the complete source of truth; no chat history is needed.
 
 **In five minutes** (the canonical reading order is [SESSION-START.md section 3](docs/continuity/SESSION-START.md#3-read-with-progressive-disclosure); this is the same list):
 

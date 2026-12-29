@@ -24,6 +24,18 @@ Every screen, on desktop and phone. **In use** answers a few reads with made-up 
 
 [![One bot, phone](screenshots/bots-bot1-phone.png)](screenshots/bots-bot1-phone.png)
 
+### Manual bot
+
+Looking after trades opened on the practice copy of Bybit ([capture-manual.cjs](screenshots/capture-manual.cjs)).
+
+[![Manual bot, desktop](screenshots/manual-bot-desktop.png)](screenshots/manual-bot-desktop.png)
+
+[![Manual bot, phone](screenshots/manual-bot-phone.png)](screenshots/manual-bot-phone.png)
+
+[![Manual bot setup, desktop](screenshots/manual-setup-desktop.png)](screenshots/manual-setup-desktop.png)
+
+[![Manual bot setup, phone](screenshots/manual-setup-phone.png)](screenshots/manual-setup-phone.png)
+
 ### Create a bot
 
 [![Create a bot, desktop](screenshots/create-desktop.png)](screenshots/create-desktop.png)

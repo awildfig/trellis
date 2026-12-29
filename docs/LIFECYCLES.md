@@ -119,3 +119,33 @@ it cancelled has left the exchange's book.
 | offered | practice | A check that fails after release |
 
 Every state but `offered` shows as Preview while `TRELLIS_PREVIEW_EXCHANGES` is on (the default) and is hidden when it is off. A move is a new step in `READINESS_HISTORY` with its date and evidence; `test/readiness.test.mjs` replays every history. Bybit's history starts at `offered` (owner's choice of first exchange); its key check is in the live sitting.
+
+## A trade the Manual bot looks after
+
+`MANUAL_TRADE` in `rebuild/server/src/domain/manual-bot.ts`, run by
+`runtime/manual-runner.ts`. You open the trade on Bybit; the bot sets its take
+profit and stop loss.
+
+```
+found ──take──► protecting ──placed──► protected ──average moved──► protecting
+  │                 ├── refused three times, or past a level ──► attention ──► protecting
+  │                 └── fresh trade already past a level ──► closing ──► closed
+  └──leave──► left ──"Look after it"──► protecting
+```
+
+- **left**: open before the bot was switched on, opened while all bots were
+  stopped, or left alone on request. Nothing on it is changed.
+- A level you set yourself is always kept; only what is missing is added.
+- **closed**: the position is gone from the exchange, seen twice.
+
+## The live feed behind it
+
+`PRIVATE_FEED` in `rebuild/server/src/execution/bybit-private-stream.ts`.
+
+```
+off ──► dialing ──► signing ──► listening
+          ▲            └── dropped ──┴──► waiting ──retry──► dialing
+```
+
+While `listening`, a trade is acted on as soon as Bybit reports it, and the whole
+account is still read every three seconds. In any other state it is read every second.

@@ -24,6 +24,14 @@ practice-copy test first, then a fix (Stage 3).
 - The demo host serves `/fapi/v1/accountConfig` and the algo-order routes (`algoOrder`, `openAlgoOrders`).
 - Closing a position worth under 5 USDT in hedge mode (does -4164 appear?). Cancel-all does not falsely say orders remain.
 
+## Bybit Demo: Manual bot
+- Switch it on; its page says "Listening to the exchange live". Open a small market trade in Bybit's own app: both levels appear, and the page shows how long it took (aim: under a second).
+- Open one with your own stop attached: yours stays, only the take profit is added. Repeat with a stop on part of the position.
+- Add to the trade: both levels move. Drag the stop on Bybit's chart: it stays where you put it.
+- Two-sided mode: a long and a short on one pair each get their own levels.
+- Close the trade: the result shows on the bot's page. Leave it on for ten minutes with no trades: the feed is still up.
+- `openTime` on a position is this trade's opening time, not the pair's first ever.
+
 ## Bitget Demo
 - Account type first: a unified demo account is refused by design; a classic one must connect. Note what the signed `/api/v3/account/settings` answers.
 - What `authorities` lists for a demo key, and whether a futures-only key may read `/api/v2/spot/account/info` (if not, connecting fails).

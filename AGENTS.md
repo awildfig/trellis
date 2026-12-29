@@ -3,7 +3,7 @@
 Read this first. Detailed procedures live in the linked files; keep this file short.
 
 ## Project identity
-- **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and seven bot kinds (averaging incl. starter bots, strategy, TradingView signal, liquidation scalper, liquidation bands, grids, Hedge). Runs locally or on a server.
+- **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and eight bot kinds (Manual, averaging incl. starter bots, strategy, TradingView signal, liquidation scalper, liquidation bands, grids, Hedge). Runs locally or on a server.
 - **North Star:** a stranger can download Trellis for free, connect their exchange account, and run every bot safely on every supported exchange (Bybit, Binance, Bitget, Bitunix, BloFin, Aster, WEEX), with the maintainer's broker ID on every order where the exchange supports one.
 - **Definition of done:** [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#definition-of-done). In short: local checks green, live demo checks passed (Bybit first), docs true, history clean, v1.0.0 published on the owner's go.
 - **Authoritative locations:** this repository, branch `main`. Current state: [PROJECT-STATE.json](PROJECT-STATE.json) and [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Plan to completion: [ROADMAP.md](ROADMAP.md).

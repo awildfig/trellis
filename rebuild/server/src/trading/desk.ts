@@ -24,6 +24,7 @@ import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-v
 import { adapterLegVenue, hedgesOn } from "../runtime/adapter-leg-venue.ts";
 import { bybitDealVenue } from "../runtime/bybit-deal-venue.ts";
 import type { DealVenue } from "../runtime/deal-manager.ts";
+import { bybitManualVenue, type ManualVenue } from "../runtime/bybit-manual-venue.ts";
 import { bybitLegVenue } from "../runtime/bybit-leg-venue.ts";
 import type { LegVenue } from "../runtime/leg-venue.ts";
 import { createHash, randomBytes } from "node:crypto";
@@ -611,6 +612,7 @@ export class TradingDesk {
       for (const slot of Object.values(context.botSlots ?? {}) as Settings[]) slot.enabled = false;
       // Averaging bots belong to the account they were made on (their ids key their deals).
       delete context.averagingBots;
+      delete context.manualBot;
       settings.contexts[ctx] = context;
     }
     saveSettings(this.dataFile, settings);
@@ -725,6 +727,15 @@ export class TradingDesk {
     }
     const { kind, venue } = found;
     return bybitDealVenue(venue, async (symbol) => (await this.market(kind).ticker(symbol))?.mark ?? null);
+  }
+
+  /** The Manual bot's view of a Bybit account; null on any other exchange, or without a usable key. */
+  manualVenue(ctx: string): ManualVenue | null {
+    try {
+      return bybitManualVenue(this.account(ctx).venue);
+    } catch {
+      return null;
+    }
   }
 
   /**

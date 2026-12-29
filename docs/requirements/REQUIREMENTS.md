@@ -48,6 +48,7 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R42 | Motion micro-details from the 14 animation repos | The owner 17 Dec 12:57 | VERIFIED_COMPLETE | PR 2 | none |
 | R43 | Explain things to the owner in plain, non-technical language | Project instructions | Standing rule | — | — |
 | R44 | Handover package (this) | The owner 18 Dec 08:42 | VERIFIED_COMPLETE on delivery | [docs/handovers/2026-12-18-0930/](../handovers/2026-12-18-0930/HANDOVER.md) | — |
+| R45 | A Manual bot that sets take profit and stop loss as soon as a trade is opened directly on Bybit, "aim for sub second" | The owner 29 Dec | IMPLEMENTED_UNVERIFIED (practice exchange, about 0.3 s) | `test/manual-bot.test.mjs`, D-39, D-40 | Live check on Bybit Demo ([LIVE-SITTING-EXTRA](../verification/LIVE-SITTING-EXTRA.md)); the six other exchanges |
 
 ## Requirements at risk of being forgotten
 

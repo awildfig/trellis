@@ -214,6 +214,9 @@ export function runningOnAccount(dataFile: string, settings: Record<string, any>
         if (bot?.enabled || open) out.push(`${bot?.name || "a bot"}${open ? " (trade open)" : ""}`);
       }
     }
+    for (const [ctx, context] of Object.entries((settings?.contexts ?? {}) as Record<string, any>)) {
+      if (mine(ctx) && context?.manualBot?.enabled) out.push(context.manualBot.name || "the Manual bot");
+    }
     for (const grid of gridStoreFor(dataFile).all()) {
       if (mine(grid.ctx) && gridActive(grid.state)) out.push(grid.name || `${grid.symbol} grid`);
     }

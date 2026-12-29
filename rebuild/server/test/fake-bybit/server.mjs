@@ -12,7 +12,7 @@
 //
 // Run on its own for screenshots: `node test/fake-bybit/server.mjs 8799`.
 
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createServer } from "node:http";
 
 export const FAKE_KEY = "FAKEKEY0000000001";
@@ -50,6 +50,10 @@ function freshState() {
     swallowCreates: 0,
     rejectNextCreate: null,
     failTradingStop: false,
+    /** A round trip to the exchange, in milliseconds. */
+    delayMs: 0,
+    /** When true, the private feed refuses connections. */
+    feedDown: false,
     ignoreAttachedStop: false,
     /** When true, the next market order is accepted, then cancelled without trading. */
     cancelNextMarket: false,
@@ -120,7 +124,7 @@ export async function startFakeBybit(options = {}) {
           liqPrice: p && size ? String(p.side === "long" ? p.avg * (1 - 0.95 / lev) : p.avg * (1 + 0.95 / lev)) : "",
           takeProfit: p && p.tp ? String(p.tp) : "", stopLoss: p && p.sl ? String(p.sl) : "",
           unrealisedPnl: String(upl), positionIM: String(size * (p ? p.avg : 0) / lev),
-          createdTime: String(p ? p.created : Date.now()), updatedTime: String(Date.now()), tpslMode: "Full",
+          createdTime: String(p ? p.created : Date.now()), openTime: p && size ? p.created : 0, updatedTime: String(Date.now()), tpslMode: "Full",
         });
       }
     }
@@ -394,17 +398,62 @@ export async function startFakeBybit(options = {}) {
     const url = new URL(req.url, "http://fake");
     let body = "";
     req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       const params = req.method === "GET" ? Object.fromEntries(url.searchParams) : body ? JSON.parse(body) : {};
       const headers = { ...req.headers, __body: body };
       state.requests.push({ method: req.method, path: url.pathname, params, referer: req.headers["x-referer"] });
+      if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs / 2));
       const answer = handle(req.method, url.pathname, params, headers);
+      // Like Bybit: every order made and every stop set is followed by a position message.
+      if (req.method === "POST" && params.symbol && answer !== "DROP") pushPosition(params.symbol);
+      if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs / 2));
       if (answer === "DROP") {
         req.socket.destroy();
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(answer));
+    });
+  });
+  // The private feed: sign in, subscribe to `position`, answer pings.
+  const feeds = new Set();
+  const frame = (value) => {
+    const b = Buffer.from(JSON.stringify(value));
+    return Buffer.concat([b.length < 126 ? Buffer.from([0x81, b.length]) : Buffer.from([0x81, 126, b.length >> 8, b.length & 255]), b]);
+  };
+  function pushPosition(symbol) {
+    const data = positionRows(symbol).map(({ avgPrice, ...row }) => ({ category: "linear", ...row, entryPrice: avgPrice }));
+    for (const feed of feeds) if (feed.listening) feed.write(frame({ id: "fake", topic: "position", creationTime: Date.now(), data }));
+  }
+  server.on("upgrade", (req, socket) => {
+    if (req.url !== "/v5/private" || state.feedDown) return socket.destroy();
+    const accept = createHash("sha1").update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    feeds.add(socket);
+    for (const end of ["close", "error"]) socket.on(end, () => feeds.delete(socket));
+    let buf = Buffer.alloc(0);
+    let signed = false;
+    socket.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 6) {
+        let len = buf[1] & 127, off = 2;
+        if (len === 126) { len = buf.readUInt16BE(2); off = 4; }
+        if (buf.length < off + 4 + len) break;
+        const text = Buffer.from(buf.subarray(off + 4, off + 4 + len)).map((byte, i) => byte ^ buf[off + (i % 4)]);
+        const op = buf[0] & 15;
+        buf = buf.subarray(off + 4 + len);
+        if (op === 8) return socket.end();
+        if (op !== 1) continue;
+        const message = JSON.parse(text.toString());
+        if (message.op === "auth") {
+          const [key, expires, signature] = message.args;
+          signed = !state.keyRevoked && key === FAKE_KEY && expires > Date.now() && signature === createHmac("sha256", FAKE_SECRET).update(`GET/realtime${expires}`).digest("hex");
+          socket.write(frame({ success: signed, ret_msg: signed ? "" : "Params Error", op: "auth", conn_id: "fake" }));
+        } else if (message.op === "subscribe") {
+          socket.listening = signed && message.args.includes("position");
+          socket.write(frame({ success: socket.listening, ret_msg: "", op: "subscribe", conn_id: "fake" }));
+        } else if (message.op === "ping") socket.write(frame({ op: "pong", args: [String(Date.now())], conn_id: "fake" }));
+      }
     });
   });
   await new Promise((resolve) => server.listen(options.port ?? 0, "127.0.0.1", resolve));
@@ -415,11 +464,17 @@ export async function startFakeBybit(options = {}) {
     secret: FAKE_SECRET,
     state,
     reset() { Object.assign(state, freshState()); },
+    /** Send a pair's position to everyone listening, as Bybit does on every change. */
+    pushPosition,
+    /** How many private feeds are signed in and listening. */
+    listening: () => [...feeds].filter((feed) => feed.listening).length,
+    /** Cut every private feed, as a lost connection would. */
+    dropFeeds() { for (const feed of feeds) feed.destroy(); },
     /** Move a pair's price, filling and triggering what it passes on the way. */
     setMark(symbol, price) { moveMark(symbol, price); },
     /** Fill every resting order now, as the market reaching their price would. */
     fillResting() { for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o); },
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () => new Promise((resolve) => { server.close(resolve); for (const feed of feeds) feed.destroy(); }),
   };
 }
 

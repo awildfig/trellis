@@ -29,6 +29,7 @@ import * as auth from "./auth.ts";
 import * as botsDeals from "./routes/bots-deals.ts";
 import * as botBuilder from "./routes/bot-builder.ts";
 import * as averaging from "./routes/averaging.ts";
+import * as manual from "./routes/manual.ts";
 import * as botSafety from "./routes/bot-safety.ts";
 import * as gated from "./routes/gated.ts";
 import * as wildcards from "./routes/wildcards.ts";
@@ -118,6 +119,7 @@ export const routes: Route[] = [
   ...accountsAuth.routes,
   ...botBuilder.routes,
   ...averaging.routes,
+  ...manual.routes,
   ...botSafety.routes,
   ...botsDeals.routes,
 

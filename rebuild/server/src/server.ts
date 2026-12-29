@@ -26,6 +26,7 @@ import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
 import { OTHER_VENUES, previewExchangesOn } from "./trading/other-venues.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
+import { manualHolds, manualStoreFor, startManualRunner, tradingBotsOwn } from "./runtime/manual-runner.ts";
 import { dealStoreFor } from "./runtime/deal-manager.ts";
 import { bybitBars } from "./runtime/candles.ts";
 import { createStartGate, signalStoreFor } from "./runtime/start-gate.ts";
@@ -238,14 +239,29 @@ const stopRunners: (() => void)[] = [];
 /** Called once the port is ours, so a second copy started by mistake never trades. */
 function startRunners(): void {
   if (botsOff) return;
+  const otherBots = otherBotsOwn(config.dataFile);
   stopRunners.push(startBotRunner({
     settings: () => deps.settings,
     venueFor: (ctx) => inFlight.watch(trading.botVenue(ctx)),
     store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
     gate: startGate,
     pairTaken: averagingPairTaken(config.dataFile),
-    ownedElsewhere: otherBotsOwn(config.dataFile),
+    ownedElsewhere: (ctx, symbol, side) => otherBots(ctx, symbol, side) || manualHolds(config.dataFile, deps.settings, ctx, symbol, side),
     log: runnerLog("bots"),
+  }));
+  // The Manual bot: your own trades get their take profit and stop loss.
+  stopRunners.push(startManualRunner({
+    settings: () => deps.settings,
+    venueFor: (ctx) => inFlight.watch(trading.manualVenue(ctx)),
+    store: manualStoreFor(config.dataFile),
+    ownedByBot: tradingBotsOwn(config.dataFile),
+    halted: () => botsHalted(deps.settings),
+    onEvent: (event) => {
+      activity.record(event.kind === "attention" || event.kind === "warning" || event.kind === "closing" ? "warn" : "trade", event.sentence);
+      const notifier = notifierFor(config.dataFile);
+      if (notifier.status().configured) void notifier.send(event.sentence);
+    },
+    log: (line) => { console.log(`[manual] ${line}`); activity.record("warn", `Manual bot: ${line}`); },
   }));
   /**
    * The Hedge bot and grid runners: they look after hedged pairs and grids on

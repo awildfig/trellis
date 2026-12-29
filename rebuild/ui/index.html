@@ -776,7 +776,7 @@ const BOT_KINDS = {
   "hedge": "Hedge bot",
   "grid": "Grid",
   "strategy-builder": "Strategy builder",
-  "manual": "Manual trades",
+  "manual": "Manual bot",
   "opt-liq": "Liquidation bands",
 };
 /** The trades that belong to one bot, from the desk's open and closed lists. */
@@ -2283,7 +2283,7 @@ screen({
           { k: "act", label: "", get: (bot) => h("span.rowacts", null,
               bot.type === "grid" || bot.type === "hedge" ? null
                 : bot.created
-                ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", bot.type === "averaging" ? "/api/bots/averaging/update" : "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
+                ? button(bot.enabled ? "Switch off" : "Switch on", () => send(bot.enabled ? "Switch off" : "Switch on", bot.type === "averaging" ? "/api/bots/averaging/update" : bot.type === "manual" ? "/api/bots/manual/update" : "/api/bots/update", { id: bot.id, ctx: d.ctx, enabled: !bot.enabled }, bot.enabled ? "the bot is off." : "the bot is on."), { kind: "ghost", sm: true })
                 : h("a.btn.ghost.sm", { href: `#/bots/${bot.id}`, text: "Set up" }),
               h("a.btn.quiet.sm", { href: bot.href || `#/bots/${bot.id}`, text: bot.type === "grid" ? "Open Grids" : bot.type === "hedge" ? "Open Hedge bot" : "Open" })) },
         ],
@@ -2412,6 +2412,7 @@ globalThis.DESK.backfillFigures = backfillFigures;
 
 const KINDS = {
   averaging: { check: "/api/bots/averaging/check", create: "/api/bots/averaging/create", update: "/api/bots/averaging/update", name: "Averaging bot" },
+  manual: { check: "/api/bots/manual/check", create: "/api/bots/manual/create", update: "/api/bots/manual/update", name: "Manual bot" },
 };
 
 function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, noun = "averager" }) {
@@ -2558,6 +2559,10 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
           { k: "Balance used", v: `${s.marginAllPct}%`, d: "if every order fills" },
           { k: "Stop", v: s.hasStop ? `${settings.stopPct}%` : "Off", tone: s.hasStop ? "" : "down" },
         ])
+      : kind === "manual" ? strip([
+          { k: "Take profit", v: s.tpPct > 0 ? `${fmt.num(s.tpPct)}%` : "Off", d: "from your average entry", tone: s.tpPct > 0 ? "up" : "", lead: true },
+          { k: "Stop loss", v: s.slPct > 0 ? `${fmt.num(s.slPct)}%` : "Off", d: "from your average entry", tone: "down" },
+        ])
       : strip([
           { k: "Most you can lose, all trades", v: money(s.worstLossAllUsd), unit: "USDT", tone: "down", lead: true },
           { k: "Per trade", v: money(s.worstLossPerTradeUsd), unit: "USDT", d: `if a full trade of ${money(s.fullTradeUsd)} USDT stops out` },
@@ -2601,7 +2606,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
   const form = h("div.bbform", null,
     h("section.bbgroup", null,
       h("div.formgrid", null,
-        h("div.field", null, h("label", { for: "botName", text: "Name" }), nameInput, h("span.help", { text: "Shown in My bots and on every trade it makes." })),
+        h("div.field", null, h("label", { for: "botName", text: "Name" }), nameInput, h("span.help", { text: kind === "manual" ? "Shown in My bots and on every trade it looks after." : "Shown in My bots and on every trade it makes." })),
         presetBar ? h("div.field", null, h("span.lbl", { text: "Start from" }), presetBar, presetNote) : null)),
     groups);
 
@@ -2622,9 +2627,9 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
   const side = h("aside.bbside", null,
     card({ title: "What this means", focal: true },
       figures, sentences,
-      kind === "averaging" ? null : h("p.hint", { text: "Worst case assumes every averaging order filled and the stop filled at its price. A very fast market can fill a stop at a worse price." })),
+      kind !== "scalper" ? null : h("p.hint", { text: "Worst case assumes every averaging order filled and the stop filled at its price. A very fast market can fill a stop at a worse price." })),
     testCard,
-    card({ title: mode === "edit" ? "Before it can switch on" : "Before it can trade" }, checkList),
+    card({ title: mode === "edit" || kind === "manual" ? "Before it can switch on" : "Before it can trade" }, checkList),
     h("div.bbactions", null, primary, discard, status),
     outcome.node);
 
@@ -2682,7 +2687,11 @@ screen({
   async render(root, g) {
     if (!needContext(root)) return;
     const W = globalThis.DESK;
-    const averaging = await api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`);
+    const [averaging, manual] = await Promise.all([
+      api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`),
+      api(`/api/bots/manual?ctx=${encodeURIComponent(g.ctx)}`),
+    ]);
+    const man = manual.ok && manual.data ? manual.data : null;
     const hero = h("div.hero.compact", null,
       h("div", null, h("h1", { text: "Create a bot" }),
         h("p", { text: `Four steps from an idea to a running bot on ${W.market()}. Pick a ready-made bot below, or build your own further down.` })),
@@ -2740,6 +2749,7 @@ screen({
     const holder = h("div");
     const kindBar = h("div.seg", { role: "group", "aria-label": "Kind of bot" });
     const kinds = [
+      { id: "manual", label: "Manual bot", note: "You open the trade yourself, on the exchange or in the Terminal. The bot puts your take profit and stop loss on it the moment it opens. It never opens a trade." },
       { id: "averaging", label: "Averaging bot", note: "Always trading: opens straight away, adds as the price moves against it, takes profit, starts again." },
       { id: "rules", label: "Strategy bot", note: "An averaging bot that waits for your Strategy builder rules before each trade. Build and test the rules first under Strategy builder." },
       { id: "alert", label: "TradingView signal bot", note: "An averaging bot that opens a trade when your TradingView alert arrives, and can close on one too." },
@@ -2750,7 +2760,17 @@ screen({
     function drawBuilder(kind, start) {
       for (const b of kindBar.children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
       kindNote.textContent = kinds.find((k) => k.id === kind).note;
-      {
+      if (kind === "manual") {
+        if (!man) holder.replaceChildren(card({ title: "The Manual bot did not load", focal: true }, refusal(manual, "Manual bot")));
+        else if (man.bot) {
+          holder.replaceChildren(card({ title: man.bot.name, focal: true, aside: badge(man.bot.enabled ? "Running" : "Switched off", man.bot.enabled ? "good" : "mute") },
+            h("p.sub", { text: "This account already has its Manual bot. One looks after every pair." }),
+            h("div.actions", null, h("a.btn.sm", { href: "#/bots/manual", text: "Open it" }))));
+        } else {
+          holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: man, mode: "create", kind: "manual", start: man.defaults,
+            onSaved: () => setTimeout(() => { location.hash = "#/bots/manual"; W.refresh(); }, 500) }));
+        }
+      } else {
         const first = (avg.fields.find((f) => f.path === "strategyId") || { options: [] }).options.find((o) => o.value);
         // Every bot built from scratch starts from the desk's new-bot defaults: a 5% stop and 3x.
         const safe = { ...avg.defaults, stopPct: 5, stopType: "market", leverage: 3, ...(start || {}) };
@@ -2784,7 +2804,14 @@ screen({
     else if (wantedKind) drawBuilder(wantedKind);
     else drawBuilder("averaging");
 
-    root.replaceChildren(hero, botJourney(1), gallery,
+    // Trading by hand is the one job no ready-made bot below covers, so it is offered first.
+    const byHand = card({ title: "Do you open your own trades?", aside: badge("Manual bot", "mute") },
+      h("p.sub", { text: "Open a trade on Bybit as you always do. The Manual bot puts your take profit and stop loss on it the moment it opens." }),
+      h("div.actions", null, man && man.bot
+        ? h("a.btn.sm", { href: "#/bots/manual", text: "Open your Manual bot" })
+        : button("Set up the Manual bot", () => { drawBuilder("manual"); holder.scrollIntoView({ behavior: "smooth", block: "start" }); }, { kind: "primary", sm: true })));
+
+    root.replaceChildren(hero, botJourney(1), byHand, gallery,
       h("section", null,
         h("div.sectionhead", null, h("h2", { text: "Build your own" }), kindBar, kindNote),
         holder));
@@ -3233,6 +3260,105 @@ async function renderAveraging(root, g, id) {
   );
 }
 
+/** The Manual bot's page: its switch, the trades you opened that it looks after, and its settings. */
+async function renderManual(root, g) {
+  const W = globalThis.DESK;
+  const ctx = g.ctx;
+  const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
+  const url = `/api/bots/manual?ctx=${encodeURIComponent(ctx)}`;
+  const result = await api(url);
+  const bot = result.ok && result.data ? result.data.bot : null;
+  if (!bot) {
+    root.replaceChildren(
+      h("div.hero.compact", null, h("div", null, h("h1", { text: "Manual bot" }), h("p", { text: `Puts your take profit and stop loss on trades you open yourself on ${W.market()}.` })), h("div.spacer"), back),
+      result.ok ? card({ title: "Not set up yet", focal: true }, empty("This account has no Manual bot yet.", "Set your take profit and stop loss once, then switch it on."),
+          h("div.actions", null, h("a.btn.sm", { href: "#/create/kind/manual", text: "Set up the Manual bot" })))
+        : card({ title: "This bot did not load", focal: true }, refusal(result, "Manual bot")));
+    return;
+  }
+  const actionLog = log("bot:manual");
+  const post = async (path, body, what, okText) => {
+    const res = await api(path, { method: "POST", body: { ctx, ...body } });
+    actionLog.show(res, what, okText);
+    if (res.ok) await redrawTop();
+  };
+  const level = (price, owner, state) => price == null
+    ? h("span.k", { text: owner === "you" ? "Your own order" : owner === "off" || state === "left" ? "None" : "Not placed yet" })
+    : h("span", null, fmt.price(price), owner === "you" ? h("small.k", { text: " yours" }) : null);
+  const tone = { protected: "good", attention: "bad", closing: "warn", protecting: "warn" };
+  const topFor = (me) => {
+    const del = W.twice("Delete bot", "Press again to delete", async () => {
+      const res = await api("/api/bots/manual/delete", { method: "POST", body: { ctx } });
+      actionLog.show(res, "Delete", "the bot is deleted. Your trades keep their take profit and stop loss.");
+      if (res.ok) setTimeout(() => { location.hash = "#/bots"; W.refresh(); }, 500);
+    }, { kind: "danger", sm: true });
+    const missing = me.checks.filter((c) => !c.ok);
+    const asBot = { id: "manual", name: me.name, type: "manual", enabled: me.enabled, running: me.enabled };
+    return [
+      card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("manual"), "mute"), badge(me.enabled ? "Running" : me.stateWords.replace(/^./, (c) => c.toUpperCase()), me.enabled ? "good" : "mute")) },
+        W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
+        h("p.okline", null, h("span", { text: me.enabled
+          ? me.live ? "Listening to the exchange live. Your take profit and stop loss go on the moment a trade opens."
+            : "Connecting to the exchange's live feed. Until it is up, your trades are checked every second."
+          : "Switch it on, then open your trade. Trades already open are left alone unless you choose Look after it." })),
+        !me.enabled && missing.length ? h("ul.list.checks", null, missing.map((c) => h("li", null, badge("Needed", "warn"),
+          h("span", null, h("strong", { text: c.title }), h("span.k", { text: " " + c.detail }), c.fix ? h("a", { href: c.fix.href, text: " " + c.fix.label }) : null)))) : null,
+        h("div.actions", null,
+          button(me.enabled ? "Switch off" : "Switch on", () => post("/api/bots/manual/update", { enabled: !me.enabled }, me.enabled ? "Switch off" : "Switch on",
+            me.enabled ? "the bot is off. Take profits and stop losses already placed stay on the exchange." : "the bot is on. Open your trade."), { kind: me.enabled ? "ghost" : "primary", sm: true }),
+          me.actions.includes("delete") ? del : null),
+        actionLog.node),
+      card({ title: "Your open trades", focal: true },
+        table({
+          cols: [
+            { k: "symbol", label: "Pair" },
+            { k: "side", label: "Side", get: W.sideWord },
+            { k: "entry", label: "Entry", num: true, get: (row) => fmt.price(row.entry) },
+            { k: "mark", label: "Mark", num: true, get: (row) => row.mark == null ? null : fmt.price(row.mark) },
+            { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
+            { k: "target", label: "Take profit", num: true, get: (row) => level(row.target, row.targetOwner, row.state) },
+            { k: "stop", label: "Stop loss", num: true, get: (row) => level(row.stop, row.stopOwner, row.state) },
+            { k: "state", label: "Status", get: (row) => h("span", null, badge(row.words.replace(/^./, (c) => c.toUpperCase()), me.enabled ? tone[row.state] || "mute" : "mute"),
+                row.note || row.warning || row.placedMs != null ? h("small.k", { text: " " + [row.note, row.warning, row.placedMs != null && row.state === "protected" ? `Placed in ${(row.placedMs / 1000).toFixed(2)} s.` : null].filter(Boolean).join(" ") }) : null) },
+            { k: "act", label: "", get: (row) => h("span.rowacts", null,
+                row.actions.includes("take") ? button("Look after it", () => post("/api/bots/manual/trade", { symbol: row.symbol, side: row.side, action: "take" }, row.symbol, "the bot is placing its take profit and stop loss."), { kind: "ghost", sm: true }) : null,
+                row.actions.includes("leave") ? button("Leave it alone", () => post("/api/bots/manual/trade", { symbol: row.symbol, side: row.side, action: "leave" }, row.symbol, "left alone. What is already on it stays."), { kind: "quiet", sm: true }) : null) },
+          ],
+          rows: me.trades,
+          empty: { title: "No open trades of yours.", sub: me.enabled ? "Waiting for you to open one." : "Switch the bot on first." },
+        })),
+    ];
+  };
+  let top = topFor(bot);
+  const redrawTop = async () => {
+    const [state, again] = await Promise.all([api(`/api/state?ctx=${encodeURIComponent(ctx)}`), api(url)]);
+    const now = again.ok && again.data ? again.data.bot : null;
+    if (!now || !top[0].isConnected) return;
+    if (state.ok) g.state = state;
+    const next = topFor(now);
+    top[0].before(...next);
+    for (const node of top) node.remove();
+    top = next;
+  };
+  const live = () => setTimeout(async () => {
+    if (!top[0].isConnected) return;
+    const active = document.activeElement;
+    const inUse = top.some((node) => node.querySelector("[data-armed], [aria-busy=true]") || (active && node.contains(active) && active.matches(":focus-visible")));
+    if (!document.hidden && !inUse) await redrawTop();
+    live();
+  }, 3000);
+  live();
+
+  root.replaceChildren(
+    h("div.hero.compact", null,
+      h("div", null, h("h1", { text: bot.name }), h("p", { text: `You open the trade, the bot sets your take profit and stop loss. ${W.market()}.` })),
+      h("div.spacer"), back),
+    ...top,
+    h("div.sectionhead", null, h("h2", { text: "Settings" }), h("span.k", { text: "Changes apply to the next trade you open." })),
+    W.botBuilder({ ctx, doc: result.data, mode: "edit", kind: "manual", bot, onSaved: () => setTimeout(() => W.route(), 400) }),
+  );
+}
+
 /**
  * An old one-per-account scalper slot, from before liquidation scalpers were
  * averaging bots. It can only be switched off and deleted; a new one is made
@@ -3285,6 +3411,7 @@ screen({
   async render(root, g, parts) {
     const id = parts[1];
     if (id.startsWith("avg-")) return renderAveraging(root, g, id);
+    if (id === "manual") return renderManual(root, g);
     const state = g.state;
     const back = h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" });
     if (!state || !state.ok || !state.data) {
@@ -3517,7 +3644,7 @@ screen({
         { k: "mark", label: "Mark", num: true, get: (row) => price(row.mark ?? row.markPrice) },
         { k: "pnl", label: "Result", num: true, get: (row) => resultCell(row.pnl) },
         { k: "bot", label: "Bot", get: (row) => row.href ? h("a", { href: row.href, text: row.botName || row.botId }) : (row.botName || row.botId || row.bot || null) },
-        { k: "orders", label: "Orders filled", num: true, get: (row) => row.ordersFilled == null ? null : `${row.ordersFilled}${row.ordersTotal ? ` of ${row.ordersTotal}` : ""}` },
+        { k: "orders", label: "Orders filled", num: true, get: (row) => row.kind === "manual" ? "Opened by you" : row.ordersFilled == null ? null : `${row.ordersFilled}${row.ordersTotal ? ` of ${row.ordersTotal}` : ""}` },
         { k: "act", label: "", get: (row) => row.kind === "averaging"
             ? h("span.rowacts", null, row.state === "closing" ? h("span.k", { text: "Closing" }) : closeButton(row))
             : row.href ? h("span.rowacts", null, h("a.btn.quiet.sm", { href: row.href, text: row.kind === "grid" ? "Open Grids" : row.kind === "hedge" ? "Open Hedge bot" : "Open" })) : null },
@@ -3549,7 +3676,7 @@ screen({
           { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(positions.length)} ${positions.length === 1 ? "deal" : "deals"} open` },
           { k: "Closed deals", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
           { k: "Waiting to enter", v: fmt.int(pending.length) },
-          { k: "Opened by you", v: fmt.int(exchangeOnly.length), d: "On the exchange, not by a bot" },
+          { k: "No bot on it", v: fmt.int(exchangeOnly.length), d: "Open on the exchange" },
           { k: "Hedges", v: fmt.int(hedgeOnly.length) },
         ]);
       })(),

@@ -14,7 +14,7 @@ const net = require("node:net");
 const { chromium } = require("playwright");
 
 const SCREENS = [
-  "dashboard", "bots", "bots/bot1", "create", "accounts", "deals", "positions", "terminal",
+  "dashboard", "bots", "bots/bot1", "bots/manual", "create", "create/kind/manual", "accounts", "deals", "positions", "terminal",
   "liquidity", "bands", "hedge", "grids", "strategies", "indicators", "settings", "diagnostics",
   "support",
 ];

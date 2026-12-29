@@ -13,6 +13,8 @@ import { gridStoreFor, heldBySide, type GridRecord } from "../runtime/grid-runne
 import { hedgeStoreFor } from "../runtime/hedge-runner.ts";
 import { liveLegs, type HedgeRecord } from "../domain/hedge-engine.ts";
 import { DEAL, botStateOf, BOT } from "../domain/lifecycle.ts";
+import { MANUAL_TRADE } from "../domain/manual-bot.ts";
+import { isManaged, manualBotOf, manualHolds, manualRunning, manualStoreFor } from "../runtime/manual-runner.ts";
 
 type Row = Record<string, any>;
 
@@ -58,6 +60,7 @@ export function ownerOf(dataFile: string, settings: Row | null | undefined, ctx:
       const hedgeSide = hedge.mainSide === "long" ? "short" : "long";
       if (side === hedgeSide && liveLegs(hedge).length) return "Hedge bot";
     }
+    if (settings && manualHolds(dataFile, settings, ctx, symbol, side)) return `You, with ${manualBotOf(settings, ctx)?.name || "Manual bot"}`;
   } catch {
     // An unreadable store names no owner.
   }
@@ -100,6 +103,38 @@ function averagingRows(dataFile: string, settings: Row, ctx: string, account: Bo
         durationMs: trade.closedAt - trade.openedAt, orders: trade.orders, entry: trade.entry, seq: trade.seq,
       });
     }
+  }
+}
+
+/** The Manual bot's row, the trades it looks after and the ones that closed. */
+function manualRows(dataFile: string, settings: Row, ctx: string, account: BookAccount | null, book: { bots: Row[]; open: Row[]; closed: Row[] }): void {
+  const bot = manualBotOf(settings, ctx);
+  if (!bot) return;
+  const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
+  const running = manualRunning(bot);
+  const name = String(bot.name || "Manual bot");
+  const base = { botId: "manual", botName: name, kind: "manual", ctx };
+  book.bots.push({
+    id: "manual", ctx, name, type: "manual", created: true, enabled: running, running,
+    state, stateWords: BOT.words[state], side: { label: bot.settings?.side ?? "both" }, symbol: null, href: "#/bots/manual",
+  });
+  const saved = manualStoreFor(dataFile).get(ctx);
+  if (!saved) return;
+  // Switched off, it looks after nothing: the trades are simply yours.
+  for (const trade of running ? Object.values(saved.trades).filter(isManaged) : []) {
+    const live = account?.positions.find((p) => p.symbol === trade.symbol && p.side === trade.side && p.size > 0) ?? null;
+    book.open.push({
+      ...base, dealId: `manual:${trade.seq}`, pair: trade.symbol, symbol: trade.symbol, side: trade.side,
+      size: live?.size ?? trade.size, entry: live?.avgPrice ?? trade.entry, avgEntry: live?.avgPrice ?? trade.entry,
+      mark: live?.markPrice ?? trade.mark, pnl: live?.unrealisedPnl ?? trade.pnl, stop: live?.stopLoss ?? trade.stopNow, target: live?.takeProfit ?? trade.targetNow,
+      state: trade.state, stateWords: MANUAL_TRADE.words[trade.state], note: trade.note, openedAt: trade.openedAt ?? trade.foundAt, href: "#/bots/manual",
+    });
+  }
+  for (const trade of saved.closed) {
+    book.closed.push({
+      ...base, pair: trade.symbol, symbol: trade.symbol, side: trade.side, closedPnl: trade.pnl, pnl: trade.pnl, closedAt: trade.closedAt, ts: trade.closedAt,
+      openedAt: trade.openedAt, durationMs: trade.closedAt - trade.openedAt, orders: null, entry: trade.entry, seq: trade.seq,
+    });
   }
 }
 
@@ -156,6 +191,7 @@ export function deskBook(dataFile: string, settings: Row, ctx: string, account: 
   const book = { bots: [] as Row[], open: [] as Row[], waiting: [] as Row[], hedges: [] as Row[], closed: [] as Row[] };
   for (const fill of [
     () => averagingRows(dataFile, settings, ctx, account, book),
+    () => manualRows(dataFile, settings, ctx, account, book),
     () => gridRows(dataFile, ctx, account, book),
     () => hedgeRows(dataFile, ctx, account, book),
   ]) {

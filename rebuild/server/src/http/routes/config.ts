@@ -225,6 +225,9 @@ export function configPatch(
     if (change?.averagingBots !== undefined) {
       return json(400, { ok: false, error: "Use the bot builder to change averaging bots." });
     }
+    if (change?.manualBot !== undefined) {
+      return json(400, { ok: false, error: "Use the bot builder to change the Manual bot." });
+    }
     for (const [slotId, slot] of Object.entries((change?.botSlots ?? {}) as Record<string, any>)) {
       if (slot && typeof slot === "object" && ("created" in slot || "state" in slot)) {
         return json(400, { ok: false, error: "Use the bot builder to create a bot or change its state." });

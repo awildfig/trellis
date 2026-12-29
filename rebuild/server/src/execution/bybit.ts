@@ -86,6 +86,40 @@ export class BybitError extends Error {
   }
 }
 
+/** One position row, from a read or from the private feed (which calls the average `entryPrice`). */
+export function readPosition(raw: unknown): BybitPosition | null {
+  const row = rowOf(raw);
+  const idx = asNumber(row.positionIdx);
+  if (idx !== 0 && idx !== 1 && idx !== 2) return null;
+  const side: PositionSide = idx === 1 ? "long" : idx === 2 ? "short" : asText(row.side) === "Sell" ? "short" : "long";
+  return {
+    symbol: asText(row.symbol),
+    side,
+    positionIdx: idx,
+    size: asNumber(row.size) ?? 0,
+    sizeText: asText(row.size) || "0",
+    avgPrice: asNumber(row.avgPrice) ?? asNumber(row.entryPrice) ?? 0,
+    markPrice: positive(row.markPrice),
+    liqPrice: positive(row.liqPrice),
+    leverage: positive(row.leverage),
+    positionValue: asNumber(row.positionValue),
+    unrealisedPnl: asNumber(row.unrealisedPnl),
+    takeProfit: positive(row.takeProfit),
+    stopLoss: positive(row.stopLoss),
+    initialMargin: asNumber(row.positionIM),
+    createdTime: asNumber(row.createdTime),
+    openTime: asNumber(row.openTime),
+    updatedTime: asNumber(row.updatedTime),
+  };
+}
+
+/** Where an account's private feed is, from where its REST calls go. */
+function privateFeedUrl(base: string): string {
+  if (base === BYBIT_MAINNET) return "wss://stream.bybit.com/v5/private";
+  if (base === BYBIT_DEMO) return "wss://stream-demo.bybit.com/v5/private";
+  return `${base.replace(/^http/, "ws").replace(/\/$/, "")}/v5/private`; // the practice exchange
+}
+
 /** What `/v5/user/query-api` says about a key. Real accounts only. */
 export interface BybitKeyInfo {
   readonly readOnly: boolean;
@@ -127,7 +161,10 @@ export interface BybitPosition {
   readonly takeProfit: number | null;
   readonly stopLoss: number | null;
   readonly initialMargin: number | null;
+  /** First time this pair was ever traded; not when this trade opened. */
   readonly createdTime: number | null;
+  /** When this trade opened; null or 0 when Bybit does not say. */
+  readonly openTime?: number | null;
   readonly updatedTime: number | null;
 }
 
@@ -266,6 +303,14 @@ export class BybitVenue implements VenueAdapter {
     this.apiSecret = apiSecret;
     this.demo = options.demo === true;
     this.nowFn = options.now ?? Date.now;
+    this.privateFeed = {
+      url: privateFeedUrl(options.baseUrl ?? (this.demo ? BYBIT_DEMO : BYBIT_MAINNET)),
+      signIn: async () => {
+        if (!this.synced) await this.syncClock().catch(() => undefined);
+        const expires = Math.floor(this.now()) + 10_000;
+        return { key: this.apiKey, expires, signature: hmacSha256(this.apiSecret, `GET/realtime${expires}`, "hex") };
+      },
+    };
     this.transport = new Transport({
       venue: "bybit",
       baseUrl: options.baseUrl ?? (this.demo ? BYBIT_DEMO : BYBIT_MAINNET),
@@ -294,6 +339,9 @@ export class BybitVenue implements VenueAdapter {
     this.offsetMs = Math.round(serverMs - (sentAt + receivedAt) / 2);
     this.synced = true;
   }
+
+  /** This account's private feed: its address, and a sign-in good for the next ten seconds. */
+  readonly privateFeed: { url: string; signIn: () => Promise<{ key: string; expires: number; signature: string }> };
 
   sign(timestamp: string, payload: string): string {
     return hmacSha256(this.apiSecret, `${timestamp}${this.apiKey}${RECV_WINDOW}${payload}`, "hex");
@@ -458,30 +506,9 @@ export class BybitVenue implements VenueAdapter {
         ...(cursor ? { cursor } : {}),
       });
       for (const row of listOf(result)) {
-        const idx = asNumber(row.positionIdx);
-        const sideText = asText(row.side);
-        const size = asNumber(row.size) ?? 0;
-        if (idx !== 0 && idx !== 1 && idx !== 2) continue;
-        if (!symbol && !(size > 0)) continue;
-        const side: PositionSide = idx === 1 ? "long" : idx === 2 ? "short" : sideText === "Sell" ? "short" : "long";
-        out.push({
-          symbol: asText(row.symbol),
-          side,
-          positionIdx: idx,
-          size,
-          sizeText: asText(row.size) || "0",
-          avgPrice: asNumber(row.avgPrice) ?? 0,
-          markPrice: positive(row.markPrice),
-          liqPrice: positive(row.liqPrice),
-          leverage: positive(row.leverage),
-          positionValue: asNumber(row.positionValue),
-          unrealisedPnl: asNumber(row.unrealisedPnl),
-          takeProfit: positive(row.takeProfit),
-          stopLoss: positive(row.stopLoss),
-          initialMargin: asNumber(row.positionIM),
-          createdTime: asNumber(row.createdTime),
-          updatedTime: asNumber(row.updatedTime),
-        });
+        const position = readPosition(row);
+        if (!position || (!symbol && !(position.size > 0))) continue;
+        out.push(position);
       }
       cursor = asText(rowOf(result).nextPageCursor);
       if (!cursor || symbol) break;

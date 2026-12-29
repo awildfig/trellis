@@ -7738,6 +7738,114 @@
    ]
   }
  },
+ "GET /api/bots/manual": {
+  "status": 200,
+  "type": "application/json",
+  "body": {
+   "bot": null,
+   "ctx": "env:futures",
+   "defaults": {
+    "pairMode": "all",
+    "pairs": [],
+    "side": "both",
+    "slPct": 5,
+    "tpPct": 2
+   },
+   "fields": [
+    {
+     "group": "exit",
+     "help": "How far the price moves your way before the trade closes. At 10x, a 2% move is about 20% on your margin. 0 turns it off.",
+     "kind": "number",
+     "label": "Take profit at",
+     "max": 90,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "exit",
+     "help": "How far the price moves against you before the trade closes. At 10x, a 5% move is about half your margin. 0 turns it off.",
+     "kind": "number",
+     "label": "Stop loss at",
+     "max": 90,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%"
+    },
+    {
+     "group": "where",
+     "help": "Trades in the other direction are left alone.",
+     "kind": "select",
+     "label": "Direction",
+     "options": [
+      {
+       "label": "Both",
+       "value": "both"
+      },
+      {
+       "label": "Long",
+       "value": "long"
+      },
+      {
+       "label": "Short",
+       "value": "short"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "Pairs another bot is trading are always left to that bot.",
+     "kind": "select",
+     "label": "Pairs",
+     "options": [
+      {
+       "label": "Every pair",
+       "value": "all"
+      },
+      {
+       "label": "Only these",
+       "value": "only"
+      },
+      {
+       "label": "All but these",
+       "value": "except"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "where",
+     "help": "Type pair codes such as BTCUSDT, separated by commas.",
+     "kind": "pairs",
+     "label": "Pair list",
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "only",
+       "except"
+      ],
+      "path": "<volatile>"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "exit",
+     "intro": "Placed on every trade you open, measured from its average entry.",
+     "title": "Take profit and stop loss"
+    },
+    {
+     "id": "where",
+     "intro": "The trades you open yourself that this bot looks after.",
+     "title": "Which trades"
+    }
+   ],
+   "ok": true
+  }
+ },
  "GET /api/bots/safety": {
   "status": 200,
   "type": "application/json",
@@ -8967,6 +9075,46 @@
   }
  },
  "POST /api/bots/averaging/delete": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/manual/check": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/manual/create": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/manual/update": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/manual/trade": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Choose an account and market first.",
+   "ok": false
+  }
+ },
+ "POST /api/bots/manual/delete": {
   "status": 400,
   "type": "application/json",
   "body": {

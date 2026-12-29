@@ -5,6 +5,12 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+### New
+
+- **Manual bot.** Open a trade on Bybit yourself and Trellis puts your take
+  profit and stop loss on it straight away, from Bybit's live feed. Set it up
+  under Create a bot.
+
 ### Restarts and updates
 
 - On a Mac, `trellis restart`, and a start straight after a stop, wait for the
