@@ -8,7 +8,7 @@ Updated 21 Dec 2026, base `a15bd2c`; checkpoint per [docs/handovers/LATEST.md](d
 
 **29 Dec, ready-made bots:** four two-way trend followers replace the averaging ones (D-43, [evidence](docs/verification/READY-MADE-BOTS.md)). Bots can now trade both ways on a strategy. Not yet traded on Demo.
 
-**29 Dec, versions:** the current version is 1.1.0 and every build given to a person gets a new number (D-42, [VERSIONING.md](docs/operations/VERSIONING.md)). Where older notes say "v1.0.0", read "the first public release".
+**29 Dec, versions:** the current version is 1.2.0 and every build given to a person gets a new number (D-42, [VERSIONING.md](docs/operations/VERSIONING.md)). Where older notes say "v1.0.0", read "the first public release".
 
 **Immediate objective:** Stage 1 is done (PRs 43-50), plus a hardening read-through (PR 52, 21 Dec: week-window trade history, stop on a bot's first order, crash-safe record books; see the addendum in the latest handover). Next is the owner's single live sitting (Stage 2), asked for on 21 Dec.
 
