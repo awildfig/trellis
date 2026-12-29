@@ -117,7 +117,12 @@ export async function runOnce(options: RunnerOptions, busy: Set<string> = new Se
             options.log?.(`${bot.id}: closing on a TradingView alert`);
           }
           const flat = !before || before.state === "flat" || before.state === "cooldown";
-          if (bot.opensTrades && flat && !(await options.gate.allows(bot, at))) run = { ...bot, opensTrades: false };
+          if (bot.opensTrades && flat) {
+            const go = await options.gate.allows(bot, at);
+            if (!go) run = { ...bot, opensTrades: false };
+            // A two-way bot opens in the direction its rules are met for; the deal keeps it.
+            else if (go !== true) run = { ...bot, settings: { ...bot.settings, side: go } };
+          }
           // The alert is marked used just before the entry is written down and
           // sent, so a crash in between can lose it but never use it twice.
           run = { ...run, stillOpens: () => {

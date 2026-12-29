@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { AVERAGERS } from "./averagers.mjs";
 import { closeDeal, memoryDealStore, orderId, tickAveraging } from "../src/runtime/deal-manager.ts";
 import { averagingRuns } from "../src/runtime/bot-runner.ts";
 
@@ -86,7 +86,7 @@ class FakeExchange {
   }
 }
 
-const base = { ...STARTERS[0].settings, symbol: "SOLUSDT", category: "linear", side: "long", marginMode: "isolated", leverage: 2,
+const base = { ...AVERAGERS[0].settings, symbol: "SOLUSDT", category: "linear", side: "long", marginMode: "isolated", leverage: 2,
   firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
   tpPct: 1, trailingTpPct: 0, stopPct: 10, stopType: "market", stopLimitPct: 0, cooldownSec: 60, maxTrades: 0 };
 const bot = (over = {}) => ({ id: "avg-1", settings: { ...base, ...over }, opensTrades: true });
@@ -763,4 +763,50 @@ test("an account with a bot switched on or a grid running is listed as in use", 
   gridStoreFor(dataFile).put(grid.id, grid);
   assert.deepEqual(runningOnAccount(dataFile, settings, "acct-a"), ["SOL ladder", "ETHUSDT grid"]);
   assert.deepEqual(runningOnAccount(dataFile, { contexts: {} }, "acct-c"), []);
+});
+
+test("a two-way bot opens in the direction its strategy's rules are met for, and that trade keeps it", async () => {
+  const { STARTERS } = await import("../src/domain/averaging-bot.ts");
+  const { createStartGate, memorySignalStore } = await import("../src/runtime/start-gate.ts");
+  const DAY = 86_400_000;
+  const now0 = Date.UTC(2026, 11, 17, 12);
+  // `slope` per day: the whole history rises or falls steadily.
+  const gateFor = (slope) => createStartGate({ settings: () => ({}), signals: memorySignalStore(), bars: async (_s, _c, minutes, from, to) => {
+    const ms = minutes * 60_000, out = [];
+    for (let t = Math.ceil(from / ms) * ms; t + ms <= to; t += ms) {
+      const at = (x) => 100 * (1 + (slope * (x - now0)) / DAY / 1000);
+      const o = at(t), c = at(t + ms);
+      out.push({ t, o, h: Math.max(o, c), l: Math.min(o, c), c, v: 1 });
+    }
+    return out;
+  } });
+  const start = { ...STARTERS[2].settings, cooldownSec: 60 };
+  const doc = { contexts: { "acct-a:futures": { averagingBots: { "avg-1": { state: "running", enabled: true, settings: start } } } } };
+  const ex = new FakeExchange();
+  const store = memoryDealStore();
+  let now = now0, gate = gateFor(-1);
+  const round = () => runOnce({ settings: () => doc, venueFor: () => ex, store, gate, now: () => now });
+
+  await round();
+  assert.equal(gate.reading("avg-1").conditions.length, 4, "both directions are shown");
+  assert.deepEqual([ex.pos.side, ex.pos.size, ex.pos.stopLoss], ["short", 5, 104]); // half of 1000 at 1x; the stop sits above
+  assert.equal(ex.sent[0].stopLoss, 104, "the first order carries the stop");
+  assert.equal(store.get("avg-1").side, "short");
+
+  gate = gateFor(1); // the market turns: the open short is still looked after as a short
+  now += 5000; await round();
+  assert.equal(store.get("avg-1").side, "short");
+  ex.setMark(104.5); // stopped out
+  now += 5000; await round();
+  assert.deepEqual(store.get("avg-1").trades.map((x) => x.side), ["short"]);
+  now += 61_000; await round();
+  assert.deepEqual([ex.pos.side, store.get("avg-1").side], ["long", "long"]);
+});
+
+test("a two-way bot opens nothing until its strategy gives a direction", async () => {
+  const ex = new FakeExchange();
+  const r = await tickAveraging(bot({ side: "both" }), ex, memoryDealStore(), 0);
+  assert.equal(r.state, "flat");
+  assert.match(r.note, /waits for its strategy/);
+  assert.equal(ex.sent.length, 0);
 });

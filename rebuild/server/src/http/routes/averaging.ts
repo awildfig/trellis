@@ -26,10 +26,11 @@ import { botsHalted } from "../../runtime/bot-safety.ts";
 import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
-import { strategiesOf, strategyById } from "../../domain/strategy.ts";
+import { READY_STRATEGIES, strategiesOf, strategyById } from "../../domain/strategy.ts";
 import { forgetBotAlerts, startView } from "./strategy.ts";
 import { testStrategy } from "../../runtime/strategy-test.ts";
 import { bybitBars } from "../../runtime/candles.ts";
+import { bybitFunding } from "../../runtime/funding.ts";
 
 type Body = Record<string, any>;
 type Deps = FamilyDeps & { readonly onSettingsPublished?: ContextSettingsPublished };
@@ -123,11 +124,12 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
   }
   if (settings.startWhen === "rules") {
     const strategy = strategyById(deps.settings, settings.strategyId);
-    const rules = strategy ? strategy.def[settings.side] ?? [] : [];
-    list.push(strategy && rules.length
-      ? { id: "start", ok: true, title: "Strategy ready", detail: `Opens a trade when "${strategy.name}" has a ${settings.side} rule met on ${settings.symbol}.` }
+    const both = settings.side === "both";
+    const missing = !strategy ? null : (both ? ["long", "short"] as const : [settings.side as "long" | "short"]).find((side) => !strategy.def[side]?.length) ?? null;
+    list.push(strategy && !missing
+      ? { id: "start", ok: true, title: "Strategy ready", detail: `Opens a trade when "${strategy.name}" has a ${both ? "long or short" : settings.side} rule met on ${settings.symbol}.` }
       : { id: "start", ok: false, title: "Strategy ready",
-          detail: strategy ? `"${strategy.name}" has no ${settings.side} rules, so this bot would never open a trade.` : "Choose a saved strategy, or build one in the Strategy builder.",
+          detail: strategy ? `"${strategy.name}" has no ${missing} rules, so this bot would ${both ? "only trade one way" : "never open a trade"}.` : "Choose a saved strategy, or build one in the Strategy builder.",
           fix: { label: "Open the Strategy builder", href: "#/strategies" } });
   }
   if (botsHalted(deps.settings)) {
@@ -204,8 +206,8 @@ function read(rc: RequestContext, deps: Deps): Response {
 
 /** The form's fields, with the saved strategies as the strategy choices. */
 function fieldsFor(deps: Deps) {
-  const saved = strategiesOf(deps.settings).map((s) => ({ value: s.id, label: s.name }));
-  const choices = [{ value: "", label: saved.length ? "Choose a strategy" : "No saved strategies yet" }, ...saved];
+  const saved = [...strategiesOf(deps.settings), ...READY_STRATEGIES].map((s) => ({ value: s.id, label: s.name }));
+  const choices = [{ value: "", label: "Choose a strategy" }, ...saved];
   return AVERAGING_FIELDS.map((field) => (field.path === "strategyId" ? { ...field, options: choices } : field));
 }
 
@@ -220,10 +222,13 @@ async function test(rc: RequestContext, deps: Deps): Promise<Response> {
   if (settings.startWhen === "rules") {
     // Trades open only where the strategy's rules were met, so the replay reads them too.
     const strategy = strategyById(deps.settings, settings.strategyId);
-    const groups = strategy?.def[settings.side] ?? [];
-    if (!groups.length) return json(400, { ok: false, error: strategy ? `"${strategy.name}" has no ${settings.side} rules to test.` : "Choose a saved strategy to test." });
+    const both = settings.side === "both";
+    if (!strategy) return json(400, { ok: false, error: "Choose a saved strategy to test." });
+    if (!(both ? [...strategy.def.long, ...strategy.def.short] : strategy.def[settings.side as "long" | "short"] ?? []).length) {
+      return json(400, { ok: false, error: `"${strategy.name}" has no ${both ? "" : `${settings.side} `}rules to test.` });
+    }
     try {
-      const run = await testStrategy(settings, groups, deps.bars ?? bybitBars(), Date.now());
+      const run = await testStrategy(settings, strategy.def, deps.bars ?? bybitBars(), Date.now(), { funding: deps.funding ?? bybitFunding() });
       const backfillResult = { ok: true, at: Date.now(), result: run.result };
       return json(200, { ok: true, backfill: backfillResult, summary: summariseAveraging(settings), signals: run.signals, base: run.base });
     } catch (error) {

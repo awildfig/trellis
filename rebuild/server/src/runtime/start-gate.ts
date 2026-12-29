@@ -28,7 +28,7 @@ import { dirname, join } from "node:path";
 import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
 import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
 import type { Bar } from "../domain/indicator-math.ts";
-import type { AveragingSettings } from "../domain/averaging-bot.ts";
+import type { AveragingSettings, TradeSide } from "../domain/averaging-bot.ts";
 import type { BarSource } from "./candles.ts";
 import { bandEdges, pastEdge, type BotBandSource, type BandState } from "./bot-bands.ts";
 
@@ -37,6 +37,9 @@ export type StartWhen = "now" | "rules" | "alert" | "liquidation" | "bands";
 export function startWhenOf(settings: Partial<AveragingSettings> & Record<string, any>): StartWhen {
   return settings.startWhen === "rules" || settings.startWhen === "alert" || settings.startWhen === "liquidation" || settings.startWhen === "bands" ? settings.startWhen : "now";
 }
+
+/** The direction of a bot whose start does not come from a strategy: only strategies trade both ways. */
+const oneWay = (settings: Pick<AveragingSettings, "side">): TradeSide => (settings.side === "short" ? "short" : "long");
 
 /* ----------------------------------------------------------- liquidations */
 
@@ -185,7 +188,7 @@ export function receiveAlert(store: SignalStore, bot: AlertBot | null, botId: st
   const recent = store.alerts(botId).filter((a) => now - a.at < 60_000).length;
   if (recent >= 20) return { status: 429, body: { ok: false, error: "Too many alerts in the last minute." } };
   const alert: AlertRecord = { id: `${now.toString(36)}-${randomBytes(3).toString("hex")}`, at: now, action: null, state: "received", note: "", history: [{ state: "received", at: now }] };
-  const parsed = parseAlert(body, bot.settings.side, bot.settings.symbol);
+  const parsed = parseAlert(body, oneWay(bot.settings), bot.settings.symbol);
   if (!parsed.ok) moveAlert(alert, "ignore", now, parsed.reason);
   else {
     alert.action = parsed.action;
@@ -205,12 +208,15 @@ export interface RulesReading {
   readonly at: number;
   readonly met: boolean;
   readonly error: string | null;
-  readonly conditions: { group: number; text: string; value: number | null; met: boolean }[];
+  readonly conditions: { group: number; side: TradeSide; text: string; value: number | null; met: boolean }[];
 }
 
 export interface StartGate {
-  /** May this flat bot open a trade now? */
-  allows(bot: { id: string; settings: AveragingSettings & Record<string, any> }, now: number): Promise<boolean>;
+  /**
+   * May this flat bot open a trade now? A bot that trades both ways is told
+   * which direction its strategy's rules are met for.
+   */
+  allows(bot: { id: string; settings: AveragingSettings & Record<string, any> }, now: number): Promise<boolean | TradeSide>;
   /** A trade opened for this bot. */
   opened(botId: string, now: number): void;
   /** A waiting close alert for this bot: taken when it has a trade to close, let go when it has none. */
@@ -292,25 +298,27 @@ export function createStartGate(options: GateOptions): StartGate {
         }
         const since = Math.max(now - windowSec * 1000, liqUsed.get(bot.id) ?? 0);
         const closes = feed.recent();
-        const seenUsd = forcedCloseUsd(closes, bot.settings.symbol, bot.settings.side, since, now);
+        const seenUsd = forcedCloseUsd(closes, bot.settings.symbol, oneWay(bot.settings), since, now);
         const burst = seenUsd >= needUsd;
         const error = feed.live() ? null : "The liquidation feed is reconnecting. The bot waits until it is live again.";
         if (!band) {
           liqReadings.set(bot.id, { at: now, met: burst, seenUsd, needUsd, windowSec, error });
           return burst && !error;
         }
-        const price = newestClosePrice(closes, bot.settings.symbol, bot.settings.side, since, now);
+        const price = newestClosePrice(closes, bot.settings.symbol, oneWay(bot.settings), since, now);
         const edges = band.record && band.state === "ready" ? bandEdges(band.record) : null;
-        const past = !!(band.record && band.state === "ready" && price !== null && pastEdge(band.record, bot.settings.side, price));
+        const past = !!(band.record && band.state === "ready" && price !== null && pastEdge(band.record, oneWay(bot.settings), price));
         const met = burst && past;
         liqReadings.set(bot.id, { at: now, met, seenUsd, needUsd, windowSec, error,
           band: { state: band.state, vwap: band.record?.vwap ?? null, lower: edges?.lower ?? null, upper: edges?.upper ?? null, price, past, note: band.note } });
         return met && !error;
       }
       const strategy = strategyById(options.settings(), bot.settings.strategyId);
-      const groups = strategy ? strategy.def[bot.settings.side] ?? [] : [];
+      const both = bot.settings.side === "both";
+      const sides: TradeSide[] = both ? ["long", "short"] : [bot.settings.side as TradeSide];
+      const groups = strategy ? sides.flatMap((side) => strategy.def[side] ?? []) : [];
       if (!strategy || !groups.length) {
-        readings.set(bot.id, { at: now, met: false, conditions: [], error: strategy ? `The strategy has no ${bot.settings.side} rules.` : "Choose a saved strategy for this bot." });
+        readings.set(bot.id, { at: now, met: false, conditions: [], error: strategy ? `The strategy has no ${both ? "" : `${bot.settings.side} `}rules.` : "Choose a saved strategy for this bot." });
         return false;
       }
       try {
@@ -321,12 +329,14 @@ export function createStartGate(options: GateOptions): StartGate {
           : !feed ? "The liquidation feed is switched off on this install, so liquidation rules are never met."
           : feed.live() ? null : "The liquidation feed is reconnecting. Liquidation rules read what it heard before.";
         const prepared = prepare(groups, frames, feed ? { prints: feed.recent(), symbol: bot.settings.symbol } : null);
-        const met = sideMet(groups, prepared, now);
+        const ways = sides.filter((side) => sideMet(strategy.def[side] ?? [], prepared, now));
+        // Rules that say both directions at once say nothing.
+        const met = ways.length === 1;
         readings.set(bot.id, {
           at: now, met, error: liqError,
-          conditions: groups.flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, ...readCondition(c, prepared, now) }))),
+          conditions: sides.flatMap((side) => (strategy.def[side] ?? []).flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, side, ...readCondition(c, prepared, now) })))),
         });
-        return met;
+        return met ? (both ? ways[0] : true) : false;
       } catch (error) {
         readings.set(bot.id, { at: now, met: false, conditions: [], error: `Prices could not be read: ${(error as Error).message}` });
         return false;

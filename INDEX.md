@@ -34,6 +34,7 @@ Everything an agent or contributor needs, by purpose. Updated 18 Dec 2026.
 | [docs/LIFECYCLES.md](docs/LIFECYCLES.md) | Lifecycle detail |
 | [docs/requirements/REQUIREMENTS.md](docs/requirements/REQUIREMENTS.md) | Requirements R01-R44 with status |
 | [docs/decisions/DECISIONS.md](docs/decisions/DECISIONS.md) | Decisions D-01-D-29 |
+| [docs/verification/READY-MADE-BOTS.md](docs/verification/READY-MADE-BOTS.md) | How the ready-made bots were chosen, their results and their limits |
 | [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md) | Definition of done, practice recipe, automated and live matrices |
 | [docs/operations/INFRASTRUCTURE.md](docs/operations/INFRASTRUCTURE.md) | Where things run, the GitHub billing constraint, local releases |
 | [docs/operations/VERSIONING.md](docs/operations/VERSIONING.md) | Version numbers: when they change, and which commit each build came from |

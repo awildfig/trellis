@@ -14,7 +14,7 @@ import { createStartGate, fileSignalStore, memorySignalStore, receiveAlert } fro
 import { fileProtectionBook, readOtherAccount } from "../src/trading/other-venues.ts";
 import { otherCancel, otherClose, otherCloseAll, otherPlace, otherProtect } from "../src/trading/other-terminal.ts";
 import { VenueSubmitError } from "../src/execution/types.ts";
-import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { AVERAGERS } from "./averagers.mjs";
 import { SYMBOL, MARK } from "./conformance/ledger.mjs";
 import { BinanceVenue } from "../src/execution/binance.ts";
 import { BitgetVenue } from "../src/execution/bitget.ts";
@@ -221,7 +221,7 @@ test("cancelling an order that had partly traded says so", async () => {
 
 /* ------------------------------------------------------------- bot deals */
 
-const settings = { ...STARTERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
+const settings = { ...AVERAGERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
   firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
   tpPct: 1, trailingTpPct: 0, stopPct: 10, stopType: "market", stopLimitPct: 0, cooldownSec: 60, maxTrades: 0 };
 const bot = { id: "avg-1", settings, opensTrades: true };

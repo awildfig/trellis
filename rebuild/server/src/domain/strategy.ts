@@ -44,6 +44,30 @@ export interface SavedStrategy {
   readonly updatedAt: number;
 }
 
+/**
+ * Strategies that come with Trellis, used by the ready-made bots. They are
+ * always here, are not in the settings file, and cannot be changed or deleted.
+ *
+ * `ready-trend`: daily prices say which way the market is going (above or below
+ * the 50-day average), and the 4-hour price must be near the edge of its last 50
+ * candles in that direction. Chosen on 2023 to 2025 prices and then checked on
+ * 2026 prices it had not seen: docs/verification/READY-MADE-BOTS.md.
+ */
+export const READY_STRATEGIES: readonly SavedStrategy[] = [
+  { id: "ready-trend", name: "Trend, both ways (ready-made)", updatedAt: 0, def: {
+    long: [{ conditions: [
+      { ind: "ema_dist", tf: "1d", op: "gt", value: 0, params: { len: 50 } },
+      { ind: "donchian_pos", tf: "4h", op: "gt", value: 80, params: { len: 50 } },
+    ] }],
+    short: [{ conditions: [
+      { ind: "ema_dist", tf: "1d", op: "lt", value: 0, params: { len: 50 } },
+      { ind: "donchian_pos", tf: "4h", op: "lt", value: 20, params: { len: 50 } },
+    ] }],
+  } },
+];
+
+export const readyStrategy = (id: string | null | undefined): SavedStrategy | null => READY_STRATEGIES.find((s) => s.id === id) ?? null;
+
 export const MAX_GROUPS = 4;
 export const MAX_CONDITIONS = 8;
 export const MAX_STRATEGIES = 50;
@@ -243,14 +267,14 @@ export function firesOn(groups: readonly Group[], base: readonly Bar[], baseMinu
 
 /** The id a new strategy gets: short, readable, unique in `taken`. */
 export function strategyId(name: string, taken: Iterable<string>): string {
-  const used = new Set(taken);
+  const used = new Set([...taken, ...READY_STRATEGIES.map((s) => s.id)]);
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "strategy";
   let id = base;
   for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
   return id;
 }
 
-/** The saved strategies in a settings document. */
+/** The person's saved strategies in a settings document (the ready-made ones are in `READY_STRATEGIES`). */
 export function strategiesOf(settings: Record<string, any>): SavedStrategy[] {
   const all = settings?.strategies;
   if (!all || typeof all !== "object" || Array.isArray(all)) return [];
@@ -262,5 +286,5 @@ export function strategiesOf(settings: Record<string, any>): SavedStrategy[] {
 
 export function strategyById(settings: Record<string, any>, id: string | null | undefined): SavedStrategy | null {
   if (!id) return null;
-  return strategiesOf(settings).find((s) => s.id === id) ?? null;
+  return readyStrategy(id) ?? strategiesOf(settings).find((s) => s.id === id) ?? null;
 }

@@ -17,6 +17,7 @@ import type { ExecutionService } from "../../execution/service.ts";
 import type { TradingDesk } from "../../trading/desk.ts";
 import type { RequestContext, Response } from "../pipeline.ts";
 import type { BarSource } from "../../runtime/candles.ts";
+import type { FundingSource } from "../../runtime/funding.ts";
 import type { LiquidationSource, StartGate } from "../../runtime/start-gate.ts";
 
 export interface FamilyDeps {
@@ -36,6 +37,8 @@ export interface FamilyDeps {
   readonly trading?: TradingDesk;
   /** Candles for the Strategy builder; Bybit's public market data unless a test gives its own. */
   readonly bars?: BarSource;
+  /** Past funding payments for tests on past prices; Bybit's when absent. */
+  readonly funding?: FundingSource;
   /** The liquidation feed, for rules that read forced closes; null while it is off. */
   readonly liquidations?: () => LiquidationSource | null;
   /** The bot runner's start gate, for a bot page's latest rules check. */

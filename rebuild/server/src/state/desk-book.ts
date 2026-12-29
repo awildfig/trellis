@@ -73,7 +73,7 @@ function averagingRows(dataFile: string, settings: Row, ctx: string, account: Bo
   for (const [id, bot] of Object.entries(bots)) {
     const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
     const name = String(bot.name || "Averaging bot");
-    const side = bot.settings?.side === "short" ? "short" : "long";
+    const side = ["short", "both"].includes(bot.settings?.side) ? bot.settings.side : "long";
     book.bots.push({
       id, ctx, name, type: "averaging", created: true, enabled: state === "running", running: state === "running",
       state, stateWords: BOT.words[state], side: { label: side }, symbol: bot.settings?.symbol ?? null, href: `#/bots/${id}`,

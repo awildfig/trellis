@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT, validateAveraging } from "../../domain/averaging-bot.ts";
-import { strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
+import { readyStrategy, strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -138,9 +138,9 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
     const key = typeof raw?.strategyKey === "string" ? raw.strategyKey : "";
     const wanted = typeof raw?.strategyName === "string" ? raw.strategyName : "";
     const byKey = key ? strategyKeys.get(key) : undefined;
-    const draft = { ...fromFile, strategyId: byKey ?? (wanted ? strategyIds.get(wanted) ?? oldNames.get(wanted) ?? "" : "") };
+    const draft = { ...fromFile, strategyId: readyStrategy(fromFile.strategyId)?.id ?? byKey ?? (wanted ? strategyIds.get(wanted) ?? oldNames.get(wanted) ?? "" : "") };
     const botSettings = applyAveragingDraft(AVERAGING_DEFAULT, draft);
-    if (botSettings.startWhen === "rules" && !next.strategies[botSettings.strategyId]) botSettings.strategyId = "";
+    if (botSettings.startWhen === "rules" && !next.strategies[botSettings.strategyId] && !readyStrategy(botSettings.strategyId)) botSettings.strategyId = "";
     const issues = validateAveraging(botSettings).filter((p) => p.path !== "strategyId");
     if (issues.length) { problems.push(`"${name}" was skipped: ${issues[0].message}`); continue; }
     const bots0 = next.contexts[ctx].averagingBots ?? {};

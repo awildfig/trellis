@@ -267,7 +267,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const symbol = s.symbol;
   const actions: string[] = [];
   const rec: DealRecord = store.get(bot.id) ?? {
-    botId: bot.id, seq: 0, state: DEAL.initial, symbol, side: s.side, cycleBalance: 0, firstPrice: 0, filled: 0,
+    botId: bot.id, seq: 0, state: DEAL.initial, symbol, side: s.side === "short" ? "short" : "long", cycleBalance: 0, firstPrice: 0, filled: 0,
     pending: {}, trailPeak: null, entryArmed: false, entryExtreme: null, protectFailures: 0, nextAllowed: 0,
     doneTrades: 0, startedAt: now, updatedAt: now, note: null, history: [{ state: DEAL.initial, at: now }],
   };
@@ -280,7 +280,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   const done = (note: string | null = rec.note): TickReport => { rec.note = note; save(); return { state: rec.state, actions, note }; };
   // A deal keeps the pair and direction it opened with; changed settings take
   // effect from the next deal.
-  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; rec.side = s.side; rec.account = bot.account; }
+  if (rec.state === "flat" || rec.state === "cooldown") { rec.symbol = symbol; if (s.side !== "both") rec.side = s.side; rec.account = bot.account; }
   const sym = rec.symbol;
   const levelId = (i: number) => {
     const retry = rec.levelRetries?.[i] ?? 0;
@@ -310,6 +310,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
 
   if (rec.state === "flat") {
     if (!bot.opensTrades) return done(null);
+    if (s.side === "both") return done("This bot trades both ways and waits for its strategy to give a direction.");
     if (s.stopPct > 0 && s.stopType === "limit") return done("This bot was saved with a stop-limit stop, which Trellis no longer offers. Open the bot and save it to use a market stop.");
     if (s.maxTrades > 0 && rec.doneTrades >= s.maxTrades) return done(`Finished its ${s.maxTrades} trades.`);
     const holder = store.all().find((other) => other.botId !== bot.id && dealIsOpen(other)

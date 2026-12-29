@@ -2,7 +2,10 @@
  * Backfilled results for averaging bots: each one replayed over the exchange's
  * real price history, so a starter shows what it would actually have done.
  *
- * Candles come from Bybit's public market data (no key needed). Results are
+ * A bot that opens on a strategy's rules is replayed with them, over 12 months
+ * as well as the last 90 days: one quarter says little about a trend bot.
+ *
+ * Candles and funding come from Bybit's public market data (no key needed). Results are
  * kept in `backfill.json` next to the data file for 12 hours, so opening the
  * Create screen does not refetch 90 days of candles every time.
  */
@@ -11,9 +14,14 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { backtest, type AveragingSettings, type BacktestResult, type Candle } from "../domain/averaging-bot.ts";
+import { readyStrategy } from "../domain/strategy.ts";
+import { bybitBars } from "./candles.ts";
+import { bybitFunding, fundingOrNull } from "./funding.ts";
+import { prepareTest } from "./strategy-test.ts";
 import { BYBIT_REST, defaultFetchJson, type FetchJson } from "../feed/universe.ts";
 
 export const BACKFILL_DAYS = 90;
+export const YEAR_DAYS = 365;
 export const CANDLE_MINUTES = 15;
 const KEEP_MS = 12 * 3_600_000;
 const PAGE = 1000;
@@ -22,6 +30,8 @@ export interface Backfill {
   readonly ok: boolean;
   readonly at: number;
   readonly result?: BacktestResult;
+  /** The same bot over the last 12 months, for bots that open on a ready-made strategy. */
+  readonly year?: BacktestResult;
   readonly error?: string;
 }
 
@@ -56,8 +66,11 @@ export async function bybitCandles(
   return [...rows.values()].sort((a, b) => a.t - b.t);
 }
 
+/** Raised when the replay itself changes, so results it worked out before are not shown. */
+const REPLAY_VERSION = 2;
+
 function key(settings: AveragingSettings): string {
-  return createHash("sha256").update(JSON.stringify(settings)).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify([REPLAY_VERSION, settings])).digest("hex").slice(0, 16);
 }
 
 function cachePath(dataFile: string): string {
@@ -101,9 +114,17 @@ export async function backfill(
   const job = (async (): Promise<Backfill> => {
     let entry: Backfill;
     try {
-      const candles = await bybitCandles(settings.symbol, settings.category, BACKFILL_DAYS, now, options.fetchJson);
-      if (candles.length < 96) throw new Error(`only ${candles.length} candles came back for ${settings.symbol}`);
-      entry = { ok: true, at: now, result: backtest(settings, candles, CANDLE_MINUTES) };
+      const ready = settings.startWhen === "rules" ? readyStrategy(settings.strategyId) : null;
+      const funding = bybitFunding(options.fetchJson);
+      if (ready) {
+        const test = await prepareTest(settings, ready.def, bybitBars(options.fetchJson), now, { days: YEAR_DAYS, funding });
+        entry = { ok: true, at: now, result: test.replay(now - BACKFILL_DAYS * 86_400_000), year: test.replay() };
+      } else {
+        const candles = await bybitCandles(settings.symbol, settings.category, BACKFILL_DAYS, now, options.fetchJson);
+        if (candles.length < 96) throw new Error(`only ${candles.length} candles came back for ${settings.symbol}`);
+        const paid = await fundingOrNull(funding, settings.symbol, settings.category, candles[0].t, now);
+        entry = { ok: true, at: now, result: backtest(settings, candles, CANDLE_MINUTES, undefined, paid) };
+      }
     } catch (error) {
       entry = { ok: false, at: now, error: `Price history for ${settings.symbol} could not be read from Bybit: ${(error as Error).message}` };
     }

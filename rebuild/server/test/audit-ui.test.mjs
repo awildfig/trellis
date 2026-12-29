@@ -60,7 +60,7 @@ const botsOn = async (call, ctx) => (await call("GET", `/api/bots/averaging?resu
 
 test("imported bots land on the connected account", async (t) => {
   const { call, account } = await desk(t);
-  assert.equal((await call("POST", "/api/bots/averaging/create", { ctx: account.ctx, starter: "sol-long" })).status, 200);
+  assert.equal((await call("POST", "/api/bots/averaging/create", { ctx: account.ctx, settings: {} })).status, 200);
   const { bundle } = (await call("GET", "/api/settings/export-bundle")).body;
   assert.equal(bundle.bots.length, 1);
 
@@ -75,7 +75,7 @@ test("imported bots land on the connected account", async (t) => {
 
 test("a refused disconnect says to close the open trade", async (t) => {
   const { call, account } = await desk(t);
-  const made = await call("POST", "/api/bots/averaging/create", { ctx: account.ctx, starter: "sol-long" });
+  const made = await call("POST", "/api/bots/averaging/create", { ctx: account.ctx, settings: {} });
   await call("POST", "/api/bots/averaging/update", { ctx: account.ctx, id: made.body.id, enabled: true });
   const refused = await call("POST", "/api/accounts/remove", { id: account.id });
   assert.equal(refused.status, 409);

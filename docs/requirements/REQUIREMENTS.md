@@ -25,7 +25,7 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R19 | Standalone, "running local for people or on server" | The owner 17 Dec 13:39 | IMPLEMENTED_UNVERIFIED for real users | Installers, server mode, Docker; CI green | Live install after publish |
 | R20 | Bot building "user friendly, robust, powerful" | The owner 17 Dec 13:44 | VERIFIED_COMPLETE on practice | PR 6, 14, 16, 21-24 | Live |
 | R21 | "the key for trellis is driving volume, then i get broker income" | The owner 17 Dec 13:45 | Standing goal | Bybit broker ID on every call | Other exchanges' IDs (R33) |
-| R22 | The owner's PDF bots as starter templates, "backfill them so they have real data" | The owner 17 Dec 13:53, 13:54 | IMPLEMENTED_UNVERIFIED on live price data | PR 6; values exact, stop OFF (the owner chose) | Replay on real Bybit candles from the owner's computer |
+| R22 | Ready-made bots with real results; since 29 Dec four trend followers in place of the owner's PDF bots (D-43) | The owner 17 Dec 13:53, 13:54 | IMPLEMENTED_UNVERIFIED on live price data | PR 6; values exact, stop OFF (the owner chose) | Replay on real Bybit candles from the owner's computer |
 | R23 | Research CCXT for ideas | The owner 17 Dec 13:57 | VERIFIED_COMPLETE | Decision D-09 | Borrow quirks per exchange |
 | R24 | "we think and build in state engines" | The owner 17 Dec 13:59 | VERIFIED_COMPLETE for bots, deals, orders, connections, grids, hedge, alerts | STATE-MACHINES.md | Keep for new work |
 | R25 | "from what we have to live and release ready as quickly as possible" | The owner 17 Dec 13:59 | Standing priority | — | — |
