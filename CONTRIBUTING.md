@@ -60,7 +60,8 @@ the Trellis voice:
 - One change per pull request, with a sentence on why.
 - Add or update a test for any behaviour you change.
 - Add a line under "Unreleased" in `CHANGELOG.md` for anything a user would
-  notice.
+  notice. Leave the version number alone: it changes when a build is made for
+  people ([how versions work](docs/operations/VERSIONING.md)).
 - Security problems go through `SECURITY.md`, not a public issue or pull request.
 
 By contributing you agree your contribution is released under the MIT licence

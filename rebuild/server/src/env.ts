@@ -8,6 +8,8 @@
  * Every variable is prefixed `TRELLIS_`.
  */
 
+import { readFileSync } from "node:fs";
+
 export type Mode = "loopback" | "public";
 
 export interface Config {
@@ -25,6 +27,16 @@ export interface Config {
 const DEFAULT_DATA_FILE = "./data/trellis.json";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8790;
+
+/** The version in package.json, the one place it is written: what a run from source or a container reports. */
+function ownVersion(): string {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    return typeof version === "string" && version ? version : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
 
 function env(name: string): string {
   return (process.env[name] ?? "").trim();
@@ -93,7 +105,7 @@ export function loadConfig(): Config {
     port: parsePort(env("PORT")),
     publicOrigin,
     mode,
-    version: env("TRELLIS_VERSION") || "0.1.0",
+    version: env("TRELLIS_VERSION") || ownVersion(),
     hasCredential,
     allowInsecureHttp,
   };

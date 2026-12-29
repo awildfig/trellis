@@ -1,0 +1,27 @@
+# Versions
+
+One number names one build. It is written in one place, `version` in `rebuild/server/package.json`, and everything else reads it from there: the foot of every screen, Settings, `trellis version`, the installers, the package names and the settings file export.
+
+## The rule
+
+**Before any build is given to a person, even to test, it gets a new number.** Never give two different builds the same one: the Mac app and the Linux package replace an installed copy only when theirs is higher, and nobody can tell two equal numbers apart.
+
+1. While working, list what a user would notice under "Unreleased" in [CHANGELOG.md](../../CHANGELOG.md). Leave the number alone.
+2. When a build is wanted: `node scripts/new-version.mjs minor` for new features, `patch` for fixes only. It sets the number and moves the notes under it.
+3. Add a row below, run `bash scripts/verify-local.sh`, and merge as "Version X.Y.Z".
+4. Build from that commit ([steps](INFRASTRUCTURE.md#releases-without-github-runners)). `rebuild/release.sh` warns when the program has changed since the number was set.
+
+`rebuild/server/test/version.test.mjs` fails if the number, the changelog and `PROJECT-STATE.json` disagree.
+
+## What this does not do
+
+Changing the number publishes nothing. A release becomes public only when the owner says so and the draft is published. Do not push `v*` tags: they start the release workflow, which makes a draft. The commit in the table is the record until then.
+
+## Builds given out
+
+| Version | Built from | Date | Status |
+|---|---|---|---|
+| 1.1.0 | the commit "Version 1.1.0" (`git log -1 -G'"version": "1.1.0"' -- rebuild/server/package.json`) | 29 Dec 2026 | Current number; not built for anyone yet |
+| 1.0.0 | `96515ff` | 29 Dec 2026 | Windows test build; the program is the same as 1.1.0 apart from its number |
+| 1.0.0 | `2bd15fb`, `cbeb5f1` | 29 Dec 2026 | Withdrawn: the Manual bot could leave part of a trade without a stop |
+| 1.0.0 | `cc30640`, `3034d7f`, `3160511` | 18 to 28 Dec 2026 | Older test builds, replaced |

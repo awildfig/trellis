@@ -32,6 +32,7 @@ Read this first. Detailed procedures live in the linked files; keep this file sh
 bash scripts/verify-local.sh               # engine vet+test+build, server tests, screen crawl (~50 s)
 bash scripts/verify-local.sh --release     # + all release archives into dist/
 (cd rebuild/engine && CGO_ENABLED=0 go build -o trellis-engine .)   # engine binary, needed by server tests
+node scripts/new-version.mjs minor|patch   # before any build is given to a person (docs/operations/VERSIONING.md)
 node rebuild/server/test/run.mjs [name]    # all server tests, or those matching name
 node rebuild/server/test/surface.test.mjs --update   # after any route change; review the golden diff
 cd rebuild/server && PORT=8790 node --experimental-strip-types src/server.ts   # run from a checkout

@@ -71,6 +71,8 @@ env.TRELLIS_ENGINE_BIN = join(dataDir, "no-engine");
 // Bybit is never reached: a closed local port keeps the answers the same on
 // every machine, wherever Bybit blocks or answers.
 env.TRELLIS_BYBIT_REST = "http://127.0.0.1:9";
+// A fixed version, so a new Trellis number does not change the golden answers.
+env.TRELLIS_VERSION = "0.1.0";
 const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
   cwd: serverDir, env, stdio: ["ignore", "pipe", "pipe"],
 });

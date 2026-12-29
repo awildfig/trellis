@@ -5,6 +5,12 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.1.0 - 29 December 2026
+
+Test build, not published.
+
 ### New
 
 - **Manual bot.** Open a trade on Bybit yourself and Trellis puts your take
@@ -23,6 +29,15 @@ Everything a user would notice, newest first. Versions follow
   old copy to be fully gone. Before, the desk could stay stopped.
 - `trellis update` works again when the install folder was given with `..` in
   its path. It used to mistake its own copy for another Trellis and stop.
+
+- **Every build has its own number.** The version at the bottom of every screen
+  now tells you which build you are running. Builds up to 29 December all said
+  1.0.0, and on a Mac or from a Linux package a second build with the same number
+  would not replace the first.
+
+## 1.0.0 - 28 December 2026
+
+First test builds, not published.
 
 ### Hedge bot on every exchange
 

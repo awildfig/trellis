@@ -36,6 +36,7 @@ Everything an agent or contributor needs, by purpose. Updated 18 Dec 2026.
 | [docs/decisions/DECISIONS.md](docs/decisions/DECISIONS.md) | Decisions D-01-D-29 |
 | [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md) | Definition of done, practice recipe, automated and live matrices |
 | [docs/operations/INFRASTRUCTURE.md](docs/operations/INFRASTRUCTURE.md) | Where things run, the GitHub billing constraint, local releases |
+| [docs/operations/VERSIONING.md](docs/operations/VERSIONING.md) | Version numbers: when they change, and which commit each build came from |
 | [rebuild/README.md](rebuild/README.md) | Developer guide to the code |
 | [docs/screenshots/](docs/screenshots/) | Screenshots and capture scripts |
 

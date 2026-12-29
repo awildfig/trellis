@@ -48,6 +48,13 @@ done
 if [ -z "$version" ]; then
   version="$(node -p 'require(process.argv[1]).version' "$here/server/package.json")"
 fi
+# Two different builds must never carry one number: the Mac and Linux launchers
+# only replace an installed copy with a higher one (docs/operations/VERSIONING.md).
+set_at="$(git -C "$root" log -1 --format=%h -G'"version":' -- rebuild/server/package.json 2>/dev/null || true)"
+if [ -n "$set_at" ]; then
+  since="$(git -C "$root" rev-list --count "$set_at..HEAD" -- rebuild ':!rebuild/server/test' ':!rebuild/ui/test' 2>/dev/null || echo 0)"
+  [ "$since" = 0 ] || echo "WARNING: the program changed in $since commit(s) since version $version was set. Before giving this build to anyone, run: node scripts/new-version.mjs" >&2
+fi
 command -v go >/dev/null 2>&1 || { echo "Go 1.24 or newer is needed to build the engine." >&2; exit 1; }
 
 out="$root/dist"

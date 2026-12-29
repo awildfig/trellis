@@ -189,7 +189,7 @@ combination stops the process with a sentence rather than half working.
 | `TRELLIS_ALLOW_INSECURE_HTTP` | unset | required when the public origin is `http://` |
 | `TRELLIS_LOGIN_PASSWORD`, `TRELLIS_LOGIN_PASSWORD_HASH` | unset | the sign-in password, plain or as an scrypt record; normally `data/login.hash` written by `trellis password` instead. The scrypt record wins over that file, and the file wins over the plain password |
 | `TRELLIS_TLS_CERT`, `TRELLIS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
-| `TRELLIS_VERSION` | `0.1.0` | the version the health route reports; the installer and the container set it |
+| `TRELLIS_VERSION` | the one in `server/package.json` | the version the desk shows and the health route reports; the installer sets it |
 | `TRELLIS_BOTS` | on | `0` stops the server looking after bots, grids and hedges |
 | `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE`, `TRELLIS_BANDS` | on | `0` switches off the liquidation feed, the pair list or the liquidation bands |
 | `TRELLIS_OFFLINE` | unset | `1` switches those three off together |

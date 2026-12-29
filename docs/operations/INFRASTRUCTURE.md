@@ -30,7 +30,7 @@ All packaging runs on local machines. **Preferred method:** `scripts/release-dra
 
 Nothing is published without the owner's explicit go; pre-releases break the one-line installer (it asks for `releases/latest`).
 
-0. **Version:** set `version` in `rebuild/server/package.json` to the release version first. The archives are stamped by the command below, but a container built from the repository reports the number in that file.
+0. **Version:** run `node scripts/new-version.mjs minor` (or `patch`) and merge that first; see [VERSIONING.md](VERSIONING.md). Use that number wherever the steps below say `1.0.0`. The first public release carries whatever number is current then; the old unpublished `v1.0.0` draft holds 18 Dec files and is superseded.
 1. **Archives (any Linux or macOS machine):** `bash rebuild/release.sh --version 1.0.0` writes `dist/trellis-{linux,macos}-{x64,arm64}.tar.gz`, `dist/trellis-windows-x64.zip`, `install.sh`, `install.ps1` and `SHA256SUMS.txt`. Verified 18 Dec 2026 on Linux. Or `bash scripts/verify-local.sh --release`.
 2. **macOS .dmg (needs a Mac, for `hdiutil`):** `bash rebuild/packaging/mac/build-app.sh dist/trellis-macos-arm64.tar.gz 1.0.0 arm64 packages/` (and the x64 archive).
 3. **Linux .deb (any Linux):** `bash rebuild/packaging/linux/build-deb.sh dist/trellis-linux-x64.tar.gz 1.0.0 x64 packages/` (and arm64).
