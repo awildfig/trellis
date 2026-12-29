@@ -36,6 +36,10 @@ Trellis runs bots, a manual order terminal and market screens for perpetual futu
 
 ## Layout
 
+The browser interface talks to the control plane, which serves the API and asks the decision engine to evaluate bot actions. Start with the [product guide](rebuild/README.md) for supported behaviour and limitations.
+
+For development, read the [current checkpoint](PROJECT-STATE.json) and [next tasks](NEXT.md) alongside the [roadmap](ROADMAP.md). The roadmap includes planned work. Check the [verification guide](docs/verification/VERIFICATION.md) for the evidence required before release.
+
 - [rebuild/README.md](rebuild/README.md): what Trellis does, what it does not do yet, and how to run or install it.
 - [rebuild/NOTICE.md](rebuild/NOTICE.md): licence, brand and broker ID notices.
 - [rebuild/ui/assets/NOTICE.md](rebuild/ui/assets/NOTICE.md): the Currents mark and how to use it.
