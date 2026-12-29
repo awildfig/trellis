@@ -13,6 +13,9 @@ Everything a user would notice, newest first. Versions follow
 
 ### Restarts and updates
 
+- On Windows, the setup file updates an earlier Trellis, whether that came from
+  a setup file or the zip, and keeps your accounts, bots, settings and port. If
+  it cannot finish, it now says why instead of saying Trellis is set up.
 - On a Mac, `trellis restart`, and a start straight after a stop, wait for the
   old copy to be fully gone. Before, the desk could stay stopped.
 - `trellis update` works again when the install folder was given with `..` in

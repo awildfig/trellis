@@ -84,6 +84,16 @@ jobs:
           $root = Join-Path $env:LOCALAPPDATA "trellis"
           if (Test-Path (Join-Path $root "app")) { throw "program left behind" }
           if (-not (Test-Path (Join-Path $root "data"))) { throw "data folder was removed" }
+          Remove-Item -Recurse -Force $root
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Update over a copy from the zip
+        shell: powershell
+        run: ./rebuild/packaging/windows/check-update.ps1 -Setup "$pwd\packages\Trellis-Setup-windows-x64.exe" -OldZipFolder "$env:RUNNER_TEMP\win"
+      - name: Update over a copy from a setup
+        shell: powershell
+        run: ./rebuild/packaging/windows/check-update.ps1 -Setup "$pwd\packages\Trellis-Setup-windows-x64.exe" -OldSetup "$pwd\packages\Trellis-Setup-windows-x64.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: packages-windows

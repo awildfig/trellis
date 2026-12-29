@@ -41,7 +41,9 @@ param(
   [switch]$Download,
   [string]$Version = "",
   [string]$Server = "",
-  [switch]$InsecureHttp
+  [switch]$InsecureHttp,
+  # The Windows setup runs this hidden: a refusal is also written here, for it to show.
+  [string]$ReasonFile = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,6 +70,7 @@ function Say($message) { Write-Host "  $message" }
 function Fail($message) {
   Write-Host ""
   Write-Host "[install] $message" -ForegroundColor Red
+  if ($ReasonFile) { Set-Content -Path $ReasonFile -Value $message -Encoding UTF8 -ErrorAction SilentlyContinue }
   # Piped into iex, exit would close the window the person typed into.
   if ($Piped) { break } else { exit 1 }
 }
@@ -372,7 +375,12 @@ if (Test-Path $App) {
   for ($attempt = 0; $attempt -lt 10; $attempt++) {
     try { Move-Item $App $AppPrev -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 500 }
   }
-  if (Test-Path $App) { Remove-Tree $stage | Out-Null; Fail "Could not move the running copy aside. Run: trellis stop, then this again." }
+  if (Test-Path $App) {
+    Remove-Tree $stage | Out-Null
+    # The earlier version is still whole: leave it running, not stopped.
+    if (Test-OurTask) { Start-ScheduledTask -TaskName $TaskName }
+    Fail "Could not move the running copy aside. Run: trellis stop, then this again."
+  }
 }
 Move-Item $stage $App
 foreach ($file in @("install.ps1", "trellis.ps1", "trellis.cmd")) { Copy-Item -Force (Join-Path $App $file) (Join-Path $Bin $file) }
