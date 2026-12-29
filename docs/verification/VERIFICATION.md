@@ -72,7 +72,7 @@ When an exchange's run is green, add a `key-checked` step to its history in `reb
 | L-05 | Limit order, cancel | Place limit away from price, cancel | Order appears then disappears on Bybit |
 | L-06 | Close, halve, move stop | From Positions | Exchange matches |
 | L-07 | Broker attribution | Check Bybit broker reporting (the owner) or request headers in logs | `X-Referer: Jf000991` |
-| L-08 | Averaging bot | Start a starter bot at minimum size | Deal opens, averaging orders, stop (if set) on exchange, closes, result booked |
+| L-08 | Averaging bot | Start an averaging bot at minimum size, and a ready-made trend bot (it may wait days for its rules; check that a short opens with its stop above) | Deal opens, averaging orders, stop (if set) on exchange, closes, result booked |
 | L-09 | Strategy bot | Rule that is true now | Opens per rule |
 | L-10 | TradingView signal bot | Server mode or tunnel; send a TradingView alert | Alert "taken", deal opens |
 | L-11 | Liquidation scalper | Live liquidation feed | Starts on a burst |

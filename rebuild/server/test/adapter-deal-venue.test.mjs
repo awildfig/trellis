@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { adapterDealVenue, memoryProtectionBook } from "../src/runtime/adapter-deal-venue.ts";
 import { memoryDealStore, tickAveraging, closeDeal } from "../src/runtime/deal-manager.ts";
-import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { AVERAGERS } from "./averagers.mjs";
 import { SYMBOL, MARK } from "./conformance/ledger.mjs";
 import { BinanceVenue } from "../src/execution/binance.ts";
 import { BitgetVenue } from "../src/execution/bitget.ts";
@@ -30,7 +30,7 @@ const EXCHANGES = {
   WEEX: () => { const f = fakeWeex(); f.ledger.positionMode = "hedge"; return { ledger: f.ledger, adapter: new WeexVenue("key", "secret", "pass", { baseUrl: "http://fake.weex", fetch: f.fetch, marketData: { instruments: async () => [WEEX_INSTRUMENT], freshEligiblePrice: async () => MARK } }) }; },
 };
 
-const settings = { ...STARTERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
+const settings = { ...AVERAGERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
   firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
   tpPct: 1, trailingTpPct: 0, stopPct: 10, stopType: "market", stopLimitPct: 0, cooldownSec: 60, maxTrades: 0 };
 const bot = { id: "avg-1", settings, opensTrades: true };

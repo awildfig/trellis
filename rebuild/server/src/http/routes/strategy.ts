@@ -24,7 +24,7 @@ import { indicators, timeframes } from "../../domain/indicators.ts";
 import { computable } from "../../domain/indicator-math.ts";
 import { isLiqIndicator } from "../../domain/liq-rules.ts";
 import {
-  MAX_STRATEGIES, OPERATORS, prepare, readCondition, sideMet, strategiesOf, strategyById, strategyId, TF_MINUTES,
+  MAX_STRATEGIES, OPERATORS, prepare, readCondition, sideMet, readyStrategy, strategiesOf, strategyById, strategyId, TF_MINUTES,
   timeframesOf, barsNeeded, usesLiquidations, validateStrategy, type Timeframe,
 } from "../../domain/strategy.ts";
 import { ALERT } from "../../domain/signal.ts";
@@ -32,6 +32,7 @@ import { AVERAGING_DEFAULT, applyAveragingDraft, validateAveraging } from "../..
 import { botStateOf } from "../../domain/lifecycle.ts";
 import { bybitBars, type BarSource } from "../../runtime/candles.ts";
 import { testStrategy } from "../../runtime/strategy-test.ts";
+import { bybitFunding } from "../../runtime/funding.ts";
 import { receiveAlert, signalStoreFor, startWhenOf } from "../../runtime/start-gate.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -136,7 +137,7 @@ function remove(rc: RequestContext, deps: Deps): Response {
   const body = parse(rc);
   if (!body) return badBody();
   const id = String(body.id ?? "");
-  if (!strategyById(deps.settings, id)) return json(404, { ok: false, error: "That strategy is not on this desk anymore. Reload the page." });
+  if (!strategiesOf(deps.settings).some((s) => s.id === id)) return json(404, { ok: false, error: "That strategy is not on this desk anymore. Reload the page." });
   const users = usedBy(deps.settings, id);
   if (users.length) {
     return json(409, { ok: false, error: `${users.map((u) => u.name).join(", ")} ${users.length === 1 ? "uses" : "use"} this strategy. Point ${users.length === 1 ? "it" : "them"} at another strategy first.`, usedBy: users });
@@ -205,7 +206,7 @@ async function backtest(rc: RequestContext, deps: Deps): Promise<Response> {
   const problems = validateAveraging(settings);
   if (problems.length) return json(400, { ok: false, error: problems[0].message, problems });
   try {
-    const test = await testStrategy(settings, rules.groups, barsOf(deps), Date.now());
+    const test = await testStrategy(settings, rules.groups, barsOf(deps), Date.now(), { funding: deps.funding ?? bybitFunding() });
     return json(200, { ok: true, settings, ...test });
   } catch (error) {
     return json(502, { ok: false, error: (error as Error).message });
@@ -309,7 +310,7 @@ export function startView(deps: FamilyDeps, id: string, settings: Body) {
   if (mode === "liquidation") return { mode, words: "After a burst of forced closes", liquidation: deps.startGate?.liquidationReading?.(id) ?? null };
   if (mode === "bands") return { mode, words: "After a burst of forced closes past the liquidation band", liquidation: deps.startGate?.liquidationReading?.(id) ?? null };
   const strategy = strategyById(deps.settings, settings.strategyId);
-  return { mode, words: "When the strategy's rules are met", strategy: strategy ? { id: strategy.id, name: strategy.name } : null, reading: deps.startGate?.reading(id) ?? null };
+  return { mode, words: "When the strategy's rules are met", strategy: strategy ? { id: strategy.id, name: strategy.name, ready: readyStrategy(strategy.id) !== null } : null, reading: deps.startGate?.reading(id) ?? null };
 }
 
 export const routes: FamilyRoute[] = [

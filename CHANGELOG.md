@@ -5,7 +5,24 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+### New
+
+- **New ready-made bots.** BTC, ETH, SOL and XRP trend followers replace the four
+  averaging ones, which only bought, had no stop, and lost heavily when prices
+  fell. The new ones buy in rising markets, sell short in falling ones, and have
+  a stop. [How they were chosen, and their losing years](docs/verification/READY-MADE-BOTS.md).
+  Bots you already made are not changed.
+- **Both ways.** A bot that waits for a strategy can trade its long and its short
+  rules, one trade at a time.
+
+### Tests on past prices
+
+- Ready-made bots show their last 12 months as well as the last 90 days.
+- Funding is counted when the exchange gives its history, and the result says
+  whether it was.
+- Trailing entries and exits are charged the market-order fee they really pay.
+- Strategies on 4-hour or daily candles are replayed on hourly prices, so stops
+  and targets are met more exactly.
 
 ## 1.1.0 - 29 December 2026
 

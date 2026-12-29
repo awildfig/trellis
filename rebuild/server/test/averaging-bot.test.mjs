@@ -1,5 +1,5 @@
 /**
- * Averaging bots: the starters are Andre's values exactly, the replay follows
+ * Averaging bots: the ready-made bots share one set of settings, the replay follows
  * its rules on known candles, backfill pages Bybit's candles and caches them,
  * and the routes create, switch and delete through the bot machine.
  *
@@ -11,8 +11,10 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { AVERAGERS } from "./averagers.mjs";
 
 import { STARTERS, backtest, ladder, marginShares, summariseAveraging, validateAveraging } from "../src/domain/averaging-bot.ts";
+import { strategyById, validateStrategy } from "../src/domain/strategy.ts";
 import { backfill, bybitCandles } from "../src/runtime/backfill.ts";
 import { routes } from "../src/http/routes/averaging.ts";
 import { startBotRunner } from "../src/runtime/bot-runner.ts";
@@ -22,6 +24,7 @@ import { seedSettings } from "../src/state/store.ts";
 const CTX = "env:futures";
 const M15 = 15 * 60_000;
 
+
 function scratch(t) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cd-averaging-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -30,31 +33,57 @@ function scratch(t) {
 
 const candle = (i, o, h, l, c) => ({ t: Date.UTC(2026, 0, 1) + i * M15, o, h, l, c });
 
-test("the starters carry Andre's values exactly, stop off", () => {
-  const byId = Object.fromEntries(STARTERS.map((s) => [s.id, s.settings]));
-  assert.deepEqual(
-    Object.values(byId).map((s) => [s.symbol, s.side, s.marginMode, s.leverage, s.firstOrderPct, s.amountScale, s.orders, s.activeOrders, s.priceStepPct, s.priceStepScale, s.trailingEntryPct, s.tpPct, s.trailingTpPct, s.stopPct, s.stopType, s.stopLimitPct]),
-    [
-      ["HYPEUSDT", "long", "isolated", 2, 10, 1, 30, 1, 1.35, 1.15, 0, 0.75, 0, 0, "market", 0],
-      ["BTCUSDT", "long", "isolated", 2, 10, 1.3, 7, 1, 2.5, 1.5, 0.4, 1, 0.4, 0, "market", 0],
-      ["SOLUSDT", "long", "isolated", 1, 5, 1.1, 18, 10, 1.13, 1.18, 0, 1, 0, 0, "limit", 2],
-      ["XRPUSDT", "long", "isolated", 2.5, 5, 1.035, 50, 1, 2, 1.01, 0, 1, 0.5, 0, "market", 0],
-    ]);
-  assert.equal(byId["btc-long"].category, "linear");
-  for (const s of STARTERS) assert.deepEqual(validateAveraging(s.settings), [], s.id);
+test("every ready-made bot trades both ways on the built-in strategy, at 1x, with a stop", () => {
+  assert.deepEqual(STARTERS.map((s) => s.settings.symbol), ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"]);
+  for (const { id, settings: s } of STARTERS) {
+    assert.deepEqual(validateAveraging(s), [], id);
+    assert.deepEqual([s.side, s.startWhen, s.leverage, s.orders, s.stopPct, s.stopType], ["both", "rules", 1, 1, 4, "market"], id);
+    // One set of settings for every coin: nothing is tuned to one coin's past.
+    assert.deepEqual({ ...s, symbol: "" }, { ...STARTERS[0].settings, symbol: "" }, id);
+    const strategy = strategyById({}, s.strategyId);
+    assert.ok(strategy.def.long.length && strategy.def.short.length, id);
+    assert.equal(validateStrategy(strategy.def).ok, true, id);
+  }
+});
+
+test("both ways needs a strategy to give the direction", () => {
+  const s = { ...STARTERS[0].settings, startWhen: "now" };
+  assert.ok(validateAveraging(s).some((p) => p.path === "side"));
+});
+
+test("a two-way replay buys and sells short as it is told, one trade at a time", () => {
+  const s = { ...STARTERS[0].settings, trailingTpPct: 0, tpPct: 5, stopPct: 4, cooldownSec: 0 };
+  const candles = [candle(0, 100, 106, 100, 105), candle(1, 105, 105, 99, 99), candle(2, 99, 99, 99, 99)];
+  const r = backtest(s, candles, 15, (i) => ["long", "short", null][i]);
+  assert.equal(r.trades, 2);
+  assert.equal(r.wins, 2);
+  assert.ok(r.returnPct > 4.8 && r.returnPct < 5.1, String(r.returnPct));
+  assert.equal(backtest(s, candles, 15).trades, 0, "without a direction it opens nothing");
+});
+
+test("funding is paid by a long and received by a short, only while a trade is open", () => {
+  const s = { ...STARTERS[0].settings, side: "long", startWhen: "now", tpPct: 50, trailingTpPct: 0 };
+  const flat = Array.from({ length: 10 }, (_, i) => candle(i, 100, 100, 100, 100));
+  const funding = [{ t: flat[0].t, rate: 0.01 }, { t: flat[4].t, rate: 0.01 }, { t: flat[9].t + M15 * 5, rate: 0.01 }];
+  const none = backtest(s, flat, 15);
+  assert.equal(none.fundingPct, null);
+  const long = backtest(s, flat, 15, undefined, funding);
+  assert.equal(long.fundingPct, 0.5, "half the balance at 1%, once");
+  assert.ok(Math.abs(none.returnPct - long.returnPct - 0.5) < 0.011);
+  assert.equal(backtest({ ...s, side: "short" }, flat, 15, undefined, funding).fundingPct, -0.5);
 });
 
 test("the ladder and order sizes grow as described", () => {
-  const s = { ...STARTERS[0].settings, orders: 4, priceStepPct: 1, priceStepScale: 2, amountScale: 1.5 };
+  const s = { ...AVERAGERS[0].settings, orders: 4, priceStepPct: 1, priceStepScale: 2, amountScale: 1.5 };
   assert.deepEqual(ladder(s), [0, 1, 3, 7]);
   assert.deepEqual(marginShares(s), [10, 15, 22.5, 33.75]);
-  const summary = summariseAveraging(STARTERS[0].settings);
+  const summary = summariseAveraging(AVERAGERS[0].settings);
   assert.equal(summary.hasStop, false);
   assert.equal(summary.ordersAffordable, 10);
 });
 
 test("a dip fills an averaging order and the bounce takes profit from the lower average", () => {
-  const s = { ...STARTERS[2].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, tpPct: 1, stopType: "market" };
+  const s = { ...AVERAGERS[2].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, tpPct: 1, stopType: "market" };
   const candles = [
     candle(0, 100, 100.2, 99.5, 99.8),  // opens at 100
     candle(1, 99.8, 99.9, 97.9, 98.2),  // fills the 98 order; average 99
@@ -70,21 +99,21 @@ test("a dip fills an averaging order and the bounce takes profit from the lower 
 });
 
 test("a stop closes the trade when it is set", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, orders: 1, stopPct: 3 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, orders: 1, stopPct: 3 };
   const r = backtest(s, [candle(0, 100, 100, 99, 99.5), candle(1, 99.5, 99.6, 96, 96.5)], 15);
   assert.equal(r.stops, 1);
   assert.equal(r.trades, 1);
 });
 
 test("isolated leverage is force-closed past its margin", () => {
-  const s = { ...STARTERS[0].settings, leverage: 2, orders: 1 };
+  const s = { ...AVERAGERS[0].settings, leverage: 2, orders: 1 };
   const r = backtest(s, [candle(0, 100, 100, 99, 99.5), candle(1, 99.5, 99.6, 40, 45)], 15);
   assert.equal(r.liquidations, 1);
   assert.ok(Math.abs(r.returnPct + 10.06) < 0.1, String(r.returnPct));
 });
 
 test("a forced close met before a deeper averaging order ends the trade", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, tpPct: 1 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, tpPct: 1 };
   const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
   assert.equal(r.liquidations, 1);
   assert.equal(r.mostOrdersUsed, 1);
@@ -92,7 +121,7 @@ test("a forced close met before a deeper averaging order ends the trade", () => 
 });
 
 test("the dip inside a candle that ends at the target still counts", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1 };
   const r = backtest(s, [candle(0, 100, 101, 50, 101)], 15);
   assert.equal(r.wins, 1);
   assert.ok(r.maxDrawdownPct >= 4.9, String(r.maxDrawdownPct));
@@ -100,7 +129,7 @@ test("the dip inside a candle that ends at the target still counts", () => {
 });
 
 test("an averaging order with no money left drops out and the forced close still counts", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 60, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 10, priceStepScale: 1, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 60, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 10, priceStepScale: 1, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
   assert.equal(r.liquidations, 1);
   assert.equal(r.wins, 0);
@@ -109,7 +138,7 @@ test("an averaging order with no money left drops out and the forced close still
 });
 
 test("an armed trailing exit is met before a forced close further down", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
   const r = backtest(s, [candle(0, 100, 110, 100, 110), candle(1, 110, 110, 60, 100)], 15);
   assert.equal(r.liquidations, 0);
   assert.equal(r.wins, 1);
@@ -117,7 +146,7 @@ test("an armed trailing exit is met before a forced close further down", () => {
 });
 
 test("a 1x coin-margined long is still closed out at about half its entry", () => {
-  const btc = { ...STARTERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
+  const btc = { ...AVERAGERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
   const s = { ...btc, leverage: 1, orders: 1, firstOrderPct: 60, trailingEntryPct: 0, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 10, 100)], 15);
   assert.equal(r.liquidations, 1);
@@ -125,14 +154,14 @@ test("a 1x coin-margined long is still closed out at about half its entry", () =
 });
 
 test("a trailing exit armed at the high is met on the way back to the close", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
   const r = backtest(s, [candle(0, 100, 110, 100, 100)], 15);
   assert.equal(r.wins, 1);
   assert.equal(r.openAtEnd, null);
 });
 
 test("cross margin is closed out when the account runs out", () => {
-  const s = { ...STARTERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 60, orders: 1, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 60, orders: 1, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 1, 100)], 15);
   assert.equal(r.liquidations, 1);
   assert.equal(r.wins, 0);
@@ -140,33 +169,33 @@ test("cross margin is closed out when the account runs out", () => {
 });
 
 test("a trailing entry buys on the bounce, so a forced close on the way down comes first", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 30, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 30, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 65, 100)], 15);
   assert.equal(r.liquidations, 1);
   assert.equal(r.mostOrdersUsed, 1);
 });
 
 test("a trailing entry fills at the bounce from the low", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 1, tpPct: 50, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 1, tpPct: 50, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 100, 90, 92)], 15);
   assert.equal(r.openAtEnd.orders, 2);
 });
 
 test("a short can average more than 100% above its entry", () => {
-  const s = { ...STARTERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 210, 99, 100)], 15);
   assert.equal(r.mostOrdersUsed, 3);
 });
 
 test("a stop-limit sells at the trigger on a smooth fall, not at its limit", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 100, 96, 98)], 15);
   assert.equal(r.stops, 1);
   assert.ok(r.returnPct > -0.4 && r.returnPct < -0.25, String(r.returnPct));
 });
 
 test("a stop-limit jumped past rests until the price comes back to it", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 1, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 1, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 100, 99.5, 99.5), candle(1, 90, 91, 89, 90), candle(2, 90, 96.5, 90, 95)], 15);
   assert.equal(r.stops, 1);
   assert.equal(r.trades, 1);
@@ -174,7 +203,7 @@ test("a stop-limit jumped past rests until the price comes back to it", () => {
 });
 
 test("the target met on the way up comes before a trailing entry's bounce", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 110, 95, 100)], 15);
   assert.equal(r.wins, 1);
   assert.equal(r.mostOrdersUsed, 1);
@@ -182,14 +211,14 @@ test("the target met on the way up comes before a trailing entry's bounce", () =
 });
 
 test("an exit jumped past at the open is met at the open", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 1, trailingTpPct: 0.4 };
   const r = backtest(s, [candle(0, 100, 110, 100, 110), candle(1, 100, 101, 99, 100)], 15);
   assert.equal(r.wins, 1);
   assert.ok(Math.abs(r.returnPct) < 0.05, String(r.returnPct));
 });
 
 test("a stop raised by a fill on the bounce is met on the way to the close", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, stopPct: 3, stopType: "market", tpPct: 50, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 1, priceStepScale: 1, trailingEntryPct: 10, stopPct: 3, stopType: "market", tpPct: 50, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 108, 98, 99)], 15);
   assert.equal(r.stops, 1);
   assert.equal(r.mostOrdersUsed, 2);
@@ -197,40 +226,40 @@ test("a stop raised by a fill on the bounce is met on the way to the close", () 
 });
 
 test("an armed trailing entry carries over to the next candle", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 10, tpPct: 50, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 5, priceStepScale: 1, trailingEntryPct: 10, tpPct: 50, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 100, 94, 100), candle(1, 100, 104, 99, 104)], 15);
   assert.equal(r.openAtEnd.orders, 2);
 });
 
 test("a jump past a stop-limit's limit still meets the forced close beyond it", () => {
-  const s = { ...STARTERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 3, firstOrderPct: 10, orders: 1, stopPct: 3, stopType: "limit", stopLimitPct: 10, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 100, 100, 100), candle(1, 40, 41, 39, 40)], 15);
   assert.equal(r.liquidations, 1);
   assert.equal(r.openAtEnd, null);
 });
 
 test("a fall from a high inside the candle counts as a dip", () => {
-  const s = { ...STARTERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 50, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, tpPct: 50, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 140, 100, 100)], 15);
   assert.ok(r.maxDrawdownPct > 3.8, String(r.maxDrawdownPct));
 });
 
 test("a coin-margined long's stop must sit nearer than its forced close", () => {
-  const btc = { ...STARTERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
+  const btc = { ...AVERAGERS.find((x) => x.id === "btc-long").settings, symbol: "BTCUSD", category: "inverse" };
   const problems = validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 40 });
   assert.ok(problems.some((p) => p.path === "stopPct"), JSON.stringify(problems));
   assert.ok(!validateAveraging({ ...btc, leverage: 2, orders: 1, activeOrders: 1, stopPct: 30 }).some((p) => p.path === "stopPct"));
 });
 
 test("a huge order count is refused without building a huge ladder", () => {
-  const s = { ...STARTERS[0].settings, orders: 1e9 };
+  const s = { ...AVERAGERS[0].settings, orders: 1e9 };
   assert.ok(validateAveraging(s).some((p) => p.path === "orders"));
   assert.ok(ladder(s).length <= 100);
   assert.ok(marginShares(s).length <= 100);
 });
 
 test("a short's summary counts orders more than 100% above its entry", () => {
-  const s = { ...STARTERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1 };
+  const s = { ...AVERAGERS[0].settings, side: "short", leverage: 1, firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 50, priceStepScale: 1 };
   const sum = summariseAveraging(s);
   assert.equal(sum.ordersAffordable, 3);
   assert.equal(sum.marginAllPct, 30);
@@ -239,7 +268,7 @@ test("a short's summary counts orders more than 100% above its entry", () => {
 });
 
 test("with cross margin an open loss leaves less to pay for the next order", () => {
-  const s = { ...STARTERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 40, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
+  const s = { ...AVERAGERS[0].settings, marginMode: "cross", leverage: 3, firstOrderPct: 40, amountScale: 1, orders: 2, activeOrders: 1, priceStepPct: 50, priceStepScale: 1, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0 };
   const r = backtest(s, [candle(0, 100, 101, 49, 100)], 15);
   assert.equal(r.mostOrdersUsed, 1);
   // Only the first order trades, so the profit is the first order's alone.
@@ -264,19 +293,19 @@ test("backfill pages Bybit candles newest-first, sends the right query and cache
   assert.match(urls[0], /^https:\/\/bybit\.test\/v5\/market\/kline\?category=linear&symbol=SOLUSDT&interval=15/);
 
   urls.length = 0;
-  const first = await backfill(dataFile, STARTERS[2].settings, { now, fetchJson });
+  const first = await backfill(dataFile, AVERAGERS[2].settings, { now, fetchJson });
   assert.equal(first.ok, true);
   assert.ok(urls.length >= 9);
   assert.ok(existsSync(join(dataFile, "..", "backfill.json")));
   urls.length = 0;
-  const again = await backfill(dataFile, STARTERS[2].settings, { now: now + 60_000, fetchJson });
+  const again = await backfill(dataFile, AVERAGERS[2].settings, { now: now + 60_000, fetchJson });
   assert.equal(urls.length, 0);
   assert.deepEqual(again, first);
 });
 
 test("a blocked exchange is reported in words, not a crash", async (t) => {
   const dataFile = scratch(t);
-  const result = await backfill(dataFile, STARTERS[1].settings, { fetchJson: async () => { throw new Error("403"); } });
+  const result = await backfill(dataFile, AVERAGERS[1].settings, { fetchJson: async () => { throw new Error("403"); } });
   assert.equal(result.ok, false);
   assert.match(result.error, /could not be read from Bybit/);
 });
@@ -298,13 +327,13 @@ function harness(t) {
 
 test("averaging bots are created from a starter switched off, and follow the bot machine", async (t) => {
   const { call, deps } = harness(t);
-  const made = await call("POST", "/api/bots/averaging/create", { ctx: CTX, starter: "sol-long" });
+  const made = await call("POST", "/api/bots/averaging/create", { ctx: CTX, settings: {} });
   assert.equal(made.status, 200, JSON.stringify(made.body));
   assert.equal(made.body.state, "off");
   assert.equal(made.body.settings.symbol, "SOLUSDT");
   const id = made.body.id;
 
-  const coin = await call("POST", "/api/bots/averaging/create", { ctx: CTX, starter: "btc-long", settings: { symbol: "BTCUSD", category: "inverse" } });
+  const coin = await call("POST", "/api/bots/averaging/create", { ctx: CTX, settings: { symbol: "BTCUSD", category: "inverse", leverage: 2 } });
   assert.equal(coin.status, 200);
   assert.equal(coin.body.checks.find((c) => c.id === "market").ok, false);
 
@@ -346,4 +375,49 @@ test("stops are market orders: the builder does not offer stop-limit and a saved
   assert.equal(AVERAGING_DEFAULT.stopType, "market");
   const next = applyAveragingDraft({ ...AVERAGING_DEFAULT, stopType: "limit", stopLimitPct: 2 }, { stopPct: 5, stopType: "limit" });
   assert.deepEqual([next.stopType, next.stopLimitPct, next.stopPct], ["market", 0, 5]);
+});
+
+test("a ready-made bot is measured with its rules over 12 months and 90 days, funding counted", async (t) => {
+  const dataFile = scratch(t);
+  const now = Date.UTC(2026, 11, 17, 12, 0);
+  const asked = [];
+  const SPAN = { 60: 3_600_000, 240: 14_400_000, D: 86_400_000 };
+  // A year that falls steadily: the bot should sell it short.
+  const at = (x) => 200 - ((x - (now - 600 * 86_400_000)) / 86_400_000) * 0.2;
+  const fetchJson = async (url) => {
+    const u = new URL(url), q = u.searchParams, list = [];
+    asked.push(u.pathname + ":" + (q.get("interval") ?? ""));
+    if (u.pathname.endsWith("/funding/history")) {
+      const step = 8 * 3_600_000;
+      for (let x = Math.floor(Number(q.get("endTime")) / step) * step; x >= Number(q.get("startTime")) && list.length < 200; x -= step) list.push({ fundingRateTimestamp: String(x), fundingRate: "0.0001" });
+      return { list };
+    }
+    const ms = SPAN[q.get("interval")];
+    for (let x = Math.floor(Number(q.get("end")) / ms) * ms; x >= Number(q.get("start")) && list.length < 1000; x -= ms) list.push([String(x), String(at(x)), String(at(x)), String(at(x + ms)), String(at(x + ms)), "1", "1"]);
+    return { list };
+  };
+  const done = await backfill(dataFile, STARTERS[0].settings, { now, fetchJson });
+  assert.equal(done.ok, true, done.error);
+  assert.ok(Math.abs(done.year.days - 365) < 0.1 && Math.abs(done.result.days - 90) < 0.1);
+  assert.equal(done.year.candleMinutes, 60);
+  assert.ok(done.year.returnPct > 0, String(done.year.returnPct));
+  assert.ok(done.year.fundingPct < 0, "a short is paid when funding is positive");
+  assert.ok(asked.includes("/v5/market/kline:D") && asked.includes("/v5/market/kline:240"));
+
+  // Funding that cannot be read leaves a result that says so, not a failure.
+  const without = await backfill(scratch(t), STARTERS[0].settings, { now, fetchJson: async (url) => { if (url.includes("funding")) throw new Error("no"); return fetchJson(url); } });
+  assert.equal(without.ok, true);
+  assert.equal(without.year.fundingPct, null);
+});
+
+test("a ready-made bot can be created, changed and pointed at another pair without saving a strategy", async (t) => {
+  const { call, deps } = harness(t);
+  const made = await call("POST", "/api/bots/averaging/create", { ctx: CTX, starter: "btc-trend", settings: { symbol: "LTCUSDT", stopPct: 5 } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual([made.body.settings.side, made.body.settings.strategyId, made.body.settings.symbol, made.body.settings.stopPct], ["both", "ready-trend", "LTCUSDT", 5]);
+  assert.equal(made.body.checks.find((c) => c.id === "start").ok, true);
+  assert.equal(made.body.start.strategy.ready, true);
+  assert.equal(deps.settings.strategies?.["ready-trend"], undefined);
+  const form = await call("GET", `/api/bots/averaging?ctx=${encodeURIComponent(CTX)}&results=0`);
+  assert.ok(form.body.fields.find((f) => f.path === "strategyId").options.some((o) => o.value === "ready-trend"));
 });

@@ -445,8 +445,12 @@
      "question": "How do I stop everything at once?"
     },
     {
-     "answer": "It waits for the price to come back instead of closing at a loss, so a trade can stay open and hold its margin for a long time. You can add a stop under Profit and stop before switching it on.",
-     "question": "A ready-made bot says No stop. What does that mean?"
+     "answer": "They follow the trend. When a coin is above its 50-day average and near its recent high they buy; when it is below and near its recent low they sell short. Each trade uses half your balance at 1x and has a 4% stop, so at most two of them can have a trade open at once. They do best when prices move a long way in one direction, and lose small amounts when prices go sideways.",
+     "question": "How do the ready-made bots work?"
+    },
+    {
+     "answer": "It waits for the price to come back instead of closing at a loss, so a trade can stay open and hold its margin for a long time. If the price keeps falling the loss keeps growing. You can add a stop under Profit and stop before switching it on.",
+     "question": "My averaging bot says No stop. What does that mean?"
     },
     {
      "answer": "Bybit sets margin for the whole account, not for each bot, so a bot uses whatever your account uses. With cross margin a losing trade can draw on the whole balance. You can change the account's margin mode on Bybit while nothing is open.",
@@ -7168,7 +7172,7 @@
     },
     {
      "group": "where",
-     "help": "Long buys and averages down; short sells and averages up.",
+     "help": "Long buys and averages down; short sells and averages up. Both ways needs a strategy with long and short rules.",
      "kind": "select",
      "label": "Direction",
      "options": [
@@ -7179,6 +7183,10 @@
       {
        "label": "Short",
        "value": "short"
+      },
+      {
+       "label": "Both ways",
+       "value": "both"
       }
      ],
      "path": "<volatile>"
@@ -7339,8 +7347,12 @@
      "label": "Strategy",
      "options": [
       {
-       "label": "No saved strategies yet",
+       "label": "Choose a strategy",
        "value": ""
+      },
+      {
+       "label": "Trend, both ways (ready-made)",
+       "value": "ready-trend"
       }
      ],
      "path": "<volatile>",
@@ -7539,9 +7551,9 @@
       "ok": false,
       "pending": true
      },
-     "id": "hype-long",
-     "name": "HYPE steady averager",
-     "note": "Long HYPE at 2x. Small first order, up to 30 orders spaced wider as the price falls, profit at 0.75% from the average.",
+     "id": "btc-trend",
+     "name": "BTC trend follower",
+     "note": "Buys BTC when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
@@ -7549,138 +7561,37 @@
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
-      "cooldownSec": 0,
-      "firstOrderPct": 10,
-      "leverage": 2,
-      "liqMinUsd": 25000,
-      "liqWindowSec": 30,
-      "marginMode": "isolated",
-      "maxTrades": 0,
-      "orders": 30,
-      "priceStepPct": 1.35,
-      "priceStepScale": 1.15,
-      "side": "long",
-      "startWhen": "now",
-      "stopLimitPct": 0,
-      "stopPct": 0,
-      "stopType": "market",
-      "strategyId": "<volatile>",
-      "symbol": "HYPEUSDT",
-      "tpPct": 0.75,
-      "trailingEntryPct": 0,
-      "trailingTpPct": 0
-     },
-     "summary": {
-      "deepestPct": 22.66,
-      "hasStop": false,
-      "marginAllPct": 100,
-      "ordersAffordable": 10,
-      "sentences": [
-       "Buys HYPEUSDT straight away, then adds up to 29 more orders, the first 1.35% lower.",
-       "Your balance pays for the first 10 of 30 orders, reaching 22.7% below the first entry and using 100% of it.",
-       "Orders beyond 18 would sit below a price of zero and are never placed.",
-       "Takes profit at 0.75% from the average, and starts again.",
-       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
-      ]
-     }
-    },
-    {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
-     "id": "btc-long",
-     "name": "BTC trailing averager",
-     "note": "Long BTC at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
-     "settings": {
-      "activeOrders": 1,
-      "amountScale": 1.3,
-      "bandLookbackDays": 7,
-      "bandRisk": 2,
-      "bandTimeframe": "5m",
-      "category": "linear",
-      "cooldownSec": 0,
-      "firstOrderPct": 10,
-      "leverage": 2,
-      "liqMinUsd": 25000,
-      "liqWindowSec": 30,
-      "marginMode": "isolated",
-      "maxTrades": 0,
-      "orders": 7,
-      "priceStepPct": 2.5,
-      "priceStepScale": 1.5,
-      "side": "long",
-      "startWhen": "now",
-      "stopLimitPct": 0,
-      "stopPct": 0,
-      "stopType": "market",
-      "strategyId": "<volatile>",
-      "symbol": "BTCUSDT",
-      "tpPct": 1,
-      "trailingEntryPct": 0.4,
-      "trailingTpPct": 0.4
-     },
-     "summary": {
-      "deepestPct": 20.31,
-      "hasStop": false,
-      "marginAllPct": 90.4,
-      "ordersAffordable": 5,
-      "sentences": [
-       "Buys BTCUSDT straight away, then adds up to 6 more orders, the first 2.5% lower.",
-       "Your balance pays for the first 5 of 7 orders, reaching 20.3% below the first entry and using 90% of it.",
-       "Takes profit at 1% from the average, then trails by 0.4%, and starts again.",
-       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
-      ]
-     }
-    },
-    {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
-     "id": "sol-long",
-     "name": "SOL no-leverage ladder",
-     "note": "Long SOL at 1x, no borrowing. 18 orders with 10 waiting at once, profit at 1% from the average.",
-     "settings": {
-      "activeOrders": 10,
-      "amountScale": 1.1,
-      "bandLookbackDays": 7,
-      "bandRisk": 2,
-      "bandTimeframe": "5m",
-      "category": "linear",
-      "cooldownSec": 0,
-      "firstOrderPct": 5,
+      "cooldownSec": 14400,
+      "firstOrderPct": 50,
       "leverage": 1,
       "liqMinUsd": 25000,
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
-      "orders": 18,
-      "priceStepPct": 1.13,
-      "priceStepScale": 1.18,
-      "side": "long",
-      "startWhen": "now",
-      "stopLimitPct": 2,
-      "stopPct": 0,
-      "stopType": "limit",
+      "orders": 1,
+      "priceStepPct": 2,
+      "priceStepScale": 1,
+      "side": "both",
+      "startWhen": "rules",
+      "stopLimitPct": 0,
+      "stopPct": 4,
+      "stopType": "market",
       "strategyId": "<volatile>",
-      "symbol": "SOLUSDT",
-      "tpPct": 1,
+      "symbol": "BTCUSDT",
+      "tpPct": 6,
       "trailingEntryPct": 0,
-      "trailingTpPct": 0
+      "trailingTpPct": 4
      },
      "summary": {
-      "deepestPct": 26.58,
-      "hasStop": false,
-      "marginAllPct": 92.7,
-      "ordersAffordable": 11,
+      "deepestPct": 0,
+      "hasStop": true,
+      "marginAllPct": 50,
+      "ordersAffordable": 1,
       "sentences": [
-       "Buys SOLUSDT straight away, then adds up to 17 more orders, the first 1.13% lower.",
-       "Your balance pays for the first 11 of 18 orders, reaching 26.6% below the first entry and using 93% of it.",
-       "Takes profit at 1% from the average, and starts again.",
-       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+       "Buys or sells short BTCUSDT when the strategy's rules are met.",
+       "One order per trade, using 50% of your balance.",
+       "Takes profit at 6% from the average, then trails by 4%, and starts again.",
+       "Stops out at 4% from the average."
       ]
      }
     },
@@ -7690,48 +7601,147 @@
       "ok": false,
       "pending": true
      },
-     "id": "xrp-long",
-     "name": "XRP fine-grid averager",
-     "note": "Long XRP at 2.5x. Up to 50 evenly spaced orders 2% apart, profit at 1% with a trailing 0.5%.",
+     "id": "eth-trend",
+     "name": "ETH trend follower",
+     "note": "Buys ETH when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
      "settings": {
       "activeOrders": 1,
-      "amountScale": 1.035,
+      "amountScale": 1,
       "bandLookbackDays": 7,
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
-      "cooldownSec": 0,
-      "firstOrderPct": 5,
-      "leverage": 2.5,
+      "cooldownSec": 14400,
+      "firstOrderPct": 50,
+      "leverage": 1,
       "liqMinUsd": 25000,
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
-      "orders": 50,
+      "orders": 1,
       "priceStepPct": 2,
-      "priceStepScale": 1.01,
-      "side": "long",
-      "startWhen": "now",
+      "priceStepScale": 1,
+      "side": "both",
+      "startWhen": "rules",
       "stopLimitPct": 0,
-      "stopPct": 0,
+      "stopPct": 4,
+      "stopType": "market",
+      "strategyId": "<volatile>",
+      "symbol": "ETHUSDT",
+      "tpPct": 6,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 4
+     },
+     "summary": {
+      "deepestPct": 0,
+      "hasStop": true,
+      "marginAllPct": 50,
+      "ordersAffordable": 1,
+      "sentences": [
+       "Buys or sells short ETHUSDT when the strategy's rules are met.",
+       "One order per trade, using 50% of your balance.",
+       "Takes profit at 6% from the average, then trails by 4%, and starts again.",
+       "Stops out at 4% from the average."
+      ]
+     }
+    },
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "sol-trend",
+     "name": "SOL trend follower",
+     "note": "Buys SOL when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
+      "category": "linear",
+      "cooldownSec": 14400,
+      "firstOrderPct": 50,
+      "leverage": 1,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 1,
+      "priceStepPct": 2,
+      "priceStepScale": 1,
+      "side": "both",
+      "startWhen": "rules",
+      "stopLimitPct": 0,
+      "stopPct": 4,
+      "stopType": "market",
+      "strategyId": "<volatile>",
+      "symbol": "SOLUSDT",
+      "tpPct": 6,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 4
+     },
+     "summary": {
+      "deepestPct": 0,
+      "hasStop": true,
+      "marginAllPct": 50,
+      "ordersAffordable": 1,
+      "sentences": [
+       "Buys or sells short SOLUSDT when the strategy's rules are met.",
+       "One order per trade, using 50% of your balance.",
+       "Takes profit at 6% from the average, then trails by 4%, and starts again.",
+       "Stops out at 4% from the average."
+      ]
+     }
+    },
+    {
+     "backfill": {
+      "at": "<volatile>",
+      "ok": false,
+      "pending": true
+     },
+     "id": "xrp-trend",
+     "name": "XRP trend follower",
+     "note": "Buys XRP when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1,
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
+      "category": "linear",
+      "cooldownSec": 14400,
+      "firstOrderPct": 50,
+      "leverage": 1,
+      "liqMinUsd": 25000,
+      "liqWindowSec": 30,
+      "marginMode": "isolated",
+      "maxTrades": 0,
+      "orders": 1,
+      "priceStepPct": 2,
+      "priceStepScale": 1,
+      "side": "both",
+      "startWhen": "rules",
+      "stopLimitPct": 0,
+      "stopPct": 4,
       "stopType": "market",
       "strategyId": "<volatile>",
       "symbol": "XRPUSDT",
-      "tpPct": 1,
+      "tpPct": 6,
       "trailingEntryPct": 0,
-      "trailingTpPct": 0.5
+      "trailingTpPct": 4
      },
      "summary": {
-      "deepestPct": 29.89,
-      "hasStop": false,
-      "marginAllPct": 96.5,
-      "ordersAffordable": 15,
+      "deepestPct": 0,
+      "hasStop": true,
+      "marginAllPct": 50,
+      "ordersAffordable": 1,
       "sentences": [
-       "Buys XRPUSDT straight away, then adds up to 49 more orders, the first 2% lower.",
-       "Your balance pays for the first 15 of 50 orders, reaching 29.9% below the first entry and using 96% of it.",
-       "Orders beyond 41 would sit below a price of zero and are never placed.",
-       "Takes profit at 1% from the average, then trails by 0.5%, and starts again.",
-       "No stop. If the price keeps falling the trade stays open, holding its margin, until it comes back."
+       "Buys or sells short XRPUSDT when the strategy's rules are met.",
+       "One order per trade, using 50% of your balance.",
+       "Takes profit at 6% from the average, then trails by 4%, and starts again.",
+       "Stops out at 4% from the average."
       ]
      }
     }

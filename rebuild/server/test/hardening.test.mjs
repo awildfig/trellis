@@ -15,7 +15,7 @@ import { bybitDealVenue } from "../src/runtime/bybit-deal-venue.ts";
 import { fileDealStore, memoryDealStore, tickAveraging } from "../src/runtime/deal-manager.ts";
 import { fileStore } from "../src/runtime/json-store.ts";
 import { floorTo, roundTo, stepDecimals } from "../src/runtime/leg-venue.ts";
-import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { AVERAGERS } from "./averagers.mjs";
 import { FAKE_KEY, FAKE_SECRET, startFakeBybit } from "./fake-bybit/server.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,7 +53,7 @@ test("A bot's first order carries its stop, so the trade is never without one", 
     const venue = new BybitVenue(FAKE_KEY, FAKE_SECRET, { baseUrl: fake.url, demo: true });
     const mark = (await venue.openPositions("BTCUSDT"))[0]?.markPrice ?? 50_000;
     const deal = bybitDealVenue(venue, async () => mark);
-    const settings = { ...STARTERS[0].settings, symbol: "BTCUSDT", side: "long", stopPct: 5, leverage: 3 };
+    const settings = { ...AVERAGERS[0].settings, symbol: "BTCUSDT", side: "long", stopPct: 5, leverage: 3 };
     const store = memoryDealStore();
     await tickAveraging({ id: "bot-1", settings, opensTrades: true }, deal, store, Date.now());
     const entry = fake.state.requests.find((r) => r.path === "/v5/order/create");

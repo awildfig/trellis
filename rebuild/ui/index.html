@@ -2395,6 +2395,23 @@ function setPath(target, path, value) {
 }
 const money = (value) => (Number.isFinite(Number(value)) ? fmt.usdt(value).replace(" USDT", "") : "Not read");
 
+/** What a replay counted, and what it did not. */
+const fundingWords = (r) => (r.fundingPct === null || r.fundingPct === undefined ? "fees included, funding not counted" : "fees and funding included");
+
+/** A ready-made bot's results: 12 months first, because one quarter says little about a trend bot. */
+function yearFigures(year, recent) {
+  const pct = (v) => `${v > 0 ? "+" : ""}${fmt.num(v)}%`;
+  const day = (t) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(t));
+  return h("div", null,
+    strip([
+      { k: year.days > 360 ? "Last 12 months" : `Last ${Math.round(year.days)} days`, v: pct(year.returnPct), tone: year.returnPct >= 0 ? "up" : "down", lead: true },
+      { k: `Last ${Math.round(recent.days)} days`, v: pct(recent.returnPct), tone: recent.returnPct >= 0 ? "up" : "down" },
+      { k: "Trades closed", v: fmt.int(year.trades), d: `${fmt.int(year.wins)} in profit, ${fmt.int(year.stops)} stopped out` },
+      { k: "Deepest dip", v: `-${fmt.num(year.maxDrawdownPct)}%`, tone: "down", d: "from its best point" },
+    ]),
+    h("p.hint", { text: `${day(year.from)} to ${day(year.to)}, ${fundingWords(year)}.${year.openAtEnd ? ` A trade is still open, ${pct(year.openAtEnd.resultPct)} on its balance.` : ""} It loses money in some months. Past prices do not promise future results.` }));
+}
+
 /** A backfilled result as figures: what the bot would have done on real prices. */
 function backfillFigures(r) {
   const pct = (v) => `${v > 0 ? "+" : ""}${fmt.num(v)}%`;
@@ -2403,10 +2420,10 @@ function backfillFigures(r) {
     strip([
       { k: `Last ${Math.round(r.days)} days`, v: pct(r.returnPct), tone: r.returnPct >= 0 ? "up" : "down", lead: true },
       { k: "A month, on average", v: pct(r.monthlyPct), tone: r.monthlyPct >= 0 ? "up" : "down" },
-      { k: "Trades closed", v: fmt.int(r.trades), d: r.liquidations ? `${r.liquidations} force-closed` : r.stops ? `${r.stops} stopped out` : "all at target" },
+      { k: "Trades closed", v: fmt.int(r.trades), d: r.liquidations ? `${r.liquidations} force-closed` : r.stops ? `${r.stops} stopped out` : r.trades ? "all at target" : "none yet" },
       { k: "Deepest dip", v: `-${fmt.num(r.maxDrawdownPct)}%`, tone: "down", d: `most orders used: ${r.mostOrdersUsed}` },
     ]),
-    h("p.hint", { text: `${day(r.from)} to ${day(r.to)}, ${r.candleMinutes}-minute candles, fees included, funding not counted.${r.openAtEnd ? ` A trade was still open at the end, ${pct(r.openAtEnd.resultPct)} on its balance.` : ""} Traded about ${fmt.int(r.volumePer1000)} for every 1,000 of balance. Past prices do not promise future results.` }));
+    h("p.hint", { text: `${day(r.from)} to ${day(r.to)}, ${r.candleMinutes === 60 ? "hourly" : `${r.candleMinutes}-minute`} candles, ${fundingWords(r)}.${r.openAtEnd ? ` A trade was still open at the end, ${pct(r.openAtEnd.resultPct)} on its balance.` : ""} Traded about ${fmt.int(r.volumePer1000)} for every 1,000 of balance. Past prices do not promise future results.` }));
 }
 globalThis.DESK.backfillFigures = backfillFigures;
 
@@ -2555,7 +2572,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
     figures.replaceChildren(kind === "averaging"
       ? strip([
           { k: "Orders your balance pays for", v: `${s.ordersAffordable} of ${settings.orders}`, lead: true },
-          { k: "Reaches", v: `${s.deepestPct}%`, d: `${settings.side === "short" ? "above" : "below"} the first entry` },
+          { k: "Reaches", v: `${s.deepestPct}%`, d: `${settings.side === "both" ? "against" : settings.side === "short" ? "above" : "below"} the first entry` },
           { k: "Balance used", v: `${s.marginAllPct}%`, d: "if every order fills" },
           { k: "Stop", v: s.hasStop ? `${settings.stopPct}%` : "Off", tone: s.hasStop ? "" : "down" },
         ])
@@ -2708,7 +2725,7 @@ screen({
     const starterCard = (starter) => {
       const body = h("div.starterresult");
       const paint = (b) => {
-        if (b && b.ok && b.result) body.replaceChildren(backfillFigures(b.result));
+        if (b && b.ok && b.result) body.replaceChildren(b.year ? yearFigures(b.year, b.result) : backfillFigures(b.result));
         else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Measuring on real prices..." }));
         else body.replaceChildren(h("p.hint", { text: (b && b.error) ? globalThis.DESK.plain(b.error) : "No result yet." }));
       };
@@ -2728,7 +2745,7 @@ screen({
     const starters = avg.starters.map(starterCard);
     const gallery = h("section", null,
       h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }),
-        h("span.k", { text: `Already tested: each result replays the bot over the last ${avg.history.days} days of real ${avg.history.source} prices. "Use this bot" creates it switched off.` })),
+        h("span.k", { text: `Trend bots that trade both rising and falling markets. Each result replays the bot over real ${avg.history.source} prices. "Use this bot" creates it switched off.` })),
       h("div.startergrid", null, starters.map((s) => s.node)),
       outcome.node);
 
@@ -3074,7 +3091,7 @@ async function startCard(ctx, me) {
   if (start.mode === "rules") {
     const r = start.reading;
     const rows = r && r.conditions ? r.conditions : [];
-    return card({ title: "When it opens a trade", sub: start.strategy ? `When "${start.strategy.name}" has a ${me.settings.side} rule met on ${me.settings.symbol}. Checked on every finished candle while the bot is on and free.` : "The strategy this bot used is gone. Choose another below." },
+    return card({ title: "When it opens a trade", sub: start.strategy ? `When "${start.strategy.name}" has a ${me.settings.side === "both" ? "long or short" : me.settings.side} rule met on ${me.settings.symbol}. Checked on every finished candle while the bot is on and free.` : "The strategy this bot used is gone. Choose another below." },
       W.strip([
         { k: "Rules now", v: !r ? "Not checked yet" : r.error ? "Can't check" : r.met ? "Met" : "Not met", tone: r && r.met ? "up" : "", lead: true },
         { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "while it is on and free" : "switch it on to check" },
@@ -3083,13 +3100,14 @@ async function startCard(ctx, me) {
       rows.length ? table({
         cols: [
           { k: "group", label: "Rule", num: true },
+          ...(me.settings.side === "both" ? [{ k: "side", label: "For", get: (row) => (row.side === "short" ? "Short" : "Long") }] : []),
           { k: "text", label: "Condition" },
           { k: "value", label: "Now", num: true, get: (row) => (row.value === null ? null : fmt.num(row.value)) },
           { k: "met", label: "", get: (row) => badge(row.met ? "True" : "Not yet", row.met ? "good" : "mute") },
         ],
         rows,
       }) : null,
-      h("div.actions", null, start.strategy ? h("a.btn.quiet.sm", { href: `#/strategies/${encodeURIComponent(start.strategy.id)}`, text: "Edit the strategy" }) : null));
+      h("div.actions", null, start.strategy && !start.strategy.ready ? h("a.btn.quiet.sm", { href: `#/strategies/${encodeURIComponent(start.strategy.id)}`, text: "Edit the strategy" }) : null));
   }
   if (start.mode === "bands") {
     const r = start.liquidation;

@@ -14,8 +14,7 @@
  *     `amountScale` each step.
  *   - Only `activeOrders` averaging orders rest on the exchange at a time.
  *   - Take profit and the stop are measured from the average entry. A stop of 0
- *     is off. Andre chose (17 December 2026) to ship the starters exactly as
- *     supplied, stop off; the form says plainly what that means.
+ *     is off; the form says plainly what that means.
  *   - A trailing entry waits for the price to bounce this far from its low
  *     before an averaging order buys; a trailing take-profit waits for the price
  *     to fall back this far from its high after the target is reached.
@@ -24,11 +23,14 @@
 import type { BuilderField, Problem } from "./bot-builder.ts";
 import { DEAL, step, type DealState } from "./lifecycle.ts";
 
+export type TradeSide = "long" | "short";
+
 export interface AveragingSettings {
   symbol: string;
   /** `linear` is USDT-margined, `inverse` is coin-margined (BTCUSD). */
   category: "linear" | "inverse";
-  side: "long" | "short";
+  /** `both` trades whichever direction its strategy's rules are met for, one trade at a time. */
+  side: "long" | "short" | "both";
   marginMode: "isolated" | "cross";
   leverage: number;
   firstOrderPct: number;
@@ -84,8 +86,8 @@ const MAX_ORDERS = 100;
 
 export const AVERAGING_FIELDS: readonly (BuilderField & { group: any })[] = [
   { path: "symbol", group: "where", kind: "pair" as any, label: "Pair", help: "The pair this bot trades, such as SOLUSDT. Trellis trades USDT perpetual contracts." },
-  { path: "side", group: "where", kind: "select", label: "Direction", help: "Long buys and averages down; short sells and averages up.",
-    options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }] },
+  { path: "side", group: "where", kind: "select", label: "Direction", help: "Long buys and averages down; short sells and averages up. Both ways needs a strategy with long and short rules.",
+    options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }, { value: "both", label: "Both ways" }] },
   { path: "marginMode", group: "where", kind: "select", label: "Margin", help: "Isolated keeps a trade's loss to the margin put into it.",
     options: [{ value: "isolated", label: "Isolated" }, { value: "cross", label: "Cross" }] },
   { path: "startWhen", group: "start", kind: "select", label: "Opens a trade", help: "What has to happen before each new trade. Averaging, profit and stop work the same way after that.",
@@ -124,27 +126,28 @@ const BASE: Omit<AveragingSettings, "symbol" | "category" | "leverage" | "firstO
 };
 
 /**
- * Andre's four starters (Bot configurations PDF, remade 25 October 2026), with
- * every value as supplied. The descriptions are written here; the PDF's
- * performance figures are not used, because the desk measures its own.
+ * The ready-made bots: one set of settings on four of the most traded
+ * coins. Each follows the trend in both directions with one order
+ * at 1x and a stop. The settings were chosen on 2023 to 2025 prices and then
+ * judged on 2026 prices they had not seen (docs/verification/READY-MADE-BOTS.md).
+ * They are the same for every coin on purpose: settings tuned per coin look
+ * better in a test and do worse afterwards.
+ *
+ * They replaced the owner's four averaging bots of 17 December 2026, which only
+ * bought, had no stop, and lost 17% to 96% when prices fell that autumn.
  */
+const TREND: Omit<AveragingSettings, "symbol"> = {
+  ...BASE, category: "linear", side: "both", startWhen: "rules", strategyId: "ready-trend",
+  leverage: 1, firstOrderPct: 50, amountScale: 1, orders: 1, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
+  tpPct: 6, trailingTpPct: 4, stopPct: 4, stopType: "market", stopLimitPct: 0, cooldownSec: 14_400,
+};
+const trend = (id: string, coin: string) => ({
+  id, name: `${coin} trend follower`,
+  note: `Buys ${coin} when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.`,
+  settings: { ...TREND, symbol: `${coin}USDT` } as AveragingSettings,
+});
 export const STARTERS: readonly { id: string; name: string; note: string; settings: AveragingSettings }[] = [
-  { id: "hype-long", name: "HYPE steady averager",
-    note: "Long HYPE at 2x. Small first order, up to 30 orders spaced wider as the price falls, profit at 0.75% from the average.",
-    settings: { ...BASE, symbol: "HYPEUSDT", category: "linear", leverage: 2, firstOrderPct: 10, amountScale: 1, orders: 30, activeOrders: 1,
-      priceStepPct: 1.35, priceStepScale: 1.15, trailingEntryPct: 0, tpPct: 0.75, trailingTpPct: 0, stopType: "market", stopLimitPct: 0 } },
-  { id: "btc-long", name: "BTC trailing averager",
-    note: "Long BTC at 2x. Seven orders that grow 1.3x, trailing entries and a trailing 1% target.",
-    settings: { ...BASE, symbol: "BTCUSDT", category: "linear", leverage: 2, firstOrderPct: 10, amountScale: 1.3, orders: 7, activeOrders: 1,
-      priceStepPct: 2.5, priceStepScale: 1.5, trailingEntryPct: 0.4, tpPct: 1, trailingTpPct: 0.4, stopType: "market", stopLimitPct: 0 } },
-  { id: "sol-long", name: "SOL no-leverage ladder",
-    note: "Long SOL at 1x, no borrowing. 18 orders with 10 waiting at once, profit at 1% from the average.",
-    settings: { ...BASE, symbol: "SOLUSDT", category: "linear", leverage: 1, firstOrderPct: 5, amountScale: 1.1, orders: 18, activeOrders: 10,
-      priceStepPct: 1.13, priceStepScale: 1.18, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0, stopType: "limit", stopLimitPct: 2 } },
-  { id: "xrp-long", name: "XRP fine-grid averager",
-    note: "Long XRP at 2.5x. Up to 50 evenly spaced orders 2% apart, profit at 1% with a trailing 0.5%.",
-    settings: { ...BASE, symbol: "XRPUSDT", category: "linear", leverage: 2.5, firstOrderPct: 5, amountScale: 1.035, orders: 50, activeOrders: 1,
-      priceStepPct: 2, priceStepScale: 1.01, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0.5, stopType: "market", stopLimitPct: 0 } },
+  trend("btc-trend", "BTC"), trend("eth-trend", "ETH"), trend("sol-trend", "SOL"), trend("xrp-trend", "XRP"),
 ];
 
 export function starterSettings(id: string): AveragingSettings | null {
@@ -193,7 +196,7 @@ export function forcedCloseDistancePct(settings: Pick<AveragingSettings, "levera
   const L = settings.leverage;
   const m = MAINTENANCE * 100;
   if (settings.category === "inverse") {
-    if (settings.side === "long") return 100 / (L + 1) - m;
+    if (settings.side !== "short") return 100 / (L + 1) - m;
     return L > 1 ? 100 / (L - 1) - m : null;
   }
   return 100 / L - m;
@@ -213,6 +216,8 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
   if (!/^[A-Z0-9]{2,20}(USDT|USD)$/.test(settings.symbol)) problems.push({ path: "symbol", message: "Choose a pair." });
   if (settings.startWhen === "bands" && !["1m", "5m", "15m", "1h"].includes(settings.bandTimeframe)) problems.push({ path: "bandTimeframe", message: "Choose the band candles." });
   if (!["now", "rules", "alert", "liquidation", "bands"].includes(settings.startWhen)) problems.push({ path: "startWhen", message: "Choose when the bot opens a trade." });
+  if (!["long", "short", "both"].includes(settings.side)) problems.push({ path: "side", message: "Choose a direction." });
+  if (settings.side === "both" && settings.startWhen !== "rules") problems.push({ path: "side", message: "Both ways needs a strategy to say which way to trade. Choose \"When my strategy's rules are met\", or pick Long or Short." });
   if (settings.startWhen === "rules" && !settings.strategyId) problems.push({ path: "strategyId", message: "Choose a strategy, or save one in the Strategy builder first." });
   if (settings.activeOrders > Math.max(1, settings.orders - 1) && settings.orders > 1) {
     problems.push({ path: "activeOrders", message: "Orders waiting at once cannot be more than the averaging orders in a trade." });
@@ -229,6 +234,7 @@ export function validateAveraging(settings: AveragingSettings): Problem[] {
 /** Plain facts about a set of averaging settings, for the side panel. */
 export function summariseAveraging(settings: AveragingSettings) {
   const long = settings.side !== "short";
+  const both = settings.side === "both";
   const steps = ladder(settings);
   const shares = marginShares(settings);
   // A long cannot buy below a price of zero; a short can sell at any height.
@@ -242,13 +248,13 @@ export function summariseAveraging(settings: AveragingSettings) {
   }
   const deepest = steps[Math.max(0, affordable - 1)];
   const marginAll = shares.slice(0, affordable).reduce((a, b) => a + b, 0);
-  const verb = long ? "Buys" : "Sells";
-  const way = long ? "lower" : "higher";
-  const past = long ? "below" : "above";
-  const fall = long ? "falling" : "rising";
+  const verb = both ? "Buys or sells short" : long ? "Buys" : "Sells";
+  const way = both ? "further against the trade" : long ? "lower" : "higher";
+  const past = both ? "against" : long ? "below" : "above";
+  const fall = both ? "moving against it" : long ? "falling" : "rising";
   const sentences = [
-    `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : settings.startWhen === "liquidation" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds` : settings.startWhen === "bands" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds ${settings.side === "short" ? "above" : "below"} its liquidation band` : "straight away"}, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}.`,
-    `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
+    `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : settings.startWhen === "liquidation" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds` : settings.startWhen === "bands" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds ${settings.side === "short" ? "above" : "below"} its liquidation band` : "straight away"}${settings.orders > 1 ? `, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}` : ""}.`,
+    settings.orders === 1 ? `One order per trade, using ${marginAll.toFixed(0)}% of your balance.` : `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
     reachable < settings.orders ? `Orders beyond ${reachable} would sit below a price of zero and are never placed.` : null,
     `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,
     settings.stopPct > 0
@@ -296,6 +302,14 @@ export interface BacktestResult {
   /** Still open at the end, with its result at the last close. */
   readonly openAtEnd: { orders: number; resultPct: number } | null;
   readonly feesPct: number;
+  /** Net funding paid (minus: received) as a percent of the starting balance, or null when no funding history was given. */
+  readonly fundingPct: number | null;
+}
+
+/** One funding payment: longs pay shorts `rate` of the position's value at `t` (shorts pay longs when negative). */
+export interface FundingPoint {
+  readonly t: number;
+  readonly rate: number;
 }
 
 const TAKER = 0.055 / 100;
@@ -312,7 +326,8 @@ const MAINTENANCE = 0.5 / 100;
  *   - A jump between one candle's close and the next open meets anything
  *     passed at the open.
  *   - Averaging orders and the target are resting limits (maker fee); the first
- *     order and stops are market (taker fee). Funding is not counted.
+ *     order, trailing entries, stops and trailing exits are market (taker fee). Funding is paid
+ *     or received on the open trade when its history is given.
  *   - A trailing entry arms at its level and fills on a bounce that far from
  *     the lowest price since. A trailing take-profit closes that far below the
  *     highest price after the target was reached.
@@ -320,10 +335,15 @@ const MAINTENANCE = 0.5 / 100;
  */
 export function backtest(
   settings: AveragingSettings, candles: readonly Candle[], candleMinutes: number,
-  /** For a bot that waits for a signal: may a trade open at the open of candle `i`? */
-  canEnter?: (i: number) => boolean,
+  /**
+   * For a bot that waits for a signal: may a trade open at the open of candle
+   * `i`? A bot that trades both ways is told the direction instead.
+   */
+  canEnter?: (i: number) => boolean | TradeSide | null,
+  /** Funding payments over the same time, oldest first. Without them funding is not counted. */
+  funding?: readonly FundingPoint[] | null,
 ): BacktestResult {
-  const long = settings.side === "long";
+  let long = settings.side !== "short"; // a two-way bot sets it at each entry
   const inverse = settings.category === "inverse";
   const L = settings.leverage;
   const steps = ladder(settings);
@@ -336,6 +356,7 @@ export function backtest(
   let trades = 0, wins = 0, stops = 0, liqs = 0, mostOrders = 0;
   let volume = 0; // in USD value
   let fees = 0;
+  let fundingPaid = 0, fundingAt = 0;
   let nextAllowed = -Infinity;
   let doneTrades = 0;
   const startPrice = candles[0]?.o ?? 0;
@@ -500,7 +521,7 @@ export function backtest(
           break;
         case "rebound":
           entryArmed = false;
-          if (fill(price, shares[filled], MAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
+          if (fill(price, shares[filled], TAKER)) { if (deal === "open") { move("averaged"); move("protected"); } }
           else levelsBlocked = true;
           break;
         case "stop": {
@@ -517,7 +538,9 @@ export function backtest(
         case "liq":
           close(price, 0, "liq");
           return true;
-        case "trail":
+        case "trail": // a trailing exit is a market order
+          close(price, TAKER, "target");
+          return true;
         case "target":
           close(price, MAKER, "target");
           return true;
@@ -547,10 +570,20 @@ export function backtest(
   let lastClose: number | null = null;
   for (let index = 0; index < candles.length; index++) {
     const candle = candles[index];
+    // Funding due up to this open is paid on the trade that was open then.
+    for (; funding && fundingAt < funding.length && funding[fundingAt].t <= candle.t; fundingAt++) {
+      if (!open || index === 0) continue;
+      const paid = (long ? 1 : -1) * funding[fundingAt].rate * (inverse ? qty / candle.o : qty * candle.o);
+      cash -= paid;
+      fundingPaid += paid;
+    }
     if (deal === "cooldown" && candle.t >= nextAllowed) move("rest");
     // A jump between candles: anything passed is met at the open.
     let closed = lastClose !== null && walk(lastClose, candle.o, true);
-    if (!closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0 && (!canEnter || canEnter(index))) {
+    const flat = !closed && deal === "flat" && (settings.maxTrades === 0 || doneTrades < settings.maxTrades) && cash > 0;
+    const entry = flat ? (canEnter ? canEnter(index) : settings.side !== "both") : false;
+    if (entry) {
+      if (entry !== true) long = entry === "long";
       move("enter");
       open = true;
       firstPrice = candle.o;
@@ -599,6 +632,7 @@ export function backtest(
     volumePer1000: r((volume / startValueUsd) * 1000, 0),
     openAtEnd: open && last ? { orders: filled, resultPct: r((pnlAt(last.c) / Math.max(1e-9, cycleBalance)) * 100) } : null,
     feesPct: r((fees / start) * 100),
+    fundingPct: funding ? r((fundingPaid / start) * 100) : null,
   };
 }
 
@@ -621,4 +655,8 @@ export function applyAveragingDraft(base: AveragingSettings, draft: unknown): Av
   return next;
 }
 
-export const AVERAGING_DEFAULT: AveragingSettings = { ...structuredClone(STARTERS[2].settings), stopType: "market", stopLimitPct: 0 };
+/** Where the averaging builder starts: a small, unborrowed ladder. */
+export const AVERAGING_DEFAULT: AveragingSettings = {
+  ...BASE, symbol: "SOLUSDT", category: "linear", leverage: 1, firstOrderPct: 5, amountScale: 1.1, orders: 18, activeOrders: 10,
+  priceStepPct: 1.13, priceStepScale: 1.18, trailingEntryPct: 0, tpPct: 1, trailingTpPct: 0, stopType: "market", stopLimitPct: 0,
+};

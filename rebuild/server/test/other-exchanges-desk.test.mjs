@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { TradingDesk } from "../src/trading/desk.ts";
 import { AccountStore } from "../src/state/account-store.ts";
 import { memoryDealStore, tickAveraging, closeDeal } from "../src/runtime/deal-manager.ts";
-import { STARTERS } from "../src/domain/averaging-bot.ts";
+import { AVERAGERS } from "./averagers.mjs";
 import { memoryStore } from "../src/runtime/json-store.ts";
 import { newGridRecord, stopGrid, tickGrid } from "../src/runtime/grid-runner.ts";
 import { markPriceReader } from "../src/execution/public-mark.ts";
@@ -56,7 +56,7 @@ function deskFor(t, { preview = true } = {}) {
 }
 const keys = (venue) => ({ exchange: venue, kind: REAL_ONLY.has(venue) ? "real" : "demo", apiKey: `KEY${venue}0001`, apiSecret: "SECRET0000000001", passphrase: "pass-phrase" });
 
-const settings = { ...STARTERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
+const settings = { ...AVERAGERS[0].settings, symbol: SYMBOL, category: "linear", side: "long", marginMode: "isolated", leverage: 2,
   firstOrderPct: 10, amountScale: 1, orders: 3, activeOrders: 1, priceStepPct: 2, priceStepScale: 1, trailingEntryPct: 0,
   tpPct: 1, trailingTpPct: 0, stopPct: 10, stopType: "market", stopLimitPct: 0, cooldownSec: 60, maxTrades: 0 };
 const bot = { id: "avg-1", settings, opensTrades: true };
