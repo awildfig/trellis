@@ -55,6 +55,9 @@ export interface ManualSplit {
   small: boolean;
   /** Since when the order no longer matches the trade. */
   offAt?: number | null;
+  /** Times in a row it was turned away, and when to try again. */
+  failures?: number;
+  retryAt?: number;
 }
 
 export interface ManualTrade {
@@ -73,8 +76,6 @@ export interface ManualTrade {
   movedPct?: number;
   /** Where the stop has been moved to, in percent past the entry; null until it has. */
   stopAt?: number | null;
-  splitFailures?: number;
-  splitRetryAt?: number;
   splitNote?: string | null;
   /** When the exchange says it opened; null when it does not say. */
   openedAt: number | null;
@@ -215,6 +216,8 @@ const BOT_QUIET_MS = 10_000;
 const OWN_CHECK_MS = 15_000;
 /** How long an order must have been wrong for the trade before it is replaced. */
 const RESIZE_AFTER_MS = 1_500;
+/** A level that stays on this long has been accepted; one gone sooner was turned away. */
+const SETTLED_MS = 10_000;
 const RESULT_FOR_MS = 60 * 60_000;
 
 const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${Math.abs(value).toFixed(2)} USDT`;
@@ -222,9 +225,9 @@ const notModified = (error: unknown) => (error as { retCode?: number })?.retCode
 const refused = (error: unknown) => (error as { outcome?: string })?.outcome === "rejected" || Number((error as { retCode?: number })?.retCode) > 0;
 const reason = (error: unknown) => String((error as Error)?.message ?? error).replace(/^bybit \d+: /i, "Bybit said: ");
 
-const exitsFor = (settings: ManualSettings): Pick<ManualTrade, "splits" | "even" | "passed" | "movedPct" | "stopAt" | "splitFailures" | "splitRetryAt" | "splitNote"> => ({
+const exitsFor = (settings: ManualSettings): Pick<ManualTrade, "splits" | "even" | "passed" | "movedPct" | "stopAt" | "splitNote"> => ({
   splits: splitsOf(settings).map((level) => ({ ...level, state: SPLIT.initial, n: 0, id: null, price: null, qty: 0, sentAt: 0, filled: 0, done: 0, moved: false, small: false })),
-  even: breakEvenOf(settings), passed: 0, movedPct: 0, stopAt: null, splitFailures: 0, splitRetryAt: 0, splitNote: null,
+  even: breakEvenOf(settings), passed: 0, movedPct: 0, stopAt: null, splitNote: null,
 });
 
 /** Orders of a trade that are, or may be, on the exchange. */
@@ -262,7 +265,8 @@ export function askTrade(store: ManualStore, ctx: string, key: string, action: "
   if (action === "take") {
     // Picked up on request, with today's settings. Never closed for a level the price already passed.
     sweepUp(book, trade, now);
-    Object.assign(trade, exitsFor(settings), { tpPct: settings.tpPct, slPct: settings.slPct, late: true, failures: 0, retryAt: 0, announced: false, note: null, warning: null });
+    // A new number, so its orders get ids that were never used before.
+    Object.assign(trade, exitsFor(settings), { seq: ++book.seq, tpPct: settings.tpPct, slPct: settings.slPct, late: true, failures: 0, retryAt: 0, announced: false, note: null, warning: null });
   } else trade.note = "You told the bot to leave it alone. Any take profit or stop loss already on it stays.";
   store.put(book);
   return trade;
@@ -294,7 +298,10 @@ export async function tickManual(
   const quickRound = pushed.length > 0 && options.store.get(ctx)?.baseline === takesFrom;
   const told = quickRound ? pushed.map((key) => heard.get(key)).filter((row) => !!row?.pos) as { pos: ManualPosition; at: number }[] : [];
   if (quickRound && !told.length) return;
-  const positions = quickRound ? told.map((row) => row.pos) : await venue.positions();
+  const askedAt = clock();
+  // What the feed said after a read was asked for is newer than its answer.
+  const newest = (pos: ManualPosition) => { const word = heard.get(tradeKey(pos.symbol, pos.side)); return word && word.at > askedAt ? word.pos : pos; };
+  const positions = quickRound ? told.map((row) => row.pos) : (await venue.positions()).map(newest).filter((pos) => pos !== null);
   const now = clock();
   // Switched off, or deleted, while the exchange was answering: change nothing.
   if (!stillOn()) return;
@@ -432,6 +439,16 @@ export async function tickManual(
     dirty = true;
   }
 
+  /** A level was turned away: wait before the next try, and say so once after three. */
+  function levelFailed(trade: ManualTrade, level: ManualSplit, why: string): void {
+    level.failures = (level.failures ?? 0) + 1;
+    level.retryAt = clock() + 15_000;
+    dirty = true;
+    if (level.failures !== 3) return;
+    trade.splitNote = `An earlier take profit level could not be placed. ${why}. Trellis keeps trying.`;
+    tell("attention", `${name}: your ${trade.symbol} ${trade.side} needs a look. ${trade.splitNote}`);
+  }
+
   /** Keep the earlier take profit levels on the exchange. */
   async function ladder(trade: ManualTrade, pos: ManualPosition): Promise<void> {
     const splits = trade.splits!;
@@ -445,6 +462,7 @@ export async function tickManual(
         const order = open.find((row) => row.clientId === level.id);
         if (order) {
           if (level.state === "sending") moveSplit(level, "seen");
+          if (level.failures && clock() - level.sentAt > SETTLED_MS) { level.failures = 0; dirty = true; }
           if (order.filled !== level.filled) { level.filled = order.filled; dirty = true; }
           if (!level.moved && order.price !== null && level.price !== null && Math.abs(order.price - level.price) > level.price * 1e-9) { level.moved = true; level.price = order.price; dirty = true; }
           continue;
@@ -452,6 +470,7 @@ export async function tickManual(
         const found = await venue.findLevel(trade.symbol, level.id!);
         if (found?.status === "filled") {
           level.filled = found.filled;
+          level.failures = 0;
           moveSplit(level, "fill");
           tell("level", `${nth(level)} take profit taken on your ${trade.symbol} ${trade.side}: ${level.share}% closed at about ${level.price}.`);
         } else if (found?.status === "gone") {
@@ -461,6 +480,7 @@ export async function tickManual(
           level.n += 1;
           level.moved = false;
           moveSplit(level, "gone");
+          if (!found.filled && clock() - level.sentAt < SETTLED_MS) levelFailed(trade, level, "The exchange took it off again");
         } else if (!found && clock() - level.sentAt > 3_000) {
           moveSplit(level, "gone"); // never arrived: sent again under the same id, so it can only exist once
         }
@@ -469,7 +489,7 @@ export async function tickManual(
     if (dirty) save();
     // Your own take profit takes the place of the whole ladder.
     if (trade.targetOwner === "you" && splits.every((level) => level.n === 0 && level.state === "waiting")) return;
-    if (!holding(trade) || clock() < (trade.splitRetryAt ?? 0)) return;
+    if (!holding(trade)) return;
     // Something just filled: the size in hand may be from before it. The next look has both.
     const taken = closedBy();
     if (taken !== takenBefore) return;
@@ -481,6 +501,7 @@ export async function tickManual(
       if (level.state === "resting" && (level.moved || level.filled > 0)) return;
       const want = planSplit(level, trade.side, pos.avgPrice, pos.size, taken, rules, round);
       if (level.small !== !want) { level.small = !want; dirty = true; }
+      if (!want && level.failures) { level.failures = 0; dirty = true; }
       if (level.state === "resting") {
         if (want && want.price === level.price && Math.abs(want.qty - level.qty) < rules.qtyStep / 2) { if (level.offAt) { level.offAt = null; dirty = true; } return; }
         // A fill can show on the position before it shows on the order, so a mismatch must last.
@@ -497,32 +518,25 @@ export async function tickManual(
         moveSplit(level, "gone");
         if (after.filled > 0) return;
       }
-      if (!want || !holding(trade)) return;
+      if (!want || !holding(trade) || clock() < (level.retryAt ?? 0)) return;
       // A trade found late is not sold into just because the price is already there.
       if (trade.late && pos.markPrice !== null && (trade.side === "long" ? pos.markPrice >= want.price : pos.markPrice <= want.price)) return;
-      Object.assign(level, { id: `${prefix}${trade.seq}-p${splits.indexOf(level) + 1}-${level.n}`, price: want.price, qty: want.qty, sentAt: clock(), filled: 0 });
+      Object.assign(level, { id: `${prefix}${trade.seq}-${trade.foundAt.toString(36)}-p${splits.indexOf(level) + 1}-${level.n}`, price: want.price, qty: want.qty, sentAt: clock(), filled: 0 });
       moveSplit(level, "send");
       save(); // written before sending
       try {
         await venue.placeLevel(pos, { price: want.price, qty: want.qty, clientId: level.id! });
-        trade.splitFailures = 0;
-        if (trade.splitNote) { trade.splitNote = null; dirty = true; }
       } catch (error) {
         if (!refused(error)) return; // it may be there: looked up on the next round
         if (/110072|duplicate/i.test(String((error as Error).message))) return; // already there under this id
         level.n += 1;
         moveSplit(level, "gone");
-        trade.splitFailures = (trade.splitFailures ?? 0) + 1;
-        trade.splitRetryAt = clock() + 15_000;
-        if (trade.splitFailures === 3) {
-          trade.splitNote = `An earlier take profit level could not be placed. ${reason(error)}. Trellis keeps trying.`;
-          tell("attention", `${name}: your ${trade.symbol} ${trade.side} needs a look. ${trade.splitNote}`);
-        }
+        levelFailed(trade, level, reason(error));
       }
     }));
     const small = splits.filter((level) => level.small && level.state === "waiting").length;
     const note = small ? `The trade is too small to split ${small === splits.length ? "" : "at every level "}on this pair, so the last take profit closes ${small === splits.length ? "all" : "more"} of it.` : null;
-    if ((trade.splitFailures ?? 0) < 3 && trade.splitNote !== note) { trade.splitNote = note; dirty = true; }
+    if (splits.every((level) => (level.failures ?? 0) < 3) && trade.splitNote !== note) { trade.splitNote = note; dirty = true; }
   }
 
   async function levels(trade: ManualTrade, first: ManualPosition): Promise<void> {

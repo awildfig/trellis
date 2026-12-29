@@ -12,7 +12,7 @@ import { TradingDesk } from "../src/trading/desk.ts";
 import { loadAccountStore } from "../src/state/account-store.ts";
 import { seedSettings } from "../src/state/store.ts";
 import { applyManualDraft, covers, MANUAL_DEFAULT, planBreakEven, planLevel, stopGoal, summariseManual, validateManual } from "../src/domain/manual-bot.ts";
-import { manualFeedLive, manualHolds, manualStoreFor, startManualRunner, tickManual, tradingBotsOwn } from "../src/runtime/manual-runner.ts";
+import { askTrade, manualFeedLive, manualHolds, manualStoreFor, startManualRunner, tickManual, tradingBotsOwn } from "../src/runtime/manual-runner.ts";
 import { bybitManualVenue } from "../src/runtime/bybit-manual-venue.ts";
 import { dealStoreFor } from "../src/runtime/deal-manager.ts";
 import { deskBook, ownerOf } from "../src/state/desk-book.ts";
@@ -560,6 +560,86 @@ describe("several take profit levels, and the stop that follows", () => {
     for (let i = 0; i < 4; i++) { bybit.state.rejectNextCreate = [110003, "fake: price refused"]; await d.tick(9); }
     assert.ok(eth.sl, "the stop is on whatever happens to the levels");
     assert.ok(resting().filter((o) => o.symbol === "ETHUSDT").length <= 1);
+  });
+
+  test("a level the exchange keeps taking off is not sent again on every look", async () => {
+    const d = await desk({ ...three, targets: "2" });
+    open("SOLUSDT", "long", 10, 214);
+    for (let i = 0; i < 30; i++) { await d.tick(); for (const order of resting()) order.orderStatus = "Cancelled"; } // a minute
+    assert.ok(sent("/v5/order/create").length <= 6, String(sent("/v5/order/create").length));
+    assert.match(d.trade("SOLUSDT|long").splitNote, /took it off/);
+    await d.tick(20); // it stays on now
+    assert.equal(resting().length, 1);
+    assert.equal(d.trade("SOLUSDT|long").splitNote, null);
+  });
+
+  test("one level that keeps being refused is said, though the others are on", async () => {
+    const d = await desk({ ...three, targets: "4", tp1Share: 25, tp3Pct: 2.5, tp3Share: 25 });
+    open("SOLUSDT", "long", 10, 214);
+    const real = d.trading.manualVenue(d.ctx);
+    let refuse = true;
+    d.trading.manualVenue = () => ({ ...real, placeLevel: async (pos, order) => {
+      if (refuse && order.clientId.includes("-p2-")) throw Object.assign(new Error("bybit 110003: price refused"), { retCode: 110003 });
+      return real.placeLevel(pos, order);
+    } });
+    await d.tick(2);
+    assert.equal(resting().length, 2, "the others do not wait for it");
+    await d.tick(30);
+    assert.match(d.trade("SOLUSDT|long").splitNote, /could not be placed/);
+    assert.equal(d.events.filter((e) => e.kind === "attention").length, 1);
+    refuse = false;
+    await d.tick(20);
+    assert.equal(resting().length, 3);
+    assert.equal(d.trade("SOLUSDT|long").splitNote, null);
+  });
+
+  test("a level filled before is never mistaken for one of a new bot, or of a trade picked up again", async () => {
+    const d = await desk(three);
+    const p = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    bybit.setMark("SOLUSDT", 216.5);
+    await d.tick(3);
+    assert.equal(p.sl, 214.26);
+    bybit.setMark("SOLUSDT", 214.4);
+    const again = async () => {
+      await d.tick(6);
+      assert.equal(resting().length, 2);
+      assert.equal(d.trade("SOLUSDT|long").splits[0].state, "resting");
+    };
+    askTrade(d.options.store, d.ctx, "SOLUSDT|long", "leave", MANUAL_DEFAULT, d.now);
+    askTrade(d.options.store, d.ctx, "SOLUSDT|long", "take", applyManualDraft(MANUAL_DEFAULT, three), d.now);
+    await again();
+    // The bot deleted and made again starts a new record.
+    for (const order of resting()) order.orderStatus = "Cancelled";
+    delete bybit.state.positions["SOLUSDT|0"];
+    d.options.store.remove(d.ctx);
+    d.seen.clear();
+    await d.tick();
+    open("SOLUSDT", "long", 10, 214, { at: d.now - 500 });
+    await again();
+  });
+
+  test("an answer from before the trade was reopened never undoes what the live feed said", async () => {
+    const d = await desk(three);
+    open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    const venue = d.trading.manualVenue(d.ctx);
+    const [old] = await venue.positions();
+    const heard = new Map();
+    const bot = d.all.contexts[d.ctx].manualBot;
+    const next = { ...old, openedAt: d.now - 200, size: 4, sizeText: "4", stopLoss: null, takeProfit: null };
+    let hung = true;
+    const slow = { ...venue, positions: async (symbol) => {
+      if (symbol || !hung) return [next];
+      hung = false;
+      d.now += 100;
+      heard.set("SOLUSDT|long", { pos: next, at: d.now });
+      await tickManual(d.ctx, structuredClone(bot), slow, d.options, d.seen, heard, ["SOLUSDT|long"]);
+      return [old];
+    } };
+    await tickManual(d.ctx, structuredClone(bot), slow, d.options, d.seen, heard);
+    assert.equal(d.book().closed.length, 1);
+    assert.deepEqual([d.trade("SOLUSDT|long").seq, d.trade("SOLUSDT|long").size], [2, 4]);
   });
 
   test("a price that fell back past the entry keeps the stop that is on, and never closes the trade", async () => {
