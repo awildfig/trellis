@@ -116,6 +116,8 @@ export interface ManualClosed {
   symbol: string;
   side: Side;
   openedAt: number;
+  /** The exchange said when it opened; otherwise `openedAt` is when it was found. */
+  openKnown?: boolean;
   closedAt: number;
   lastSeenAt: number;
   entry: number;
@@ -314,7 +316,7 @@ export async function tickManual(
     if (trade.state === "left") return;
     moveTrade(trade, "gone", now);
     book.closed = [...book.closed.slice(-199), {
-      seq: trade.seq, symbol: trade.symbol, side: trade.side, openedAt: trade.openedAt ?? trade.foundAt, closedAt: at,
+      seq: trade.seq, symbol: trade.symbol, side: trade.side, openedAt: trade.openedAt ?? trade.foundAt, openKnown: trade.openedAt !== null, closedAt: at,
       lastSeenAt: trade.lastSeenAt, entry: trade.entry, pnl: null, tries: 0, nextTry: 0,
     }];
     tell("closed", `Your ${trade.symbol} ${trade.side} closed. The result follows once the exchange has booked it.`);
@@ -323,6 +325,10 @@ export async function tickManual(
   const prefix = orderPrefix(ctx);
   const isOurs = (clientId: string) => clientId.startsWith(prefix);
   const firstLook = book.baseline !== takesFrom;
+  // A trade whose age the exchange does not say is fresh only when the account was being watched just before.
+  const lookKey = `${ctx}|`;
+  const watching = !firstLook && now - (seen.get(lookKey) ?? -Infinity) <= LATE_MS;
+  if (!quickRound) seen.set(lookKey, now);
   const present = new Set<string>();
   for (const pos of positions) {
     const key = tradeKey(pos.symbol, pos.side);
@@ -347,7 +353,7 @@ export async function tickManual(
     if (!trade) {
       if (!covers(settings, pos.symbol, pos.side)) continue;
       const before = pos.openedAt !== null ? pos.openedAt < takesFrom : firstLook;
-      const late = pos.openedAt !== null ? now - pos.openedAt > LATE_MS : firstLook;
+      const late = pos.openedAt !== null ? now - pos.openedAt > LATE_MS : !watching;
       trade = newManualTrade(++book.seq, pos, settings, now, late);
       if (quickRound) trade.foundAt = heard.get(key)?.at ?? now;
       book.trades[key] = trade;
@@ -656,6 +662,18 @@ export async function tickManual(
     }
   }
 
+  /**
+   * The time in which a close belongs to this trade. The spans of trades that
+   * follow each other on a pair never overlap: one ends where the next opened.
+   */
+  function spanOf(row: ManualClosed): [number, number] {
+    const twin = (other: { symbol: string; side: Side }) => other.symbol === row.symbol && other.side === row.side;
+    const justBefore = book.closed.some((other) => twin(other) && other.seq < row.seq && other.closedAt >= row.openedAt - 6_000);
+    const later = [...book.closed, ...Object.values(book.trades)].filter((other) => twin(other) && other.seq > row.seq)
+      .map((other) => other.openedAt ?? (other as ManualTrade).foundAt);
+    return [row.openKnown || justBefore ? row.openedAt : row.openedAt - 1_000, Math.min(row.closedAt + 5_000, ...later)];
+  }
+
   /** Read what the exchange booked for trades that closed without a result yet. */
   async function settle(): Promise<void> {
     // A level left behind by a trade that is over must not close part of the next one.
@@ -675,7 +693,8 @@ export async function tickManual(
       row.tries += 1;
       row.nextTry = now + Math.min(60_000, 2_000 * 2 ** Math.min(row.tries, 6));
       try {
-        const rows = (await venue.closes(row.symbol, row.side, row.openedAt - 1_000)).filter((close) => close.closedAt <= row.closedAt + 5_000);
+        const [from, to] = spanOf(row);
+        const rows = (await venue.closes(row.symbol, row.side, from)).filter((close) => close.closedAt > from && close.closedAt <= to);
         // Parts closed earlier are booked long before the last one: wait for the close itself.
         const last = Math.max(0, ...rows.map((close) => close.closedAt));
         if (!rows.length || last < row.lastSeenAt - 5_000) continue;

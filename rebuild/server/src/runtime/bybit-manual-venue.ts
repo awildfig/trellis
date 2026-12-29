@@ -126,7 +126,7 @@ export function bybitManualVenue(venue: Bybit): ManualVenue {
         if (order.side !== (long ? "sell" : "buy") || order.positionIdx !== position.positionIdx || ours(order.orderLinkId)) continue;
         const kind = order.stopOrderType;
         if (kind === "PartialTakeProfit") target = true;
-        else if (kind === "PartialStopLoss") stopQty += order.qty;
+        else if (kind === "PartialStopLoss") stopQty += order.qty - order.filled;
         // On the position itself. When the position does not show it yet, it was set a moment ago: it is yours.
         else if (kind === "StopLoss") stopQty += position.stopLoss === null ? position.size : 0;
         else if (kind === "TakeProfit") target = target || position.takeProfit === null;
@@ -134,7 +134,7 @@ export function bybitManualVenue(venue: Bybit): ManualVenue {
         else if (!order.reduceOnly) continue;
         else if (order.triggerPrice !== null) {
           const against = long ? order.triggerPrice < position.avgPrice : order.triggerPrice > position.avgPrice;
-          if (against) stopQty += order.qty; else target = true;
+          if (against) stopQty += order.qty - order.filled; else target = true;
         } else target = true;
       }
       // A stop of your own counts only when it covers the whole trade.

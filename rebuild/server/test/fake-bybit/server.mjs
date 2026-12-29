@@ -124,7 +124,7 @@ export async function startFakeBybit(options = {}) {
           liqPrice: p && size ? String(p.side === "long" ? p.avg * (1 - 0.95 / lev) : p.avg * (1 + 0.95 / lev)) : "",
           takeProfit: p && p.tp ? String(p.tp) : "", stopLoss: p && p.sl ? String(p.sl) : "",
           unrealisedPnl: String(upl), positionIM: String(size * (p ? p.avg : 0) / lev),
-          createdTime: String(p ? p.created : Date.now()), openTime: p && size ? p.created : 0, updatedTime: String(Date.now()), tpslMode: "Full",
+          createdTime: String(p ? p.created : Date.now()), openTime: p && size && !p.noTime ? p.created : 0, updatedTime: String(Date.now()), tpslMode: "Full",
         });
       }
     }

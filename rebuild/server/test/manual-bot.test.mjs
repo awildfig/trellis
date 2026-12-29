@@ -13,6 +13,7 @@ import { loadAccountStore } from "../src/state/account-store.ts";
 import { seedSettings } from "../src/state/store.ts";
 import { applyManualDraft, covers, MANUAL_DEFAULT, planBreakEven, planLevel, stopGoal, summariseManual, validateManual } from "../src/domain/manual-bot.ts";
 import { manualFeedLive, manualHolds, manualStoreFor, startManualRunner, tickManual, tradingBotsOwn } from "../src/runtime/manual-runner.ts";
+import { bybitManualVenue } from "../src/runtime/bybit-manual-venue.ts";
 import { dealStoreFor } from "../src/runtime/deal-manager.ts";
 import { deskBook, ownerOf } from "../src/state/desk-book.ts";
 import { runningOnAccount } from "../src/runtime/bot-safety.ts";
@@ -259,6 +260,42 @@ describe("on the practice exchange", () => {
     assert.equal(next.sl, 202.35);
     assert.equal(d.book().closed.length, 1);
     assert.equal(d.trade("SOLUSDT|long").seq, 2);
+  });
+
+  test("two trades in quick succession each keep their own result", async () => {
+    const d = await desk();
+    open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    const reopened = d.now - 500;
+    close("SOLUSDT", 7, reopened - 300);
+    open("SOLUSDT", "long", 4, 213, { at: reopened });
+    await d.tick();
+    close("SOLUSDT", 3, reopened + 1500);
+    await d.tick(6);
+    assert.deepEqual(d.book().closed.map((row) => row.pnl), [7, 3]);
+  });
+
+  test("a trade of unknown age found after a gap is never closed for it", async () => {
+    const d = await desk();
+    await d.tick();
+    d.now += 3_600_000;
+    d.seen = new Map(); // Trellis was off for an hour
+    const p = open("SOLUSDT", "long", 10, 240, { noTime: true }); // already past its stop
+    await d.tick(3);
+    assert.deepEqual([p.size, sent("/v5/order/create").length, d.trade("SOLUSDT|long").state], [10, 0, "attention"]);
+    // One that opens while Trellis is watching is fresh, whether or not the exchange says when.
+    open("ETHUSDT", "long", 1, 4500, { noTime: true });
+    await d.tick(2);
+    assert.equal(sent("/v5/order/create").length, 1);
+  });
+
+  test("a stop order of yours counts only for what it can still close", async () => {
+    const rows = [{ side: "sell", positionIdx: 0, orderLinkId: "", stopOrderType: "Stop", reduceOnly: true, triggerPrice: 200, qty: 10, filled: 5 }];
+    const venue = bybitManualVenue({ openOrders: async () => rows });
+    const own = () => venue.ownExits({ symbol: "SOLUSDT", side: "long", positionIdx: 0, size: 10, avgPrice: 214, stopLoss: null, takeProfit: null }, () => false);
+    assert.equal((await own()).stop, false);
+    rows[0].filled = 0;
+    assert.equal((await own()).stop, true);
   });
 
   test("a stop past the forced-close price is pointed out", async () => {
