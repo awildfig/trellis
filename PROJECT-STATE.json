@@ -40,7 +40,7 @@
     "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
   ],
   "version": {
-    "current": "1.1.0",
+    "current": "1.2.0",
     "published": null,
     "rule": "docs/operations/VERSIONING.md"
   },

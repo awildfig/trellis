@@ -5,6 +5,12 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.2.0 - 29 December 2026
+
+Test build, not published.
+
 ### New
 
 - **New ready-made bots.** BTC, ETH, SOL and XRP trend followers replace the four
