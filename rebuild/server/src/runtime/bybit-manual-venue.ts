@@ -5,8 +5,9 @@
  * `BybitVenue`, which carries the broker id on every call.
  */
 
-import { readPosition, type BybitPosition, type BybitVenue } from "../execution/bybit.ts";
+import { readPosition, type BybitPosition, type BybitRules, type BybitVenue } from "../execution/bybit.ts";
 import { BybitPrivateFeed, type FeedState } from "../execution/bybit-private-stream.ts";
+import type { SplitRules } from "../domain/manual-bot.ts";
 import { stepDecimals } from "./leg-venue.ts";
 
 export interface ManualPosition {
@@ -42,8 +43,17 @@ export interface ManualVenue {
   listen?(on: { positions: (rows: PushedPosition[]) => void; listening: () => void; log: (line: string) => void }): ManualFeed;
   positions(symbol?: string): Promise<ManualPosition[]>;
   priceStep(symbol: string): Promise<number | null>;
-  /** Exit orders you placed yourself, apart from the stop and target on the position. */
-  ownExits(position: ManualPosition): Promise<{ stop: boolean; target: boolean }>;
+  /** What a pair's orders must look like. */
+  rules(symbol: string): Promise<SplitRules | null>;
+  /** Exit orders you placed yourself, apart from the stop and target on the position. `ours` tells this bot's own orders. */
+  ownExits(position: ManualPosition, ours: (clientId: string) => boolean): Promise<{ stop: boolean; target: boolean }>;
+  /** This bot's take profit orders on a pair that are still open. */
+  openLevels(symbol: string, ours: (clientId: string) => boolean): Promise<{ orderId: string; clientId: string; price: number | null; filled: number }[]>;
+  /** A reduce-only limit order for part of the position. */
+  placeLevel(position: ManualPosition, order: { price: number; qty: number; clientId: string }): Promise<void>;
+  /** One of this bot's orders by its own id; null when the exchange does not know it. */
+  findLevel(symbol: string, clientId: string): Promise<{ orderId: string; status: "resting" | "partial" | "filled" | "gone"; filled: number } | null>;
+  cancelLevel(symbol: string, orderId: string): Promise<void>;
   /** Only the levels given are changed. */
   setLevels(position: ManualPosition, levels: { stop?: number; target?: number }): Promise<void>;
   /** Close the whole position at the market; it can only ever reduce it. */
@@ -52,10 +62,10 @@ export interface ManualVenue {
   closes(symbol: string, side: "long" | "short", since: number): Promise<{ pnl: number; closedAt: number }[]>;
 }
 
-type Bybit = Pick<BybitVenue, "instruments" | "privateFeed" | "openPositions" | "openOrders" | "marketRules" | "setTradingStop" | "createOrder" | "closedPnl">;
+type Bybit = Pick<BybitVenue, "instruments" | "privateFeed" | "openPositions" | "openOrders" | "cancelOrder" | "getOrderByClientId" | "marketRules" | "setTradingStop" | "createOrder" | "closedPnl">;
 
 /** Price steps by account connection. They hardly ever change, and a trade must not wait for them. */
-const stepsOf = new WeakMap<object, { at: number; steps: Map<string, number> }>();
+const stepsOf = new WeakMap<object, { at: number; steps: Map<string, SplitRules> }>();
 const STEPS_FOR_MS = 30 * 60_000;
 
 const asManual = (p: BybitPosition): ManualPosition => ({
@@ -69,20 +79,23 @@ export function bybitManualVenue(venue: Bybit): ManualVenue {
   if (!known) stepsOf.set(venue, known = { at: 0, steps: new Map() });
   const book = known;
   const steps = book.steps;
-  const priceStep = async (symbol: string): Promise<number | null> => {
-    const known = steps.get(symbol);
-    if (known) return known;
-    const rules = await venue.marketRules(symbol);
-    if (!rules) return null;
-    steps.set(symbol, rules.priceStep);
-    return rules.priceStep;
+  const rulesOf = (rules: BybitRules): SplitRules => ({ priceStep: rules.priceStep, qtyStep: rules.qtyStep, minQty: rules.minQty, minNotional: rules.minNotionalValue ?? rules.minNotional });
+  const rules = async (symbol: string): Promise<SplitRules | null> => {
+    const ready = steps.get(symbol);
+    if (ready) return ready;
+    const read = await venue.marketRules(symbol);
+    if (!read) return null;
+    steps.set(symbol, rulesOf(read));
+    return steps.get(symbol)!;
   };
+  const priceStep = async (symbol: string): Promise<number | null> => (await rules(symbol))?.priceStep ?? null;
   return {
     source: venue,
     priceStep,
+    rules,
     async warm() {
       if (Date.now() - book.at < STEPS_FOR_MS) return;
-      for (const pair of await venue.instruments()) steps.set(pair.symbol, pair.priceStep);
+      for (const pair of await venue.instruments()) steps.set(pair.symbol, rulesOf(pair as unknown as BybitRules));
       book.at = Date.now();
     },
     listen(on) {
@@ -104,13 +117,13 @@ export function bybitManualVenue(venue: Bybit): ManualVenue {
     async positions(symbol) {
       return (await venue.openPositions(symbol)).filter((p) => p.size > 0 && p.avgPrice > 0).map(asManual);
     },
-    async ownExits(position) {
+    async ownExits(position, ours) {
       const long = position.side === "long";
       let stopQty = 0;
       let target = false;
       for (const order of await venue.openOrders(position.symbol)) {
         // Only orders that close this position count.
-        if (order.side !== (long ? "sell" : "buy") || order.positionIdx !== position.positionIdx) continue;
+        if (order.side !== (long ? "sell" : "buy") || order.positionIdx !== position.positionIdx || ours(order.orderLinkId)) continue;
         const kind = order.stopOrderType;
         if (kind === "PartialTakeProfit") target = true;
         else if (kind === "PartialStopLoss") stopQty += order.qty;
@@ -127,6 +140,23 @@ export function bybitManualVenue(venue: Bybit): ManualVenue {
       // A stop of your own counts only when it covers the whole trade.
       return { stop: stopQty >= position.size * (1 - 1e-9), target };
     },
+    async openLevels(symbol, ours) {
+      return (await venue.openOrders(symbol)).filter((order) => ours(order.orderLinkId))
+        .map((order) => ({ orderId: order.orderId, clientId: order.orderLinkId, price: order.price, filled: order.filled }));
+    },
+    async placeLevel(position, order) {
+      const pair = await rules(position.symbol);
+      await venue.createOrder({
+        symbol: position.symbol, side: position.side === "long" ? "sell" : "buy", type: "limit",
+        price: order.price.toFixed(stepDecimals(pair?.priceStep ?? 0.0001)), qty: order.qty.toFixed(stepDecimals(pair?.qtyStep ?? 0.001)),
+        positionIdx: position.positionIdx, orderLinkId: order.clientId, reduceOnly: true,
+      });
+    },
+    async findLevel(symbol, clientId) {
+      const found = await venue.getOrderByClientId(symbol, clientId);
+      return found ? { orderId: found.orderId, status: found.state.status, filled: found.state.filledBase } : null;
+    },
+    cancelLevel: (symbol, orderId) => venue.cancelOrder(symbol, orderId),
     async setLevels(position, levels) {
       const step = (await priceStep(position.symbol)) ?? 0.0001;
       const text = (value: number) => value.toFixed(stepDecimals(step));

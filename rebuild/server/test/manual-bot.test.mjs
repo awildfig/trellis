@@ -11,7 +11,7 @@ import { startFakeBybit } from "./fake-bybit/server.mjs";
 import { TradingDesk } from "../src/trading/desk.ts";
 import { loadAccountStore } from "../src/state/account-store.ts";
 import { seedSettings } from "../src/state/store.ts";
-import { applyManualDraft, covers, MANUAL_DEFAULT, planLevel, summariseManual, validateManual } from "../src/domain/manual-bot.ts";
+import { applyManualDraft, covers, MANUAL_DEFAULT, planBreakEven, planLevel, stopGoal, summariseManual, validateManual } from "../src/domain/manual-bot.ts";
 import { manualFeedLive, manualHolds, manualStoreFor, startManualRunner, tickManual, tradingBotsOwn } from "../src/runtime/manual-runner.ts";
 import { dealStoreFor } from "../src/runtime/deal-manager.ts";
 import { deskBook, ownerOf } from "../src/state/desk-book.ts";
@@ -314,11 +314,13 @@ describe("on the practice exchange", () => {
       console.log(`# levels on after ${took.join(", ")} ms with a 200 ms round trip`);
       assert.ok(Math.max(...took) < 1000, took.join(", "));
       // Two at once: neither waits for the other.
+      await sleep(400);
       const two = [open("BTCUSDT", "long", 0.1, 104000, { at: Date.now() }), open("SOLUSDT", "long", 5, 213, { at: Date.now() + 1 })];
       bybit.pushPosition("BTCUSDT");
       bybit.pushPosition("SOLUSDT");
       const both = Math.round(await until(() => two.every((p) => p.sl && p.tp)));
-      assert.ok(both < 1000, String(both));
+      console.log(`# two at once: both on after ${both} ms`);
+      assert.ok(both < 550, String(both));
       await until(() => d.trade("DOGEUSDT|short")?.state === "protected");
       assert.equal(d.trade("DOGEUSDT|short").state, "protected");
       assert.ok(d.trade("DOGEUSDT|short").placedMs < 1000);
@@ -384,6 +386,190 @@ describe("on the practice exchange", () => {
     for (let i = 0; i < 100 && !p.sl; i++) await new Promise((r) => setTimeout(r, 20));
     stop();
     assert.equal(p.sl, 203.3);
+  });
+});
+
+describe("several take profit levels, and the stop that follows", () => {
+  const resting = () => bybit.state.orders.filter((o) => o.orderStatus === "New");
+  const three = { targets: "3", tp1Pct: 1, tp1Share: 50, tp2Pct: 2, tp2Share: 25, tpPct: 3 };
+
+  test("settings: hidden fields cannot be wrong, and the levels must make sense", () => {
+    const said = (patch) => validateManual(applyManualDraft(MANUAL_DEFAULT, patch)).map((p) => p.path);
+    assert.deepEqual(said({ tp1Share: 400 }), []);
+    assert.deepEqual(said({ targets: "2" }), []);
+    assert.deepEqual(said({ targets: "3" }), []);
+    assert.deepEqual(said({ targets: "4" }), []);
+    assert.deepEqual(said(three), []);
+    assert.deepEqual(said({ ...three, tp2Pct: 0.5 }), ["tp2Pct"]);
+    assert.deepEqual(said({ ...three, tpPct: 1.5 }), ["tpPct"]);
+    assert.deepEqual(said({ ...three, tp2Share: 50 }), ["tp2Share"]);
+    assert.deepEqual(said({ targets: "2", beLevel: "2" }), ["beLevel"]);
+    assert.deepEqual(said({ targets: "2", beOffsetPct: 1 }), ["beOffsetPct"]);
+    assert.deepEqual(said({ breakEven: "move", bePct: 0.1 }), ["beOffsetPct"]);
+    assert.deepEqual(said({ ...three, tpPct: 0, slPct: 0 }), []);
+  });
+
+  test("where the stop belongs, for each choice", () => {
+    const splits = [{ pct: 1, share: 50 }, { pct: 2, share: 25 }, { pct: 3, share: 15 }];
+    const at = (even) => [0, 1, 2, 3].map((passed) => stopGoal(even, splits, passed, 0));
+    assert.deepEqual(at({ after: "level", level: 1, offset: 0.1 }), [null, 0.1, 0.1, 0.1]);
+    assert.deepEqual(at({ after: "level", level: 2, offset: 0.1 }), [null, null, 0.1, 0.1]);
+    assert.deepEqual(at({ after: "ladder", offset: 0.1 }), [null, 0.1, 1, 2]);
+    assert.equal(stopGoal({ after: "move", pct: 1, offset: 0 }, [], 0, 1.2), 0);
+    assert.equal(stopGoal(null, splits, 3, 9), null);
+  });
+
+  test("a move to break-even only ever tightens a stop of yours", () => {
+    const base = { side: "long", avgPrice: 100, mark: 103, offset: 0, done: false, current: null, placed: 95, before: null, priceStep: 0.01, round: (p) => Number(p.toFixed(2)) };
+    const plan = (patch) => planBreakEven({ ...base, ...patch });
+    assert.deepEqual([plan({ current: 95 }).want, plan({ current: 95 }).send], [100, true]);
+    assert.equal(plan({ current: 97 }).want, 100);
+    assert.equal(plan({ current: 101 }).owner, "you");
+    assert.equal(plan({ current: 97, done: true }).owner, "you");
+    assert.equal(plan({ current: 95, mark: 99 }).past, true);
+    assert.equal(plan({ side: "short", current: 105, placed: 105, mark: 97 }).want, 100);
+  });
+
+  test("levels go on as reduce-only orders with the broker id; the first one filling moves the stop past the entry", async () => {
+    const d = await desk(three);
+    const p = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    assert.deepEqual(resting().map((o) => [o.side, o.orderType, o.price, o.qty, o.reduceOnly]), [["Sell", "Limit", "216.14", "5.0", true], ["Sell", "Limit", "218.28", "2.5", true]]);
+    assert.ok(sent("/v5/order/create").every((r) => r.referer === "Jf000991"));
+    assert.deepEqual([p.tp, p.sl], [220.42, 203.3]);
+    await d.tick(3);
+    assert.equal(sent("/v5/order/create").length, 2, "nothing is sent twice");
+    bybit.setMark("SOLUSDT", 216.5);
+    assert.equal(p.size, 5);
+    await d.tick(2);
+    assert.equal(p.sl, 214.26);
+    assert.equal(resting().length, 1);
+    assert.equal(resting()[0].qty, "2.5", "shares are of the whole trade");
+    assert.equal(sent("/v5/order/create").length, 2);
+    assert.ok(d.events.some((e) => e.kind === "level" && /First take profit taken/.test(e.sentence)));
+    assert.equal(d.events.filter((e) => e.kind === "stop").length, 1);
+    // You drag the stop after that: it is yours.
+    p.sl = 212;
+    bybit.setMark("SOLUSDT", 218.5);
+    await d.tick(4);
+    assert.deepEqual([p.sl, p.size], [212, 2.5]);
+  });
+
+  test("a short, stepping up one level each time", async () => {
+    const d = await desk({ ...three, breakEven: "ladder" });
+    const p = open("ETHUSDT", "short", 1, 4000);
+    bybit.state.marks.ETHUSDT = 4000;
+    await d.tick(2);
+    assert.deepEqual(resting().map((o) => [o.side, o.price, o.qty]), [["Buy", "3960.00", "0.50"], ["Buy", "3920.00", "0.25"]]);
+    bybit.setMark("ETHUSDT", 3955);
+    await d.tick(2);
+    assert.equal(p.sl, 3995.2);
+    bybit.setMark("ETHUSDT", 3915);
+    await d.tick(2);
+    assert.equal(p.sl, 3960);
+  });
+
+  test("after a price move, with one take profit, and your own looser stop moves too", async () => {
+    const d = await desk({ breakEven: "move", bePct: 1, beOffsetPct: 0 });
+    const p = open("SOLUSDT", "long", 10, 214, { sl: 209 });
+    await d.tick(2);
+    assert.equal(p.sl, 209);
+    bybit.setMark("SOLUSDT", 216.2);
+    await d.tick(2);
+    assert.equal(p.sl, 214);
+  });
+
+  test("adding to the trade moves and resizes the levels; an order you move stays yours", async () => {
+    const d = await desk(three);
+    const p = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    p.size = 20; p.avg = 213;
+    await d.tick(5);
+    assert.deepEqual(resting().map((o) => [o.price, o.qty]), [["215.13", "10.0"], ["217.26", "5.0"]]);
+    resting()[1].price = "219";
+    await d.tick(2);
+    p.avg = 212.5; p.size = 24;
+    await d.tick(6);
+    assert.deepEqual(resting().map((o) => o.price).sort(), ["214.63", "219"].sort());
+  });
+
+  test("closing the trade takes its waiting levels off, so they never close part of the next one", async () => {
+    const d = await desk(three);
+    open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    close("SOLUSDT", 3, d.now - 100);
+    await d.tick(5);
+    assert.equal(resting().length, 0);
+    assert.deepEqual(d.book().sweep, []);
+  });
+
+  test("your own take profit order replaces the levels, and a small trade is not split", async () => {
+    const d = await desk(three);
+    open("SOLUSDT", "long", 10, 214, { tp: 230 });
+    open("BTCUSDT", "long", 0.001, 104000);
+    await d.tick(3);
+    assert.equal(sent("/v5/order/create").length, 0);
+    assert.match(d.trade("BTCUSDT|long").splitNote, /too small to split/);
+    assert.ok(bybit.state.positions["BTCUSDT|0"].sl);
+  });
+
+  test("a lost answer never makes a second order, and a refused level is said once", async () => {
+    const d = await desk({ ...three, targets: "2" });
+    bybit.state.dropNextCreate = true;
+    open("SOLUSDT", "long", 10, 214);
+    await d.tick(4);
+    assert.equal(resting().length, 1);
+    const eth = open("ETHUSDT", "long", 1, 3900);
+    for (let i = 0; i < 4; i++) { bybit.state.rejectNextCreate = [110003, "fake: price refused"]; await d.tick(9); }
+    assert.ok(eth.sl, "the stop is on whatever happens to the levels");
+    assert.ok(resting().filter((o) => o.symbol === "ETHUSDT").length <= 1);
+  });
+
+  test("a price that fell back past the entry keeps the stop that is on, and never closes the trade", async () => {
+    const d = await desk(three);
+    const p = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    bybit.setMark("SOLUSDT", 216.5);
+    bybit.setMark("SOLUSDT", 213);
+    await d.tick(4);
+    assert.deepEqual([p.size, p.sl], [5, 203.3]);
+    bybit.setMark("SOLUSDT", 215);
+    await d.tick(2);
+    assert.equal(p.sl, 214.26);
+  });
+
+  test("a restart carries on: nothing is sent again, and a fill meanwhile moves the stop", async () => {
+    const d = await desk(three);
+    const p = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    d.seen = new Map();
+    const saved = JSON.parse(readFileSync(join(d.dataFile, "..", "manual-trades.json"), "utf8"));
+    assert.equal(saved[d.ctx].trades["SOLUSDT|long"].splits.length, 2);
+    bybit.setMark("SOLUSDT", 217);
+    d.now += 600_000;
+    await d.tick(2);
+    assert.equal(p.sl, 214.26);
+    assert.equal(sent("/v5/order/create").length, 2);
+  });
+
+  test("on the live feed the stop has followed in under a second", async () => {
+    const d = await desk(three);
+    d.options.now = Date.now;
+    d.all.contexts[d.ctx].manualBot.takesFrom = Date.now();
+    const stop = startManualRunner(d.options);
+    const wait = async (what) => { const from = performance.now(); while (!what() && performance.now() - from < 4000) await new Promise((r) => setTimeout(r, 2)); return Math.round(performance.now() - from); };
+    try {
+      await wait(() => manualFeedLive(d.ctx) && d.book()?.baseline > 0);
+      bybit.state.delayMs = 200;
+      const p = open("SOLUSDT", "long", 10, 214, { at: Date.now() });
+      bybit.pushPosition("SOLUSDT");
+      const levels = await wait(() => p.sl && p.tp && resting().length === 2);
+      await new Promise((r) => setTimeout(r, 700));
+      bybit.setMark("SOLUSDT", 216.5);
+      const moved = await wait(() => p.sl === 214.26);
+      console.log(`# every level on after ${levels} ms, stop moved after ${moved} ms, with a 200 ms round trip`);
+      assert.ok(levels < 1000 && moved < 1000, `${levels} ${moved}`);
+    } finally { stop(); }
   });
 });
 

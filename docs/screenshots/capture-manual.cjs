@@ -36,6 +36,7 @@ const post = async (path, body) => (await fetch(`${BASE}${path}`, { method: 'POS
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
     const shot = async (name, ready) => {
       await page.waitForSelector(ready);
+      await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
       await page.waitForTimeout(900);
       await page.screenshot({ path: join(out, `${name}-desktop.png`), fullPage: true });
       await page.setViewportSize({ width: 390, height: 844 });
@@ -54,6 +55,12 @@ const post = async (path, body) => (await fetch(`${BASE}${path}`, { method: 'POS
 
     // Set it up the way a person does.
     await page.goto(`${BASE}/#/create/kind/manual`);
+    await page.waitForSelector('text=Take profit at');
+    // Three levels: half at 1%, a quarter at 2%, the rest at 3%.
+    await page.selectOption('#bb-targets', '3');
+    await page.fill('#bb-tp2Pct', '2');
+    await page.fill('#bb-tpPct', '3');
+    await page.waitForTimeout(600);
     await shot('manual-setup', 'text=Take profit at');
     await page.click('button:has-text("Create")');
     await page.waitForURL(/bots\/manual/);
@@ -64,6 +71,10 @@ const post = async (path, body) => (await fetch(`${BASE}${path}`, { method: 'POS
     open('SOLUSDT', 'long', 12, 213.9);
     open('ETHUSDT', 'short', 0.8, 3918, { sl: 4000 });
     await page.waitForFunction(() => (document.body.textContent.match(/In place|in place/g) || []).length >= 2, null, { timeout: 15000 });
+    // The first level on SOL fills, and its stop loss follows.
+    await wait(800);
+    bybit.setMark('SOLUSDT', 216.4);
+    await page.waitForSelector('text=moved up', { timeout: 15000 });
     await shot('manual-bot', 'text=Your open trades');
     if (process.argv[3]) {
       // Extra looks for a check by eye, not for the docs.

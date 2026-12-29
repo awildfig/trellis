@@ -149,3 +149,20 @@ off ──► dialing ──► signing ──► listening
 
 While `listening`, a trade is acted on as soon as Bybit reports it, and the whole
 account is still read every three seconds. In any other state it is read every second.
+
+## One earlier take profit level
+
+`SPLIT` in `rebuild/server/src/domain/manual-bot.ts`: a reduce-only limit order
+that closes a share of a trade the Manual bot looks after. The last level is the
+take profit on the position itself.
+
+```
+waiting ──send──► sending ──seen──► resting ──► filled
+   ▲                 └── refused, lost ─┴── cancelled ──┐
+   └─────────────────────────────────────────────────────┘
+```
+
+Each fill can move the stop loss (`stopGoal`): to just past the average entry, or
+up one level at a time. It only ever tightens. If the price has already fallen back
+past the new place, the stop that is on stays until the price returns. Levels of a
+trade that is over are cancelled, so they never close part of the next one.

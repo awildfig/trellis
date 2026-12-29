@@ -15,7 +15,7 @@
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import {
-  applyManualDraft, MANUAL_DEFAULT, MANUAL_FIELDS, MANUAL_GROUPS, MANUAL_TRADE, summariseManual, validateManual, type ManualSettings,
+  applyManualDraft, MANUAL_DEFAULT, MANUAL_FIELDS, MANUAL_GROUPS, MANUAL_TRADE, SPLIT, summariseManual, validateManual, type ManualSettings,
 } from "../../domain/manual-bot.ts";
 import { allowed, BOT, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
 import { askTrade, manualBotOf, manualFeedLive, manualRunnerActive, manualRunning, manualStoreFor, tradeKey } from "../../runtime/manual-runner.ts";
@@ -100,7 +100,11 @@ function tradesView(deps: Deps, ctx: string, running: boolean) {
     words: running ? MANUAL_TRADE.words[trade.state] : "not looked after while the bot is off",
     size: trade.size, entry: trade.entry, mark: trade.mark, pnl: trade.pnl, stop: trade.stopNow, target: trade.targetNow,
     stopOwner: trade.stopOwner, targetOwner: trade.targetOwner, tpPct: trade.tpPct, slPct: trade.slPct,
-    placedMs: trade.placedMs ?? null, note: trade.note, warning: trade.warning, openedAt: trade.openedAt ?? trade.foundAt,
+    placedMs: trade.placedMs ?? null, note: [trade.note, trade.splitNote].filter(Boolean).join(" ") || null,
+    levels: (trade.splits ?? []).filter((level) => (trade.state !== "left" || level.id !== null) && (!level.small || level.state === "filled")).map((level) => ({
+      pct: level.pct, share: level.share, price: level.price, state: level.state, words: SPLIT.words[level.state], moved: level.moved,
+    })),
+    stopMoved: trade.stopAt ?? null, warning: trade.warning, openedAt: trade.openedAt ?? trade.foundAt,
     actions: running ? allowed(MANUAL_TRADE, trade.state).filter((event) => event === "take" || event === "leave") : [],
   })).sort((a, b) => b.openedAt - a.openedAt);
 }

@@ -127,6 +127,8 @@ See [SECURITY.md](SECURITY.md).
 
 Open a trade on Bybit the way you always do. The Manual bot hears about it on Bybit's live feed and puts your take profit and stop loss on it straight away: about 0.3 seconds on the practice copy of Bybit, with a normal line delay simulated. Add to the trade and both move with your new average. Set your own and it keeps yours. Trades that were already open are left alone until you press "Look after it".
 
+It can also take profit in up to four steps, for example half at 1%, a quarter at 2% and the rest at 3%. When a step you choose fills, the stop loss moves to just past your entry. It can instead step up one level each time, or move after a price move. The steps are orders on Bybit, so they work while Trellis is off; moving the stop loss needs Trellis running.
+
 Set it up under Create a bot, "Manual bot". It starts at a 2% take profit and a 5% stop loss, measured from your entry price. It works on Bybit accounts so far.
 
 ## Strategies and TradingView alerts

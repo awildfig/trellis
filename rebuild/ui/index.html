@@ -2562,6 +2562,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
       : kind === "manual" ? strip([
           { k: "Take profit", v: s.tpPct > 0 ? `${fmt.num(s.tpPct)}%` : "Off", d: "from your average entry", tone: s.tpPct > 0 ? "up" : "", lead: true },
           { k: "Stop loss", v: s.slPct > 0 ? `${fmt.num(s.slPct)}%` : "Off", d: "from your average entry", tone: "down" },
+          ...(s.splits.length ? [{ k: "Closes early", v: `${fmt.num(s.splits.reduce((sum, level) => sum + level.share, 0))}%`, d: s.splits.map((level) => `${fmt.num(level.share)}% at ${fmt.num(level.pct)}%`).join(", ") }] : []),
         ])
       : strip([
           { k: "Most you can lose, all trades", v: money(s.worstLossAllUsd), unit: "USDT", tone: "down", lead: true },
@@ -3316,8 +3317,12 @@ async function renderManual(root, g) {
             { k: "entry", label: "Entry", num: true, get: (row) => fmt.price(row.entry) },
             { k: "mark", label: "Mark", num: true, get: (row) => row.mark == null ? null : fmt.price(row.mark) },
             { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
-            { k: "target", label: "Take profit", num: true, get: (row) => level(row.target, row.targetOwner, row.state) },
-            { k: "stop", label: "Stop loss", num: true, get: (row) => level(row.stop, row.stopOwner, row.state) },
+            { k: "target", label: "Take profit", num: true, get: (row) => !row.levels.length ? level(row.target, row.targetOwner, row.state) : h("span", null,
+                row.levels.map((step) => h("div", { title: `${fmt.num(step.share)}% of the trade at ${fmt.num(step.pct)}%, ${step.words}` },
+                  h("small.k", { text: `${fmt.num(step.share)}% ` }), step.price == null ? "Not placed yet" : fmt.price(step.price), step.state === "filled" ? h("small.k", { text: " taken" }) : step.moved ? h("small.k", { text: " yours" }) : null)),
+                h("div", null, h("small.k", { text: "Rest " }), level(row.target, row.targetOwner, row.state))) },
+            { k: "stop", label: "Stop loss", num: true, get: (row) => row.stopMoved == null || row.stop == null ? level(row.stop, row.stopOwner, row.state)
+                : h("span", null, level(row.stop, row.stopOwner, row.state), h("small.k", { text: row.stopOwner === "you" ? "" : " moved up" })) },
             { k: "state", label: "Status", get: (row) => h("span", null, badge(row.words.replace(/^./, (c) => c.toUpperCase()), me.enabled ? tone[row.state] || "mute" : "mute"),
                 row.note || row.warning || row.placedMs != null ? h("small.k", { text: " " + [row.note, row.warning, row.placedMs != null && row.state === "protected" ? `Placed in ${(row.placedMs / 1000).toFixed(2)} s.` : null].filter(Boolean).join(" ") }) : null) },
             { k: "act", label: "", get: (row) => h("span.rowacts", null,

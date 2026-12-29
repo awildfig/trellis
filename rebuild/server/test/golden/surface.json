@@ -7745,16 +7745,27 @@
    "bot": null,
    "ctx": "env:futures",
    "defaults": {
+    "beLevel": "1",
+    "beOffsetPct": 0.12,
+    "bePct": 1,
+    "breakEven": "level",
     "pairMode": "all",
     "pairs": [],
     "side": "both",
     "slPct": 5,
+    "targets": "1",
+    "tp1Pct": 1,
+    "tp1Share": 50,
+    "tp2Pct": 1.5,
+    "tp2Share": 25,
+    "tp3Pct": 1.75,
+    "tp3Share": 15,
     "tpPct": 2
    },
    "fields": [
     {
      "group": "exit",
-     "help": "How far the price moves your way before the trade closes. At 10x, a 2% move is about 20% on your margin. 0 turns it off.",
+     "help": "How far the price moves your way before the trade, or what is left of it, closes. At 10x, a 2% move is about 20% on your margin. 0 turns it off.",
      "kind": "number",
      "label": "Take profit at",
      "max": 90,
@@ -7773,6 +7784,227 @@
      "path": "<volatile>",
      "step": 0.05,
      "unit": "%"
+    },
+    {
+     "group": "split",
+     "help": "The last level is the take profit above.",
+     "kind": "select",
+     "label": "Take profit levels",
+     "options": [
+      {
+       "label": "One",
+       "value": "1"
+      },
+      {
+       "label": "Two",
+       "value": "2"
+      },
+      {
+       "label": "Three",
+       "value": "3"
+      },
+      {
+       "label": "Four",
+       "value": "4"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "First level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "2",
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "First level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "2",
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "Second level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "Second level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "Third level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "Third level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "even",
+     "help": "The first two choices need at least two take profit levels.",
+     "kind": "select",
+     "label": "Move the stop loss",
+     "options": [
+      {
+       "label": "To your entry, when a level fills",
+       "value": "level"
+      },
+      {
+       "label": "Up one level, each time a level fills",
+       "value": "ladder"
+      },
+      {
+       "label": "To your entry, after a price move",
+       "value": "move"
+      },
+      {
+       "label": "Never",
+       "value": "off"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "even",
+     "help": "The level that has to fill first.",
+     "kind": "select",
+     "label": "Which level",
+     "options": [
+      {
+       "label": "First",
+       "value": "1"
+      },
+      {
+       "label": "Second",
+       "value": "2"
+      },
+      {
+       "label": "Third",
+       "value": "3"
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "level"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "even",
+     "help": "How far the price moves your way first. Checked every few seconds.",
+     "kind": "number",
+     "label": "After a move of",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "move"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "even",
+     "help": "0.12% covers Bybit's standard fees. 0 is your exact entry.",
+     "kind": "number",
+     "label": "Past your entry by",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.01,
+     "unit": "%",
+     "when": {
+      "is": [
+       "level",
+       "ladder",
+       "move"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "where",
@@ -7836,6 +8068,16 @@
      "id": "exit",
      "intro": "Placed on every trade you open, measured from its average entry.",
      "title": "Take profit and stop loss"
+    },
+    {
+     "id": "split",
+     "intro": "Close part of the trade early and let the rest run to the take profit above.",
+     "title": "Split take profit"
+    },
+    {
+     "id": "even",
+     "intro": "Once the trade is going your way, the stop loss follows.",
+     "title": "Stop loss to break-even"
     },
     {
      "id": "where",

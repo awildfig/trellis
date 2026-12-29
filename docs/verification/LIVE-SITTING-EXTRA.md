@@ -29,6 +29,7 @@ practice-copy test first, then a fix (Stage 3).
 - Open one with your own stop attached: yours stays, only the take profit is added. Repeat with a stop on part of the position.
 - Add to the trade: both levels move. Drag the stop on Bybit's chart: it stays where you put it.
 - Two-sided mode: a long and a short on one pair each get their own levels.
+- Three levels: both earlier orders show on Bybit as reduce-only. Let the first fill: the stop moves just past the entry (aim: under a second). Close the trade by hand: the waiting orders are gone.
 - Close the trade: the result shows on the bot's page. Leave it on for ten minutes with no trades: the feed is still up.
 - `openTime` on a position is this trade's opening time, not the pair's first ever.
 

@@ -471,7 +471,7 @@ export async function startFakeBybit(options = {}) {
     /** Cut every private feed, as a lost connection would. */
     dropFeeds() { for (const feed of feeds) feed.destroy(); },
     /** Move a pair's price, filling and triggering what it passes on the way. */
-    setMark(symbol, price) { moveMark(symbol, price); },
+    setMark(symbol, price) { moveMark(symbol, price); pushPosition(symbol); },
     /** Fill every resting order now, as the market reaching their price would. */
     fillResting() { for (const o of state.orders.filter((row) => row.orderStatus === "New")) fill(o); },
     close: () => new Promise((resolve) => { server.close(resolve); for (const feed of feeds) feed.destroy(); }),

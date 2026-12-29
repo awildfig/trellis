@@ -10,6 +10,9 @@ Everything a user would notice, newest first. Versions follow
 - **Manual bot.** Open a trade on Bybit yourself and Trellis puts your take
   profit and stop loss on it straight away, from Bybit's live feed. Set it up
   under Create a bot.
+- **Split take profit and break-even.** The Manual bot can close a trade in up to
+  four steps, and move the stop loss to your entry when a level fills, up one
+  level each time, or after a price move.
 
 ### Restarts and updates
 
