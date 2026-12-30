@@ -425,8 +425,8 @@
      "question": "Is Trellis really free?"
     },
     {
-     "answer": "No. Give your key read and trade permissions only. Trellis rejects withdrawal-enabled keys when the exchange reports permissions. Bitunix, BloFin and Aster do not report them.",
-     "question": "Can Trellis withdraw my money?"
+     "answer": "Give it read and trade access only. Disable withdrawals and transfers. For a server install, restrict the key to the server's IP address. Trellis rejects withdrawal-enabled keys when the exchange reports permissions. Bitunix, BloFin and Aster do not report them.",
+     "question": "How do I set up an API key safely?"
     },
     {
      "answer": "Trellis encrypts keys on this computer and sends them only to the exchange you connected.",
@@ -438,31 +438,35 @@
     },
     {
      "answer": "Bots only work while Trellis runs. Stops, targets and other orders already on the exchange stay there. Trellis resumes its open bot trades on restart. For continuous trading, run it on a server.",
-     "question": "What happens when Trellis is closed or my computer sleeps?"
+     "question": "What happens when Trellis stops?"
     },
     {
-     "answer": "In My bots, select Stop all bots. This stops new bot trades. You can also ask Trellis to close open bot trades at market price.",
-     "question": "How do I stop everything at once?"
+     "answer": "In My bots, select Stop all bots. New bot trades stop either way. OK also requests market closes. Cancel leaves open trades and orders on the exchange. Close any remaining scalper trades in Deals.",
+     "question": "How do I stop all bots?"
     },
     {
      "answer": "They buy near recent highs above the 50-day average and sell short near recent lows below it. Each preset uses half the balance at 1x with a 4% stop. Sideways markets can produce losses.",
      "question": "How do the ready-made bots work?"
     },
     {
-     "answer": "The bot has no stop loss. The position can stay open, tie up margin and lose more as price moves against it. Set a stop under Profit and stop before switching the bot on.",
-     "question": "My averaging bot says No stop. What does that mean?"
+     "answer": "They replay past prices using the tested bot settings. Open Test details to see dates, fees and any funding included. A live bot can do worse.",
+     "question": "What do simulated results show?"
+    },
+    {
+     "answer": "The bot has no stop loss. The position can tie up margin and lose more until you close it or the exchange liquidates it. Set a stop under Profit and stop before switching the bot on.",
+     "question": "What does ‘No stop’ mean?"
     },
     {
      "answer": "Bots use the Bybit account's margin mode. With cross margin, a losing trade can draw on the whole balance. Change the mode on Bybit when no trades are open.",
-     "question": "My bot says it trades with cross margin. Why?"
+     "question": "What is cross margin?"
     },
     {
      "answer": "Paste a Discord webhook URL in Settings under Alerts. Trellis posts when a bot opens or closes a trade.",
      "question": "How do I get an alert when a bot trades?"
     },
     {
-     "answer": "Bybit supports real and Demo accounts. See Accounts for other exchanges and their test status.",
-     "question": "Which exchanges work?"
+     "answer": "Preview exchanges passed practice tests. See Exchange availability in Accounts for test status. Use Demo where available. If you use real money, limit funds in the account and start small.",
+     "question": "What does Preview mean for an exchange?"
     },
     {
      "answer": "Download the new version from the project page and run the installer again. Your accounts, bots and settings stay.",
@@ -7553,7 +7557,7 @@
      },
      "id": "btc-trend",
      "name": "BTC trend follower",
-     "note": "Buys BTC when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
@@ -7603,7 +7607,7 @@
      },
      "id": "eth-trend",
      "name": "ETH trend follower",
-     "note": "Buys ETH when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
@@ -7653,7 +7657,7 @@
      },
      "id": "sol-trend",
      "name": "SOL trend follower",
-     "note": "Buys SOL when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
@@ -7703,7 +7707,7 @@
      },
      "id": "xrp-trend",
      "name": "XRP trend follower",
-     "note": "Buys XRP when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.",
+     "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,

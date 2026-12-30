@@ -240,14 +240,14 @@ export async function otherPreview(account: OtherAccount, host: OtherHost, input
     throw host.refuse(400, "not-enough-margin", `This needs about ${fixed(margin + fee, 2)} USDT of margin and the account has ${fixed(available, 2)} USDT free. Make it smaller or raise the leverage.`);
   }
   const warnings: string[] = [];
-  if (same && (stop !== null || target !== null)) warnings.push(`You already hold a ${side} here. The stop and target apply to the whole ${side}, not only this order.`);
+  if (same && (stop !== null || target !== null)) warnings.push(`Stop and target apply to the whole ${side} position.`);
   const stopPct = stop !== null ? Math.abs(reference - stop) / reference * 100 : null;
   if (stopPct !== null && stopPct >= 90 / leverage) {
-    warnings.push(`The stop is ${fixed(stopPct, 2)}% away, close to the ${fixed(100 / leverage, 1)}% move that would use up the margin at ${leverage}x. ${name} may close the position before the stop.`);
+    warnings.push(`${name} may liquidate the position before the stop at ${leverage}x.`);
   }
-  if (stop === null) warnings.push("There is no stop. A sharp move against you is limited only by the margin.");
-  if (account.kind === "real") warnings.push("This is a real account. The order uses real money.");
-  warnings.push(`${name} is a preview here: checked against a practice copy, not yet against ${name} itself. Start small.`);
+  if (stop === null) warnings.push("No stop loss set. The position can stay open as losses grow.");
+  if (account.kind === "real") warnings.push("Uses real money.");
+  warnings.push(`${name} is in preview.`);
 
   const plan: OtherPlan = {
     other: true, accountId: account.accountId, ctx: account.ctx, symbol, side, type, qty,

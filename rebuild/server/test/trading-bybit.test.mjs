@@ -241,7 +241,7 @@ describe("trading by hand", () => {
     const { desk, ctx } = await connected();
     await desk.place((await desk.preview({ ctx, symbol: "ETHUSDT", side: "long", type: "market", sizeMode: "qty", size: 1, leverage: 3 })).token);
     const opposite = await desk.preview({ ctx, symbol: "ETHUSDT", side: "short", type: "market", sizeMode: "qty", size: 0.5, leverage: 3 });
-    assert.match(opposite.warnings.join(" "), /one-way mode, so this order first reduces that long/);
+    assert.match(opposite.warnings.join(" "), /One-way mode\. This order reduces your 1 ETH long first\./);
 
     bybit.reset();
     bybit.state.hedge = true;

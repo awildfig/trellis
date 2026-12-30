@@ -1170,20 +1170,20 @@ export class TradingDesk {
     const opposite = existing.find((position) => position.size > 0 && position.side !== side);
     const same = existing.find((position) => position.size > 0 && position.side === side);
     if (mode === "one-way" && opposite) {
-      warnings.push(`You hold a ${opposite.side} of ${opposite.sizeText} ${baseOf(symbol)}. The account is in one-way mode, so this order first reduces that ${opposite.side}.`);
+      warnings.push(`One-way mode. This order reduces your ${opposite.sizeText} ${baseOf(symbol)} ${opposite.side} first.`);
     }
     if (same && (stopText || targetText)) {
-      warnings.push(`You already hold a ${side} here. The stop and target apply to the whole ${side}, not only this order.`);
+      warnings.push(`Stop and target apply to the whole ${side} position.`);
     }
     if (same && same.leverage && same.leverage !== leverage) {
-      warnings.push(`The ${side} already open uses ${same.leverage}x. Bybit sets one leverage per pair, so it changes to ${leverage}x.`);
+      warnings.push(`The open ${side} switches from ${same.leverage}x to ${leverage}x.`);
     }
     const stopPct = stop !== null ? Math.abs(reference - stop) / reference * 100 : null;
     if (stopPct !== null && stopPct >= 90 / leverage) {
-      warnings.push(`The stop is ${fixed(stopPct, 2)}% away, close to the ${fixed(100 / leverage, 1)}% move that would use up the margin at ${leverage}x. Bybit may close the position before the stop.`);
+      warnings.push(`Bybit may liquidate the position before the stop at ${leverage}x.`);
     }
-    if (stop === null) warnings.push("There is no stop. A sharp move against you is limited only by the margin.");
-    if (kind === "real") warnings.push("This is a real account. The order uses real money.");
+    if (stop === null) warnings.push("No stop loss set. The position can stay open as losses grow.");
+    if (kind === "real") warnings.push("Uses real money.");
 
     const token = randomBytes(12).toString("hex");
     const planned: PlannedOrder = {

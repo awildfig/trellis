@@ -143,7 +143,7 @@ const TREND: Omit<AveragingSettings, "symbol"> = {
 };
 const trend = (id: string, coin: string) => ({
   id, name: `${coin} trend follower`,
-  note: `Buys ${coin} when it is climbing, sells it short when it is falling. One order at 1x with half the balance, a 4% stop, and a trailing exit once 6% up.`,
+  note: "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
   settings: { ...TREND, symbol: `${coin}USDT` } as AveragingSettings,
 });
 export const STARTERS: readonly { id: string; name: string; note: string; settings: AveragingSettings }[] = [
@@ -251,7 +251,6 @@ export function summariseAveraging(settings: AveragingSettings) {
   const verb = both ? "Buys or sells short" : long ? "Buys" : "Sells";
   const way = both ? "further against the trade" : long ? "lower" : "higher";
   const past = both ? "against" : long ? "below" : "above";
-  const fall = both ? "moving against it" : long ? "falling" : "rising";
   const sentences = [
     `${verb} ${settings.symbol} ${settings.startWhen === "rules" ? "when the strategy's rules are met" : settings.startWhen === "alert" ? "when a TradingView alert arrives" : settings.startWhen === "liquidation" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds` : settings.startWhen === "bands" ? `after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions are forcibly closed within ${settings.liqWindowSec} seconds ${settings.side === "short" ? "above" : "below"} its liquidation band` : "straight away"}${settings.orders > 1 ? `, then adds up to ${settings.orders - 1} more orders, the first ${settings.priceStepPct}% ${way}` : ""}.`,
     settings.orders === 1 ? `One order per trade, using ${marginAll.toFixed(0)}% of your balance.` : `Your balance pays for the first ${affordable} of ${settings.orders} orders, reaching ${deepest.toFixed(1)}% ${past} the first entry and using ${marginAll.toFixed(0)}% of it.`,
@@ -259,7 +258,7 @@ export function summariseAveraging(settings: AveragingSettings) {
     `Takes profit at ${settings.tpPct}% from the average${settings.trailingTpPct ? `, then trails by ${settings.trailingTpPct}%` : ""}, and starts again.`,
     settings.stopPct > 0
       ? `Stops out at ${settings.stopPct}% from the average.`
-      : `No stop. If the price keeps ${fall} the trade stays open, holding its margin, until it comes back.`,
+      : "No stop loss set. Losses can grow until you close the trade or the exchange liquidates it.",
   ].filter(Boolean) as string[];
   return {
     ordersAffordable: affordable,

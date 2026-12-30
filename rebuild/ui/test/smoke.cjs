@@ -57,6 +57,22 @@ async function checkTabs(page, base) {
   await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Accounts");
   assert.equal(await page.locator("#view h2").first().textContent(), "Connect Bybit", "the first-run account form comes before the exchange list");
   assert.equal(await page.locator("#view").evaluate((node) => [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.textContent.trim()).join("")), "");
+  const accountType = page.getByRole("group", { name: "Account type" });
+  const demo = accountType.getByRole("button", { name: "Demo", exact: true });
+  const creationGuide = page.locator("details").filter({ has: page.locator("summary", { hasText: "Create a Bybit" }) });
+  assert.equal(await demo.getAttribute("aria-pressed"), "true", "account setup defaults to Demo");
+  assert.equal(await creationGuide.evaluate((guide) => guide.open), false, "key creation steps are available on demand");
+  await accountType.getByRole("button", { name: "Real money", exact: true }).click();
+  const key = page.getByLabel("API key", { exact: true }).first();
+  const permissions = page.locator(`#${await key.getAttribute("aria-describedby")}`);
+  assert.ok(await permissions.isVisible(), "real-money permissions remain visible with the guide closed");
+  assert.match(await permissions.textContent(), /Leave withdrawals and transfers off/);
+  const guideSummary = creationGuide.locator("summary");
+  await guideSummary.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await creationGuide.evaluate((guide) => guide.open), true, "the key guide opens with the keyboard");
+  await guideSummary.click();
+  await demo.click();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const sticky = await rail.evaluate((node) => {
     const bounds = node.getBoundingClientRect();
