@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BinanceVenue } from "../src/execution/binance.ts";
-import { finalPositionFill, samePositionFill } from "../src/execution/position-entry.ts";
+import { finalPositionFill, positionFillProven, samePositionFill } from "../src/execution/position-entry.ts";
 
 const symbol = "PAPERUSDT";
 const orderId = "928374650000000001";
@@ -36,6 +36,27 @@ test("regular bot fill reads preserve long IDs and compare decimal execution exa
   assert.equal(derived.quote, 28.8);
   assert.equal(supplied.quote, 28.8);
   assert.ok(samePositionFill(derived, supplied));
+});
+
+for (const [label, amounts] of [
+  ["the average is rounded", { executedQty: "0.300", avgPrice: "96.12", cumQuote: "28.837" }],
+  ["the quote rounds half up at its stated precision", { executedQty: "0.003", avgPrice: "96.125", cumQuote: "0.28838" }],
+]) {
+  test(`Binance preserves exact wire amounts when ${label}`, async () => {
+    const parser = fixture({ ...row, ...amounts });
+    const client = finalPositionFill((await parser.getOrderByClientId(symbol, clientId, position)).state, 1, "binance");
+    const pinned = finalPositionFill(await parser.getOrder(symbol, orderId, position), 1, "binance");
+    assert.deepEqual(pinned.execution, { base: amounts.executedQty, quote: amounts.cumQuote, average: amounts.avgPrice });
+    assert.equal(pinned.quote, Number(amounts.cumQuote));
+    assert.ok(positionFillProven("binance", pinned), "the saved receipt has the same valuation proof as the wire read");
+    assert.ok(samePositionFill(client, pinned));
+  });
+}
+
+test("Binance refuses a quote outside the exact decimal rounding bounds", async () => {
+  const parser = fixture({ ...row, avgPrice: "96.12", cumQuote: "28.838" });
+  await assert.rejects(parser.getOrder(symbol, orderId, position), /execution quote/);
+  await assert.rejects(parser.getOrderByClientId(symbol, clientId, position), /execution quote/);
 });
 
 test("wire digits below floating-point resolution can still contradict a fill", async () => {

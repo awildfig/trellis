@@ -189,8 +189,9 @@ export async function otherPreview(account: OtherAccount, host: OtherHost, input
   if (rules.minNotional && notional < rules.minNotional) {
     throw host.refuse(400, "below-minimum", `${name}'s smallest order is worth ${rules.minNotional} USDT. This one is worth ${fixed(notional, 2)} USDT.`);
   }
-  if (rules.maxQty && qty > rules.maxQty) {
-    throw host.refuse(400, "above-maximum", `That is above the largest single ${symbol} order, ${rules.maxQty} ${baseOf(symbol)}. Split it.`);
+  const maxQty = type === "market" ? rules.maxMarketQty : rules.maxQty;
+  if (maxQty != null && maxQty > 0 && qty > maxQty) {
+    throw host.refuse(400, "above-maximum", `That is above the largest single ${symbol} ${type} order, ${maxQty} ${baseOf(symbol)}. Split it.`);
   }
   const cap = host.maxOrderUsdt();
   if (cap !== null && notional > cap) {

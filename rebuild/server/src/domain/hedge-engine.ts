@@ -224,6 +224,11 @@ export interface OldStop {
   legId: number;
 }
 
+export interface HedgeRetry {
+  failures: number;
+  at: number;
+}
+
 export interface HedgeRecord {
   /** `${ctx}|${symbol}` */
   key: string;
@@ -256,6 +261,16 @@ export interface HedgeRecord {
   oldStops?: OldStop[];
   /** Since when the exchange has held less than the steps say. Believed only when a second round sees it too. */
   shortSince?: number | null;
+  /** Last settled size of the trade being hedged. */
+  mainSize?: number | null;
+  /** Reduce the hedge to this size before considering another hedge step. */
+  shrink?: {
+    target: number;
+    order?: { legId: number; clientId: string; sentAt: number };
+    retry?: HedgeRetry;
+  } | null;
+  /** Wait between definitive refusals to open a new step. */
+  stepRetry?: HedgeRetry | null;
   note: string | null;
   attachedAt: number;
   updatedAt: number;
@@ -398,7 +413,7 @@ export function decideHedge(record: HedgeRecord, cfg: HedgeConfig, facts: HedgeF
     out.push({ do: "clearSafeZone" });
   }
 
-  if (busy) return out;
+  if (busy || now < (record.stepRetry?.at ?? 0)) return out;
 
   // A new leg, when price is past a step and the hedge is short of its size.
   const dist = against(side, main.entry, price);

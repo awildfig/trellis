@@ -826,6 +826,19 @@ export class TradingDesk {
 
   /* --------------------------------------------------------- live reads */
 
+  /** Check a retired deal's pair directly on the exchange before archiving its local record. */
+  async legacyPairIsClear(ctx: string, raw: string): Promise<boolean> {
+    const symbol = cleanSymbol(raw);
+    if (symbol !== raw) return false;
+    const accountVenue = () => this.other(ctx)?.adapter ?? this.account(ctx).venue;
+    const adapter = accountVenue();
+    if (!adapter.setup) throw new TradeRefusal(409, "orders-unread", "This exchange cannot verify the pair's open orders.");
+    const flat = async () => !(await adapter.positions()).some((row) => row.symbol === symbol && row.size > 0);
+    if (!await flat()) return false;
+    const orders = await adapter.setup.openOrders(symbol);
+    return orders.length === 0 && await flat() && accountVenue() === adapter;
+  }
+
   /** The same read for an account on one of the other six exchanges. */
   private async otherSnapshot(found: NonNullable<ReturnType<TradingDesk["other"]>>, fresh: boolean): Promise<AccountSnapshot> {
     const { row, exchange, kind, adapter, mark, book } = found;

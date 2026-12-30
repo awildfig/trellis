@@ -132,6 +132,36 @@ export function multiplyNonnegativeDecimals(left: string, right: string): string
   return renderDecimal({ coefficient: a.coefficient * b.coefficient, scale: a.scale + b.scale });
 }
 
+function decimalPlaces(text: string): number {
+  return text.split(".")[1]?.length ?? 0;
+}
+
+/** Compare an exact quotient to a reported decimal rounded half up at its wire precision. */
+function roundsTo(numerator: Decimal, denominator: Decimal, reported: Decimal, places: number): boolean {
+  const shift = places + denominator.scale - numerator.scale;
+  const dividend = numerator.coefficient * 10n ** BigInt(Math.max(0, shift));
+  const divisor = denominator.coefficient * 10n ** BigInt(Math.max(0, -shift));
+  const coefficient = (2n * dividend + divisor) / (2n * divisor);
+  return coefficient === reported.coefficient * 10n ** BigInt(places - reported.scale);
+}
+
+/** Check wire execution valuation without rounding the recorded base or quote. */
+export function executionQuoteMatches(baseText: string, quoteText: string, averageText: string): boolean {
+  const base = parseDecimal(baseText);
+  const quote = parseDecimal(quoteText);
+  const average = parseDecimal(averageText);
+  if (!base || !quote || !average || base.coefficient <= 0n || quote.coefficient <= 0n || average.coefficient <= 0n) return false;
+  const product = { coefficient: base.coefficient * average.coefficient, scale: base.scale + average.scale };
+  const [exact, stated] = alignScales(product, quote);
+  if (exact === stated) return true;
+  if (roundsTo(product, { coefficient: 1n, scale: 0 }, quote, decimalPlaces(quoteText))) return true;
+
+  // A rounded average can also explain a precise quote. Do not accept new
+  // significant quote digits beyond the combined precision of the wire amounts.
+  const averagePlaces = decimalPlaces(averageText);
+  return quote.scale <= decimalPlaces(baseText) + averagePlaces && roundsTo(quote, base, average, averagePlaces);
+}
+
 /** Add nonnegative wire quantities without converting them to numbers. */
 export function sumNonnegativeDecimals(values: Iterable<string>): string | null {
   let total: Decimal = { coefficient: 0n, scale: 0 };

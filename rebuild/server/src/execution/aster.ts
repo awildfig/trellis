@@ -127,6 +127,8 @@ interface AsterFilter {
   readonly priceStep: number;
   readonly minQty: number;
   readonly minNotional: number | null;
+  readonly maxQty: number | null;
+  readonly maxMarketQty: number | null;
   readonly qtyDp: number;
   readonly pxDp: number;
   readonly verified: boolean;
@@ -306,6 +308,7 @@ export class AsterVenue implements VenueAdapter {
         const filterOf = (type: string) =>
           filters.find((candidate) => asText(candidate.filterType) === type) ?? {};
         const lot = filterOf("LOT_SIZE");
+        const marketLot = filterOf("MARKET_LOT_SIZE");
         const price = filterOf("PRICE_FILTER");
         const notional = filterOf("MIN_NOTIONAL");
         const qtyStep = asNumber(lot.stepSize);
@@ -326,10 +329,12 @@ export class AsterVenue implements VenueAdapter {
         if (pxDp > tickDecimals) drift.push("price-precision-loose");
         const minQty = asNumber(lot.minQty) ?? qtyStep;
         if (Math.abs(minQty / qtyStep - Math.round(minQty / qtyStep)) > 1e-9) drift.push("min-qty-off-step");
-        const marketStep = asNumber(filterOf("MARKET_LOT_SIZE").stepSize);
+        const marketStep = asNumber(marketLot.stepSize);
         if (marketStep !== null && Math.abs(marketStep - qtyStep) > 0) drift.push("market-step-differs");
         const minNotional = asNumber(notional.notional);
         if (minNotional === null) drift.push("no-min-notional");
+        const maxQty = asNumber(lot.maxQty);
+        const maxMarketQty = asNumber(marketLot.maxQty);
 
         this.filters.set(symbol, {
           symbol,
@@ -337,6 +342,8 @@ export class AsterVenue implements VenueAdapter {
           priceStep,
           minQty,
           minNotional,
+          maxQty,
+          maxMarketQty,
           qtyDp,
           pxDp,
           verified: !drift.some((code) => code.endsWith("lossy") || code === "unreadable"),
@@ -350,7 +357,9 @@ export class AsterVenue implements VenueAdapter {
           minQty,
           minNotional,
           marketQtyStep: marketStep ?? qtyStep,
-          marketMinQty: asNumber(filterOf("MARKET_LOT_SIZE").minQty) ?? minQty,
+          marketMinQty: asNumber(marketLot.minQty) ?? minQty,
+          maxQty,
+          maxMarketQty,
           market: "futures",
         });
       }
@@ -388,6 +397,8 @@ export class AsterVenue implements VenueAdapter {
       minNotional: filter.minNotional,
       marketQtyStep: filter.qtyStep,
       marketMinQty: filter.minQty,
+      maxQty: filter.maxQty,
+      maxMarketQty: filter.maxMarketQty,
     };
   }
 

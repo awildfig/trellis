@@ -3,16 +3,12 @@
  *
  * The pipeline is: resolve the context, drop the
  * scope key, refuse the two shapes that are not settings at all (bot
- * registrations and credentials), merge into a deep copy, validate what this
- * slice can validate, commit, and answer with the full document plus its scope.
- *
- * What this slice does not do, and says so in the README rather than pretending:
- * the validators that need a live engine (VWMA rebind, universe refilter, hedge
- * engine rebind) and the per-field validator ladders. A value that those would
- * refuse is stored here for now.
+ * registrations and credentials), merge into a deep copy, validate the edits,
+ * commit, and answer with the full document plus its scope.
  */
 
 import { savedSettings, validate } from "../../domain/bot-builder.ts";
+import { validatePairFilters } from "../../domain/pair-filters.ts";
 import type { Config } from "../../env.ts";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import {
@@ -241,6 +237,25 @@ export function configPatch(
 
   const next = structuredClone(settings);
   merge(next, patch, []);
+
+  const problems = validatePairFilters(patch.filters, next.filters);
+  for (const [id, change] of Object.entries((patch.contexts ?? {}) as Record<string, any>)) {
+    const context = next.contexts?.[id];
+    problems.push(...validatePairFilters(change?.filters, context?.filters));
+    for (const [namespace, config] of Object.entries((change?.botConfigs ?? {}) as Record<string, any>)) {
+      problems.push(...validatePairFilters(config?.filters, context?.botConfigs?.[namespace]?.filters));
+    }
+  }
+
+  // Older settings may predate some rules. Reject new trading-default problems
+  // without making a valid, unrelated edit depend on repairing those old values.
+  if (patch.entry !== undefined || patch.strategy !== undefined) {
+    const prior = validate(savedSettings(settings));
+    problems.push(...validate(savedSettings(next)).filter((problem) =>
+      !prior.some((old) => old.path === problem.path && old.message === problem.message)));
+  }
+
+  if (problems.length) return json(400, { ok: false, error: problems[0].message, problems });
 
   // A created liquidation scalper's settings go through the same checks as the
   // bot builder, so a raw settings save cannot remove its stop.

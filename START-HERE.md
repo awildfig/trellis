@@ -10,7 +10,7 @@ You are picking up **Trellis** (by Currents): a free, MIT-licensed, self-hosted 
 4. [docs/handovers/LATEST.md](docs/handovers/LATEST.md): the latest handover.
 5. [NEXT.md](NEXT.md): what to do now. Then follow [docs/continuity/SESSION-START.md](docs/continuity/SESSION-START.md) and start work.
 
-**Where things stand.** Trellis 1.2.1 addresses the local audit findings. Use [the latest handover](docs/handovers/LATEST.md) to recover the verified checkpoint. The next gate is native Mac and Windows installer verification and the owner's isolated Demo session, starting with Bybit. See [NEXT.md](NEXT.md).
+**Where things stand.** Trellis 1.3.0 is the published prerelease. The code audit fixes are under Unreleased. Use [the latest handover](docs/handovers/LATEST.md) to recover the verified source. The next gate is native Mac and Windows installer verification and the owner's isolated Demo session, starting with Bybit. See [NEXT.md](NEXT.md).
 
 **Never** without the owner's explicit go: publish a release, rewrite history, force-push, place real-money orders, change repository settings, delete anything, or add spending. GitHub-hosted runners are not available, permanently: local verification is the gate.
 

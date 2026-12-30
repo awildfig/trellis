@@ -4,7 +4,8 @@
  *   GET  /api/settings/export-bundle            a settings file to download
  *   POST /api/settings/import-bundle[?replace=1] { bundle, ctx? }
  *
- * A bundle carries the trading defaults, saved strategies and averaging bots.
+ * A bundle carries trading defaults, saved strategies, averaging bots and the
+ * selected account's Manual bot settings.
  * It never carries exchange keys, the install secret, the sign-in password,
  * TradingView secrets or the Discord address: those stay on the computer they
  * were made on. Imported bots always arrive switched off.
@@ -18,6 +19,8 @@ import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT, validateAveraging } from "../../domain/averaging-bot.ts";
+import { applyManualDraft, MANUAL_DEFAULT, validateManual } from "../../domain/manual-bot.ts";
+import { validatePairFilters } from "../../domain/pair-filters.ts";
 import { readyStrategy, strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -27,7 +30,7 @@ type Deps = FamilyDeps & { readonly onSettingsPublished?: ContextSettingsPublish
 
 export const BUNDLE_KIND = "trellis-settings";
 const KINDS = new Set([BUNDLE_KIND, "currents-settings"]);
-export const BUNDLE_SCHEMA = 3;
+export const BUNDLE_SCHEMA = 4;
 /** Trading defaults a new bot starts from; the only root blocks a bundle carries. */
 const DEFAULT_BLOCKS = ["entry", "strategy", "filters"] as const;
 
@@ -38,10 +41,16 @@ function versionNewer(candidate: string, mine: string): boolean {
   return false;
 }
 
-function exportBundle(_rc: RequestContext, deps: Deps): Response {
+function exportBundle(rc: RequestContext, deps: Deps): Response {
   const settings = deps.settings as Body;
   const defaults: Body = {};
   for (const key of DEFAULT_BLOCKS) if (settings[key] && typeof settings[key] === "object") defaults[key] = structuredClone(settings[key]);
+  const selected = rc.url.searchParams.get("ctx");
+  const savedManual = selected ? settings.contexts?.[selected]?.manualBot : null;
+  const manualBot = savedManual ? {
+    name: savedManual.name,
+    settings: applyManualDraft(MANUAL_DEFAULT, savedManual.settings),
+  } : null;
   const bots: Body[] = [];
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, Body>)) {
     for (const bot of Object.values((context?.averagingBots ?? {}) as Record<string, Body>)) {
@@ -56,6 +65,7 @@ function exportBundle(_rc: RequestContext, deps: Deps): Response {
       defaults,
       strategies: strategiesOf(settings).map((s) => ({ key: s.id, name: s.name, def: s.def })),
       bots,
+      ...(manualBot ? { manualBot } : {}),
     },
   });
 }
@@ -97,6 +107,8 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   // Trading defaults.
   const defaults = bundle.defaults && typeof bundle.defaults === "object" ? bundle.defaults : {};
   for (const key of DEFAULT_BLOCKS) if (defaults[key] && typeof defaults[key] === "object" && !Array.isArray(defaults[key])) next[key] = { ...(next[key] ?? {}), ...defaults[key] };
+  const filterProblems = validatePairFilters(defaults.filters, next.filters);
+  if (filterProblems.length) return json(400, { ok: false, error: filterProblems[0].message, problems: filterProblems });
 
   // Strategies, with maps from the file's keys (and, for older files, names) to the ids here.
   if (replace) next.strategies = {};
@@ -149,6 +161,31 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
     bots++;
   }
 
+  let manualBot = false;
+  if (bundle.manualBot != null) {
+    const [ctx] = shown;
+    if (!ctx || !deps.trading?.manualVenue(ctx)) {
+      problems.push("Manual bot skipped. Select a connected Bybit account to import it.");
+    } else if (next.contexts[ctx].manualBot) {
+      problems.push("Manual bot skipped. This account already has one.");
+    } else if (typeof bundle.manualBot !== "object" || Array.isArray(bundle.manualBot) ||
+      !bundle.manualBot.settings || typeof bundle.manualBot.settings !== "object" || Array.isArray(bundle.manualBot.settings)) {
+      problems.push("Manual bot skipped. Its settings could not be read.");
+    } else {
+      const draft = applyManualDraft(MANUAL_DEFAULT, bundle.manualBot.settings);
+      const issues = validateManual(draft);
+      if (issues.length) {
+        problems.push(`Manual bot skipped. ${issues[0].message}`);
+      } else {
+        next.contexts[ctx].manualBot = {
+          name: String(bundle.manualBot.name ?? "").trim().slice(0, 48) || "Manual bot",
+          state: "off", enabled: false, settings: draft, takesFrom: 0, createdAt: Date.now(),
+        };
+        manualBot = true;
+      }
+    }
+  }
+
   try {
     saveSettings(deps.config.dataFile, next);
   } catch (error) {
@@ -158,7 +195,7 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   for (const key of Object.keys(deps.settings)) delete (deps.settings as Body)[key];
   Object.assign(deps.settings, next);
   deps.onSettingsPublished?.(previous, deps.settings.contexts);
-  return json(200, { ok: true, imported: { strategies, bots }, replaced: replace, problems });
+  return json(200, { ok: true, imported: { strategies, bots, ...(manualBot ? { manualBot } : {}) }, replaced: replace, problems });
 }
 
 export const routes: FamilyRoute[] = [

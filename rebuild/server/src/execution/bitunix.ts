@@ -344,6 +344,7 @@ export class BitunixVenue implements VenueAdapter {
       minQty: instrument.minQty,
       minNotional: instrument.minNotional,
       maxQty: instrument.maxLimitQty || null,
+      maxMarketQty: instrument.maxMarketQty || null,
       market: "futures",
     }));
   }
@@ -361,6 +362,7 @@ export class BitunixVenue implements VenueAdapter {
       marketQtyStep: instrument.qtyStep,
       marketMinQty: instrument.minQty,
       maxQty: instrument.maxLimitQty || null,
+      maxMarketQty: instrument.maxMarketQty || null,
     };
   }
 

@@ -40,11 +40,11 @@ const BUILD = {
 const FAKES = { binance: fakeBinance, bitget: fakeBitget, bitunix: fakeBitunix, blofin: fakeBlofin, aster: fakeAster, weex: fakeWeex };
 const REAL_ONLY = new Set(["bitunix", "aster", "weex"]);
 
-function deskFor(t, { preview = true } = {}) {
+function deskFor(t, { preview = true, filters = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "trellis-other-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const dataFile = join(dir, "trellis.json");
-  const fakes = Object.fromEntries(Object.entries(FAKES).map(([id, make]) => [id, make()]));
+  const fakes = Object.fromEntries(Object.entries(FAKES).map(([id, make]) => [id, make(filters[id])]));
   fakes.weex.ledger.positionMode = "hedge";
   const accounts = new AccountStore({ path: join(dir, "accounts.json"), secret: "test-secret-test-secret-test-secret" });
   const desk = new TradingDesk({
@@ -65,6 +65,29 @@ test("without the preview switch only Bybit can be connected", async (t) => {
   const { desk } = deskFor(t, { preview: false });
   await assert.rejects(desk.connect(keys("binance")), (error) => error.code === "exchange-not-ready");
   assert.deepEqual(desk.list(), []);
+});
+
+for (const [venue, market, limit] of [["binance", .01, .02], ["bitget", .02, .01], ["bitunix", .01, .02], ["aster", .01, .02]]) {
+  test(`${venue}: a preview applies the maximum for its order type after rounding`, async (t) => {
+    const { desk, fakes } = deskFor(t, { filters: { [venue]: { maxLimitQty: String(limit), maxMarketQty: String(market) } } });
+    const { account } = await desk.connect(keys(venue));
+    const preview = (type, size) => desk.preview({ ctx: account.ctx, symbol: SYMBOL, side: "long", type,
+      price: MARK, sizeMode: "qty", size, leverage: 3 });
+    for (const [type, cap] of [["market", market], ["limit", limit]]) {
+      assert.equal(Number((await preview(type, cap + .0005)).qty), cap);
+      await assert.rejects(preview(type, cap + .001), (error) => error.code === "above-maximum" && error.message.includes(`${type} order, ${cap}`));
+    }
+    assert.equal(fakes[venue].ledger.orderSends, 0);
+  });
+}
+
+test("a Bitget limit maximum does not stand in for an unreported market maximum", async (t) => {
+  const { desk, fakes } = deskFor(t, { filters: { bitget: { maxLimitQty: "0.01" } } });
+  const { account } = await desk.connect(keys("bitget"));
+  const args = { ctx: account.ctx, symbol: SYMBOL, side: "long", price: MARK, sizeMode: "qty", size: .011, leverage: 3 };
+  assert.equal(Number((await desk.preview({ ...args, type: "market" })).qty), .011);
+  await assert.rejects(desk.preview({ ...args, type: "limit" }), (error) => error.code === "above-maximum");
+  assert.equal(fakes.bitget.ledger.orderSends, 0);
 });
 
 for (const venue of Object.keys(FAKES)) {

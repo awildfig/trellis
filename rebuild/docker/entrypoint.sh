@@ -7,11 +7,7 @@ if [ -z "${TRELLIS_PUBLIC_ORIGIN:-}" ]; then
   echo "(docker-compose.yml sets it from DOMAIN in your .env file)." >&2
   exit 1
 fi
-if [ ! -s /data/install.secret ]; then
-  (umask 077 && node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))" > /data/install.secret)
-fi
-TRELLIS_SECRET="$(cat /data/install.secret)"
-export TRELLIS_SECRET
+# The server opens or creates the account-store secret after it owns the data folder.
 TRELLIS_VERSION="${TRELLIS_VERSION:-$(node -p "require('/app/server/package.json').version")}"
 export TRELLIS_VERSION
 if node -e "process.exit(process.features.typescript ? 0 : 1)"; then flags=""; else flags="--experimental-strip-types"; fi

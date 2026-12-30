@@ -22,7 +22,7 @@ import { ExecutionService } from "../../execution/service.ts";
 import { randomBytes } from "node:crypto";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, CONTEXT_BOT_SLOTS, contextIds, exactContext, saveSettings, type Settings } from "../../state/store.ts";
-import { bookClose, openDeals } from "../../state/deals.ts";
+import { bookClose, openDeals, readDealBook, writeDealBook } from "../../state/deals.ts";
 import { listFeedback } from "../../state/feedback.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -486,8 +486,8 @@ function dealClose(rc: RequestContext, deps: FamilyDeps): Response {
   // The key store is the source of truth for live accounts; settings.accounts
   // alone can be empty while keys are stored.
   const liveAccount = deps.execution?.hasAccount(ExecutionService.accountOfContext(gate.ctx)) ?? false;
-  if (liveAccount || accounts(deps.settings).some((candidate) => candidate.contextId === gate.ctx)) {
-    return json(501, { error: "deal close on a connected account is not implemented", ok: false });
+  if (liveAccount || deps.trading?.ownsContext(gate.ctx) || accounts(deps.settings).some((candidate) => candidate.contextId === gate.ctx)) {
+    return json(410, { error: "Close the retired bot's position under Positions and P&L. Then archive the deal in Deals.", ok: false });
   }
 
   const row = rows[0];
@@ -511,6 +511,57 @@ function dealClose(rc: RequestContext, deps: FamilyDeps): Response {
     return json(200, { ok: true, pnl: closed.closedPnl, ctx: gate.ctx });
   } catch (error) {
     return json(500, { ok: false, error: (error as Error)?.message ?? String(error) });
+  }
+}
+
+/** The retired runtime cannot manage orders. Preserve its record after the operator clears the pair. */
+async function archiveLegacyDeal(rc: RequestContext, deps: FamilyDeps): Promise<Response> {
+  const parsed = parseBody(rc);
+  if (parsed.kind !== "object") return invalidJson();
+  const body = parsed.body;
+  const { botId, dealId, openedAt } = body;
+  if (typeof body.ctx !== "string" || !body.ctx.trim() || typeof botId !== "string" || !BOT_ID.test(botId) ||
+      typeof dealId !== "string" || !dealId || (openedAt !== null && !Number.isFinite(openedAt))) {
+    return json(400, { ok: false, error: "Select the saved deal again from Deals." });
+  }
+  const gate = actionGate(deps.settings, body, "Archive deal");
+  if (!gate.ok) return json(409, { ok: false, error: gate.error });
+  const { ctx } = gate;
+  const dataFile = deps.config.dataFile;
+  const matches = (row: Record<string, unknown>) => String(row.dealId ?? row.symbol) === dealId &&
+    (Number.isFinite(Number(row.openedAt)) ? Number(row.openedAt) : null) === openedAt;
+  const before = readDealBook(dataFile, ctx, botId);
+  if (before.problems.length) return json(409, { ok: false, error: "The saved deal book could not be read safely. Its records were kept." });
+  const rows = before.open.filter(matches);
+  if (rows.length !== 1) {
+    const archive = before.document.archivedLegacyDeals;
+    if (!rows.length && Array.isArray(archive) && archive.some((item) => item?.deal && matches(item.deal))) {
+      return json(200, { ok: true });
+    }
+    return json(409, { ok: false, error: "The saved deal changed. Reload Deals and try again." });
+  }
+  if (!deps.trading?.ownsContext(ctx)) {
+    return json(409, { ok: false, error: "Connect this deal's exchange account before archiving it." });
+  }
+  try {
+    if (!await deps.trading.legacyPairIsClear(ctx, String(rows[0].symbol))) {
+      return json(409, { ok: false, error: "Close this pair's positions and cancel its orders under Positions and P&L first." });
+    }
+  } catch {
+    return json(503, { ok: false, error: "The exchange could not confirm the pair is clear. Try again after checking Positions and P&L." });
+  }
+  const current = readDealBook(dataFile, ctx, botId);
+  const latest = current.open.filter(matches);
+  if (current.problems.length || latest.length !== 1 || JSON.stringify(latest[0]) !== JSON.stringify(rows[0]) || !deps.trading.ownsContext(ctx)) {
+    return json(409, { ok: false, error: "The saved deal or account changed. Reload Deals and try again." });
+  }
+  const archive = current.document.archivedLegacyDeals;
+  current.document.archivedLegacyDeals = [...(Array.isArray(archive) ? archive : []), { at: Date.now(), deal: latest[0] }];
+  try {
+    writeDealBook(current, { open: current.open.filter((row) => row !== latest[0]) });
+    return json(200, { ok: true });
+  } catch {
+    return json(500, { ok: false, error: "The deal could not be saved. Try archiving it again." });
   }
 }
 
@@ -580,6 +631,7 @@ export const routes: FamilyRoute[] = [
 
   { method: "POST", path: "/api/deals/add-funds", handle: (rc, deps) => dealAddFunds(rc, deps) },
   { method: "POST", path: "/api/deals/close", handle: (rc, deps) => dealClose(rc, deps) },
+  { method: "POST", path: "/api/deals/archive-legacy", handle: archiveLegacyDeal },
   { method: "POST", path: "/api/deals/dca-now", handle: (rc, deps) => dealDcaNow(rc, deps) },
   { method: "POST", path: "/api/deals/dca-retry", handle: (rc, deps) => dealDcaRetry(rc, deps) },
   { method: "POST", path: "/api/deals/override", handle: (rc, deps) => dealOverride(rc, deps) },

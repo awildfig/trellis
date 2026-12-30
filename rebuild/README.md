@@ -64,15 +64,18 @@ This matters more than the list above, so it is not buried:
   stop and target placed on the exchange, close, and the booked result. Grids
   and the Hedge bot have their own engines. The older one-per-account scalper
   loop is retired: the server never starts it, and an old one can only be
-  switched off and deleted.
+  switched off and deleted. For a saved deal, use Positions and P&L to close
+  the position and cancel its waiting orders. Then verify and archive it in Deals.
 - **The Manual bot looks after your trades.** Open a trade on Bybit yourself and
   it sets your take profit and stop loss (`server/src/runtime/manual-runner.ts`),
   on the account's private live feed, with a regular read as the safety net. It
   never opens a trade, keeps levels you set yourself, and leaves other bots'
-  trades alone. Bybit only so far. Its settings are not in the settings file export.
+  trades alone. Bybit only so far. A settings export includes the Manual bot on
+  the selected account and imports it switched off into an empty Manual bot slot.
 - **Everything is kept on disk.** Settings, bots, deal books, grids, hedges,
   pending submits, protective orders and the encrypted key store are written to
-  the data folder and survive a restart.
+  the data folder and survive a restart. One Trellis server can use a folder at
+  a time. This lock is released when the server exits.
 - **Two ways to run it.** Installed for one computer, it listens only on
   127.0.0.1 with no sign-in, and refuses any other address. Installed as a
   server (`--server`, or Docker), it needs a password for every page and call;

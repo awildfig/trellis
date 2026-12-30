@@ -20,6 +20,7 @@ import { loadConfig } from "./env.ts";
 import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./http/pipeline.ts";
 import { dispatch, type Deps } from "./http/dispatch.ts";
 import { loadSettings } from "./state/store.ts";
+import { lockDataFolder } from "./state/data-folder-lock.ts";
 import { freezeRestoredDeals } from "./state/deals.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
@@ -54,6 +55,12 @@ const config = loadConfig();
 const unsupported = unsupportedGates(config);
 if (unsupported) {
   console.error(`[boot] ${unsupported}`);
+  process.exit(1);
+}
+try {
+  lockDataFolder(config.dataFile);
+} catch (error) {
+  console.error(`[boot] ${(error as Error).message}`);
   process.exit(1);
 }
 if (config.mode === "public") {
@@ -416,8 +423,6 @@ server.listen(config.port, config.host, () => {
  */
 const SHUTDOWN_WAIT_MS = 3_500;
 async function shutDown(): Promise<void> {
-  // A second signal (a terminal sends one to the whole group) changes nothing.
-  if (shuttingDown) return;
   shuttingDown = true;
   for (const stop of stopRunners) stop();
   clearInterval(homeTopicTimer);
@@ -432,7 +437,10 @@ async function shutDown(): Promise<void> {
   await engine.stop();
 }
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => void shutDown().finally(() => process.exit(0)));
+  process.on(signal, () => {
+    // A second signal must not end the process while the first is still draining work.
+    if (!shuttingDown) void shutDown().finally(() => process.exit(0));
+  });
 }
 
 export { config, engine, server, execution };

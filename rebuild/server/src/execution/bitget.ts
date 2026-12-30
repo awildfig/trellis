@@ -497,6 +497,7 @@ export class BitgetVenue implements VenueAdapter {
       minQty: market.minQty,
       minNotional: market.minNotional,
       maxQty: market.maxLimitQty || null,
+      maxMarketQty: market.maxMarketQty || null,
       market: market.market,
     }));
   }
@@ -512,6 +513,7 @@ export class BitgetVenue implements VenueAdapter {
       minQty: market.minQty,
       minNotional: market.minNotional,
       maxQty: market.maxLimitQty || null,
+      maxMarketQty: market.maxMarketQty || null,
     };
   }
 

@@ -13,6 +13,7 @@ practice-copy test first, then a fix (Stage 3).
 - A reduce-only market close worth under 5 USDT (a part fill can leave one): accepted or refused?
 - An order more than seven days old: still found by our id in order history with no start time?
 - Moving a hedge step's stop puts the new stop on before the old comes off: are two part-size stops that briefly add up to more than the position accepted?
+- Partly close the main position of a running Hedge bot. Check that only the hedge is reduced proportionally and its stop is resized. Restart during the resize and check the same order is reconciled once. Record how the exchange handles the old and new stops overlapping.
 - `trellis stop` just after a bot opens: the position has its stop, and the restart carries on the same trade with no second order.
 - Close half of a position already at the smallest size; the sentence shown matches Bybit's position list.
 - A bot's page shows its trade within about six seconds of opening.

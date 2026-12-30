@@ -74,7 +74,7 @@ function person() {
 }
 
 /** Runs a command as that person; resolves with its exit code and everything it said. */
-function run(home, command, args, { cwd = home, input, env = {} } = {}) {
+function run(home, command, args, { cwd = home, input, env = {}, waitForOutput = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
@@ -91,7 +91,7 @@ function run(home, command, args, { cwd = home, input, env = {} } = {}) {
     child.stdin.end(input ?? "");
     child.on("close", (code) => resolve({ code, out }));
     // A desk left running in the background keeps the pipe open; the exit is what matters.
-    child.on("exit", (code) => setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); resolve({ code, out }); }, 200));
+    if (!waitForOutput) child.on("exit", (code) => setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); resolve({ code, out }); }, 200));
   });
 }
 const envOf = (prefix) => readFileSync(join(prefix, "trellis.env"), "utf8");
@@ -306,6 +306,43 @@ test("options that cannot work are refused in words", { skip: noBash }, async ()
   assert.deepEqual(readdirSync(home), []);
 });
 
+test("the Unix launcher bounds both log files, including a log from an older install", { skip: noBash }, async () => {
+  const dir = release("log-rotation");
+  const home = person();
+  const prefix = join(home, "desk");
+  const desk = join(prefix, "bin", "trellis");
+  const installed = await run(home, "bash", [join(dir, "install.sh"), "--prefix", prefix, "--no-service"]);
+  assert.equal(installed.code, 0, installed.out);
+  const server = join(prefix, "app", "server", "src", "server.ts");
+  const log = join(prefix, "logs", "trellis.log");
+  const limit = 5 * 1024 * 1024;
+  writeFileSync(log, Buffer.concat([Buffer.alloc(limit, "a"), Buffer.from("\nlegacy tail\n")]));
+
+  const stopWriting = "console.error('last line from stderr');\n";
+  const foreground = async (script) => {
+    writeFileSync(server, script + stopWriting);
+    const result = await run(home, desk, ["run"], { waitForOutput: true });
+    assert.equal(result.code, 0, result.out);
+    assert.match(readFileSync(log, "utf8").slice(-80), /last line from stderr\n$/);
+  };
+  await foreground("");
+  assert.equal(statSync(`${log}.1`).size, limit);
+  assert.match(readFileSync(`${log}.1`, "utf8"), /legacy tail\n$/);
+
+  await foreground(`import { once } from "node:events";
+const chunk = Buffer.alloc(1024 * 1024, "b");
+for (let i = 0; i < 12; i += 1) {
+  if (!process.stdout.write(chunk)) await once(process.stdout, "drain");
+}
+await new Promise((resolve) => process.stdout.write("\\nlast line from stdout\\n", resolve));
+`);
+  assert.ok(statSync(log).size <= limit);
+  assert.equal(statSync(`${log}.1`).size, limit);
+  assert.equal(readFileSync(`${log}.1`, "utf8").startsWith("b"), true);
+  assert.match(readFileSync(log, "utf8").slice(-80), /last line from stdout\nlast line from stderr\n$/);
+  assert.match((await run(home, desk, ["logs"])).out, /last line from stderr/);
+});
+
 test("running in the background: a reused process number, a taken port, and going back", { skip: noBash || noBackground }, async (t) => {
   const dir = release("background");
   const home = person();
@@ -322,7 +359,7 @@ test("running in the background: a reused process number, a taken port, and goin
   const stranger = spawn("sleep", ["120"]);
   t.after(() => stranger.kill());
   writeFileSync(join(prefix, "trellis.pid"), `${stranger.pid}\n`);
-  const started = await run(home, desk, ["start"]);
+  const started = await run(home, "bash", ["-ec", 'result=$("$1" start 2>&1); printf "%s\\n" "$result"', "bash", desk], { waitForOutput: true });
   assert.match(started.out, /Running at/, "it starts instead of saying it already runs");
   writeFileSync(join(prefix, "keep.pid"), readFileSync(join(prefix, "trellis.pid")));
   writeFileSync(join(prefix, "trellis.pid"), `${stranger.pid}\n`);

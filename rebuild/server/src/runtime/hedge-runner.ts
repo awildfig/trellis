@@ -18,8 +18,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { step } from "../domain/lifecycle.ts";
 import {
-  HEDGE, HEDGE_LEG, decideHedge, liveLegs, newHedgeRecord,
-  type HedgeConfig, type HedgeEvent, type HedgeLeg, type HedgeRecord, type LegEvent, type MainTrade, type OldStop,
+  HEDGE, HEDGE_LEG, decideHedge, hedgeQty, liveLegs, newHedgeRecord,
+  type HedgeConfig, type HedgeEvent, type HedgeIntent, type HedgeLeg, type HedgeRecord, type HedgeRetry, type LegEvent, type MainTrade, type OldStop,
 } from "../domain/hedge-engine.ts";
 import {
   closeSide, floorTo, isRefusal, openSide, roundTo,
@@ -54,6 +54,12 @@ const LOST_AFTER_MS = 20_000;
 const UNREAD = "Could not read";
 const HALTED = "All bots are stopped, so no new hedge step opens until you resume bots.";
 const BY_STOP = "Its stop closed it, keeping the profit.";
+const BY_RESIZE = "The trade being hedged got smaller.";
+
+function retryLater(previous: HedgeRetry | null | undefined, now: number): HedgeRetry {
+  const failures = Math.min((previous?.failures ?? 0) + 1, 5);
+  return { failures, at: now + Math.min(60_000, 5_000 * 2 ** (failures - 1)) };
+}
 
 export interface HedgeReport {
   readonly key: string;
@@ -127,6 +133,7 @@ function bookClose(record: HedgeRecord, leg: HedgeLeg, qty: number, exit: number
   const pnl = (legPnl(record.mainSide ?? "long", leg, exit) / leg.qty) * qty;
   leg.takenQty = (leg.takenQty ?? 0) + qty;
   leg.takenPnl = (leg.takenPnl ?? 0) + pnl;
+  if (leg.stopClientId) leg.stopQty ??= leg.qty;
   leg.qty = roundTo(leg.qty - qty, rules.qtyStep);
   record.cycleRealized += pnl;
   record.realized += pnl;
@@ -240,6 +247,55 @@ function retireStops(record: HedgeRecord, leg: HedgeLeg): void {
   if (old.length) record.oldStops = [...(record.oldStops ?? []), ...old];
 }
 
+/** Book the resize before settling any other close against the same hedge position. */
+async function settleResize(round: Round): Promise<boolean> {
+  const { record, venue, rules, now, actions, save } = round;
+  const plan = record.shrink;
+  const order = plan?.order;
+  if (!plan || !order) return true;
+  const r = await settle(venue, record.symbol, order.clientId, order.sentAt, now);
+  if (r.kind === "wait") return false;
+  delete plan.order;
+  if (r.kind === "filled") {
+    delete plan.retry;
+    const leg = liveLegs(record).find((item) => item.id === order.legId);
+    if (leg && r.qty > 0) {
+      if (bookClose(record, leg, r.qty, r.price, BY_RESIZE, false, rules, now, 0)) retireStops(record, leg);
+      actions.push(`reduced hedge step ${leg.id} by ${r.qty} at ${r.price}`);
+    }
+  } else if (r.kind === "gone") {
+    plan.retry = retryLater(plan.retry, now);
+    record.note = "The hedge reduction did not fill. Its stops stay on while Trellis waits to try again.";
+  }
+  // A lost request had no exchange order. The next round checks the pair before sending again.
+  save();
+  return true;
+}
+
+async function resizeHedge(round: Round, mainSide: LegSide, mainSize: number, leg: HedgeLeg, qty: number): Promise<void> {
+  const { record, venue, hedgeSide, rules, now, save } = round;
+  const plan = record.shrink!;
+  const legs = await venue.legs(record.symbol);
+  const stillMain = legs.find((p) => p.side === mainSide)?.size;
+  const stillHedge = legs.find((p) => p.side === hedgeSide)?.size ?? 0;
+  if (record.state !== "hedging" || stillMain !== mainSize || stillHedge + rules.qtyStep / 2 < hedgeQty(record)) return;
+  plan.order = { legId: leg.id, clientId: nextClientId(record), sentAt: now };
+  save();
+  try {
+    // Keep its old stop until the fill is booked and its smaller replacement is in place.
+    await venue.place({ symbol: record.symbol, side: closeSide(hedgeSide), leg: hedgeSide, type: "market", qty, reduceOnly: true, clientId: plan.order.clientId });
+  } catch (error) {
+    if (isRefusal(error)) {
+      delete plan.order;
+      plan.retry = retryLater(plan.retry, now);
+      record.note = `The exchange refused the hedge reduction (${(error as Error).message}). Its stops stay on while Trellis waits to try again.`;
+      save();
+    }
+    return;
+  }
+  await settleResize(round);
+}
+
 /**
  * One safe step for one hedged pair. Throws only for a read failure (the
  * runner logs it and tries again next round); an exchange refusal is written
@@ -260,8 +316,10 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
   const seen = await read(venue, symbol);
   const { rules, price } = seen;
   if (record.note?.startsWith(UNREAD) || (record.note === HALTED && !isHalted())) record.note = null;
-  await clearOldStops({ record, venue, rules, safeZone: cfg.safeZone, now, actions, save });
-  if (record.state === "off") return report();
+  if (record.state === "off") {
+    await clearOldStops({ record, venue, rules, safeZone: cfg.safeZone, now, actions, save });
+    return report();
+  }
 
   // Which side is the trade being hedged. Learnt once there is exactly one side open.
   if (!record.mainSide && !liveLegs(record).length) {
@@ -276,6 +334,26 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
   const round: Round | null = hedgeSide ? { record, venue, rules, hedgeSide, price, safeZone: cfg.safeZone, now, actions, save } : null;
 
   // 1. Settle orders still in flight.
+  const resized = !!record.shrink?.order;
+  // An unresolved market reduction and any other close would compete for the
+  // same hedge position. Leave the exchange stops on while its id is reconciled.
+  if (resized && round && !(await settleResize(round))) return report();
+  await clearOldStops({ record, venue, rules, safeZone: cfg.safeZone, now, actions, save });
+  const settleOpen = async (leg: HedgeLeg) => {
+    const r = await settle(venue, symbol, leg.openClientId, leg.openedAt, now);
+    if (r.kind === "filled") {
+      leg.qty = r.qty;
+      leg.entry = r.price;
+      moveLeg(leg, "filled", now);
+      record.stepRetry = null;
+      record.note = `Step ${leg.level} reached: hedged ${leg.qty} ${symbol}.`;
+      actions.push(`step ${leg.id} opened: ${r.qty} at ${r.price}`);
+    } else if (r.kind === "gone" || r.kind === "lost") {
+      moveLeg(leg, "refused", now);
+      if (r.kind === "gone") record.stepRetry = retryLater(record.stepRetry, now);
+      record.note = `Step ${leg.id} did not open on the exchange.`;
+    }
+  };
   const settleStop = async (leg: HedgeLeg) => {
     const r = await settle(venue, symbol, leg.stopClientId!, leg.stopSentAt ?? leg.openedAt, now);
     if (r.kind === "wait") return;
@@ -299,17 +377,7 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
       save();
     }
     if (leg.state === "opening") {
-      const r = await settle(venue, symbol, leg.openClientId, leg.openedAt, now);
-      if (r.kind === "filled") {
-        leg.qty = r.qty;
-        leg.entry = r.price;
-        moveLeg(leg, "filled", now);
-        record.note = `Step ${leg.level} reached: hedged ${leg.qty} ${symbol}.`;
-        actions.push(`step ${leg.id} opened: ${r.qty} at ${r.price}`);
-      } else if (r.kind === "gone" || r.kind === "lost") {
-        moveLeg(leg, "refused", now);
-        record.note = `Step ${leg.id} did not open on the exchange.`;
-      }
+      await settleOpen(leg);
     } else if (leg.state === "closing" && leg.closeClientId) {
       const r = await settle(venue, symbol, leg.closeClientId, leg.closedAt ?? now, now);
       if (r.kind === "wait") continue;
@@ -373,6 +441,9 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
     record.mainSide = null;
     record.cycleRealized = 0;
     record.safeZone = null;
+    record.mainSize = null;
+    record.shrink = null;
+    record.stepRetry = null;
   }
   if (record.state === "hedging" && !live) move(record, "legsClosed", now);
   if (record.state === "hedging" && !main) {
@@ -388,13 +459,58 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
   }
   if (!main || !mainSide || !round) return report();
 
-  // 5. Do what the rules ask.
-  const closeAgain = record.legs.filter((l) => l.state === "closing" && !l.closeClientId);
-  const intents = decideHedge(record, cfg, {
-    price, main, now, minQty: rules.minQty, minNotional: rules.minNotional, qtyStep: rules.qtyStep,
-  });
-  // The person can stop hedging or close the steps while this round waits on the exchange.
   const toldToStop = () => (record.state as string) === "unwinding" || (record.state as string) === "off";
+  const closeAgain = record.legs.filter((l) => l.state === "closing" && !l.closeClientId);
+  const facts = { price, main, now, minQty: rules.minQty, minNotional: rules.minNotional, qtyStep: rules.qtyStep };
+  const busy = record.legs.some((leg) => leg.state === "opening" || leg.state === "closing");
+  const previousSize = record.mainSize;
+  const mainSmaller = previousSize != null && main.size < previousSize - rules.qtyStep / 2;
+  if (!busy && main.size !== previousSize) {
+    if (previousSize && record.shrink) {
+      record.shrink.target *= main.size / previousSize;
+    } else if (previousSize && mainSmaller && hedgeQty(record) > 0) {
+      record.shrink = { target: hedgeQty(record) * main.size / previousSize };
+    }
+    record.mainSize = main.size;
+    save();
+  }
+  if (record.shrink || resized || mainSmaller) {
+    // Finish adjusting the hedge before looking for a new entry or a shared exit.
+    const plan = record.shrink;
+    const excess = () => plan ? floorTo(hedgeQty(record) - plan.target, rules.qtyStep) : 0;
+    const minimum = Math.max(rules.minQty, rules.qtyStep);
+    const canReduce = (leg: HedgeLeg) => floorTo(Math.min(leg.qty, excess()), rules.qtyStep) >= minimum;
+    const stopsFit = () => !record.oldStops?.length && !record.legs.some((leg) => protectionNeedsRepair(leg, rules.qtyStep));
+    const before = hedgeQty(record);
+    if (plan && !busy && !resized && stopsFit() && now >= (plan.retry?.at ?? 0)) {
+      const candidates = holding().reverse().filter((leg) => !leg.newStop && canReduce(leg));
+      const leg = candidates.find((item) => item.state === "open") ?? candidates[0];
+      if (leg) await resizeHedge(round, mainSide, main.size, leg, floorTo(Math.min(leg.qty, excess()), rules.qtyStep));
+    }
+    if (!plan?.order) {
+      await clearOldStops(round);
+      // A reduction held back or refused must not delay the hedge's ordinary stops.
+      if (!resized && hedgeQty(record) === before) {
+        for (const intent of decideHedge(record, { ...cfg, sharedTarget: 0 }, facts)) {
+          if (toldToStop()) break;
+          await protectStep(round, intent);
+        }
+      }
+      for (const leg of record.legs) {
+        if (toldToStop()) break;
+        if (closeAgain.includes(leg)) await closeLeg(round, leg, leg.closedBy ?? "Closing the step.");
+        else await repairProtection(round, leg);
+      }
+      if (!busy && stopsFit() && !holding().some(canReduce)) record.shrink = null;
+    }
+    archive(record);
+    save();
+    return report();
+  }
+
+  // 5. Do what the rules ask.
+  const intents = decideHedge(record, cfg, facts);
+  // The person can stop hedging or close the steps while this round waits on the exchange.
   for (const intent of intents) {
     if (toldToStop()) break;
     if (intent.do === "clearSafeZone") {
@@ -425,47 +541,53 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
       save();
       try {
         await venue.place({ symbol, side: openSide(round.hedgeSide), leg: round.hedgeSide, type: "market", qty: leg.qty, clientId: leg.openClientId });
-        record.note = `Step ${intent.level} reached: its order is with the exchange.`;
-        const r = await settle(venue, symbol, leg.openClientId, now, now);
-        if (r.kind === "filled") {
-          leg.qty = r.qty;
-          leg.entry = r.price;
-          moveLeg(leg, "filled", now);
-          record.note = `Step ${intent.level} reached: hedged ${leg.qty} ${symbol}.`;
-          actions.push(`opened step ${leg.id} (${leg.qty})`);
-        }
       } catch (error) {
         if (isRefusal(error)) {
           moveLeg(leg, "refused", now);
+          record.stepRetry = retryLater(record.stepRetry, now);
           record.note = `The exchange refused a hedge step: ${(error as Error).message}`;
         }
         // Otherwise the answer was lost: the next tick looks the order up.
+        save();
+        continue;
       }
+      record.note = `Step ${intent.level} reached: its order is with the exchange.`;
+      await settleOpen(leg);
       save();
-    } else if (intent.do === "protect" || intent.do === "trail") {
-      const leg = record.legs.find((l) => l.id === intent.legId);
-      if (leg) await placeStop(round, leg, roundTo(intent.stop, rules.priceStep), intent.do === "trail");
-    } else if (intent.do === "closeLeg") {
-      const leg = record.legs.find((l) => l.id === intent.legId);
-      if (leg) {
-        leg.stopOut = true;
-        await closeLeg(round, leg, intent.reason);
-      }
-    }
+    } else await protectStep(round, intent);
   }
 
   // 6. A protected step whose stop went missing, or no longer fits its size, gets a new one.
   for (const leg of record.legs) {
     if (toldToStop()) break;
-    if (leg.state === "protected" && leg.stop && (!leg.stopClientId || (leg.stopQty != null && Math.abs(leg.stopQty - leg.qty) > rules.qtyStep / 2))) {
-      await placeStop(round, leg, leg.stop, false);
-    } else if (closeAgain.includes(leg)) {
+    if (closeAgain.includes(leg)) {
       await closeLeg(round, leg, leg.closedBy ?? "Closing the step.");
-    }
+    } else await repairProtection(round, leg);
   }
   archive(record);
   save();
   return report();
+}
+
+async function protectStep(round: Round, intent: HedgeIntent): Promise<void> {
+  if (intent.do !== "protect" && intent.do !== "trail" && intent.do !== "closeLeg") return;
+  const leg = round.record.legs.find((item) => item.id === intent.legId);
+  if (!leg) return;
+  if (intent.do === "closeLeg") {
+    leg.stopOut = true;
+    await closeLeg(round, leg, intent.reason);
+  } else await placeStop(round, leg, roundTo(intent.stop, round.rules.priceStep), intent.do === "trail");
+}
+
+function protectionNeedsRepair(leg: HedgeLeg, qtyStep: number): boolean {
+  return leg.state === "protected" && leg.stop !== null &&
+    (!leg.stopClientId || (leg.stopQty != null && Math.abs(leg.stopQty - leg.qty) > qtyStep / 2));
+}
+
+async function repairProtection(round: Round, leg: HedgeLeg): Promise<void> {
+  if (leg.stop !== null && protectionNeedsRepair(leg, round.rules.qtyStep)) {
+    await placeStop(round, leg, leg.stop, false);
+  }
 }
 
 /** The exchange holds the new stop: it becomes the step's stop, and the one before it comes off. */
@@ -632,7 +754,10 @@ async function unwind(
   if (record.state !== "watching") {
     record.cycleRealized = 0;
     record.safeZone = null;
+    record.mainSize = null;
+    record.stepRetry = null;
   }
+  record.shrink = null;
   save();
 }
 
@@ -663,6 +788,9 @@ export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, 
   move(record, "attach", now);
   record.attachedAt = now;
   record.mainSide = null;
+  record.mainSize = null;
+  record.shrink = null;
+  record.stepRetry = null;
   record.note = "Waiting for a trade on this pair.";
   record.updatedAt = now;
   store.put(key, record);

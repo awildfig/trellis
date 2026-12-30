@@ -195,7 +195,10 @@ export interface MarketRules {
   readonly minNotional: number | null;
   readonly marketQtyStep?: number;
   readonly marketMinQty?: number;
+  /** The limit-order maximum, or a shared maximum when the venue uses one. */
   readonly maxQty?: number | null;
+  /** The market-order maximum, including any shared maximum that also applies. */
+  readonly maxMarketQty?: number | null;
   /** The step as the venue published it, when it publishes text. */
   readonly qtyStepText?: string;
   readonly qtyStepMarketText?: string;

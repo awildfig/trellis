@@ -63,10 +63,21 @@ Owner decisions the audit raised. All four settled 22 Dec: the owner did not obj
 |---|---|---|
 | O-6 | WEEX's documents name a simulation host. Try it in the sitting with ordinary keys? | Yes, try; WEEX stays Preview unless it passes |
 | O-7 | Disconnecting an account deletes its bots (the prompt now says so). Keep the bots, or add "replace key"? | Leave as is for v1 |
-| O-8 | Two copies of Trellis on one data folder would both trade (no lock). Add a lock file? | Add it in Stage 3 |
+| O-8 | Prevent two Trellis processes sharing one data folder | Implemented with a crash-safe folder lock |
 | O-9 | Dead code in a default install (old tick loop, position-entry path, four engine operations; list in the 22 Dec handover addendum). Remove after v1? | Keep for v1, remove after |
 
-Left for Stage 3 (known from the December audit): largest market order is not checked in the preview (the exchange refuses instead); `execution/position-order-read.ts` compares average price times size to the quote exactly; Hedge is not shrunk when the main trade is reduced by hand; refused hedge steps retry every round with no back-off; settings values are not range-checked by the server; `trellis.log` is never trimmed; README screenshots predate the two-press close buttons (re-capture in Stage 4).
+### Code audit follow-up
+
+| Work | Implementation and acceptance |
+|---|---|
+| Instance lock and logs | Reject a second server using the same folder, even on another port. Reopen after a crash. Keep two bounded Unix log files. |
+| Retired scalper deals | Use Positions and P&L for exchange actions. Verify the pair is clear before archiving its saved deal with no booked P&L. |
+| Hedge | Resize proportionally after a partial main close, reconcile fills across restart and retain protection during resizing. Back off on definitive refusals. Confirm the stop replacement and order evidence on Demo. |
+| Settings and order checks | Validate edited pair filters before saving or importing. Apply separate order caps where the exchange supplies them. Allow rounding only at the reported precision. |
+| Manual bot portability | Ship selected-account settings export and disabled import for Bybit. |
+| Manual on other exchanges | First prove each venue exposes the side, position identity, user exits and reduce-only order evidence needed to preserve user protection through partial fills and restart. Build and verify per-venue adapters, starting with a Demo venue. Keep the Bybit path and its live feed. |
+
+Native installers, exchange checks and fresh live screenshots remain Stage 2 and Stage 4 work.
 
 ## Stage 2: native installers and live Demo (OWNER, O-4)
 

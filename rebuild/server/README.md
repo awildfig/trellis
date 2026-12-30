@@ -43,7 +43,7 @@ forward.
 | Bot create and deal close refusals | done |
 | The `not found` tail, and the deny branch that shadows `/api/ai` and `/api/credits` | done |
 | `GET /api/state` | done: 127-key document, both refusals, live scope keys |
-| `PATCH /api/config` | the pipeline, merge rules and the two credential refusals; the per-field validators are still a work list |
+| `PATCH /api/config` | merges valid edits atomically and checks pair filter types, ranges and volume limits before saving |
 | `GET /api/pnl/trades` | done for the empty-store case, nulls not zeros |
 | The key store | done: `TRELLIS_ACCOUNTS`, scrypt + aes-256-gcm, and the two refusal sentences |
 | `POST /api/terminal/order/plan` and `/api/terminal/order` | the ticket pair: the venue's number policy, a plan the send must confirm, the durable submit hold, and one read back. Binance and BloFin are tested end to end against a fake exchange |
@@ -70,12 +70,11 @@ The server no longer starts this loop. It drove the old one-per-account
 scalper, which opened positions without a stop on the exchange; today's
 liquidation scalper is an averaging bot (`startWhen: "liquidation"`) on the
 deal engine. The tick code and its tests stay as a library; the old slot routes
-only switch an old slot off and delete it, and answer 410 for anything else.
+only switch an old slot off and delete it. The Deals page verifies that the
+pair is clear on the exchange before moving a saved legacy deal into its archive.
 
 ## Still open
 
-- the per-field config validators, so a bad value is
-  refused rather than stored;
 - the ticket preview's live mark: a market ticket reports `price: null` because
   there is no market-data feed in this slice, and a limit ticket is priced from
   its own price;

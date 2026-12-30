@@ -1,4 +1,4 @@
-import { compareNonnegativeDecimals, multiplyNonnegativeDecimals } from "./format.ts";
+import { compareNonnegativeDecimals, executionQuoteMatches, multiplyNonnegativeDecimals } from "./format.ts";
 import { VenueOrderUnreadable, type OrderState, type PositionOrderRead, type WeexOrderOwnership } from "./types.ts";
 
 export function orderEcho(value: unknown): string | null {
@@ -103,12 +103,11 @@ export function withPositionExecution(
   }
   const filledBase = Number(base);
   if (filledBase > 0) {
-    const derived = average === null ? null : multiplyNonnegativeDecimals(base, average);
     if ((quote !== null && Number(quote) <= 0) || (average !== null && Number(average) <= 0) ||
-        (derived !== null && quote !== null && compareNonnegativeDecimals(derived, quote) !== 0)) {
+        (average !== null && quote !== null && !executionQuoteMatches(base, quote, average))) {
       throw new VenueOrderUnreadable(`${venue}: bot entry execution quote and average contradict the executed quantity`);
     }
-    quote ??= derived;
+    if (quote === null && average !== null) quote = multiplyNonnegativeDecimals(base, average);
     if (quote === null || !(Number(quote) > 0 && Number.isFinite(Number(quote)))) {
       throw new VenueOrderUnreadable(`${venue}: bot entry has no proven positive execution quote or average`);
     }
