@@ -37,7 +37,7 @@ node rebuild/server/test/run.mjs [name]    # all server tests, or those matching
 node rebuild/server/test/surface.test.mjs --update   # after any route change; review the golden diff
 cd rebuild/server && PORT=8790 node --experimental-strip-types src/server.ts   # run from a checkout
 ```
-Expected baseline: 0 failed server tests and a completed 19-screen crawl. Install Playwright and Chromium to run the local gate.
+Expected baseline: 0 failed server tests and a completed 20-screen crawl. Install Playwright and Chromium to run the local gate.
 Practice exchange for manual checks: see [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#practice-exchange-recipe).
 
 ## Architecture essentials

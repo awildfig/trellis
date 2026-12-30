@@ -30,6 +30,8 @@
   --lh-tight:1; --lh-head:1.12; --lh-body:1.5; --track-hero:-0.03em; --track-head:-0.015em;
   --shadow-focal:4px 4px 0 color-mix(in srgb, var(--ink) 10%, transparent);
   --btn-h:40px;
+  --page-gutter:24px; --card-inset:20px;
+  --chrome-height:calc(var(--status-height,56px) + var(--tabs-height,44px));
   --m-micro:120ms; --m-short:160ms; --m-macro:200ms; --m-long:280ms;
   --m-event:320ms; --m-reveal:360ms; --m-fade:600ms;
   --ease-enter:cubic-bezier(0.16, 1, 0.3, 1);
@@ -38,20 +40,22 @@
 }
 *{box-sizing:border-box;border-radius:0}
 html,body{margin:0;max-width:100%;background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+html{scroll-padding-block-start:calc(var(--chrome-height) + var(--s2))}
 body{min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input,select,textarea{font:inherit;color:inherit}
 a{color:var(--sky-deep);text-decoration:underline;text-underline-offset:2px}
 :focus-visible{outline:2px solid var(--sky-deep);outline-offset:2px}
 ::placeholder{color:var(--muted);opacity:1}
+::selection{background:var(--sky-pale);color:var(--ink)}
 h1,h2,h3{text-wrap:balance}
 svg{display:block}
 .app{display:flex;min-height:100vh}
 
 /* Main, ink top bar and screen tabs */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
-.top{position:sticky;top:0;z-index:30;background:var(--ink);color:var(--paper)}
-.topbar-row{display:flex;align-items:center;gap:12px 16px;min-height:64px;padding:12px 24px;border-bottom:1px solid var(--on-ink-line);min-width:0}
+.top{position:sticky;inset-block-start:0;z-index:30;background:var(--ink);color:var(--paper)}
+.topbar-row{display:flex;align-items:center;gap:8px 16px;min-height:56px;padding:calc(8px + env(safe-area-inset-top,0px)) var(--page-gutter) 8px;border-bottom:1px solid var(--on-ink-line);min-width:0}
 .brand{display:flex;align-items:center;gap:10px;min-height:40px;flex:none;color:var(--paper);text-decoration:none}
 .brand .mark{width:36px;height:36px;flex:none;display:block}
 .brand .mark svg{width:36px;height:36px;display:block}
@@ -68,18 +72,26 @@ svg{display:block}
 .fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
 .fact.warn::before{background:var(--brown)}
 .topreload{flex:none;margin-left:auto}
-.tabs{display:flex;align-items:stretch;flex-wrap:nowrap;gap:2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;background:var(--ink);padding:6px 24px 0;min-width:0;scrollbar-width:none;-ms-overflow-style:none}
+.tabbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding-inline:var(--page-gutter);border-bottom:1px solid var(--on-ink-line)}
+.tabs{grid-column:2;display:flex;gap:2px;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tab{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;min-height:40px;padding:8px 14px;color:var(--on-ink-soft);font-size:14px;font-weight:500;line-height:1.3;text-decoration:none;white-space:nowrap;border:1px solid transparent;border-bottom:0}
-.tab .tabmark{width:6px;height:6px;background:currentColor;opacity:.45;flex:none}
-.tab[aria-current="page"]{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--paper);border-bottom-color:var(--paper)}
-.tab[aria-current="page"] .tabmark{opacity:1;color:var(--ink)}
+.tab{display:inline-flex;align-items:center;flex:none;min-height:var(--btn-h);padding:6px var(--s3);color:var(--on-ink-soft);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;white-space:nowrap;border-block-end:2px solid transparent}
+.tab[aria-current="page"]{background:var(--paper);color:var(--ink);border-block-end-color:var(--sky-deep)}
+.tab-step{grid-column:1;display:grid;place-items:center;min-width:var(--btn-h);color:var(--paper);border-inline-end:1px solid var(--on-ink-line)}
+.tab-step.forward{grid-column:3;border-inline-start:1px solid var(--on-ink-line);border-inline-end:0}
+.tab-step[hidden]{display:none}
+.tab-step[aria-disabled="true"]{color:var(--on-ink-soft);opacity:.5;cursor:default}
+.tab-step span{width:8px;height:8px;border-block-start:2px solid;border-inline-end:2px solid;transform:rotate(-135deg)}
+.tab-step.forward span{transform:rotate(45deg)}
+.tab:focus-visible,.tab-step:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.skip-link{position:fixed;z-index:60;inset-block-start:var(--s2);inset-inline-start:var(--page-gutter);padding:8px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);transform:translateY(calc(-100% - var(--s4)))}
+.skip-link:focus{transform:none}
 #view a:not(.btn),.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn-h);min-width:var(--btn-h)}
 
-#view{padding:20px 24px 48px;width:100%;max-width:1680px;margin:0 auto;display:grid;gap:16px;align-content:start;min-height:50vh;min-width:0}
+#view{padding:20px var(--page-gutter) var(--s8);width:100%;max-width:1680px;margin:0 auto;display:grid;gap:var(--s4);align-content:start;min-width:0}
 .hero{display:flex;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin:0}
 .hero>div:first-child{min-width:0}
-.hero h1{font-family:var(--font-display);font-size:34px;font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
+.hero h1{font-family:var(--font-display);font-size:clamp(28px,3vw,34px);font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
 .hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.5;max-width:68ch;overflow-wrap:anywhere}
 .hero .spacer{flex:1}
 .hero-num{font-family:var(--font-num);font-size:var(--fs-display-xl);font-weight:600;line-height:1;letter-spacing:var(--track-hero);font-variant-numeric:tabular-nums;color:var(--ink);margin:4px 0 8px}
@@ -88,13 +100,13 @@ svg{display:block}
 .unit{font-size:max(13px,.4em);font-weight:500;color:var(--muted);margin-left:.25em;letter-spacing:0}
 .kicker{margin:0;font-size:13px;font-weight:500;color:var(--muted)}
 .hero .kicker{color:var(--muted);font-size:13px}
-.foot{padding:0 24px 32px;max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
+.foot{padding:0 var(--page-gutter) var(--s8);max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
 
 /* Cards, grid and tiles */
-.card{background:var(--white);border:1px solid var(--line-card);padding:18px 20px;min-width:0;overflow-wrap:anywhere}
+.card{background:var(--white);border:1px solid var(--line-card);padding:var(--s4) var(--card-inset);min-width:0;overflow-wrap:anywhere}
 .card.focal{border-color:var(--ink);box-shadow:var(--shadow-focal)}
 .card.focal:has(> .cardlink){padding-top:0}
-.card.focal>.cardlink{background:var(--sky-pale);margin:0 -24px 16px;padding:12px 24px;border-bottom:1px solid var(--ink)}
+.card.focal>.cardlink{background:var(--sky-pale);margin:0 calc(-1 * var(--card-inset)) var(--s3);padding:var(--s3) var(--card-inset);border-bottom:1px solid var(--ink)}
 .card h2,.card>h2,.cardlink h2{font-family:var(--font-display);font-size:24px;font-weight:620;line-height:1.2;letter-spacing:-0.01em;color:var(--ink);margin:0}
 .card .card h2{font-size:20px;font-weight:600}
 .card>.sub,.card .sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45;max-width:72ch;overflow-wrap:anywhere}
@@ -102,11 +114,13 @@ svg{display:block}
 .cardlink{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
 .cardlink>div{min-width:0}
 .cardlink .actions{margin-top:0}
-.card.inset{background:var(--paper-inset);border:1px solid var(--line-quiet);padding:16px;box-shadow:none}
+.card.inset{--card-inset:16px;background:var(--paper-inset);border:1px solid var(--line-quiet);padding:var(--card-inset);box-shadow:none}
 .card.inset h2{font-size:20px;font-weight:600}
 .card.inset th,.card.inset td{padding:8px}
 .cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
 .cols.split-wide{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
+.cols.main-side{grid-template-columns:minmax(0,1fr) minmax(0,380px)}
+.card.first-trade{width:100%;max-width:960px}
 .botfacts.strip{margin:0;padding:4px 0 12px}
 .hero.compact h1{margin-bottom:2px}
 .botname{display:flex;flex-direction:column;line-height:1.3}
@@ -191,7 +205,7 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .inunit input{flex:1;min-width:0}
 .inunit .u{display:flex;align-items:center;padding:0 10px;border:1px solid var(--line-input);border-left:0;background:var(--paper-inset);font-size:13px;color:var(--muted);white-space:nowrap}
 .seg.presets button{min-width:88px}
-.bbside{position:sticky;top:76px;display:grid;gap:12px;align-content:start;min-width:0}
+.bbside{position:sticky;inset-block-start:calc(var(--chrome-height) + var(--s2));display:grid;gap:12px;align-content:start;min-width:0}
 .bbside .botfacts{gap:10px 24px}
 .bbside .bfact.lead .v{font-size:36px}
 .bbside .bfact .v{font-size:20px}
@@ -317,6 +331,10 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 #view details>summary::-webkit-details-marker{display:none}
 #view details>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform var(--m-macro) var(--ease-enter);flex:none;margin-left:2px}
 #view details[open]>summary::before{transform:rotate(45deg)}
+#view .faq details{margin:0;padding:0}
+#view .faq details:first-child{border-top:0}
+#view .faq summary{font-size:15px;font-weight:600;color:var(--ink)}
+.faq p{max-width:68ch;margin:0 0 var(--s3);padding-inline-start:var(--s4)}
 #view pre{margin:8px 0 0;padding:12px;background:var(--paper-inset);border:1px solid var(--line-card);font-family:var(--font-code);font-size:13px;line-height:1.5;color:var(--ink-soft);overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
 .log{display:grid;gap:12px}
 .log:empty{display:none}
@@ -384,6 +402,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .brand:hover{text-decoration:none}
   .tab:hover{background:var(--ink-soft);color:var(--paper);text-decoration:none}
   .tab[aria-current="page"]:hover{background:var(--paper);color:var(--ink)}
+  .tab-step:not([aria-disabled="true"]):hover{background:var(--ink-soft)}
   .btn:hover{background:var(--ink-soft);border-color:var(--ink-soft);color:var(--paper);text-decoration:none}
   .btn.ghost:hover{background:var(--paper-inset);border-color:var(--ink);color:var(--ink)}
   .btn.quiet:hover{background:transparent;border-color:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
@@ -401,20 +420,16 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   th,td{overflow-wrap:anywhere}
 }
 @media (max-width:1100px){
-  .cols.split-wide{grid-template-columns:minmax(0,1fr)}
+  .cols.split-wide,.cols.main-side{grid-template-columns:minmax(0,1fr)}
+  .bbside{position:static}
 }
 
 /* Narrow desktop, tablet and phone */
 @media (max-width:900px){
-  .topbar-row{padding:12px 16px;gap:10px 12px}
-  .tabs{padding:6px 16px 0}
-  #view{padding:16px 16px 40px;gap:16px}
-  .foot{padding:0 16px 24px}
-  .card{padding:16px}
-  .card.focal:has(> .cardlink){padding-top:0}
-  .card.focal>.cardlink{margin:0 -16px 16px;padding:12px 16px}
-  .cols{gap:16px}
-  .hero h1{font-size:30px}
+  :root{--page-gutter:16px;--card-inset:16px}
+  .topbar-row{gap:8px 12px}
+  #view{padding-block:var(--s4) var(--s6)}
+  .foot{padding-block-end:var(--s6)}
   .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
   .tiles>.tile:first-child{grid-column:1/-1}
   .tw{max-height:none;overflow:visible;border:0;background:transparent}
@@ -429,25 +444,26 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   td.num{text-align:right;font-variant-numeric:tabular-nums}
   td.wrap{min-width:0}
 }
+@media (max-width:600px),(max-height:520px){
+  :root{--chrome-height:calc(var(--tabs-height,44px) + env(safe-area-inset-top,0px))}
+  .top{inset-block-start:calc(env(safe-area-inset-top,0px) - var(--status-height,0px))}
+}
 @media (max-width:600px){
   :root{--fs-display-xl:3rem;--fs-display:2rem;--btn-h:44px}
-  body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
   .hero{flex-direction:column;align-items:flex-start;gap:12px}
-  .hero h1{font-size:32px}
   .hero .spacer{display:none}
   .kv{grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 16px}
   .actions{gap:10px}
   .chart-box{padding:16px}
-  .top{position:static}
-  .topbar-row{flex-wrap:wrap;padding:10px 16px;gap:8px 12px;min-height:0}
+  .topbar-row{flex-wrap:wrap;min-height:0}
   .brand{min-height:44px;padding:0}
-  .brandtext{display:none}
+  .brand small{display:none}
   .facts{order:3;flex:1 0 100%;gap:4px 0}
   .fact+.fact{margin-left:10px;padding-left:10px}
   .topreload{margin-left:auto}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;height:calc(56px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);gap:2px;align-items:stretch;border-top:1px solid var(--on-ink-line)}
-  .tab{height:100%;min-height:0;padding:8px 14px;border:0}
-  .tab[aria-current="page"]{background:var(--paper);color:var(--ink);border:0}
+  .tabbar{padding-inline:var(--s2)}
+  .tab{padding-inline:var(--s2)}
+  #view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea){font-size:16px}
 }
 @media (max-width:600px),(pointer:coarse){
   :root{--btn-h:44px}
@@ -456,6 +472,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .brand{min-height:44px;min-width:44px}
   #view a:not(.btn),.foot a{display:inline-flex;align-items:center;min-height:44px}
 }
+#view :is(p,ol.steps) a:not(.btn){display:inline;min-height:0;min-width:0}
 /* Motion, from the Trading Desk guide section 8. Every move confirms an action
    or directs attention, content is there in the first frame, numbers never
    tween, and only transform, opacity and clip-path move. State changes are
@@ -469,19 +486,6 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 /* Screen change: the new screen settles in from an already legible 40%. It never moves. */
 #view.settle{animation:settle var(--m-short) var(--ease-enter)}
 @keyframes settle{from{opacity:.4}to{opacity:1}}
-
-/* Current screen: a lit copy of the tabs, clipped to the current one, so the
-   paper plate and its ink label slide between tabs as one (placeTabPlate). */
-@media (min-width:601px){
-  .tabs{position:relative}
-  .tabs-lit{position:absolute;top:0;left:0;bottom:0;display:flex;gap:inherit;align-items:stretch;padding:inherit;pointer-events:none;clip-path:inset(50%);transition:clip-path var(--m-macro) var(--ease-move);overflow:visible}
-  .tabs-lit>.tab{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-  .tabs-lit>.tab .tabmark{opacity:1;color:var(--ink)}
-  .tabs.lit>.tab[aria-current="page"]{background:transparent;border-color:transparent}
-}
-@media (max-width:600px){.tabs-lit{display:none}}
-/* The tabs are wider than most windows: a mouse needs a bar to reach the last ones. */
-@media (hover:hover) and (min-width:601px){.tabs{scrollbar-width:thin;scrollbar-color:var(--on-ink-soft) transparent}.tabs::-webkit-scrollbar{display:block}}
 
 /* Disclosures: the body eases down 4px out of its summary; closing is instant. */
 #view details[open]>:not(summary){animation:disclose var(--m-macro) var(--ease-enter)}
@@ -508,13 +512,11 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 @keyframes row-tint{0%,30%{background-color:var(--sky-pale)}100%{background-color:transparent}}
 @keyframes row-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
-/* Working: a button that is waiting on the desk shows a sky line running along its foot,
-   only once the wait passes 160ms, so a quick answer shows no line at all. */
+/* A steady busy line appears only if the request takes long enough to notice. */
 .btn[aria-busy="true"]{position:relative;overflow:hidden}
-.btn[aria-busy="true"]::after{content:"";position:absolute;left:0;bottom:0;width:30%;height:2px;background:var(--sky-deep);opacity:0;animation:busy-show 1ms linear var(--m-short) forwards,run-line 1s linear var(--m-short) infinite}
-.load .spin{position:relative;overflow:hidden;width:48px;height:2px;border:0;background:var(--paper-inset)}
-.load .spin::after{content:"";position:absolute;inset:0;width:30%;background:var(--sky-deep);animation:run-line 1s linear infinite}
-@keyframes run-line{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.btn[aria-busy="true"]::after{content:"";position:absolute;inset-inline:0;inset-block-end:0;height:2px;background:var(--sky-deep);opacity:0;animation:busy-show var(--m-micro) ease var(--m-short) forwards}
+.top .btn[aria-busy="true"]::after{background:var(--sky)}
+.load .spin{width:24px;height:2px;border:0;background:var(--sky-deep)}
 @keyframes busy-show{to{opacity:1}}
 
 /* Pause everything while the tab is hidden. */
@@ -523,13 +525,11 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 @media (forced-colors:active){
   .card.focal{outline:1px solid CanvasText}
   .tab[aria-current="page"]{outline:1px solid CanvasText;outline-offset:-2px}
-  .tabs-lit{display:none}
-  .tabs.lit>.tab[aria-current="page"]{background:var(--paper)}
+  .tab:focus-visible,.tab-step:focus-visible{outline:2px solid Highlight;outline-offset:-4px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .btn[aria-busy="true"]::after{opacity:1;width:100%}
-  .load .spin::after{width:100%}
+  .btn[aria-busy="true"]::after{opacity:1}
 }
 
 /* Manual trading: Terminal grid, ticket, book, preview */
@@ -563,9 +563,10 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 .inlineedit input{width:96px;min-height:30px;padding:2px 6px;border:1px solid var(--line-input);background:var(--white);font:inherit;font-size:13px}
 ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.45}
 .okblock{display:grid;gap:8px}
-ol.firststeps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-ol.firststeps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
-ol.firststeps li.done span{color:var(--muted)}
+ol.firststeps{margin:0;padding-inline-start:var(--s6);display:grid;gap:var(--s2)}
+ol.firststeps li::marker{color:var(--muted);font-weight:600}
+.firststep{display:flex;gap:var(--s2) var(--s3);align-items:center;flex-wrap:wrap}
+.firststep.done>span:first-child{color:var(--muted)}
 .bbform .formgrid>.field.span{grid-column:1/-1}
 .bbform .seg button{flex:1;white-space:nowrap}
 .cols.split-form{grid-template-columns:minmax(0,600px) minmax(0,1fr);align-items:start}
@@ -587,6 +588,7 @@ ol.firststeps li.done span{color:var(--muted)}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#view" id="skipNav">Skip to content</a>
 <div class="app">
   <div class="main">
     <header class="top">
@@ -625,7 +627,11 @@ ol.firststeps li.done span{color:var(--muted)}
         <div class="facts" id="facts"></div>
         <button class="btn quiet sm topreload" id="reloadBtn" type="button">Reload</button>
       </div>
-      <nav class="tabs" id="nav" aria-label="Screens"></nav>
+      <div class="tabbar">
+        <button class="tab-step" id="tabsBack" type="button" aria-label="Show earlier screens" aria-controls="nav" hidden><span aria-hidden="true"></span></button>
+        <nav class="tabs" id="nav" aria-label="Screens"></nav>
+        <button class="tab-step forward" id="tabsNext" type="button" aria-label="Show more screens" aria-controls="nav" hidden><span aria-hidden="true"></span></button>
+      </div>
     </header>
     <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the desk…</div></main>
     <footer class="foot" id="foot"></footer>
@@ -1635,24 +1641,47 @@ function buildNav() {
   const nav = document.getElementById("nav");
   for (const item of screens) {
     if (item.hidden || !available(item)) continue;
-    const link = h("a.tab", { href: `#/${item.id}` },
-      h("span.tabmark", { "aria-hidden": "true" }),
-      h("span", { text: item.title }),
-    );
+    const link = h("a.tab", { href: `#/${item.id}`, text: item.title });
     link.dataset.screen = item.id;
     nav.append(link);
   }
-  // The lit copy: the same tabs in paper and ink, clipped to the current one.
-  const lit = h("div.tabs-lit", { "aria-hidden": "true" });
-  for (const link of nav.querySelectorAll(".tab")) {
-    const copy = link.cloneNode(true);
-    copy.removeAttribute("href");
-    lit.append(copy);
+
+  const bar = nav.parentElement;
+  const status = document.querySelector(".topbar-row");
+  const back = document.getElementById("tabsBack");
+  const next = document.getElementById("tabsNext");
+  const edges = () => {
+    back.setAttribute("aria-disabled", String(nav.scrollLeft <= 1));
+    next.setAttribute("aria-disabled", String(nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1));
+  };
+  let width = 0;
+  const layout = () => {
+    const style = getComputedStyle(bar);
+    const availableWidth = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+    back.hidden = next.hidden = nav.scrollWidth <= availableWidth + 1;
+    if (width !== nav.clientWidth) {
+      width = nav.clientWidth;
+      revealTab(nav, nav.querySelector('[aria-current="page"]'));
+    }
+    document.documentElement.style.setProperty("--status-height", `${status.getBoundingClientRect().height}px`);
+    document.documentElement.style.setProperty("--tabs-height", `${bar.getBoundingClientRect().height}px`);
+    edges();
+  };
+  for (const [control, direction] of [[back, -1], [next, 1]]) {
+    control.addEventListener("click", () => {
+      if (control.getAttribute("aria-disabled") === "true") return;
+      nav.scrollBy({ left: direction * nav.clientWidth * .75, behavior: "instant" });
+    });
   }
-  nav.prepend(lit);
-  nav.classList.add("lit");
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => placeTabPlate(true)).observe(nav);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeTabPlate(true));
+  nav.addEventListener("scroll", edges, { passive: true });
+  nav.addEventListener("focusin", (event) => revealTab(nav, event.target));
+  layout();
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(layout);
+    observer.observe(status);
+    observer.observe(bar);
+  } else window.addEventListener("resize", layout);
+  document.fonts?.ready.then(layout);
 }
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1720,37 +1749,22 @@ function changeCues(view, before) {
   });
 }
 
-/** Slides the paper plate to the current tab; layout changes move it without a transition. */
-function placeTabPlate(instant) {
-  const nav = document.getElementById("nav");
-  const lit = nav && nav.querySelector(".tabs-lit");
-  if (!lit) return;
-  const on = nav.querySelector(':scope > .tab[aria-current="page"]');
-  if (!on) { lit.style.clipPath = "inset(50%)"; return; }
-  const w = nav.scrollWidth;
-  const hgt = lit.offsetHeight;
-  lit.style.width = `${w}px`;
-  const clip = `inset(${on.offsetTop}px ${w - on.offsetLeft - on.offsetWidth}px ${hgt - on.offsetTop - on.offsetHeight}px ${on.offsetLeft}px)`;
-  if (instant || still()) lit.style.transition = "none";
-  lit.style.clipPath = clip;
-  if (instant || still()) { void lit.offsetWidth; lit.style.transition = ""; }
+function revealTab(nav, link) {
+  if (!link || nav.scrollWidth <= nav.clientWidth) return;
+  const viewport = nav.getBoundingClientRect();
+  const tab = link.getBoundingClientRect();
+  if (tab.left < viewport.left || tab.right > viewport.right) {
+    nav.scrollLeft += tab.left - viewport.left - (nav.clientWidth - tab.width) / 2;
+  }
 }
 
 function setActiveNav(id) {
-  for (const link of document.querySelectorAll(".tab[data-screen]")) {
+  const nav = document.getElementById("nav");
+  for (const link of nav.querySelectorAll(".tab")) {
     if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  const nav = document.getElementById("nav");
-  const active = nav ? nav.querySelector('.tab[aria-current="page"]') : null;
-  if (nav && active && nav.scrollWidth > nav.clientWidth) {
-    const navRect = nav.getBoundingClientRect();
-    const activeRect = active.getBoundingClientRect();
-    if (activeRect.left < navRect.left || activeRect.right > navRect.right) {
-      nav.scrollLeft += (activeRect.left - navRect.left) - (nav.clientWidth - activeRect.width) / 2;
-    }
-  }
-  placeTabPlate(false);
+  revealTab(nav, nav.querySelector('[aria-current="page"]'));
 }
 
 async function loadChrome() {
@@ -1811,6 +1825,8 @@ function renderChrome() {
         accounts.map((a) => a.label || a.id).join(", "));
     } else {
       addFact("No exchange account", "mute");
+      const state = gateway.state?.data;
+      if (state?.tradingBlocked && !(state.positions || []).length && !gateway.trade) return;
     }
   } else {
     addFact("Accounts did not load", "warn", gateway.accounts ? plain(gateway.accounts.message) : "");
@@ -1909,17 +1925,19 @@ function currentScreen(parts) {
 }
 
 async function route() {
+  const hash = location.hash;
   const parts = parsedHash();
   const item = currentScreen(parts);
   const view = document.getElementById("view");
   setActiveNav(item.navId || item.id);
   document.title = `${item.title} | Trellis`;
   // Read again of the screen already showing: remember what it said, so changes can be cued.
-  const again = view.dataset.shown === location.hash && !view.querySelector(":scope > .load");
+  const again = view.dataset.shown === hash && !view.querySelector(":scope > .load");
+  const openedAnotherScreen = view.dataset.shown !== undefined && view.dataset.shown !== hash;
   const before = again ? snapshotView(view) : null;
   if (!again) LOGS.clear();
   const scrollY = window.scrollY;
-  view.dataset.shown = location.hash;
+  view.dataset.shown = hash;
   // A first open shows the loading line; a read again keeps the old screen up and
   // draws the new one off the page, then swaps it in whole, so nothing flashes or draws empty.
   const target = again ? document.createElement("div") : view;
@@ -1927,6 +1945,8 @@ async function route() {
   if (!available(item)) {
     view.replaceChildren(card({ title: item.title, sub: "This part of the desk is not finished yet, so it is switched off in this version. It will appear in the menu when it is ready." },
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/dashboard", text: "Back to the dashboard" }))));
+    if (openedAnotherScreen) view.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
     return;
   }
   try {
@@ -1960,7 +1980,8 @@ async function route() {
     );
     markFocalCard();
   }
-  if (parsedHash()[0] !== parts[0]) return;
+  if (location.hash !== hash) return;
+  if (openedAnotherScreen) view.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -1974,6 +1995,12 @@ async function refresh() {
 async function start() {
   await loadFeatures();
   buildNav();
+  document.getElementById("skipNav").addEventListener("click", (event) => {
+    event.preventDefault();
+    const view = document.getElementById("view");
+    view.focus({ preventScroll: true });
+    view.scrollIntoView({ block: "start" });
+  });
   document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("tab-hidden", document.hidden));
   if (!location.hash) history.replaceState(null, "", "#/dashboard");
   document.addEventListener("click", (event) => {
@@ -2049,7 +2076,7 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Dashboard" }),
-        h("p", { text: `Where ${globalThis.DESK.market()} stands right now: your equity, whether new trades can open, and what your bots are doing.` }),
+        h("p", { text: accountsMissing ? "Connect an account to see your balance, open trades and bots." : `See your balance, open trades and bots on ${globalThis.DESK.market()}.` }),
       ),
       h("div.spacer"),
       button("Read again", () => globalThis.DESK.refresh(), { kind: "ghost", sm: true }),
@@ -2174,13 +2201,19 @@ screen({
     const botTraded = (Array.isArray(d.positions) && d.positions.length > 0) || (Array.isArray(d.closed) && d.closed.length > 0);
     const traded = botTraded || Boolean(journal && journal.ok && journal.data.entries.some((e) => e.kind === "open" && (e.outcome === "filled" || e.outcome === "placed")));
     if (!traded) {
-      const step = (done, text, href, cta) => h("li", { cls: done ? "done" : "" },
-        done ? badge("Done", "good") : badge("To do", "mute"), h("span", { text }), !done && href ? h("a.btn.sm", { href, text: cta }) : null);
+      const step = (done, text, href, cta) => h("li", null, h("div.firststep", { cls: done ? "done" : "" },
+        h("span", { text }), done ? badge("Done", "good") : href ? h("a.btn.sm", { href, text: cta }) : null));
       firstTrade = card({ title: "Your first trade", focal: !blocked, sub: "Three steps, on practice money first." },
         h("ol.firststeps", null,
           step(tradeOk, "Connect a Bybit Demo account. No Bybit account yet? The Accounts screen links to sign-up.", "#/accounts", "Connect"),
           step(false, "Open a small long or short from the Terminal, with a stop.", tradeOk ? "#/terminal" : null, "Open the Terminal"),
           step(false, "Watch it in Positions, move the stop, and close it.", null, null)));
+    }
+    const showSetup = firstTrade && accountsMissing && g.accounts?.ok && blocked;
+    if (showSetup) {
+      firstTrade.classList.add("focal", "first-trade");
+      root.replaceChildren(hero, firstTrade);
+      return;
     }
     root.replaceChildren(...[hero, firstTrade, notice, metrics, h("div.cols", null, botsCard, pnlCard), h("div.cols", null, gateCard, contextCard, runtimeCard), firstTrade ? null : firstRun].filter(Boolean));
   },
@@ -2911,6 +2944,7 @@ screen({
         empty: { title: "No account yet.", sub: "Connect a Bybit Demo account below. It uses practice money, so it is the safe way to start." },
       }),
       balances.filter((read) => !read.ok).slice(0, 1).map((read) => refusal(read, "Reading the account")),
+      connected.ok ? null : refusal(connected, "Reading the account list"),
       listLog.node,
     );
 
@@ -3059,14 +3093,14 @@ screen({
       );
     }
 
-    root.replaceChildren(
+    root.replaceChildren(...[
       h("div.hero", null, h("div", null,
         h("h1", { text: "Accounts" }),
         h("p", { text: "Connect the exchange account the desk trades through. Start with Bybit Demo: same screens, practice money." }))),
-      listCard,
-      h("div.cols.split-wide", null, exchangeCard, connectCard),
+      connected.ok && !rows.length ? null : listCard,
+      h("div.cols.main-side", null, connectCard, exchangeCard),
       previewCard,
-    );
+    ].filter(Boolean));
   },
 });
 </script>
@@ -3989,7 +4023,7 @@ screen({
     pairBar.addEventListener("submit", (event) => { event.preventDefault(); symbol = pairInput.value.trim().toUpperCase(); loadPair(); });
     const tfSeg = seg("Candle length", [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["1d", "1D"]], tf, (v) => { tf = v; localStorage.setItem("desk.tf", v); loadChart(); });
     const priceStrip = h("div.botfacts.pricestrip");
-    const chartBox = h("div.chart-box");
+    const chartBox = h("div.chart-box", null, globalThis.DESK.loading("Reading prices…"));
     const chartCard = card({ title: symbol, focal: true, aside: h("div.chartctl", null, pairBar, tfSeg) }, priceStrip, chartBox);
 
     /* ------------------------------------------------------------ book */
@@ -4693,7 +4727,7 @@ screen({
           h("h1", { text: "Hedge bot" }),
           h("p", { text: `Opens a counter trade in steps when a trade on ${globalThis.DESK.market()} moves against you, locks in each step's profit with a stop, and closes everything at a shared target.` })),
         h("div.spacer"),
-        data ? badge(data.ready ? "Ready" : "Not ready", data.ready ? "good" : "warn") : null),
+        data?.ready ? badge("Ready", "good") : null),
       data && !data.ready ? card({ title: "Before you start", aside: badge("Not ready", "warn") },
         h("p.hint", { text: plain(data.reason) }),
         h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" }))) : null,
@@ -4940,7 +4974,7 @@ screen({
           h("h1", { text: "Grids" }),
           h("p", { text: `Grid bots on ${globalThis.DESK.market()}: orders at set steps inside a range, profit each time price moves back and forth.` })),
         h("div.spacer"),
-        data ? badge(data.ready ? "Ready" : "Not ready", data.ready ? "good" : "warn") : null),
+        data?.ready ? badge("Ready", "good") : null),
       tileBox,
       data && !data.ready ? card({ title: "Before you start", aside: badge("Not ready", "warn") },
         h("p.hint", { text: plain(data.reason) }),
@@ -5524,7 +5558,7 @@ screen({
 </script>
 
 <script type="module" data-screen="support">
-const { h, api, card, table, refusal, nil, button, log, kv, screen, plain } = globalThis.DESK;
+const { h, api, card, refusal, empty, button, log, screen } = globalThis.DESK;
 
 screen({
   id: "support", title: "Help", group: "Help",
@@ -5542,8 +5576,13 @@ screen({
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
-      h("div.cols", null,
-        card({ title: "Note a problem", focal: true, sub: "Saved to a file on this computer, never sent anywhere. Attach it when you open an issue on the project page." },
+      h("div.cols.main-side", null,
+        card({ title: "Common questions", focal: true },
+          !faq.ok ? refusal(faq, "Common questions") : faqs.length ? h("div.faq", null, faqs.map((row) =>
+            h("details", null, h("summary", { text: row.question || row.q || row.title || "Question" }),
+              h("p", { text: row.answer || row.a || "No answer saved." }))))
+            : empty("No questions saved yet.", "The project page has the latest answers.")),
+        card({ title: "Note a problem", sub: "Saved to a file on this computer, never sent anywhere. Attach it when you open an issue on the project page." },
           h("div.field", null, h("label", { for: "feedbackText", text: "What happened" }), report),
           h("div.actions", null,
             button("Save note", async () => {
@@ -5554,16 +5593,6 @@ screen({
             h("a.btn.quiet.sm", { href: "https://github.com/awildfig/trellis/issues", target: "_blank", rel: "noopener", text: "Open the project page" }),
           ),
           reportLog.node,
-        ),
-        card({ title: "Common questions", sub: "Short answers to what people ask first." },
-          !faq.ok ? refusal(faq, "Common questions") : table({
-            cols: [
-              { k: "question", label: "Question", get: (row) => row.question || row.q || row.title || null },
-              { k: "answer", label: "Answer", wrap: true, get: (row) => row.answer || row.a || null },
-            ],
-            rows: faqs,
-            empty: { title: "No questions saved yet.", sub: "The project page has the latest answers." },
-          }),
         ),
       ),
     );

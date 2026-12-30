@@ -97,3 +97,7 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 - A stale draft version could label a current archive. The build rejects a mismatch, records the commit from clean source, and uses asset receipts at upload and seal.
 - A late edit to a handover moved its inferred checkpoint. Resolve a dated handover at its manifest-addition commit and keep the manifest tied to that tree.
 - The next release check is a native build using the same version, commit and receipts as the tested desk.
+
+### L23 Test the real active tab while scrolling
+- A decorative copy of the tabs matched the active-link selector ahead of the real link. On phones, a deep link or later screen could be selected off the visible rail. Keep one real active link and test focus, overflow and the sticky offset after scrolling.
+- At the next shell change, run the Chromium navigation checks at phone and laptop widths and confirm focus stays visible below the measured header.

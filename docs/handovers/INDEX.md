@@ -6,7 +6,8 @@ Validate a dated manifest at its listed checkpoint. The 21 December handover gai
 
 | When (UTC) | Checkpoint | Summary |
 |---|---|---|
-| [2026-12-30](2026-12-30-1022/HANDOVER.md) | commit that added its manifest | Trellis 1.2.1 audit fixes, release preparation and Demo handover |
+| [2026-12-30 10:45](2026-12-30-1045/HANDOVER.md) | commit that added its manifest | 1.2.1 design pass and verified release candidate |
+| [2026-12-30 10:22](2026-12-30-1022/HANDOVER.md) | commit that added its manifest | Trellis 1.2.1 audit fixes, release preparation and Demo handover |
 | [2026-12-21 00:00](2026-12-21-0000/HANDOVER.md) | `12bc757` (original manifest checkpoint) | Stage 1 done (PRs 43-50); waiting on the owner for G-15 and the Stage 2 sitting |
 | [2026-12-19 09:00](2026-12-19-0900/HANDOVER.md) | commit that added the folder (base `3160511`) | Plan to completion with the owner's part minimised; release-draft script |
 | [2026-12-18 09:30](2026-12-18-0930/HANDOVER.md) | `c15b029` | Continuity framework installed; local gate; state after PR 35; next: legacy bot path removal |

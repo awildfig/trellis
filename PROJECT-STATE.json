@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T10:28:41Z",
+  "updated": "2026-12-30T10:47:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "d5a2e68d6204abc14ace1b09c8ac13988654c794",
+    "base": "70f505d503bb6123f7fc75c0cd68cf0e6a51157d",
     "tag": null
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,9 +15,9 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "822b213, 30 December 2026; see the current handover for evidence",
+    "at": "30 December 2026; local gate and design checks in the latest handover",
     "serverTests": "72 passed, 0 failed, 0 need unpublished files",
-    "screens": "ok 19 screens, 0 warnings",
+    "screens": "ok 20 screens, 0 warnings",
     "releaseArchivesLocal": "PASS at 3f07668, five archives and two Debian packages, Linux x64 boots offline",
     "liveChecks": "NOT_RUN"
   },
@@ -67,7 +67,8 @@
     "PR 41 plan to completion + scripts/release-draft.sh (G-23)",
     "PRs 43-50 Stage 1",
     "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)",
-    "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging"
+    "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
+    "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages"
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",
