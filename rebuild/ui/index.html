@@ -72,18 +72,21 @@ svg{display:block}
 .fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
 .fact.warn::before{background:var(--brown)}
 .topreload{flex:none;margin-left:auto}
-.tabbar{--nav-gutter:var(--page-gutter);position:relative;padding-inline:var(--nav-gutter);border-bottom:1px solid var(--on-ink-line)}
-.tabs{display:flex;gap:2px;min-width:0;overflow:clip}
-.tabbar[data-dropdown] .tabs{position:absolute;inset-inline:var(--nav-gutter);inset-block-start:0;visibility:hidden}
+.tabbar{--nav-gutter:var(--page-gutter);--page-picker-width:120px;position:relative;display:flex;align-items:stretch;padding-inline:var(--nav-gutter);border-bottom:1px solid var(--on-ink-line)}
+.tabs{display:flex;flex:1;gap:2px;min-width:0;overflow:clip}
+.tabbar[data-dropdown] .tabs{position:absolute;inset-inline:var(--nav-gutter) calc(var(--nav-gutter) + var(--page-picker-width));inset-block-start:0;visibility:hidden}
 .tab{display:inline-flex;align-items:center;flex:none;min-height:var(--btn-h);padding:6px var(--s3);color:var(--on-ink-soft);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;white-space:nowrap;border-block-end:2px solid transparent}
 .tab[aria-current="page"]{background:var(--paper);color:var(--ink);border-block-end-color:var(--sky-deep)}
-.page-picker{width:min(100%,22rem)}
-.page-toggle{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:var(--btn-h);padding:var(--s1) var(--s3);cursor:pointer;list-style:none;font-weight:600;line-height:1.3}
+.page-picker{flex:none;width:var(--page-picker-width)}
+.tabbar[data-dropdown] .page-picker{width:100%}
+.page-toggle{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:var(--btn-h);padding:var(--s1) var(--s3);border-inline-start:1px solid var(--on-ink-line);cursor:pointer;list-style:none;font-weight:600;line-height:1.3}
+.tabbar[data-dropdown] .page-toggle{border-inline-start:0}
 .page-toggle::-webkit-details-marker{display:none}
 .page-toggle::after{content:"";flex:none;width:8px;height:8px;margin-inline-end:2px;border-block-end:2px solid;border-inline-end:2px solid;transform:rotate(45deg) translateY(-2px)}
 .page-picker[open]>.page-toggle{background:var(--ink-soft)}
 .page-picker[open]>.page-toggle::after{transform:rotate(225deg) translateY(-2px)}
-.page-menu{position:absolute;inset-block-start:100%;inset-inline-start:var(--nav-gutter);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);width:min(29rem,calc(100% - 2 * var(--nav-gutter)));max-height:calc(100vh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));max-height:calc(100dvh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));overflow:auto;overscroll-behavior:contain;padding:var(--s2);border:1px solid var(--ink);background:var(--paper);color:var(--ink);box-shadow:var(--shadow-focal)}
+.page-menu{position:absolute;inset-block-start:100%;inset-inline-end:var(--nav-gutter);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);width:min(29rem,calc(100% - 2 * var(--nav-gutter)));max-height:calc(100vh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));max-height:calc(100dvh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));overflow:auto;overscroll-behavior:contain;padding:var(--s2);border:1px solid var(--ink);background:var(--paper);color:var(--ink);box-shadow:var(--shadow-focal)}
+.tabbar[data-dropdown] .page-menu{inset-inline:var(--nav-gutter) auto}
 .page-picker:not([open])>.page-menu{display:none}
 .page-group-label{margin:0;padding:var(--s1) var(--s2);border-block-end:1px solid var(--line-row);color:var(--muted);font-size:13px;font-weight:600}
 .page-link{display:flex;align-items:center;min-height:var(--btn-h);padding:var(--s1) var(--s2);border-inline-start:2px solid transparent;color:var(--ink);font-size:14px;line-height:1.25;text-decoration:none;overflow-wrap:anywhere}
@@ -476,7 +479,6 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .brand{min-height:44px;min-width:44px}
   #view a:not(.btn),.foot a{display:inline-flex;align-items:center;min-height:44px}
 }
-@media (max-width:600px){.page-picker{width:100%}}
 #view :is(p,ol.steps) a:not(.btn){display:inline;min-height:0;min-width:0}
 /* Motion, from the Trading Desk guide section 8. Every move confirms an action
    or directs attention, content is there in the first frame, numbers never
@@ -632,11 +634,11 @@ ol.firststeps li::marker{color:var(--muted);font-weight:600}
         <div class="facts" id="facts"></div>
         <button class="btn quiet sm topreload" id="reloadBtn" type="button">Reload</button>
       </div>
-      <div class="tabbar">
-        <nav class="tabs" id="nav" aria-label="Screens"></nav>
-        <details class="page-picker" id="pagePicker" hidden>
+      <div class="tabbar" data-dropdown>
+        <nav class="tabs" id="nav" aria-label="Quick navigation"></nav>
+        <details class="page-picker" id="pagePicker">
           <summary class="page-toggle" id="pageToggle">Pages</summary>
-          <nav class="page-menu" id="pageMenu" aria-label="Screens"></nav>
+          <nav class="page-menu" id="pageMenu" aria-label="All pages"></nav>
         </details>
       </div>
     </header>
@@ -1643,6 +1645,31 @@ async function loadFeatures() {
   }
 }
 const available = (item) => !item.feature || features[item.feature] === true;
+const relatedScreens = {
+  dashboard: ["bots", "positions", "terminal"],
+  bots: ["create", "deals", "positions"],
+  create: ["bots", "strategies", "indicators"],
+  accounts: ["dashboard", "settings", "diagnostics"],
+  deals: ["bots", "positions", "terminal"],
+  positions: ["terminal", "deals", "hedge"],
+  terminal: ["positions", "deals", "accounts"],
+  liquidity: ["bands", "terminal", "create"],
+  bands: ["liquidity", "create", "bots"],
+  hedge: ["positions", "deals", "bots"],
+  grids: ["positions", "terminal", "bots"],
+  strategies: ["indicators", "create", "bots"],
+  indicators: ["strategies", "create", "liquidity"],
+  settings: ["accounts", "diagnostics", "support"],
+  diagnostics: ["accounts", "settings", "support"],
+  support: ["login", "diagnostics", "settings"],
+  login: ["dashboard", "accounts", "support"],
+};
+
+function screenLink(item, kind) {
+  return h(`a.${kind}`, { href: `#/${item.id}`, text: item.title, data: { screen: item.id } });
+}
+
+let layoutNav;
 
 function buildNav() {
   const nav = document.getElementById("nav");
@@ -1652,9 +1679,7 @@ function buildNav() {
   const groups = { Trading: [], Tools: [], Account: [], Help: [] };
   for (const item of screens) {
     if (item.hidden || !available(item)) continue;
-    const attrs = { href: `#/${item.id}`, text: item.title, data: { screen: item.id } };
-    nav.append(h("a.tab", attrs));
-    (groups[item.group] ??= []).push(h("a.page-link", attrs));
+    (groups[item.group] ??= []).push(screenLink(item, "page-link"));
   }
   for (const [group, links] of Object.entries(groups)) {
     if (links.length) menu.append(h("div", { role: "group", "aria-label": group },
@@ -1663,16 +1688,20 @@ function buildNav() {
 
   const bar = nav.parentElement;
   const status = document.querySelector(".topbar-row");
-  const layout = () => {
-    const useDropdown = nav.scrollWidth > nav.clientWidth;
-    if (picker.hidden === useDropdown) {
+  const narrow = matchMedia("(max-width:600px)");
+  layoutNav = () => {
+    const useDropdown = narrow.matches || nav.scrollWidth > nav.clientWidth;
+    if (bar.hasAttribute("data-dropdown") !== useDropdown) {
       const focused = document.activeElement;
       bar.toggleAttribute("data-dropdown", useDropdown);
-      picker.hidden = !useDropdown;
       picker.open = false;
-      if (useDropdown && nav.contains(focused)) toggle.focus({ preventScroll: true });
-      else if (!useDropdown && picker.contains(focused)) (nav.querySelector('[aria-current="page"]') || nav.firstElementChild)?.focus({ preventScroll: true });
+      if (menu.contains(focused) || (useDropdown && nav.contains(focused))) toggle.focus({ preventScroll: true });
     }
+    const title = byId.get(nav.dataset.screen)?.title;
+    const label = useDropdown ? (title || "Pages") : "All pages";
+    if (toggle.textContent !== label) toggle.textContent = label;
+    if (useDropdown && title) toggle.setAttribute("aria-label", `${title}, pages`);
+    else toggle.removeAttribute("aria-label");
     document.documentElement.style.setProperty("--status-height", `${status.getBoundingClientRect().height}px`);
     document.documentElement.style.setProperty("--tabs-height", `${bar.getBoundingClientRect().height}px`);
   };
@@ -1694,13 +1723,13 @@ function buildNav() {
     toggle.focus({ preventScroll: true });
   });
   window.addEventListener("hashchange", () => { picker.open = false; });
-  layout();
+  layoutNav();
   if (typeof ResizeObserver !== "undefined") {
-    const observer = new ResizeObserver(layout);
+    const observer = new ResizeObserver(layoutNav);
     observer.observe(status);
     observer.observe(bar);
-  } else window.addEventListener("resize", layout);
-  document.fonts?.ready.then(layout);
+  } else window.addEventListener("resize", layoutNav);
+  document.fonts?.ready.then(layoutNav);
 }
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1769,17 +1798,19 @@ function changeCues(view, before) {
 }
 
 function setActiveNav(id) {
-  let title;
+  const nav = document.getElementById("nav");
+  if (nav.dataset.screen === id) return;
+  nav.dataset.screen = id;
+  const quickLinks = [id, ...(relatedScreens[id] || [])]
+    .map((screenId) => byId.get(screenId))
+    .filter((item) => item && !item.hidden && available(item))
+    .map((item) => screenLink(item, "tab"));
+  nav.replaceChildren(...quickLinks);
   for (const link of document.querySelectorAll(".tabbar a[data-screen]")) {
-    if (link.dataset.screen === id) {
-      link.setAttribute("aria-current", "page");
-      title = link.textContent;
-    }
+    if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  const toggle = document.getElementById("pageToggle");
-  toggle.textContent = title || "Pages";
-  toggle.setAttribute("aria-label", title ? `${title}, pages` : "Pages");
+  layoutNav();
 }
 
 async function loadChrome() {

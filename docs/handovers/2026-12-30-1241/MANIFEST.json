@@ -1,0 +1,11 @@
+{
+  "checkpoint": "git log -1 --diff-filter=A --format=%H -- docs/handovers/2026-12-30-1241/MANIFEST.json",
+  "base": "884cfc248e1cf65ddbb0bd0b1d9f27942157780e",
+  "date": "2026-12-30",
+  "state": "PROJECT-STATE.json",
+  "files": {
+    "HANDOVER.md": "64cea83b148368d51667cc406fd895c60c700c7b08171d04683cc6207a10a137",
+    "VERIFICATION.md": "364a0bf267d0f4c2dbaa9a131eec08d553beb64849ce681d84734e4c7b9818a6",
+    "NEW-SESSION-PROMPT.md": "20dc764e09de6f1d0fd9c3f68b52bb9db47dc04904ccbf749fabd1aa2aef0e22"
+  }
+}

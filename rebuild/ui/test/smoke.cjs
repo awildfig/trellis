@@ -51,7 +51,7 @@ async function checkPageMenu(page, base) {
   const menu = page.locator("#pageMenu");
   await toggle.waitFor({ state: "visible" });
   assert.equal(await toggle.textContent(), "Dashboard");
-  assert.equal(await page.locator("#nav").isVisible(), false, "the tab row is hidden when it cannot fit");
+  assert.equal(await page.locator("#nav").isVisible(), false, "the narrow header shows the page menu");
   await toggle.focus();
   await page.keyboard.press("Enter");
   await menu.waitFor({ state: "visible" });
@@ -116,6 +116,29 @@ async function checkPageMenu(page, base) {
   assert.equal(new URL(page.url()).hash, "#/support", "skipping the navigation keeps the route");
 }
 
+async function checkQuickNavigation(page, base) {
+  await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
+  const nav = page.getByRole("navigation", { name: "Quick navigation" });
+  const toggle = page.locator("#pageToggle");
+  const menu = page.getByRole("navigation", { name: "All pages" });
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Dashboard", "My bots", "Positions and P&L", "Terminal"]);
+  assert.equal(await nav.locator('[aria-current="page"]').textContent(), "Dashboard");
+  await nav.getByRole("link", { name: "Terminal", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#nav [aria-current="page"]')?.textContent === "Terminal");
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Terminal", "Positions and P&L", "Deals", "Accounts"], "quick links track the open page");
+  assert.equal(await toggle.textContent(), "All pages");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await menu.waitFor();
+  assert.equal(await menu.locator('[aria-current="page"]').textContent(), "Terminal");
+  const settings = menu.getByRole("link", { name: "Settings", exact: true });
+  await settings.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector('#nav [aria-current="page"]')?.textContent === "Settings");
+  assert.equal(await menu.isVisible(), false, "the full menu can reach pages outside the quick links");
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Settings", "Accounts", "Diagnostics", "Help"]);
+}
+
 (async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "trellis-smoke-"));
   const port = await freePort();
@@ -167,7 +190,11 @@ async function checkPageMenu(page, base) {
       await page.goto(`${base}/#/${name}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(300);
     }
-    for (const viewport of [{ width: 1024, height: 640 }, { width: 390, height: 820 }, { width: 320, height: 568 }]) {
+    screen = "quick navigation 1024px";
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await checkQuickNavigation(page, base);
+    for (const viewport of [{ width: 390, height: 820 }, { width: 320, height: 568 }]) {
       screen = `page menu ${viewport.width}px`;
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -178,14 +205,17 @@ async function checkPageMenu(page, base) {
     assert.equal(await toggle.textContent(), "My bots", "deep links show their parent page");
     await toggle.focus();
     await page.keyboard.press("Enter");
+    await page.locator('#pageMenu [aria-current="page"]').focus();
     await page.setViewportSize({ width: 1920, height: 900 });
     const current = page.locator('#nav [aria-current="page"]');
     await current.waitFor({ state: "visible" });
     assert.equal(await current.textContent(), "My bots");
-    assert.equal(await page.locator("#pagePicker").isVisible(), false, "the dropdown is hidden when the tabs fit");
-    assert.ok(await current.evaluate((link) => link === document.activeElement), "focus transfers to the current tab on resize");
+    assert.equal(await toggle.textContent(), "All pages", "the menu stays available next to the quick links");
+    assert.ok(await toggle.evaluate((el) => el === document.activeElement), "resizing closes the menu and leaves focus on its trigger");
+    await current.focus();
     await page.setViewportSize({ width: 390, height: 820 });
-    await toggle.waitFor({ state: "visible" });
+    await current.waitFor({ state: "hidden" });
+    assert.equal(await toggle.textContent(), "My bots");
     assert.ok(await toggle.evaluate((el) => el === document.activeElement), "focus transfers back to the dropdown");
     await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
     await toggle.focus();

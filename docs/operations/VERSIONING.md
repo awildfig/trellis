@@ -21,6 +21,7 @@ Changing the number publishes nothing. A release becomes public only when the ow
 
 | Version | Built from | Date | Status |
 |---|---|---|---|
+| 1.3.0 | commit `Version 1.3.0` (`git log -1 -G'"version": "1.3.0"' -- rebuild/server/package.json`) | 30 Dec 2026 | Quick navigation and copy update. Native installer and live Demo verification pending |
 | 1.2.1 | the commit that sets `rebuild/server/package.json` to 1.2.1 | 30 Dec 2026 | Release candidate. Native installer and Demo verification pending |
 | 1.2.0 | the commit "Version 1.2.0" (`git log -1 -G'"version": "1.2.0"' -- rebuild/server/package.json`) | 29 Dec 2026 | Windows test build: new ready-made bots |
 | 1.1.0 | `1c88816` | 29 Dec 2026 | Not built for anyone |

@@ -4,9 +4,11 @@ Every screen, on desktop and phone. **In use** answers a few reads with made-up 
 
 [The sample-data capture](screenshots/capture.cjs) covers the bot picker and fresh screens. In-use figures come from the local [trading](screenshots/capture-trading.cjs), [bot](screenshots/capture-bots.cjs) and [Hedge and Grids](screenshots/capture-hedge-grids.cjs) fixtures. Desktop captures start at 1440 px wide. Phone captures use a 390 px viewport.
 
-## Page menu
+## Quick navigation
 
-The header stays visible while you scroll. A grouped dropdown shows the current page whenever the tabs need more room.
+The desktop header shows links related to the current page, with **All pages** on the right. On narrow screens, the grouped dropdown shows the current page. The header stays visible while you scroll.
+
+[![Quick links on Dashboard and Terminal](screenshots/quick-nav-desktop.png)](screenshots/quick-nav-desktop.png)
 
 [![Open page menu on a phone](screenshots/page-menu-phone.png)](screenshots/page-menu-phone.png)
 
