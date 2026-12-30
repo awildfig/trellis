@@ -2,6 +2,10 @@
 
 Local verification is the gate (GitHub-hosted runners are not available; see [INFRASTRUCTURE](../operations/INFRASTRUCTURE.md)). Run `bash scripts/verify-local.sh` and report its result line.
 
+## 1.3.0 release candidate
+
+The 30 December build at `f3d32cf0021e1656733e7038181c30fa4f2c8748` passed the engine gate, 72 server test files and the 20-screen Chromium crawl with zero warnings. The Linux x64 archive started offline, reported 1.3.0 and rendered the quick navigation at desktop and phone widths. All ten assets downloaded from the `v1.3.0` draft matched their build receipt. Native Mac disk images, Windows setup and live Demo verification remain pending. [Navigation evidence](../handovers/2026-12-30-1241/VERIFICATION.md)
+
 ## Definition of done
 
 Trellis v1 is done when all of these are true, with evidence:

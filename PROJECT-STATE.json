@@ -1,6 +1,6 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T12:41:00Z",
+  "updated": "2026-12-30T12:52:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
@@ -18,7 +18,7 @@
     "at": "30 December 2026; local gate and contextual navigation checks in the latest handover",
     "serverTests": "72 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.2.1 at 2ef5bb2. Build the 1.3.0 archives and Debian packages from the version commit.",
+    "releaseArchivesLocal": "PASS for 1.3.0 at f3d32cf: five archives, two Debian packages, a verified draft upload and an offline Linux x64 archive boot.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -28,7 +28,7 @@
   },
   "inFlight": [],
   "next": [
-    "Build and verify assets from the exact 1.3.0 version commit. Stage 2: build and check native installers on the owner's Mac and Windows PC.",
+    "Build and check native installers from the exact 1.3.0 release commit f3d32cf on the owner's Mac and Windows PC.",
     "Run the isolated Bybit Demo matrix, including Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
     "Record results, rerun any failed rows after fixes, and get the owner’s go for the remaining release steps."
   ],
@@ -47,7 +47,7 @@
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "1.3.0. Verify archives and Debian packages from the exact versioned commit. Native installers and live Demo verification are still required for the stable release."
+    "candidate": "GitHub draft v1.3.0 at f3d32cf0021e1656733e7038181c30fa4f2c8748 contains the verified archives, Debian packages and build receipt. Native installers and live Demo verification remain pending."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
