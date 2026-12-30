@@ -2,6 +2,10 @@
 
 Local verification is the gate (GitHub-hosted runners are not available; see [INFRASTRUCTURE](../operations/INFRASTRUCTURE.md)). Run `bash scripts/verify-local.sh` and report its result line.
 
+## 1.3.1 prerelease
+
+The 30 December build at `652e7749811e8368aab261fbcbfa40d5909f5ccb` passed the engine gate, 73 server test files and the 20-screen Chromium crawl with zero warnings. The Linux x64 archive started offline on Node 22.13.1 and 24.22.3. It rejected a second server on the same data folder. All public downloads matched the verified draft, checksums and build receipt. Native Mac disk images, Windows setup and live Demo checks remain pending. [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1)
+
 ## 1.3.0 prerelease
 
 The 30 December build at `f3d32cf0021e1656733e7038181c30fa4f2c8748` passed the engine gate, 72 server test files and the 20-screen Chromium crawl with zero warnings. The Linux x64 archive started offline, reported 1.3.0 and rendered the quick navigation at desktop and phone widths. All public downloads matched the posted checksums and build receipt. Native Mac disk images, Windows setup and live Demo verification remain pending. [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.0) · [Navigation evidence](../handovers/2026-12-30-1241/VERIFICATION.md)

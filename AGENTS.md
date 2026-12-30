@@ -62,7 +62,7 @@ Discover current models, tools and skills each session; use the cheapest capabil
 ## Infrastructure
 - **GitHub billed usage is exhausted, permanently** (owner, 18 Dec 2026). Do not depend on GitHub-hosted Actions, Codespaces, LFS or paid storage; do not request billing or plan upgrades. Ordinary git, PRs, issues and releases are fine.
 - **Local verification is the gate**: `bash scripts/verify-local.sh`. Remote CI results, if any appear, are extra evidence only; never wait on them. Report which one you ran.
-- Release packaging locally: `scripts/release-draft.sh` (build, upload, seal) on the owner's computer; cloud sessions cannot edit releases or push tags. See [docs/operations/INFRASTRUCTURE.md](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners).
+- Release packaging: use `scripts/release-draft.sh` and the [release procedure](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners). Native checks run on the owner's computers. An authorised GitHub CLI connection can publish verified archive prereleases.
 - Bybit and Binance block some cloud regions: live exchange checks run on the owner's own computer with keys the owner types into the app.
 
 ## Authority

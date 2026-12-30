@@ -1,6 +1,6 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T17:09:30Z",
+  "updated": "2026-12-30T17:33:02Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
@@ -8,7 +8,7 @@
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
     "base": "652e7749811e8368aab261fbcbfa40d5909f5ccb",
-    "tag": "v1.3.0"
+    "tag": "v1.3.1"
   },
   "projectMachineState": "IMPLEMENTING",
   "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
@@ -18,7 +18,7 @@
     "at": "30 December 2026, v1.3.1 versioned source and release archive checks",
     "serverTests": "73 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.3.1 at 652e774: five archives, two Debian packages, receipts and offline Linux x64 boot with the data folder lock.",
+    "releaseArchivesLocal": "PASS for 1.3.1 at 652e774: five archives, two Debian packages, verified public downloads and offline Linux x64 boot with the data folder lock.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -26,11 +26,9 @@
     "remoteCI": "extra evidence only; never wait on it",
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
-  "inFlight": [
-    "v1.3.1 GitHub draft awaiting the verified asset set. GitHub upload returned HTTP 401 from Cloud."
-  ],
+  "inFlight": [],
   "next": [
-    "Finish the GitHub v1.3.1 archive prerelease after uploading the verified file set. Build and check native Mac and Windows packages from the versioned commit.",
+    "Build and verify native Mac and Windows packages from the versioned 1.3.1 source.",
     "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
     "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
     "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
@@ -45,13 +43,13 @@
   ],
   "version": {
     "current": "1.3.1",
-    "published": "1.3.0",
+    "published": "1.3.1",
     "channel": "prerelease",
     "rule": "docs/operations/VERSIONING.md"
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "v1.3.1 GitHub draft at 652e7749811e8368aab261fbcbfa40d5909f5ccb. Archive set, Debian packages, build receipt and SHA256SUMS.txt verified locally. Owner-account upload, native installers and live Demo pending."
+    "candidate": "Published GitHub prerelease v1.3.1 at 652e7749811e8368aab261fbcbfa40d5909f5ccb. All eleven public assets and checksums verified. Native installers and live Demo pending."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
@@ -75,7 +73,8 @@
     "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages",
     "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
     "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown.",
-    "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence."
+    "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence.",
+    "30 Dec 1.3.1: GitHub-only archive prerelease published and verified after authorised GitHub CLI device sign-in."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",

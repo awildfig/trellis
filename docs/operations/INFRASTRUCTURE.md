@@ -26,7 +26,9 @@ GitHub billed usage for this repository's owner is exhausted and will not be res
 
 ## Releases without GitHub runners
 
-Run packaging on a clean checkout of the exact versioned commit that passed local verification. Use a Mac with hdiutil and dpkg-deb for the five archives, two disk images and two Debian packages. Use Windows with Inno Setup 6 for the setup executable. Cloud sessions can build the archives and Debian packages. Draft changes and native installer checks run on the owner's computer.
+Run packaging on a clean checkout of the exact versioned commit that passed local verification. Use a Mac with hdiutil and dpkg-deb for the five archives, two disk images and two Debian packages. Use Windows with Inno Setup 6 for the setup executable. Cloud sessions can build the archives and Debian packages. Native installer checks run on the owner's computers.
+
+For an approved archive prerelease, verify the exact files against their build receipt, include the receipt in `SHA256SUMS.txt`, and verify the draft downloads before publishing. GitHub may accept draft changes while rejecting binary uploads with the managed credential. In that case, use an isolated GitHub CLI device sign-in and have the authorised user complete GitHub's approval. Verify the public tag and every download after publication. The full native package set is required for the stable release seal below.
 
 1. **Pin the build.** Follow [VERSIONING.md](VERSIONING.md) if the code changed since the last version was set. In the clean checkout, set the version and source commit for this run.
 

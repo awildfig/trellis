@@ -50,7 +50,7 @@ For development, read the [current checkpoint](PROJECT-STATE.json) and [next tas
 
 ## Install
 
-**Current download.** Choose your platform’s archive from the [Trellis 1.3.0 prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.0), unpack it and follow its `README.txt`. The stable installer instructions below apply after the first stable release.
+**Current download.** Choose your platform’s archive from the [Trellis 1.3.1 prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1), unpack it and follow its `README.txt`. The stable installer instructions below apply after the first stable release.
 
 One command. It needs no administrator rights and nothing installed first: if your computer has no Node 22, the installer downloads it into the install folder only. It checks every download against the published SHA-256 list, starts the desk, and opens it in your browser at `http://127.0.0.1:8790`. From then on it starts by itself when you log in.
 
