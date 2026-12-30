@@ -45,13 +45,29 @@ async function waitForHealth(base, child) {
   throw new Error("server did not answer /api/health within 10 seconds");
 }
 
-async function checkTabs(page, base) {
+async function checkPageMenu(page, base) {
   await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
-  const rail = page.locator("#nav");
-  const forward = page.getByRole("button", { name: "Show more screens" });
-  await forward.click();
-  await page.waitForFunction(() => document.getElementById("nav").scrollLeft > 0);
-  assert.equal(await rail.locator('[aria-current="page"]').textContent(), "Dashboard", "scrolling the tabs leaves the current page selected");
+  const toggle = page.locator("#pageToggle");
+  const menu = page.locator("#pageMenu");
+  await toggle.waitFor({ state: "visible" });
+  assert.equal(await toggle.textContent(), "Dashboard");
+  assert.equal(await page.locator("#nav").isVisible(), false, "the tab row is hidden when it cannot fit");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await menu.waitFor({ state: "visible" });
+  assert.equal(await menu.locator('[aria-current="page"]').textContent(), "Dashboard");
+  assert.ok(await menu.evaluate((el) => {
+    const bounds = el.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight && document.documentElement.scrollWidth === innerWidth;
+  }), "the open menu fits inside the viewport");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Dashboard", "Tab reaches the page links");
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "pageToggle", "Escape returns focus to the dropdown");
+  await toggle.click();
+  await page.locator(".topbar-row").click({ position: { x: 4, y: 4 } });
+  assert.equal(await menu.isVisible(), false, "clicking outside closes the dropdown");
 
   await page.goto(`${base}/#/accounts`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Accounts");
@@ -74,23 +90,19 @@ async function checkTabs(page, base) {
   await guideSummary.click();
   await demo.click();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const sticky = await rail.evaluate((node) => {
+  const sticky = await toggle.evaluate((node) => {
     const bounds = node.getBoundingClientRect();
     return scrollY > 100 && bounds.top >= -1 && bounds.bottom < 160 && bounds.height >= 40;
   });
-  assert.ok(sticky, "the tabs stay at the top when a long page scrolls");
+  assert.ok(sticky, "the dropdown stays at the top when a long page scrolls");
 
-  const help = rail.getByRole("link", { name: "Help", exact: true });
+  await toggle.click();
+  const help = menu.getByRole("link", { name: "Help", exact: true });
   await help.focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Help" && document.activeElement.id === "view");
-  const current = rail.locator('[aria-current="page"]');
-  assert.equal(await current.count(), 1, "only the real current link is exposed");
-  assert.equal(await current.textContent(), "Help");
-  assert.ok(await current.evaluate((link) => {
-    const a = link.getBoundingClientRect(), b = link.closest("nav").getBoundingClientRect();
-    return a.left >= b.left - 1 && a.right <= b.right + 1;
-  }), "the selected link is fully visible on the scrolled rail");
+  assert.equal(await toggle.textContent(), "Help");
+  assert.equal(await menu.isVisible(), false, "selecting a page closes the menu");
 
   const question = page.locator(".faq summary").first();
   await question.focus();
@@ -155,16 +167,29 @@ async function checkTabs(page, base) {
       await page.goto(`${base}/#/${name}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(300);
     }
-    for (const viewport of [{ width: 1024, height: 640 }, { width: 390, height: 820 }]) {
-      screen = `tabs ${viewport.width}px`;
+    for (const viewport of [{ width: 1024, height: 640 }, { width: 390, height: 820 }, { width: 320, height: 568 }]) {
+      screen = `page menu ${viewport.width}px`;
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await checkTabs(page, base);
+      await checkPageMenu(page, base);
     }
+    await page.goto(`${base}/#/bots/manual`, { waitUntil: "networkidle" });
+    const toggle = page.locator("#pageToggle");
+    assert.equal(await toggle.textContent(), "My bots", "deep links show their parent page");
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const current = page.locator('#nav [aria-current="page"]');
+    await current.waitFor({ state: "visible" });
+    assert.equal(await current.textContent(), "My bots");
+    assert.equal(await page.locator("#pagePicker").isVisible(), false, "the dropdown is hidden when the tabs fit");
+    assert.ok(await current.evaluate((link) => link === document.activeElement), "focus transfers to the current tab on resize");
+    await page.setViewportSize({ width: 390, height: 820 });
+    await toggle.waitFor({ state: "visible" });
+    assert.ok(await toggle.evaluate((el) => el === document.activeElement), "focus transfers back to the dropdown");
     await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-    const focus = page.locator('#nav [aria-current="page"]');
-    await focus.focus();
-    assert.equal(await focus.evaluate((link) => getComputedStyle(link).outlineWidth), "2px", "the active tab retains its focus ring in forced colours");
+    await toggle.focus();
+    assert.equal(await toggle.evaluate((el) => getComputedStyle(el).outlineWidth), "2px", "the dropdown retains its focus ring in forced colours");
   } catch (error) {
     failures.push(`crawl stopped: ${error.message}`);
   } finally {

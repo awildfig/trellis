@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T11:41:00Z",
+  "updated": "2026-12-30T12:31:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "91e20251a59fcceaa502df163951fb956d43a4b4",
+    "base": "a99c9bd386537aa0d16b665984022f422073786d",
     "tag": null
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,10 +15,10 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026; local gate, four-width UI check and practice exchange evidence in the latest handover",
+    "at": "30 December 2026; local gate and responsive navigation checks in the latest handover",
     "serverTests": "72 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.2.1 at 2ef5bb2, five archives and two Debian packages. The later copy changes are Unreleased.",
+    "releaseArchivesLocal": "PASS for 1.2.1 at 2ef5bb2, five archives and two Debian packages. The later navigation and copy changes are Unreleased.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -69,7 +69,8 @@
     "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)",
     "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
     "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages",
-    "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations."
+    "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
+    "30 Dec responsive navigation: sticky grouped dropdown when the full tab row would not fit, with the current page visible and keyboard focus verified."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",

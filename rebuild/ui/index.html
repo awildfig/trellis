@@ -72,18 +72,23 @@ svg{display:block}
 .fact.warn{padding:2px 8px;background:var(--gold-pale);color:var(--brown);font-weight:600}
 .fact.warn::before{background:var(--brown)}
 .topreload{flex:none;margin-left:auto}
-.tabbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding-inline:var(--page-gutter);border-bottom:1px solid var(--on-ink-line)}
-.tabs{grid-column:2;display:flex;gap:2px;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
+.tabbar{--nav-gutter:var(--page-gutter);position:relative;padding-inline:var(--nav-gutter);border-bottom:1px solid var(--on-ink-line)}
+.tabs{display:flex;gap:2px;min-width:0;overflow:clip}
+.tabbar[data-dropdown] .tabs{position:absolute;inset-inline:var(--nav-gutter);inset-block-start:0;visibility:hidden}
 .tab{display:inline-flex;align-items:center;flex:none;min-height:var(--btn-h);padding:6px var(--s3);color:var(--on-ink-soft);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;white-space:nowrap;border-block-end:2px solid transparent}
 .tab[aria-current="page"]{background:var(--paper);color:var(--ink);border-block-end-color:var(--sky-deep)}
-.tab-step{grid-column:1;display:grid;place-items:center;min-width:var(--btn-h);color:var(--paper);border-inline-end:1px solid var(--on-ink-line)}
-.tab-step.forward{grid-column:3;border-inline-start:1px solid var(--on-ink-line);border-inline-end:0}
-.tab-step[hidden]{display:none}
-.tab-step[aria-disabled="true"]{color:var(--on-ink-soft);opacity:.5;cursor:default}
-.tab-step span{width:8px;height:8px;border-block-start:2px solid;border-inline-end:2px solid;transform:rotate(-135deg)}
-.tab-step.forward span{transform:rotate(45deg)}
-.tab:focus-visible,.tab-step:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.page-picker{width:min(100%,22rem)}
+.page-toggle{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:var(--btn-h);padding:var(--s1) var(--s3);cursor:pointer;list-style:none;font-weight:600;line-height:1.3}
+.page-toggle::-webkit-details-marker{display:none}
+.page-toggle::after{content:"";flex:none;width:8px;height:8px;margin-inline-end:2px;border-block-end:2px solid;border-inline-end:2px solid;transform:rotate(45deg) translateY(-2px)}
+.page-picker[open]>.page-toggle{background:var(--ink-soft)}
+.page-picker[open]>.page-toggle::after{transform:rotate(225deg) translateY(-2px)}
+.page-menu{position:absolute;inset-block-start:100%;inset-inline-start:var(--nav-gutter);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);width:min(29rem,calc(100% - 2 * var(--nav-gutter)));max-height:calc(100vh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));max-height:calc(100dvh - var(--status-height,56px) - var(--tabs-height,44px) - var(--s3));overflow:auto;overscroll-behavior:contain;padding:var(--s2);border:1px solid var(--ink);background:var(--paper);color:var(--ink);box-shadow:var(--shadow-focal)}
+.page-picker:not([open])>.page-menu{display:none}
+.page-group-label{margin:0;padding:var(--s1) var(--s2);border-block-end:1px solid var(--line-row);color:var(--muted);font-size:13px;font-weight:600}
+.page-link{display:flex;align-items:center;min-height:var(--btn-h);padding:var(--s1) var(--s2);border-inline-start:2px solid transparent;color:var(--ink);font-size:14px;line-height:1.25;text-decoration:none;overflow-wrap:anywhere}
+.page-link[aria-current="page"]{border-inline-start-color:var(--sky-deep);background:var(--sky-pale);font-weight:600}
+.tab:focus-visible,.page-toggle:focus-visible,.page-link:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
 .skip-link{position:fixed;z-index:60;inset-block-start:var(--s2);inset-inline-start:var(--page-gutter);padding:8px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);transform:translateY(calc(-100% - var(--s4)))}
 .skip-link:focus{transform:none}
 #view a:not(.btn),.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn-h);min-width:var(--btn-h)}
@@ -399,7 +404,9 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .brand:hover{text-decoration:none}
   .tab:hover{background:var(--ink-soft);color:var(--paper);text-decoration:none}
   .tab[aria-current="page"]:hover{background:var(--paper);color:var(--ink)}
-  .tab-step:not([aria-disabled="true"]):hover{background:var(--ink-soft)}
+  .page-toggle:hover{background:var(--ink-soft)}
+  .page-link:hover{background:var(--paper-inset);text-decoration:none}
+  .page-link[aria-current="page"]:hover{background:var(--sky-pale)}
   .btn:hover{background:var(--ink-soft);border-color:var(--ink-soft);color:var(--paper);text-decoration:none}
   .btn.ghost:hover{background:var(--paper-inset);border-color:var(--ink);color:var(--ink)}
   .btn.quiet:hover{background:transparent;border-color:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
@@ -458,7 +465,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .facts{order:3;flex:1 0 100%;gap:4px 0}
   .fact+.fact{margin-left:10px;padding-left:10px}
   .topreload{margin-left:auto}
-  .tabbar{padding-inline:var(--s2)}
+  .tabbar{--nav-gutter:var(--s2)}
   .tab{padding-inline:var(--s2)}
   #view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea){font-size:16px}
 }
@@ -469,6 +476,7 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .brand{min-height:44px;min-width:44px}
   #view a:not(.btn),.foot a{display:inline-flex;align-items:center;min-height:44px}
 }
+@media (max-width:600px){.page-picker{width:100%}}
 #view :is(p,ol.steps) a:not(.btn){display:inline;min-height:0;min-width:0}
 /* Motion, from the Trading Desk guide section 8. Every move confirms an action
    or directs attention, content is there in the first frame, numbers never
@@ -521,8 +529,8 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 
 @media (forced-colors:active){
   .card.focal{outline:1px solid CanvasText}
-  .tab[aria-current="page"]{outline:1px solid CanvasText;outline-offset:-2px}
-  .tab:focus-visible,.tab-step:focus-visible{outline:2px solid Highlight;outline-offset:-4px}
+  :is(.tab,.page-link)[aria-current="page"]{outline:1px solid CanvasText;outline-offset:-2px}
+  .tab:focus-visible,.page-toggle:focus-visible,.page-link:focus-visible{outline:2px solid Highlight;outline-offset:-4px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -625,9 +633,11 @@ ol.firststeps li::marker{color:var(--muted);font-weight:600}
         <button class="btn quiet sm topreload" id="reloadBtn" type="button">Reload</button>
       </div>
       <div class="tabbar">
-        <button class="tab-step" id="tabsBack" type="button" aria-label="Show earlier screens" aria-controls="nav" hidden><span aria-hidden="true"></span></button>
         <nav class="tabs" id="nav" aria-label="Screens"></nav>
-        <button class="tab-step forward" id="tabsNext" type="button" aria-label="Show more screens" aria-controls="nav" hidden><span aria-hidden="true"></span></button>
+        <details class="page-picker" id="pagePicker" hidden>
+          <summary class="page-toggle" id="pageToggle">Pages</summary>
+          <nav class="page-menu" id="pageMenu" aria-label="Screens"></nav>
+        </details>
       </div>
     </header>
     <main id="view" tabindex="-1"><div class="load"><span class="spin"></span>Reading the desk…</div></main>
@@ -1636,42 +1646,54 @@ const available = (item) => !item.feature || features[item.feature] === true;
 
 function buildNav() {
   const nav = document.getElementById("nav");
+  const picker = document.getElementById("pagePicker");
+  const toggle = document.getElementById("pageToggle");
+  const menu = document.getElementById("pageMenu");
+  const groups = { Trading: [], Tools: [], Account: [], Help: [] };
   for (const item of screens) {
     if (item.hidden || !available(item)) continue;
-    const link = h("a.tab", { href: `#/${item.id}`, text: item.title });
-    link.dataset.screen = item.id;
-    nav.append(link);
+    const attrs = { href: `#/${item.id}`, text: item.title, data: { screen: item.id } };
+    nav.append(h("a.tab", attrs));
+    (groups[item.group] ??= []).push(h("a.page-link", attrs));
+  }
+  for (const [group, links] of Object.entries(groups)) {
+    if (links.length) menu.append(h("div", { role: "group", "aria-label": group },
+      h("p.page-group-label", { text: group, "aria-hidden": "true" }), links));
   }
 
   const bar = nav.parentElement;
   const status = document.querySelector(".topbar-row");
-  const back = document.getElementById("tabsBack");
-  const next = document.getElementById("tabsNext");
-  const edges = () => {
-    back.setAttribute("aria-disabled", String(nav.scrollLeft <= 1));
-    next.setAttribute("aria-disabled", String(nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1));
-  };
-  let width = 0;
   const layout = () => {
-    const style = getComputedStyle(bar);
-    const availableWidth = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
-    back.hidden = next.hidden = nav.scrollWidth <= availableWidth + 1;
-    if (width !== nav.clientWidth) {
-      width = nav.clientWidth;
-      revealTab(nav, nav.querySelector('[aria-current="page"]'));
+    const useDropdown = nav.scrollWidth > nav.clientWidth;
+    if (picker.hidden === useDropdown) {
+      const focused = document.activeElement;
+      bar.toggleAttribute("data-dropdown", useDropdown);
+      picker.hidden = !useDropdown;
+      picker.open = false;
+      if (useDropdown && nav.contains(focused)) toggle.focus({ preventScroll: true });
+      else if (!useDropdown && picker.contains(focused)) (nav.querySelector('[aria-current="page"]') || nav.firstElementChild)?.focus({ preventScroll: true });
     }
     document.documentElement.style.setProperty("--status-height", `${status.getBoundingClientRect().height}px`);
     document.documentElement.style.setProperty("--tabs-height", `${bar.getBoundingClientRect().height}px`);
-    edges();
   };
-  for (const [control, direction] of [[back, -1], [next, 1]]) {
-    control.addEventListener("click", () => {
-      if (control.getAttribute("aria-disabled") === "true") return;
-      nav.scrollBy({ left: direction * nav.clientWidth * .75, behavior: "instant" });
-    });
-  }
-  nav.addEventListener("scroll", edges, { passive: true });
-  nav.addEventListener("focusin", (event) => revealTab(nav, event.target));
+  picker.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !picker.open) return;
+    event.preventDefault();
+    picker.open = false;
+    toggle.focus({ preventScroll: true });
+  });
+  picker.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  menu.addEventListener("click", (event) => {
+    if (!event.target.closest("a") || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    picker.open = false;
+    toggle.focus({ preventScroll: true });
+  });
+  window.addEventListener("hashchange", () => { picker.open = false; });
   layout();
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(layout);
@@ -1746,22 +1768,18 @@ function changeCues(view, before) {
   });
 }
 
-function revealTab(nav, link) {
-  if (!link || nav.scrollWidth <= nav.clientWidth) return;
-  const viewport = nav.getBoundingClientRect();
-  const tab = link.getBoundingClientRect();
-  if (tab.left < viewport.left || tab.right > viewport.right) {
-    nav.scrollLeft += tab.left - viewport.left - (nav.clientWidth - tab.width) / 2;
-  }
-}
-
 function setActiveNav(id) {
-  const nav = document.getElementById("nav");
-  for (const link of nav.querySelectorAll(".tab")) {
-    if (link.dataset.screen === id) link.setAttribute("aria-current", "page");
+  let title;
+  for (const link of document.querySelectorAll(".tabbar a[data-screen]")) {
+    if (link.dataset.screen === id) {
+      link.setAttribute("aria-current", "page");
+      title = link.textContent;
+    }
     else link.removeAttribute("aria-current");
   }
-  revealTab(nav, nav.querySelector('[aria-current="page"]'));
+  const toggle = document.getElementById("pageToggle");
+  toggle.textContent = title || "Pages";
+  toggle.setAttribute("aria-label", title ? `${title}, pages` : "Pages");
 }
 
 async function loadChrome() {

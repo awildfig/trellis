@@ -2,7 +2,13 @@
 
 Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
 
-[The sample-data capture](screenshots/capture.cjs) covers the bot picker and fresh screens. In-use figures come from the local [trading](screenshots/capture-trading.cjs), [bot](screenshots/capture-bots.cjs) and [Hedge and Grids](screenshots/capture-hedge-grids.cjs) fixtures. Desktop captures start at 1440 px wide. Phone captures use a 390 px viewport. The screen tabs stay available as you scroll.
+[The sample-data capture](screenshots/capture.cjs) covers the bot picker and fresh screens. In-use figures come from the local [trading](screenshots/capture-trading.cjs), [bot](screenshots/capture-bots.cjs) and [Hedge and Grids](screenshots/capture-hedge-grids.cjs) fixtures. Desktop captures start at 1440 px wide. Phone captures use a 390 px viewport.
+
+## Page menu
+
+The header stays visible while you scroll. A grouped dropdown shows the current page whenever the tabs need more room.
+
+[![Open page menu on a phone](screenshots/page-menu-phone.png)](screenshots/page-menu-phone.png)
 
 ## In use
 
