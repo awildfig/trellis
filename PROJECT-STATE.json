@@ -1,6 +1,6 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T12:52:00Z",
+  "updated": "2026-12-30T13:11:15Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
@@ -8,7 +8,7 @@
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
     "base": "884cfc248e1cf65ddbb0bd0b1d9f27942157780e",
-    "tag": null
+    "tag": "v1.3.0"
   },
   "projectMachineState": "IMPLEMENTING",
   "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
@@ -18,7 +18,7 @@
     "at": "30 December 2026; local gate and contextual navigation checks in the latest handover",
     "serverTests": "72 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.3.0 at f3d32cf: five archives, two Debian packages, a verified draft upload and an offline Linux x64 archive boot.",
+    "releaseArchivesLocal": "PASS for 1.3.0 at f3d32cf: five archives, two Debian packages, verified public downloads and an offline Linux x64 archive boot.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -42,12 +42,13 @@
   ],
   "version": {
     "current": "1.3.0",
-    "published": null,
+    "published": "1.3.0",
+    "channel": "prerelease",
     "rule": "docs/operations/VERSIONING.md"
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "GitHub draft v1.3.0 at f3d32cf0021e1656733e7038181c30fa4f2c8748 contains the verified archives, Debian packages and build receipt. Native installers and live Demo verification remain pending."
+    "candidate": "GitHub-only prerelease v1.3.0 at f3d32cf0021e1656733e7038181c30fa4f2c8748 includes the verified archives, Debian packages, build receipt and SHA256SUMS.txt. Native installers and live Demo verification remain pending."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
