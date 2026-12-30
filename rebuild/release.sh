@@ -3,7 +3,7 @@
 # prebuilt engine, so nobody who installs needs Go.
 #
 #   ./release.sh                     every target, version from server/package.json
-#   ./release.sh --version 1.0.0     stamp another version
+#   ./release.sh --version 1.0.0     assert the source version
 #   ./release.sh --target linux-x64  one target only (repeatable)
 #   ./release.sh --host              only the target for this computer
 #
@@ -45,9 +45,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#targets[@]} -gt 0 ] || targets=("${ALL_TARGETS[@]}")
-if [ -z "$version" ]; then
-  version="$(node -p 'require(process.argv[1]).version' "$here/server/package.json")"
+source_version="$(node -p 'require(process.argv[1]).version' "$here/server/package.json")"
+if [ -n "$version" ] && [ "$version" != "$source_version" ]; then
+  echo "Requested version $version does not match the source version $source_version." >&2
+  exit 2
 fi
+version="$source_version"
 # Two different builds must never carry one number: the Mac and Linux launchers
 # only replace an installed copy with a higher one (docs/operations/VERSIONING.md).
 set_at="$(git -C "$root" log -1 --format=%h -G'"version":' -- rebuild/server/package.json 2>/dev/null || true)"
@@ -56,6 +59,18 @@ if [ -n "$set_at" ]; then
   [ "$since" = 0 ] || echo "WARNING: the program changed in $since commit(s) since version $version was set. Before giving this build to anyone, run: node scripts/new-version.mjs" >&2
 fi
 command -v go >/dev/null 2>&1 || { echo "Go 1.24 or newer is needed to build the engine." >&2; exit 1; }
+
+umask 022
+source_dir="$here"
+commit="uncommitted"
+if candidate="$(git -C "$root" rev-parse --verify HEAD 2>/dev/null)" &&
+   status="$(git -C "$root" status --porcelain --untracked-files=normal)" && [ -z "$status" ]; then
+  snapshot="$(mktemp -d)"
+  trap 'rm -rf "$snapshot"' EXIT
+  git -C "$root" archive "$candidate" rebuild | tar -x -C "$snapshot"
+  source_dir="$snapshot/rebuild"
+  commit="$candidate"
+fi
 
 out="$root/dist"
 rm -rf "$out"
@@ -88,21 +103,23 @@ for target in "${targets[@]}"; do
 
   stage="$out/.stage-$target"
   mkdir -p "$stage"
-  cp -R "$here/server" "$stage/server"
-  cp -R "$here/ui" "$stage/ui"
+  cp -R "$source_dir/server" "$stage/server"
+  cp -R "$source_dir/ui" "$stage/ui"
   # A release is the product, not the workbench.
   rm -rf "$stage/server/node_modules" "$stage/server/data" "$stage/server/test" "$stage/ui/test"
   find "$stage" -name '*.log' -delete
-  cp "$here/LICENSE" "$here/NOTICE.md" "$stage/"
+  cp "$source_dir/LICENSE" "$source_dir/NOTICE.md" "$stage/"
   printf '%s\n' "$version" > "$stage/VERSION"
+  printf '%s\n' "$commit" > "$stage/BUILD-COMMIT"
 
   engine_name="engine"; [ "$os" = windows ] && engine_name="engine.exe"
   echo "  building the engine for $target"
-  (cd "$here/engine" && GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 \
-    go build -trimpath -ldflags "-s -w" -o "$stage/$engine_name" .)
+  # BUILD-COMMIT identifies the archived source. Go has no checkout to inspect there.
+  (cd "$source_dir/engine" && GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 \
+    go build -buildvcs=false -trimpath -ldflags "-s -w" -o "$stage/$engine_name" .)
 
   if [ "$os" = windows ]; then
-    cp "$here/install.ps1" "$here/install.cmd" "$here/trellis.ps1" "$here/trellis.cmd" "$stage/"
+    cp "$source_dir/install.ps1" "$source_dir/install.cmd" "$source_dir/trellis.ps1" "$source_dir/trellis.cmd" "$stage/"
     cat > "$stage/README.txt" <<EOF
 Trellis $version for Windows
 
@@ -118,7 +135,7 @@ Your settings and encrypted keys are kept in %LOCALAPPDATA%\\trellis\\data
 and are not removed when you uninstall.
 EOF
   else
-    cp "$here/install.sh" "$here/trellis" "$stage/"
+    cp "$source_dir/install.sh" "$source_dir/trellis" "$stage/"
     chmod +x "$stage/install.sh" "$stage/trellis" "$stage/$engine_name"
     cat > "$stage/README.txt" <<EOF
 Trellis $version for $os ($arch)
@@ -154,7 +171,7 @@ EOF
   rm -rf "$stage"
 done
 
-cp "$here/install.sh" "$here/install.ps1" "$out/"
+cp "$source_dir/install.sh" "$source_dir/install.ps1" "$out/"
 (cd "$out" && sums="$(for f in $(ls | LC_ALL=C sort); do sha256_line "$f" "$f"; done)" && printf "%s\n" "$sums" > SHA256SUMS.txt)
 
 echo

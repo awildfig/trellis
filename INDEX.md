@@ -10,7 +10,7 @@ Everything an agent or contributor needs, by purpose. Updated 18 Dec 2026.
 | [README.md](README.md) | Product overview for users, screenshots, broker disclosure |
 | [PROJECT-STATE.json](PROJECT-STATE.json) | Machine-readable state: checkpoint, verification, open work, blockers |
 | [NEXT.md](NEXT.md) | Ordered next actions |
-| [ROADMAP.md](ROADMAP.md) | Path to v1.0.0 with priorities and task states |
+| [ROADMAP.md](ROADMAP.md) | Path to the first public release, with priorities and task states |
 | [CHANGELOG.md](CHANGELOG.md) | User-facing changes |
 
 ## Continuity (permanent operating framework)

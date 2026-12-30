@@ -10,7 +10,7 @@ Trellis can sign and send real orders to real exchanges with your API keys. It i
 
 ## Screenshots
 
-Trellis while it is trading. These use made-up sample data, so none of the figures are real results. The Dashboard, My bots, Deals, Create a bot, One bot, Screener, Settings, Diagnostics and Help pictures show bots trading on a practice copy of Bybit with practice liquidations (`docs/screenshots/capture-bots.cjs`); the Terminal, Positions and Accounts pictures come from the same practice copy (`docs/screenshots/capture-trading.cjs`); the Hedge bot and Grids pictures show both bots trading on that practice copy (`docs/screenshots/capture-hedge-grids.cjs`); the Manual bot picture shows it looking after trades opened on that practice copy (`docs/screenshots/capture-manual.cjs`). Every screen, on desktop and phone, is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+Trellis with a local practice exchange, sample data and a fresh setup. The figures shown are practice examples. See the [desktop and phone screenshot gallery](docs/SCREENSHOTS.md) for every screen and the capture scripts.
 
 | | |
 | --- | --- |

@@ -1,25 +1,24 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-29T10:45:00Z",
+  "updated": "2026-12-30T10:47:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
-    "commit": "main commit that added docs/handovers/2026-12-21-0000 (git log -1 --format=%H -- docs/handovers/2026-12-21-0000)",
-    "base": "a15bd2c",
-    "tag": null,
-    "note": "tag pushes and release edits are refused from cloud sessions; checkpoints are recorded by commit"
+    "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
+    "base": "70f505d503bb6123f7fc75c0cd68cf0e6a51157d",
+    "tag": null
   },
   "projectMachineState": "IMPLEMENTING",
   "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "Manual bot PR, 29 Dec",
-    "serverTests": "69 passed, 0 failed",
-    "screens": "ok 19 screens, 4 warning(s) (Terminal 503 offline)",
-    "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
+    "at": "30 December 2026; local gate and design checks in the latest handover",
+    "serverTests": "72 passed, 0 failed, 0 need unpublished files",
+    "screens": "ok 20 screens, 0 warnings",
+    "releaseArchivesLocal": "PASS at 3f07668, five archives and two Debian packages, Linux x64 boots offline",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -29,7 +28,9 @@
   },
   "inFlight": [],
   "next": [
-    "Stage 2: owner's live sitting (asked 21 Dec): refresh draft, live-check.mjs on Bybit Demo then Binance, Bitget, BloFin demos"
+    "Stage 2 on the owner's Mac and Windows PC: build and check native installers from the verified versioned commit.",
+    "Run the isolated Bybit Demo matrix, including Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
+    "Record results, rerun any failed rows after fixes, and get the owner’s go for the remaining release steps."
   ],
   "ownerDecisions": [
     "O-1 broker IDs Bitget/BloFin/Binance (default: none yet)",
@@ -40,12 +41,13 @@
     "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
   ],
   "version": {
-    "current": "1.2.0",
+    "current": "1.2.1",
     "published": null,
     "rule": "docs/operations/VERSIONING.md"
   },
   "release": {
-    "v1.0.0": "draft, 13 assets dated 18 Dec 09:31-09:53 (before PR 40); refresh with scripts/release-draft.sh on the owner's computer; owner approved replacing draft files on 18 Dec; never publish without the owner's go"
+    "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
+    "candidate": "Prepare a version-matched draft on the exact verified commit after native and Demo verification, with owner approval."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
@@ -64,11 +66,13 @@
     "PRs 38-39 continuity framework",
     "PR 41 plan to completion + scripts/release-draft.sh (G-23)",
     "PRs 43-50 Stage 1",
-    "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)"
+    "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)",
+    "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
+    "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages"
   ],
   "stages": {
-    "1": "agent work in the cloud (READY)",
-    "2": "one live sitting at the owner's computer (BLOCKED on stage 1)",
+    "1": "agent implementation and release preparation (DONE)",
+    "2": "native installer and Demo verification (owner's computers and Demo access required)",
     "3": "fixes from live checks",
     "4": "owner go: scrub, publish, index"
   }

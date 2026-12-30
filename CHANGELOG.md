@@ -7,6 +7,15 @@ Everything a user would notice, newest first. Versions follow
 
 Nothing yet.
 
+## 1.2.1 - 30 December 2026
+
+- The Manual bot rechecks the position before sending or resizing split take-profit orders.
+- Strategy bots wait for the latest closed candle before using its timeframe for an entry.
+- The automated Demo check requires an isolated desk and records a separate evidence file for each run.
+- Release packaging checks the source version and records the commit and hashes of the build assets.
+- The screen tabs stay visible while scrolling. Overflow controls reach later tabs, and the selected page stays in view on narrow screens.
+- The first-run dashboard and account setup bring the next step forward. Help answers open inline, and page spacing and form sizes are more consistent.
+
 ## 1.2.0 - 29 December 2026
 
 Test build, not published.

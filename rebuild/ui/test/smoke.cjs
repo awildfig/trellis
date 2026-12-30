@@ -11,12 +11,13 @@ const { mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const net = require("node:net");
+const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
 const SCREENS = [
   "dashboard", "bots", "bots/bot1", "bots/manual", "create", "create/kind/manual", "accounts", "deals", "positions", "terminal",
   "liquidity", "bands", "hedge", "grids", "strategies", "indicators", "settings", "diagnostics",
-  "support",
+  "support", "login",
 ];
 const strict = process.env.SMOKE_STRICT === "1";
 
@@ -42,6 +43,49 @@ async function waitForHealth(base, child) {
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error("server did not answer /api/health within 10 seconds");
+}
+
+async function checkTabs(page, base) {
+  await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
+  const rail = page.locator("#nav");
+  const forward = page.getByRole("button", { name: "Show more screens" });
+  await forward.click();
+  await page.waitForFunction(() => document.getElementById("nav").scrollLeft > 0);
+  assert.equal(await rail.locator('[aria-current="page"]').textContent(), "Dashboard", "scrolling the tabs leaves the current page selected");
+
+  await page.goto(`${base}/#/accounts`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Accounts");
+  assert.equal(await page.locator("#view h2").first().textContent(), "Connect Bybit", "the first-run account form comes before the exchange list");
+  assert.equal(await page.locator("#view").evaluate((node) => [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.textContent.trim()).join("")), "");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const sticky = await rail.evaluate((node) => {
+    const bounds = node.getBoundingClientRect();
+    return scrollY > 100 && bounds.top >= -1 && bounds.bottom < 160 && bounds.height >= 40;
+  });
+  assert.ok(sticky, "the tabs stay at the top when a long page scrolls");
+
+  const help = rail.getByRole("link", { name: "Help", exact: true });
+  await help.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Help" && document.activeElement.id === "view");
+  const current = rail.locator('[aria-current="page"]');
+  assert.equal(await current.count(), 1, "only the real current link is exposed");
+  assert.equal(await current.textContent(), "Help");
+  assert.ok(await current.evaluate((link) => {
+    const a = link.getBoundingClientRect(), b = link.closest("nav").getBoundingClientRect();
+    return a.left >= b.left - 1 && a.right <= b.right + 1;
+  }), "the selected link is fully visible on the scrolled rail");
+
+  const question = page.locator(".faq summary").first();
+  await question.focus();
+  await page.keyboard.press("Enter");
+  assert.ok(await question.evaluate((summary) => summary.parentElement.open), "a help answer can be opened with the keyboard");
+
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "view");
+  assert.equal(new URL(page.url()).hash, "#/support", "skipping the navigation keeps the route");
 }
 
 (async () => {
@@ -95,6 +139,16 @@ async function waitForHealth(base, child) {
       await page.goto(`${base}/#/${name}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(300);
     }
+    for (const viewport of [{ width: 1024, height: 640 }, { width: 390, height: 820 }]) {
+      screen = `tabs ${viewport.width}px`;
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await checkTabs(page, base);
+    }
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    const focus = page.locator('#nav [aria-current="page"]');
+    await focus.focus();
+    assert.equal(await focus.evaluate((link) => getComputedStyle(link).outlineWidth), "2px", "the active tab retains its focus ring in forced colours");
   } catch (error) {
     failures.push(`crawl stopped: ${error.message}`);
   } finally {

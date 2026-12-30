@@ -9,7 +9,7 @@ One number names one build. It is written in one place, `version` in `rebuild/se
 1. While working, list what a user would notice under "Unreleased" in [CHANGELOG.md](../../CHANGELOG.md). Leave the number alone.
 2. When a build is wanted: `node scripts/new-version.mjs minor` for new features, `patch` for fixes only. It sets the number and moves the notes under it.
 3. Add a row below, run `bash scripts/verify-local.sh`, and merge as "Version X.Y.Z".
-4. Build from that commit ([steps](INFRASTRUCTURE.md#releases-without-github-runners)). `rebuild/release.sh` warns when the program has changed since the number was set.
+4. Build from that commit ([steps](INFRASTRUCTURE.md#releases-without-github-runners)). `rebuild/release.sh` refuses a mismatched version and records the commit of clean builds. The draft workflow requires build receipts for that commit.
 
 `rebuild/server/test/version.test.mjs` fails if the number, the changelog and `PROJECT-STATE.json` disagree.
 
@@ -21,6 +21,7 @@ Changing the number publishes nothing. A release becomes public only when the ow
 
 | Version | Built from | Date | Status |
 |---|---|---|---|
+| 1.2.1 | the commit that sets `rebuild/server/package.json` to 1.2.1 | 30 Dec 2026 | Release candidate. Native installer and Demo verification pending |
 | 1.2.0 | the commit "Version 1.2.0" (`git log -1 -G'"version": "1.2.0"' -- rebuild/server/package.json`) | 29 Dec 2026 | Windows test build: new ready-made bots |
 | 1.1.0 | `1c88816` | 29 Dec 2026 | Not built for anyone |
 | 1.0.0 | `96515ff` | 29 Dec 2026 | Windows test build; the program is the same as 1.1.0 apart from its number |

@@ -266,15 +266,18 @@ export function createStartGate(options: GateOptions): StartGate {
 
   const barsFor = async (symbol: string, category: "linear" | "inverse", tf: Timeframe, count: number, now: number) => {
     const minutes = TF_MINUTES[tf];
+    const span = minutes * 60_000;
+    const newestClosedAt = Math.floor(now / span) * span - span;
     const key = `${category}:${symbol}:${tf}`;
-    const bucket = Math.floor(now / (minutes * 60_000));
     const hit = cache.get(key);
-    if (hit && hit.at === bucket && hit.bars.length >= count) return hit.bars;
-    const bars = await options.bars(symbol, category, minutes, now - (count + 2) * minutes * 60_000, now);
-    // Asked a moment after a candle closed, the exchange may not have it yet:
-    // such an answer is not kept, or the bot would read an old candle for a whole period.
-    if (bars.length && bars[bars.length - 1].t >= (bucket - 1) * minutes * 60_000) cache.set(key, { at: bucket, bars });
-    return bars;
+    if (hit && hit.at === newestClosedAt && hit.bars.length >= count) return hit.bars;
+    const bars = await options.bars(symbol, category, minutes, now - (count + 2) * span, now);
+    // Wait for the candle that just closed. An unfinished candle can arrive before it.
+    const latest = bars.findLastIndex((bar) => bar.t === newestClosedAt);
+    if (latest < 0) return [];
+    const closed = latest === bars.length - 1 ? bars : bars.slice(0, latest + 1);
+    cache.set(key, { at: newestClosedAt, bars: closed });
+    return closed;
   };
 
   return {
@@ -323,17 +326,21 @@ export function createStartGate(options: GateOptions): StartGate {
       }
       try {
         const frames: Partial<Record<Timeframe, Bar[]>> = {};
-        for (const tf of timeframesOf(groups)) frames[tf] = await barsFor(bot.settings.symbol, bot.settings.category, tf, barsNeeded(groups, tf), now);
+        let missing: Timeframe | undefined;
+        for (const tf of timeframesOf(groups)) {
+          frames[tf] = await barsFor(bot.settings.symbol, bot.settings.category, tf, barsNeeded(groups, tf), now);
+          if (!frames[tf].length) missing ??= tf;
+        }
         const feed = usesLiquidations(groups) ? options.liquidations?.() ?? null : null;
         const liqError = !usesLiquidations(groups) ? null
           : !feed ? "The liquidation feed is switched off on this install, so liquidation rules are never met."
           : feed.live() ? null : "The liquidation feed is reconnecting. Liquidation rules read what it heard before.";
         const prepared = prepare(groups, frames, feed ? { prints: feed.recent(), symbol: bot.settings.symbol } : null);
         const ways = sides.filter((side) => sideMet(strategy.def[side] ?? [], prepared, now));
-        // Rules that say both directions at once say nothing.
-        const met = ways.length === 1;
+        // A two-way bot also needs enough data to rule out the other direction.
+        const met = ways.length === 1 && (!both || !missing);
         readings.set(bot.id, {
-          at: now, met, error: liqError,
+          at: now, met, error: !met && missing ? `Waiting for the latest closed ${missing} candle.` : liqError,
           conditions: sides.flatMap((side) => (strategy.def[side] ?? []).flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, side, ...readCondition(c, prepared, now) })))),
         });
         return met ? (both ? ways[0] : true) : false;

@@ -5,7 +5,7 @@ Read this first. Detailed procedures live in the linked files; keep this file sh
 ## Project identity
 - **Trellis** (by Currents): a free, MIT-licensed, self-hosted crypto perpetual-futures trading desk with manual trading and eight bot kinds (Manual, averaging incl. starter bots, strategy, TradingView signal, liquidation scalper, liquidation bands, grids, Hedge). Runs locally or on a server.
 - **North Star:** a stranger can download Trellis for free, connect their exchange account, and run every bot safely on every supported exchange (Bybit, Binance, Bitget, Bitunix, BloFin, Aster, WEEX), with the maintainer's broker ID on every order where the exchange supports one.
-- **Definition of done:** [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#definition-of-done). In short: local checks green, live demo checks passed (Bybit first), docs true, history clean, v1.0.0 published on the owner's go.
+- **Definition of done:** [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#definition-of-done). Local checks green, live demo checks passed (Bybit first), docs current, history clean, first public release published on the owner's go.
 - **Authoritative locations:** this repository, branch `main`. Current state: [PROJECT-STATE.json](PROJECT-STATE.json) and [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Plan to completion: [ROADMAP.md](ROADMAP.md).
 
 ## Session start (every session)
@@ -37,7 +37,7 @@ node rebuild/server/test/run.mjs [name]    # all server tests, or those matching
 node rebuild/server/test/surface.test.mjs --update   # after any route change; review the golden diff
 cd rebuild/server && PORT=8790 node --experimental-strip-types src/server.ts   # run from a checkout
 ```
-Expected baseline: 0 failed server tests, "ok 17 screens, 4 warning(s)" (Terminal answers 503 offline; expected).
+Expected baseline: 0 failed server tests and a completed 20-screen crawl. Install Playwright and Chromium to run the local gate.
 Practice exchange for manual checks: see [docs/verification/VERIFICATION.md](docs/verification/VERIFICATION.md#practice-exchange-recipe).
 
 ## Architecture essentials
