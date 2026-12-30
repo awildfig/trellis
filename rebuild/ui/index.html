@@ -1611,10 +1611,10 @@ function needContext(root, what) {
   if (gateway.ctx) return true;
   const accounts = gateway.accounts;
   root.replaceChildren(
-    card({ title: what || "No market yet", focal: true, sub: "This screen shows one account and market at a time." },
+    card({ title: what || "No market selected", focal: true },
       refusal(accounts || { method: "GET", path: "/api/accounts", status: 0, kind: "offline", message: "Your accounts did not load, so the desk does not know which market to show." },
-        "No market to show",
-        "Connect an exchange account first. This screen fills in as soon as there is one."),
+        "Accounts",
+        "Connect an exchange account to use this screen."),
       h("div.actions", null, h("a.btn.sm", { href: "#/accounts", text: "Connect an account" })),
     ),
   );
@@ -1943,7 +1943,7 @@ async function route() {
   const target = again ? document.createElement("div") : view;
   if (!again) view.replaceChildren(loading(`Opening ${item.title.toLowerCase().replace(/\bp&l\b/g, "P&L")}…`));
   if (!available(item)) {
-    view.replaceChildren(card({ title: item.title, sub: "This part of the desk is not finished yet, so it is switched off in this version. It will appear in the menu when it is ready." },
+    view.replaceChildren(card({ title: item.title, sub: "This screen is unavailable in this version." },
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/dashboard", text: "Back to the dashboard" }))));
     if (openedAnotherScreen) view.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -1975,7 +1975,7 @@ async function route() {
         refusal({
           method: "UI", path: location.hash || "#/", status: 0, kind: "offline", data: null, text: "",
           message: `This screen could not finish drawing: ${String((error && error.message) || error)}`,
-        }, "This screen did not open", "The rest of the desk still works. Pick another screen from the tabs, or press Reload."),
+        }, "This screen did not open", "Reload or open another screen."),
       ),
     );
     markFocalCard();
@@ -2059,8 +2059,8 @@ screen({
     const state = g.state;
     if (!state || !state.ok || !state.data) {
       root.replaceChildren(
-        card({ title: "The desk did not load", sub: "The dashboard comes from one read of the desk, so it shows all of it or none of it." },
-          refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The desk has not answered yet." }, "Desk read")));
+        card({ title: "Dashboard unavailable", sub: "Reload to try again." },
+          refusal(state || { method: "GET", path: "/api/state", status: 0, kind: "offline", message: "The desk has not answered yet." }, "Dashboard")));
       return;
     }
     const d = state.data;
@@ -2076,7 +2076,7 @@ screen({
     const hero = h("div.hero", null,
       h("div", null,
         h("h1", { text: "Dashboard" }),
-        h("p", { text: accountsMissing ? "Connect an account to see your balance, open trades and bots." : `See your balance, open trades and bots on ${globalThis.DESK.market()}.` }),
+        accountsMissing ? null : h("p", { text: globalThis.DESK.market() }),
       ),
       h("div.spacer"),
       button("Read again", () => globalThis.DESK.refresh(), { kind: "ghost", sm: true }),
@@ -2090,7 +2090,7 @@ screen({
             h("a.btn.quiet.sm", { href: "#/login", text: "See the setup steps" })) : null)
       : gate.state === "blocked"
         ? card({ title: "New trades are paused", focal: true, aside: badge("Paused", "warn") },
-            h("p.hint", { text: "Nothing new opens right now. Open trades keep their stops and still close as planned." }))
+            h("p.hint", { text: "Open trades keep their stops and can still close." }))
         : null;
 
     const W = globalThis.DESK;
@@ -2105,25 +2105,24 @@ screen({
 
     const gateItems = Array.isArray(gate.reasons) ? gate.reasons : [];
     const paused = gate.state === "blocked" || Boolean(blocked);
-    const gateCard = card({ title: "New trades", sub: paused ? "Why nothing new opens right now, and what to do about it." : "What the desk checks before it opens anything." },
-      h("div.sectionhead", null, h("h3", { text: paused ? "Paused" : "Open" }), badge(paused ? "Nothing new opens" : "Trades can open", paused ? "warn" : "good")),
+    const gateCard = card({ title: "New trades", aside: badge(paused ? "Paused" : "Can open", paused ? "warn" : "good") },
       gateItems.length
         ? h("ul.list", null, gateItems.map((reason) => h("li", { title: reason.code || null },
             h("span", null,
-              h("strong", { text: globalThis.DESK.plain(reason.sentence || reason.reason || "A reason was given without words.") }),
+              h("strong", { text: globalThis.DESK.plain(reason.sentence || reason.reason || "The desk did not report a reason.") }),
               reason.nextStep ? h("span", { text: ` ${globalThis.DESK.plain(reason.nextStep)}` }) : null,
               h("br"),
               h("span.k", { text: `${reason.accountLabel ? `Account ${reason.accountLabel}` : "No account"}, since ${reason.since ? fmt.when(reason.since) : "an unknown time"}` }),
             ))))
         : blocked && blocked.sentence
-          ? empty(globalThis.DESK.plain(blocked.sentence), "The card at the top of this screen has the next step.")
-          : empty("Nothing is in the way.", "When something stops new trades, it shows here with the next step."),
+          ? null
+          : empty("No restrictions reported."),
       gate.managingExisting !== undefined
-        ? h("p.hint", { text: gate.managingExisting ? "Open trades are still looked after: stops, targets and closing carry on." : "Open trades are not being looked after right now." })
+        ? h("p.hint", { text: gate.managingExisting ? "Trellis still manages open trades." : "Trellis is not managing open trades." })
         : null,
     );
 
-    const botsCard = card({ title: "Bots on this market", focal: !notice, sub: "Each market keeps its own bots, so a bot set up elsewhere will not show here." },
+    const botsCard = card({ title: "Bots on this market", focal: !notice },
       table({
         cols: [
           { k: "name", label: "Bot", get: (row) => h("span.botname", null, h("a", { href: row.href || `#/bots/${row.id}`, text: row.name || row.id }), h("small", { text: globalThis.DESK.botKind(row.type) })) },
@@ -2132,12 +2131,12 @@ screen({
           { k: "open", label: "Open now", num: true, get: (row) => { const t = globalThis.DESK.botTrades(d, row); return t.open.length ? h("span", { cls: fmt.tone(t.openNet), text: `${fmt.signed(t.openNet)}, ${t.open.length} open` }) : h("span.k", { text: "None" }); } },
         ],
         rows: bots,
-        empty: { title: "No bots yet.", sub: "Create one and it will show here." },
+        empty: { title: "No bots yet." },
       }),
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/bots", text: "Manage bots" })),
     );
 
-    const contextCard = card({ title: "Account and market", sub: "Everything on this screen belongs to this account and market." },
+    const contextCard = card({ title: "Account and market" },
       kv([
         ["Market", context.label || d.runMarketLabel || globalThis.DESK.market()],
         ["Account", accountsMissing ? "No exchange account yet" : context.accountLabel === "env keys" ? "Keys from the server settings file" : context.accountLabel || "No exchange account yet"],
@@ -2158,7 +2157,7 @@ screen({
     const runtime = d.posStream || {};
     const tick = d.tickPacing || {};
     const core = d.nativeCoreAuthority || {};
-    const runtimeCard = card({ title: "How the desk is running", sub: "The engine behind the screens, in case something looks wrong." },
+    const runtimeCard = card({ title: "How the desk is running" },
       kv([
         ["Version", d.version],
         ["Read at", fmt.when(d.ts)],
@@ -2171,7 +2170,7 @@ screen({
       ]),
     );
 
-    const pnlCard = card({ title: "Closed trades", sub: "Newest first, after fees. The full report is on Positions and P&L." },
+    const pnlCard = card({ title: "Closed trades", sub: "Newest first, after fees." },
       (Array.isArray(d.closed) && d.closed.length) ? h("div", null,
         h("ul.feed", null, [...d.closed].sort((a, b) => Number(b.closedAt || 0) - Number(a.closedAt || 0)).slice(0, 8).map((row) => h("li", null,
           h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
@@ -2182,16 +2181,10 @@ screen({
     );
 
     const firstRun = accountsMissing || !created
-      ? card({ title: "Before your first trade", sub: "Two steps, in this order." },
-          h("ul.list", null,
-            h("li", null, badge(accountsMissing ? "To do" : "Done", accountsMissing ? "warn" : "good"),
-              h("span.k", { text: "Connect an exchange account. Until you do, bots cannot be created and nothing can trade." })),
-            h("li", null, badge(created ? "Done" : "To do", created ? "good" : "mute"),
-              h("span.k", { text: created ? `${created} ${created === 1 ? "bot is" : "bots are"} set up on this market.` : "Set up a bot on this market." })),
-          ),
+      ? card({ title: "Set up a bot", sub: accountsMissing ? "Connect an exchange account first." : "New bots start switched off." },
           h("div.actions", null,
-            h("a.btn.ghost.sm", { href: "#/accounts", text: "Add an account" }),
-            h("a.btn.quiet.sm", { href: "#/login", text: "Full checklist" })))
+            accountsMissing ? h("a.btn.ghost.sm", { href: "#/accounts", text: "Connect an account" })
+              : h("a.btn.ghost.sm", { href: "#/create", text: "Create a bot" })))
       : null;
 
     // First trade, step by step, until the person has placed one.
@@ -2203,11 +2196,11 @@ screen({
     if (!traded) {
       const step = (done, text, href, cta) => h("li", null, h("div.firststep", { cls: done ? "done" : "" },
         h("span", { text }), done ? badge("Done", "good") : href ? h("a.btn.sm", { href, text: cta }) : null));
-      firstTrade = card({ title: "Your first trade", focal: !blocked, sub: "Three steps, on practice money first." },
+      firstTrade = card({ title: "Your first trade", focal: !blocked, sub: "Practise with Bybit Demo first." },
         h("ol.firststeps", null,
-          step(tradeOk, "Connect a Bybit Demo account. No Bybit account yet? The Accounts screen links to sign-up.", "#/accounts", "Connect"),
-          step(false, "Open a small long or short from the Terminal, with a stop.", tradeOk ? "#/terminal" : null, "Open the Terminal"),
-          step(false, "Watch it in Positions, move the stop, and close it.", null, null)));
+          step(tradeOk, tradeOk ? "Exchange account connected." : "Connect a Bybit Demo account.", "#/accounts", "Connect"),
+          step(false, "Open a small trade with a stop loss.", tradeOk ? "#/terminal" : null, "Open Terminal"),
+          step(false, "In Positions, move the stop, then close the trade.", null, null)));
     }
     const showSetup = firstTrade && accountsMissing && g.accounts?.ok && blocked;
     if (showSetup) {
@@ -2296,7 +2289,7 @@ screen({
       : bot.created ? badge(bot.enabled ? "Waiting" : "Switched off", "mute")
       : badge("Not set up", "warn");
 
-    const ledger = card({ title: "Bots", focal: true, sub: "One row per bot. Open a bot for its settings, checks and every trade." },
+    const ledger = card({ title: "Bots", focal: true },
       table({
         cols: [
           { k: "name", label: "Bot", get: (bot) => h("span.botname", null,
@@ -2345,7 +2338,7 @@ screen({
           { k: "pnl", label: "Result", num: true, get: (row) => (W.resultCell ? W.resultCell(row.pnl) : fmt.signed(row.pnl)) },
         ],
         rows: openRows,
-        empty: { title: "No open deals.", sub: "A deal shows here as soon as a bot's entry fills." },
+        empty: { title: "No open deals." },
       }));
 
     // The emergency stop for every bot, and positions on the exchange no bot owns.
@@ -2356,20 +2349,20 @@ screen({
       // Read the open trades now, not from when the screen was drawn.
       const fresh = await api("/api/bots/safety");
       const open = fresh.ok && fresh.data ? fresh.data.openTrades.length : (safe ? safe.openTrades.length : 0);
-      const close = open > 0 && confirm(`Stop all bots now. Also close the ${open} open bot ${open === 1 ? "trade" : "trades"} at the market price?\n\nOK closes them. Cancel stops the bots but leaves the open ${open === 1 ? "trade" : "trades"} with ${open === 1 ? "its" : "their"} stop and target on the exchange.`);
+      const close = open > 0 && confirm(`Stop all bots and close ${open} open bot ${open === 1 ? "trade" : "trades"}?\n\nOK stops bots and requests market closes. Cancel stops bots and leaves trades, stops and targets on the exchange.`);
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close } });
       const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
       safetyLog.show(res, "Stop all bots", close
-        ? (left ? `no bot opens a new trade. ${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "no bot opens a new trade, and every open bot trade is being closed.")
-        : "no bot opens a new trade. Open trades keep their stop and target.");
+        ? (left ? `bots stopped. ${res.data.closing} close requests sent. Close ${left} scalper ${left === 1 ? "trade" : "trades"} in Deals.` : "bots stopped. Check Deals for trades still closing.")
+        : "bots stopped. Open trades keep their stops and targets.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
     // Once stopped, open trades can still be closed without resuming.
     const closeAll = button("Close bot trades", async () => {
-      if (!confirm("Close every open bot trade at the market price? The bots stay stopped.")) return;
+      if (!confirm("Close open bot trades at market price? Bots stay stopped.")) return;
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close: true } });
       const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
-      safetyLog.show(res, "Close bot trades", left ? `${res.data.closing} averaging ${res.data.closing === 1 ? "trade is" : "trades are"} being closed; ${left} scalper ${left === 1 ? "trade" : "trades"} must be closed on Deals.` : "every open bot trade is being closed.");
+      safetyLog.show(res, "Close bot trades", left ? `close ${left} remaining scalper ${left === 1 ? "trade" : "trades"} in Deals.` : "check Deals for trades still closing.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
     const resume = button("Resume bots", async () => {
@@ -2380,18 +2373,18 @@ screen({
     const strayRows = safe ? safe.unmanaged : [];
     const safetyStrip = safe && (safe.halted || strayRows.length || safe.failed.length) ? card({ title: safe.halted ? "All bots are stopped" : "Check your exchange account", focal: safe.halted },
       safe.halted ? h("p.okline", null, badge("Stopped", "bad"),
-        h("span", { text: `No bot opens a new trade until you resume. ${safe.openTrades.length ? `${safe.openTrades.length} open bot ${safe.openTrades.length === 1 ? "trade is" : "trades are"} still looked after.` : "No bot trade is open."}` })) : null,
+        h("span", { text: `Resume bots to allow new trades. ${safe.openTrades.length ? `${safe.openTrades.length} open bot ${safe.openTrades.length === 1 ? "trade is" : "trades are"} still looked after.` : "No bot trade is open."}` })) : null,
       strayRows.length ? h("p.okline", null, badge("Not a bot's", "warn"),
         h("span", { text: `Open on the exchange with no bot behind ${strayRows.length === 1 ? "it" : "them"}: ${strayRows.map((row) => `${row.symbol} ${row.side} ${row.size} on ${row.account}`).join(", ")}. Trellis leaves ${strayRows.length === 1 ? "it" : "them"} alone.` })) : null,
       safe.failed.length ? h("p.okline", null, badge("Not checked", "mute"),
-        h("span", { text: `Could not read ${safe.failed.map((row) => row.account).join(", ")} on the last check. Trying again every half minute.` })) : null,
+        h("span", { text: `Could not read ${safe.failed.map((row) => row.account).join(", ")}. Retrying in 30 seconds.` })) : null,
       safetyLog.node) : safetyLog.node;
 
     root.replaceChildren(
       h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "My bots" }),
-          h("p", { text: `Your bots on ${W.market()}, with what each has made.` })),
+          h("p", { text: W.market() })),
         h("div.spacer"),
         safe && safe.halted && safe.openTrades.length ? closeAll : null,
         safe ? (safe.halted ? resume : stopAll) : null,
@@ -2662,7 +2655,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
     groups);
 
   const tested = h("div", { "aria-live": "polite" });
-  const testCard = kind === "averaging" ? card({ title: "Test on real prices", sub: `Replays these settings over the last ${(doc.history && doc.history.days) || 90} days of real ${(doc.history && doc.history.source) || "exchange"} prices.` },
+  const testCard = kind === "averaging" ? card({ title: "Test on real prices", sub: `Replay the last ${(doc.history && doc.history.days) || 90} days of ${(doc.history && doc.history.source) || "exchange"} prices.` },
     tested,
     h("div.actions", null, button("Run the test", async () => {
       tested.replaceChildren(h("p.hint", { text: "Reading price history and replaying every candle..." }));
@@ -2694,12 +2687,12 @@ globalThis.DESK.botBuilder = botBuilder;
  */
 function botJourney(at) {
   const steps = [
-    { title: "Pick an idea", sub: "A ready-made bot, or build your own." },
-    { title: "Set it up", sub: "Every setting says what it does. Bots are created switched off." },
-    { title: "Test it", sub: "Replay it on real prices and read what it can lose." },
-    { title: "Switch it on", sub: "Once every check passes, it trades on its own." },
+    { title: "Choose a bot", sub: "Use a preset or start from scratch." },
+    { title: "Set it up", sub: "New bots start switched off." },
+    { title: "Test it", sub: "Review results on past prices." },
+    { title: "Switch it on", sub: "Start trading after the checks pass." },
   ];
-  return h("ol.journey", { "aria-label": "From idea to running bot" }, steps.map((step, i) =>
+  return h("ol.journey", { "aria-label": "Bot setup steps" }, steps.map((step, i) =>
     h(`li${i + 1 < at ? ".done" : i + 1 === at ? ".now" : ""}`, i + 1 === at ? { "aria-current": "step" } : null,
       h("strong", { text: step.title }),
       h("span.k", { text: step.sub }))));
@@ -2745,7 +2738,7 @@ screen({
     const man = manual.ok && manual.data ? manual.data : null;
     const hero = h("div.hero.compact", null,
       h("div", null, h("h1", { text: "Create a bot" }),
-        h("p", { text: `Four steps from an idea to a running bot on ${W.market()}. Pick a ready-made bot below, or build your own further down.` })),
+        h("p", { text: W.market() })),
       h("div.spacer"), h("a.btn.quiet.sm", { href: "#/bots", text: "Back to my bots" }));
     if (!averaging.ok || !averaging.data) {
       root.replaceChildren(hero, card({ title: "The builder did not load", focal: true }, refusal(averaging, "Bot builder")));
@@ -2759,7 +2752,7 @@ screen({
       const body = h("div.starterresult");
       const paint = (b) => {
         if (b && b.ok && b.result) body.replaceChildren(b.year ? yearFigures(b.year, b.result) : backfillFigures(b.result));
-        else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Measuring on real prices..." }));
+        else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Testing on past prices…" }));
         else body.replaceChildren(h("p.hint", { text: (b && b.error) ? globalThis.DESK.plain(b.error) : "No result yet." }));
       };
       paint(starter.backfill);
@@ -2768,7 +2761,7 @@ screen({
         outcome.show(res, starter.name, "created, switched off. Opening it now.");
         if (res.ok) setTimeout(() => { location.hash = `#/bots/${res.data.id}`; W.refresh(); }, 500);
       }, { kind: "primary", sm: true });
-      const tune = button("Change it first", () => drawBuilder("averaging", starter.settings), { kind: "quiet", sm: true });
+      const tune = button("Edit settings", () => drawBuilder("averaging", starter.settings), { kind: "quiet", sm: true });
       return { id: starter.id, paint, node: h("section.card.starter", null,
         h("div.cardlink", null, h("h2", { text: starter.name }), badge(starter.summary.hasStop ? "Has a stop" : "No stop", starter.summary.hasStop ? "mute" : "warn")),
         h("p.sub", { text: starter.note }),
@@ -2778,7 +2771,7 @@ screen({
     const starters = avg.starters.map(starterCard);
     const gallery = h("section", null,
       h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }),
-        h("span.k", { text: `Trend bots that trade both rising and falling markets. Each result replays the bot over real ${avg.history.source} prices. "Use this bot" creates it switched off.` })),
+        h("span.k", { text: `Trend bots tested on past ${avg.history.source} prices. New bots start switched off.` })),
       h("div.startergrid", null, starters.map((s) => s.node)),
       outcome.node);
 
@@ -2800,12 +2793,12 @@ screen({
     const holder = h("div");
     const kindBar = h("div.seg", { role: "group", "aria-label": "Kind of bot" });
     const kinds = [
-      { id: "manual", label: "Manual bot", note: "You open the trade yourself, on the exchange or in the Terminal. The bot puts your take profit and stop loss on it the moment it opens. It never opens a trade." },
-      { id: "averaging", label: "Averaging bot", note: "Always trading: opens straight away, adds as the price moves against it, takes profit, starts again." },
-      { id: "rules", label: "Strategy bot", note: "An averaging bot that waits for your Strategy builder rules before each trade. Build and test the rules first under Strategy builder." },
-      { id: "alert", label: "TradingView signal bot", note: "An averaging bot that opens a trade when your TradingView alert arrives, and can close on one too." },
-      { id: "liq-scalper", label: "Liquidation scalper", note: "An averaging bot that waits for a burst of forced closes on its pair, trades the bounce and takes a small profit. It starts with a 5% stop. Make one per pair you want to watch." },
-      { id: "bands", label: "Liquidation bands", note: "A liquidation scalper that also waits for the price to be flushed past its band around the VWAP. The band is learned from the pair's last week of prices, so it trades less often and only on the bigger stretches. It starts with a 5% stop." },
+      { id: "manual", label: "Manual bot", note: "You open the trade. The bot sets its take profit and stop loss." },
+      { id: "averaging", label: "Averaging bot", note: "Opens as soon as it can, adds as price moves against it and starts again after taking profit." },
+      { id: "rules", label: "Strategy bot", note: "Opens when your strategy rules match. Build and test them in Strategy builder." },
+      { id: "alert", label: "TradingView signal bot", note: "Opens or closes trades on TradingView alerts." },
+      { id: "liq-scalper", label: "Liquidation scalper", note: "Trades after a burst of liquidations on one pair. Starts with a 5% stop loss." },
+      { id: "bands", label: "Liquidation bands", note: "Waits for liquidations beyond a band based on the last week of prices. Starts with a 5% stop loss." },
     ];
     const kindNote = h("p.hint");
     function drawBuilder(kind, start) {
@@ -2815,7 +2808,7 @@ screen({
         if (!man) holder.replaceChildren(card({ title: "The Manual bot did not load", focal: true }, refusal(manual, "Manual bot")));
         else if (man.bot) {
           holder.replaceChildren(card({ title: man.bot.name, focal: true, aside: badge(man.bot.enabled ? "Running" : "Switched off", man.bot.enabled ? "good" : "mute") },
-            h("p.sub", { text: "This account already has its Manual bot. One looks after every pair." }),
+            h("p.sub", { text: "This account already has a Manual bot." }),
             h("div.actions", null, h("a.btn.sm", { href: "#/bots/manual", text: "Open it" }))));
         } else {
           holder.replaceChildren(botBuilder({ ctx: g.ctx, doc: man, mode: "create", kind: "manual", start: man.defaults,
@@ -2856,8 +2849,8 @@ screen({
     else drawBuilder("averaging");
 
     // Trading by hand is the one job no ready-made bot below covers, so it is offered first.
-    const byHand = card({ title: "Do you open your own trades?", aside: badge("Manual bot", "mute") },
-      h("p.sub", { text: "Open a trade on Bybit as you always do. The Manual bot puts your take profit and stop loss on it the moment it opens." }),
+    const byHand = card({ title: "Manual bot" },
+      h("p.sub", { text: "Set take profit and stop loss on trades you open on Bybit." }),
       h("div.actions", null, man && man.bot
         ? h("a.btn.sm", { href: "#/bots/manual", text: "Open your Manual bot" })
         : button("Set up the Manual bot", () => { drawBuilder("manual"); holder.scrollIntoView({ behavior: "smooth", block: "start" }); }, { kind: "primary", sm: true })));
@@ -2905,7 +2898,7 @@ screen({
     // Each connected Bybit account, with its balance read live.
     const balances = await Promise.all(rows.map((row) => api(`/api/trade/account?ctx=${encodeURIComponent(`${row.id}:futures`)}`)));
     const listLog = log("accounts");
-    const listCard = card({ title: "Connected accounts", sub: "Keys stay on this computer, locked with a key only this install has. The desk never withdraws." },
+    const listCard = card({ title: "Connected accounts", sub: "Trellis encrypts keys on this computer." },
       table({
         cols: [
           { k: "label", label: "Name" },
@@ -2914,7 +2907,7 @@ screen({
           { k: "equity", label: "Equity", num: true, get: (row, i) => {
             const read = balances[rows.indexOf(row)];
             if (read && read.ok) return fmt.usdt(read.data.account.wallet.equity);
-            if (read && read.data && read.data.code === "key-problem") return badge("Key turned away", "bad");
+            if (read && read.data && read.data.code === "key-problem") return badge("Key rejected", "bad");
             return h("span.down", { text: "Could not read" });
           } },
           { k: "positions", label: "Open positions", num: true, get: (row) => {
@@ -2922,18 +2915,13 @@ screen({
             return read && read.ok ? String(read.data.account.positions.length) : null;
           } },
           { k: "use", label: "Trading on", get: (row) => `${row.id}:futures` === globalThis.DESK.gateway.ctx
-            ? badge("This one", "good")
-            : button("Trade with this", async () => {
+            ? badge("Active", "good")
+            : button("Use this account", async () => {
               localStorage.setItem("desk.ctx", `${row.id}:futures`);
               await globalThis.DESK.refresh();
             }, { kind: "ghost", sm: true }) },
           { k: "remove", label: "", get: (row) => button("Disconnect", async () => {
-            // Disconnecting also removes the bots set up on the account, so that is said before, not found out after.
-            const read = await api(`/api/bots/averaging?ctx=${encodeURIComponent(`${row.id}:futures`)}&results=0`);
-            const bots = read.ok && read.data ? read.data.bots.length : 0;
-            const botsLine = bots ? ` The ${bots === 1 ? "bot" : `${bots} bots`} set up on it ${bots === 1 ? "is" : "are"} deleted too: to keep ${bots === 1 ? "it" : "them"}, press Cancel and save your settings to a file under Settings first.`
-              : read.ok ? "" : " Any bots set up on it are deleted too.";
-            if (!confirm(`Disconnect ${row.label}? Its key is deleted from this computer.${botsLine} Open positions and waiting orders stay open on the exchange.`)) return;
+            if (!confirm(`Disconnect ${row.label}? Trellis removes the saved key and this account’s bots. To keep your averaging bot settings, cancel and export them first. Positions and orders stay open on the exchange.`)) return;
             const result = await api("/api/accounts/remove", { method: "POST", body: { id: row.id } });
             listLog.show(result, "Disconnect", `${row.label} is disconnected and its key is deleted from this computer.`);
             // "Connected" from earlier would now be untrue.
@@ -2941,7 +2929,7 @@ screen({
           }, { kind: "danger", sm: true }) },
         ],
         rows,
-        empty: { title: "No account yet.", sub: "Connect a Bybit Demo account below. It uses practice money, so it is the safe way to start." },
+        empty: { title: "No accounts connected" },
       }),
       balances.filter((read) => !read.ok).slice(0, 1).map((read) => refusal(read, "Reading the account")),
       connected.ok ? null : refusal(connected, "Reading the account list"),
@@ -2957,15 +2945,15 @@ screen({
     const paintSteps = () => {
       steps.replaceChildren(
         ...(kind === "demo" ? [
-          h("li", null, "Sign in to Bybit and switch to ", h("strong", { text: "Demo Trading" }), " (top right, beside your profile)."),
+          h("li", null, "Sign in to Bybit and switch to ", h("strong", { text: "Demo Trading" }), " from your profile menu."),
           h("li", null, "Still in Demo Trading, open ", h("a", { href: bybit.demoKeyUrl, target: "_blank", rel: "noopener noreferrer", text: "API management" }), " and create a system-generated key."),
-          h("li", { text: "Give it read and write for Contracts: Orders and Positions. Nothing else." }),
+          h("li", { text: "Allow read and write for Contracts: Orders and Positions only." }),
         ] : [
-          h("li", null, "On Bybit, open ", h("a", { href: bybit.realKeyUrl, target: "_blank", rel: "noopener noreferrer", text: "API management" }), " and create a system-generated key. A sub-account with only what you mean to risk is safest."),
-          h("li", { text: "Give it read and write for Contracts: Orders and Positions. Leave withdrawals and transfers off: the desk refuses a key that can withdraw." }),
-          h("li", { text: "If the desk runs on a server, tie the key to the server's internet address on Bybit." }),
+          h("li", null, "On Bybit, open ", h("a", { href: bybit.realKeyUrl, target: "_blank", rel: "noopener noreferrer", text: "API management" }), " and create a system-generated key. Limit the funds in your trading account."),
+          h("li", { text: "Allow read and write for Contracts: Orders and Positions only. Leave withdrawals and transfers off." }),
+          h("li", { text: "For a server install, restrict the key to the server's IP address." }),
         ]),
-        h("li", { text: "Copy the key and the secret into the boxes below. Bybit shows the secret only once." }),
+        h("li", { text: "Paste the key and secret below. Bybit shows the secret once." }),
       );
     };
     kindSeg.addEventListener("click", (event) => {
@@ -2983,20 +2971,20 @@ screen({
     const secretInput = h("input", { id: "acctSecret", type: "password", placeholder: "The API secret", autocomplete: "off", spellcheck: "false" });
     const addLog = log("connect");
     const signup = bybit.signupUrl
-      ? h("p.hint", null, "No Bybit account yet? ", h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open one on Bybit" }), ", then come back here. Demo Trading is included.")
+      ? h("p.hint", null, "No Bybit account yet? ", h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open one on Bybit" }), ". Demo Trading is included.")
       : null;
-    const connectCard = card({ title: "Connect Bybit", focal: true, sub: "The desk checks the key with Bybit before it keeps it." },
+    const connectCard = card({ title: "Connect Bybit", focal: true, sub: "Trellis verifies the key before saving it." },
       signup,
-      h("div.field", null, h("label", { text: "Which money" }), kindSeg),
+      h("div.field", null, h("label", { text: "Account type" }), kindSeg),
       steps,
       h("div.formgrid", null,
         h("div.field", null, h("label", { for: "acctKey", text: "API key" }), keyInput),
         h("div.field", null, h("label", { for: "acctSecret", text: "API secret" }), secretInput),
-        h("div.field", null, h("label", { for: "acctName", text: "Name on the desk (optional)" }), nameInput),
+        h("div.field", null, h("label", { for: "acctName", text: "Account name (optional)" }), nameInput),
       ),
       h("div.actions", null,
         button("Check and connect", async () => {
-          addLog.node.replaceChildren(h("p.hint", { text: "Asking Bybit about this key…" }));
+          addLog.node.replaceChildren(h("p.hint", { text: "Checking the Bybit key…" }));
           const result = await api("/api/accounts", { method: "POST", body: {
             exchange: "bybit", kind, label: nameInput.value.trim(), apiKey: keyInput.value.trim(), apiSecret: secretInput.value.trim(),
           } });
@@ -3016,7 +3004,7 @@ screen({
       addLog.node,
     );
 
-    const exchangeCard = card({ title: "Exchanges", sub: "Bybit is ready. The others are in preview; each row says how far it has been checked." },
+    const exchangeCard = card({ title: "Exchanges" },
       table({
         cols: [
           { k: "label", label: "Exchange", get: (row) => h("span", { title: row.note ? plain(row.note) : "" },
@@ -3062,19 +3050,19 @@ screen({
       pick.addEventListener("change", paint);
       paint();
       previewCard = card({ title: "Connect another exchange", aside: badge("Preview", "warn"),
-        sub: "Binance, Bitget, Bitunix, BloFin, Aster and WEEX. Bots, grids, the Hedge bot and trading by hand all work here. Not yet checked with a real key, so use demo money where the exchange has it, a key that cannot withdraw, and start small." },
+        sub: "Preview exchanges passed practice tests. Use a key with withdrawals disabled. Try demo funds where available and start small." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "pvExchange", text: "Exchange" }), pick),
-          h("div.field", null, h("label", { for: "pvKind", text: "Which money" }), money),
+          h("div.field", null, h("label", { for: "pvKind", text: "Account type" }), money),
           h("div.field", null, keyLabel, pvKey),
           h("div.field", null, secretLabel, pvSecret),
           passField,
-          h("div.field", null, h("label", { for: "pvName", text: "Name on the desk (optional)" }), pvName),
+          h("div.field", null, h("label", { for: "pvName", text: "Account name (optional)" }), pvName),
         ),
         h("div.actions", null,
           button("Check and connect", async () => {
             const label = (previews.find((item) => item.id === pick.value) || {}).label || "the exchange";
-            pvLog.node.replaceChildren(h("p.hint", { text: `Asking ${label} about this key…` }));
+            pvLog.node.replaceChildren(h("p.hint", { text: `Checking the ${label} key…` }));
             const result = await api("/api/accounts", { method: "POST", body: {
               exchange: pick.value, kind: money.value, label: pvName.value.trim(),
               apiKey: pvKey.value.trim(), apiSecret: pvSecret.value.trim(), passphrase: pvPass.value.trim(),
@@ -3085,7 +3073,7 @@ screen({
             pvLog.node.replaceChildren(h("div.okblock", null,
               h("p.okline", null, badge("Connected", "good"), h("span", { text: `${result.data.account.label}, equity ${fmt.usdt(check.equity)}.` })),
               ...(check.notes || []).map((note) => h("p.hint", { text: plain(note) })),
-              rows.length ? h("p.hint", { text: "The desk still trades on the account marked \"This one\" above. Press Trade with this to use the new one." }) : null));
+              rows.length ? h("p.hint", { text: "Select Use this account to switch to the new account." }) : null));
             await globalThis.DESK.refresh();
           }),
         ),
@@ -3096,7 +3084,7 @@ screen({
     root.replaceChildren(...[
       h("div.hero", null, h("div", null,
         h("h1", { text: "Accounts" }),
-        h("p", { text: "Connect the exchange account the desk trades through. Start with Bybit Demo: same screens, practice money." }))),
+        h("p", { text: "Start with Bybit Demo to practise." }))),
       connected.ok && !rows.length ? null : listCard,
       h("div.cols.main-side", null, connectCard, exchangeCard),
       previewCard,
@@ -3125,7 +3113,7 @@ async function startCard(ctx, me) {
   if (start.mode === "rules") {
     const r = start.reading;
     const rows = r && r.conditions ? r.conditions : [];
-    return card({ title: "When it opens a trade", sub: start.strategy ? `When "${start.strategy.name}" has a ${me.settings.side === "both" ? "long or short" : me.settings.side} rule met on ${me.settings.symbol}. Checked on every finished candle while the bot is on and free.` : "The strategy this bot used is gone. Choose another below." },
+    return card({ title: "When it opens a trade", sub: start.strategy ? `When "${start.strategy.name}" has a ${me.settings.side === "both" ? "long or short" : me.settings.side} rule met on ${me.settings.symbol}. Checked on every finished candle while the bot is on and free.` : "Choose another strategy below." },
       W.strip([
         { k: "Rules now", v: !r ? "Not checked yet" : r.error ? "Can't check" : r.met ? "Met" : "Not met", tone: r && r.met ? "up" : "", lead: true },
         { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "while it is on and free" : "switch it on to check" },
@@ -3198,7 +3186,7 @@ async function startCard(ctx, me) {
     alertLog.show(await api("/api/bots/averaging/alerts/rotate", { method: "POST", body: { ctx, id: me.id } }), "New secret", "made. Paste the new message into your TradingView alerts.");
     setTimeout(() => W.route(), 900);
   }, { kind: "quiet", sm: true });
-  return card({ title: "TradingView alerts", sub: "In TradingView, create an alert, turn on Webhook URL, paste the address, and paste a message below as the alert's message." },
+  return card({ title: "TradingView alerts", sub: "In TradingView, paste the Webhook URL and a message from below into your alert." },
     h("p.okline", null, badge(a.reachable ? "Reachable" : "This computer only", a.reachable ? "good" : "warn"), h("span", { text: a.reach })),
     h("div.copygrid", null,
       copyRow("Webhook URL", a.url),
@@ -3323,7 +3311,7 @@ async function renderManual(root, g) {
   const bot = result.ok && result.data ? result.data.bot : null;
   if (!bot) {
     root.replaceChildren(
-      h("div.hero.compact", null, h("div", null, h("h1", { text: "Manual bot" }), h("p", { text: `Puts your take profit and stop loss on trades you open yourself on ${W.market()}.` })), h("div.spacer"), back),
+      h("div.hero.compact", null, h("div", null, h("h1", { text: "Manual bot" }), h("p", { text: `Sets take profit and stop loss on trades you open.` })), h("div.spacer"), back),
       result.ok ? card({ title: "Not set up yet", focal: true }, empty("This account has no Manual bot yet.", "Set your take profit and stop loss once, then switch it on."),
           h("div.actions", null, h("a.btn.sm", { href: "#/create/kind/manual", text: "Set up the Manual bot" })))
         : card({ title: "This bot did not load", focal: true }, refusal(result, "Manual bot")));
@@ -3382,7 +3370,7 @@ async function renderManual(root, g) {
                 row.actions.includes("leave") ? button("Leave it alone", () => post("/api/bots/manual/trade", { symbol: row.symbol, side: row.side, action: "leave" }, row.symbol, "left alone. What is already on it stays."), { kind: "quiet", sm: true }) : null) },
           ],
           rows: me.trades,
-          empty: { title: "No open trades of yours.", sub: me.enabled ? "Waiting for you to open one." : "Switch the bot on first." },
+          empty: { title: "No manual trades open.", sub: me.enabled ? "Waiting for you to open one." : "Switch the bot on first." },
         })),
     ];
   };
@@ -3408,7 +3396,7 @@ async function renderManual(root, g) {
 
   root.replaceChildren(
     h("div.hero.compact", null,
-      h("div", null, h("h1", { text: bot.name }), h("p", { text: `You open the trade, the bot sets your take profit and stop loss. ${W.market()}.` })),
+      h("div", null, h("h1", { text: bot.name }), h("p", { text: `Sets take profit and stop loss on trades you open.` })),
       h("div.spacer"), back),
     ...top,
     h("div.sectionhead", null, h("h2", { text: "Settings" }), h("span.k", { text: "Changes apply to the next trade you open." })),
@@ -3457,7 +3445,7 @@ async function renderScalper(root, g, d, bot, back) {
             { k: "pnl", label: "Result", num: true, get: (row) => W.resultCell(row.pnl) },
           ],
           rows: mine.open,
-          empty: { title: "No open trades.", sub: "Nothing left for this bot to look after." },
+          empty: { title: "No open trades." },
         }))),
   );
 }
@@ -3514,7 +3502,7 @@ screen({
     const save = async () => {
       if (!form) return;
       const { patch, touched } = form.patch();
-      if (!touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
+      if (!touched) { saveLog.notice("No changes to save."); return; }
       const body = isRoot
         ? { contexts: { [ctx]: patch } }
         : { contexts: { [ctx]: { botConfigs: { [ns]: patch } } } };
@@ -3579,7 +3567,7 @@ screen({
     const extra = [];
     if (bot.type === "strategy-builder") {
       const strategy = await api(`/api/strategy?ctx=${encodeURIComponent(ctx)}`);
-      extra.push(card({ title: "Strategy", sub: "The indicator rules this bot trades on." },
+      extra.push(card({ title: "Strategy" },
         strategy.ok && strategy.data
           ? h("div", null,
               h("div.tiles.spaced", { data: { count: 4 } },
@@ -3628,14 +3616,14 @@ screen({
           { k: "pnl", label: "Result", num: true, get: (row) => globalThis.DESK.resultCell(row.pnl) },
         ],
         rows: mine.open,
-        empty: { title: "No open deals.", sub: "A deal shows here as soon as this bot's entry fills." },
+        empty: { title: "No open deals." },
       }),
       h("div.tradesfeed", null, globalThis.DESK.botFeed(d, bot, 6)),
     );
 
     root.replaceChildren(
       h("div.hero", null,
-        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `Settings and controls for this bot on ${globalThis.DESK.market()}.` })),
+        h("div", null, h("h1", { text: bot.name || id }), h("p", { text: `${globalThis.DESK.market()}` })),
         h("div.spacer"), back),
       h("div.cols", null, registration, tradesCard),
       editor,
@@ -3722,7 +3710,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Deals" }),
-          h("p", { text: `Every trade your bots are running on ${globalThis.DESK.market()}, and the ones they closed. You can step in on any of them here.` })),
+          h("p", { text: `Open and closed bot trades on ${globalThis.DESK.market()}.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" }),
       ),
@@ -3733,23 +3721,23 @@ screen({
           { k: "Open now", v: globalThis.DESK.moneyNum(openNet, true), unit: "USDT", tone: fmt.tone(openNet), d: `${fmt.num(positions.length)} ${positions.length === 1 ? "deal" : "deals"} open` },
           { k: "Closed deals", v: globalThis.DESK.moneyNum(closedNet, true), unit: "USDT", tone: fmt.tone(closedNet), d: `${fmt.int(closed.length)} closed` },
           { k: "Waiting to enter", v: fmt.int(pending.length) },
-          { k: "No bot on it", v: fmt.int(exchangeOnly.length), d: "Open on the exchange" },
+          { k: "Unmanaged positions", v: fmt.int(exchangeOnly.length), d: "Open on the exchange" },
           { k: "Hedges", v: fmt.int(hedgeOnly.length) },
         ]);
       })(),
-      card({ title: "Open deals", focal: true, sub: "One row per trade a bot is looking after. Closing sends a market order straight away." },
-        dealTable(positions, "No open deals.", "A deal shows here as soon as a bot's entry fills."),
+      card({ title: "Open deals", focal: true, sub: "Closing a deal sends a market order." },
+        dealTable(positions, "No open deals."),
         scalperDeals.length ? null : actionLog.node,
       ),
       h("div.cols", null,
         card({ title: "Waiting to enter" },
-          dealTable(pending, "Nothing waiting.", "Entries a bot has placed but the exchange has not filled show here."),
+          dealTable(pending, "No pending entries."),
         ),
         card({ title: "Hedges" },
-          dealTable(hedgeOnly, "No hedges open.", "Positions the hedge bot holds show here."),
+          dealTable(hedgeOnly, "No hedges open."),
         ),
       ),
-      !scalperDeals.length ? null : card({ title: "Step in on a scalper deal", sub: "Type the pair, then choose what to do. Closing sends a market order straight away." },
+      !scalperDeals.length ? null : card({ title: "Manage a scalper deal", sub: "Enter the pair. Closing sends a market order." },
         h("div.formgrid", null,
           h("div.field", null, h("label", { for: "dealSymbol", text: "Pair" }), symbolInput),
           h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USDT)" }), usdInput),
@@ -3774,7 +3762,7 @@ screen({
             { k: "bot", label: "Bot", get: (row) => row.botName || row.botId || row.bot || null },
           ],
           rows: closed,
-          empty: { title: "No closed deals yet.", sub: "Once a deal closes it shows here with its result." },
+          empty: { title: "No closed deals yet." },
         }),
       ),
     ].filter(Boolean));
@@ -3797,7 +3785,7 @@ screen({
     ]);
     const hero = h("div.hero", null, h("div", null,
       h("h1", { text: "Positions and P&L" }),
-      h("p", { text: `Everything open on the account, including positions opened on ${globalThis.exchangeName(read.ok ? read.data.account : "bybit")} itself, read live from there.` })));
+      h("p", { text: `Positions and orders from ${globalThis.exchangeName(read.ok ? read.data.account : "bybit")}, including manual trades.` })));
     if (!read.ok) {
       root.replaceChildren(hero, card({ title: "Open positions", focal: true }, refusal(read, "Reading the account")));
       return;
@@ -3826,7 +3814,7 @@ screen({
       const stop = h("input", { type: "number", step: "any", value: row.stopLoss ?? "", placeholder: "None", "aria-label": `Stop for ${row.symbol}` });
       const target = h("input", { type: "number", step: "any", value: row.takeProfit ?? "", placeholder: "None", "aria-label": `Target for ${row.symbol}` });
       const wrap = h("div.inlineedit", null, stop, target, button("Save", async () => {
-        if (row.stopLoss && !(Number(stop.value) > 0) && !confirm(`Remove the stop on ${row.symbol}? Nothing then limits what this position can lose.`)) return;
+        if (row.stopLoss && !(Number(stop.value) > 0) && !confirm(`Remove the stop loss on ${row.symbol}? The position may stay open as losses grow.`)) return;
         const result = await api("/api/trade/protect", { method: "POST", body: {
           ctx, symbol: row.symbol, side: row.side, stop: stop.value === "" ? 0 : Number(stop.value), target: target.value === "" ? 0 : Number(target.value),
         } });
@@ -3838,7 +3826,7 @@ screen({
 
     const positionCard = card({ title: "Open positions", focal: true,
       aside: a.positions.length || a.orders.length ? button("Close everything", async () => {
-        if (!confirm("Cancel every open order and close every position on this account at market price?")) return;
+        if (!confirm(`Close all positions on ${a.label || "this account"} at market price and cancel all open orders?`)) return;
         const result = await api("/api/trade/close-all", { method: "POST", body: { ctx, confirm: true } });
         const problems = result.ok ? result.data.closeAll.problems : [];
         actionLog.show(problems.length ? { ...result, ok: false, status: 409, kind: "refused", message: `Not everything was closed. ${problems.join(" ")}` } : result,
@@ -3874,12 +3862,12 @@ screen({
             }, { kind: "ghost", sm: true })) },
         ],
         rows: a.positions,
-        empty: { title: "Flat.", sub: "No open positions. Open one from the Terminal." },
+        empty: { title: "No open positions" },
       }),
       actionLog.node,
     );
 
-    const orderCard = card({ title: "Waiting orders", sub: `Orders on ${globalThis.exchangeName(a)} that have not filled yet.` },
+    const orderCard = card({ title: "Waiting orders", sub: `Unfilled orders on ${globalThis.exchangeName(a)}.` },
       table({
         cols: [
           { k: "symbol", label: "Pair" },
@@ -4120,17 +4108,17 @@ screen({
       const base = p.symbol.replace(/USDT$/, "");
       const placeLog = log();
       const word = p.side === "long" ? "Buy" : "Sell";
-      const placeHint = h("p.hint", { text: `This preview is good for ${Math.round(p.expiresInSec / 60)} minutes. Nothing is sent until you press Place.` });
+      const placeHint = h("p.hint", { text: `Place sends the order to ${exchange}. Preview expires in ${Math.round(p.expiresInSec / 60)} minutes.` });
       const placeRow = h("div.actions.flush", null,
           button(`Place ${p.side}, ${p.qty} ${base}`, async () => {
             const result = await api("/api/trade/order", { method: "POST", body: { token: p.token } });
             if (!result.ok) { placeLog.node.replaceChildren(refusal(result, "Order")); return; }
             const o = result.data.order;
-            const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : "Filled", "good"),
-              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : `Sent to ${exchange}. The fill is not confirmed yet, so check Positions before trading this pair again.` }))];
+            const lines = [h("p.okline", null, badge(o.resting ? "Waiting" : o.avgPrice ? "Filled" : "Unconfirmed", o.resting || o.avgPrice ? "good" : "warn"),
+              h("span", { text: o.resting ? plain(o.note) : o.avgPrice ? `${p.side === "long" ? "Bought" : "Sold"} ${o.filledQty ?? o.qty} ${base} at ${fmt.price(o.avgPrice)}.` : `Sent to ${exchange}. Check Positions before trading this pair again. The fill is unconfirmed.` }))];
             if (o.protection && !o.protection.ok) {
               lines.push(h("div.dangerline", null, h("strong", { text: `No stop on ${globalThis.exchangeName(acct)}. ` }), plain(o.protection.message),
-                button("Close it now", async () => {
+                button("Close position now", async () => {
                   const closed = globalThis.DESK.closeOutcome(await api("/api/trade/close", { method: "POST", body: { ctx, symbol: p.symbol, side: p.side } }));
                   // Keep the warning and this button while anything is still open.
                   if (closed.ok) placeLog.show(closed, "Close", "the position is closed.");
@@ -4154,7 +4142,7 @@ screen({
           ["Margin used", fmt.usdt(p.margin)],
           ["Fee, about", fmt.usdt(p.fee)],
           ["Stop", p.stop ? `${fmt.price(Number(p.stop))}, ${p.stopPct.toFixed(2)}% away` : "None"],
-          ["If the stop hits", p.lossAtStop !== null ? fmt.signed(-p.lossAtStop) : "No limit"],
+          ["Estimated loss at stop", p.lossAtStop !== null ? fmt.signed(-p.lossAtStop) : null],
           ["Target", p.target ? `${fmt.price(Number(p.target))}, ${p.targetPct.toFixed(2)}% away` : "None"],
           ["If the target hits", p.gainAtTarget !== null ? fmt.signed(p.gainAtTarget) : null],
           ["Free margin now", fmt.usdt(p.available)],
@@ -4186,7 +4174,7 @@ screen({
         previewBox,
       ) : h("div", null,
         g.trade && !g.trade.ok && g.ctx ? refusal(g.trade, "Reading the account") : null,
-        h("p", { text: "Prices on this screen come straight from Bybit. Connect an account to trade." }),
+        h("p", { text: "Connect an exchange account to place orders." }),
         h("div.actions.flush", null, h("a.btn.sm", { href: "#/accounts", text: "Connect Bybit Demo" }))),
     );
 
@@ -4221,7 +4209,7 @@ screen({
           }, { kind: "ghost", sm: true }) },
         ],
         rows: positions,
-        empty: { title: "Flat.", sub: "No open positions on this account." },
+        empty: { title: "No open positions" },
       }) : refusal(read, "Positions"));
       const entries = journal.ok ? journal.data.entries.filter((e) => e.kind === "open" || e.kind === "close").slice(0, 8) : [];
       journalBox.replaceChildren(table({
@@ -4329,7 +4317,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Terminal" }),
-          h("p", { text: acct ? `Trade by hand on ${acct.label}. Nothing is sent until you preview the order and press Place.` : "Live Bybit prices. Connect an account to trade." })),
+          h("p", { text: acct ? `Trading on ${acct.label}. Preview the order before placing it.` : "Live Bybit prices. Connect an account to trade." })),
       ),
       h("div.termgrid", null,
         h("div.stack", null, chartCard, acct ? posCard : null, acct ? journalCard : null),
@@ -4396,7 +4384,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Screener" }),
-          h("p", { text: `Liquidations on ${globalThis.DESK.market()} over the last five minutes, and how big a liquidation has to be to count as large.` })),
+          h("p", { text: `Liquidations in the last five minutes on ${globalThis.DESK.market()}.` })),
       ),
       h("div.tiles", { data: { count: 4 } },
         h("div.tile", null, h("div.k", { text: "Liquidations, 5 min" }), h("div.v", null, s ? fmt.int(s.agg5m && s.agg5m.count) : nil())),
@@ -4405,7 +4393,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Biggest" }), h("div.v", null, s && s.agg5m && s.agg5m.biggest ? `${s.agg5m.biggest.pair || s.agg5m.biggest.symbol || ""} ${fmt.big(s.agg5m.biggest.sizeUsd ?? s.agg5m.biggest.usd ?? s.agg5m.biggest.value)}`.trim() : nil("None in the last five minutes."))),
       ),
       h("div.cols.split-wide", null,
-        card({ title: "Where liquidations come from", sub: "The feeds the screener listens to on this market." },
+        card({ title: "Liquidation feeds" },
           !src ? refusal(sources, "Liquidation feeds") : h("div", null,
             h("div.actions.flush", null, selected.length ? selected.map((id) => badge(feedName(id), "good")) : badge("No feed chosen", "warn")),
             h("div.sectionhead", null, h("h3", { text: "Available feeds" })),
@@ -4416,7 +4404,7 @@ screen({
             }),
           ),
         ),
-        card({ title: "Pairs with liquidations", focal: true, sub: "One row per pair, largest first. Longs liquidated push price down, shorts liquidated push it up." },
+        card({ title: "Pairs with liquidations", focal: true, sub: "Largest first. Liquidated longs can push prices down, while liquidated shorts can push prices up." },
           !s ? refusal(screener, "Screener") : table({
             cols: [
               { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -4425,7 +4413,7 @@ screen({
               { k: "shortUsd", label: "Shorts liquidated", num: true, get: (row) => (row.shortUsd === undefined ? null : fmt.big(row.shortUsd)) },
             ],
             rows: byPair,
-            empty: { title: "Quiet so far.", sub: "No liquidations since the desk started. Pairs show here the moment one happens." },
+            empty: { title: "Quiet so far.", sub: "No liquidations recorded since Trellis started." },
           }),
           !s || !prints.length ? null : h("div.sectionhead", null, h("h3", { text: "Latest liquidations" }), h("span.k", { text: "Newest first. Times are UTC." })),
           !s || !prints.length ? null : table({
@@ -4442,7 +4430,7 @@ screen({
         ),
       ),
       h("div.cols", null,
-        card({ title: "What counts as large", sub: "Size thresholds worked out from recent liquidations on each pair." },
+        card({ title: "What counts as large", sub: "Thresholds use recent liquidations for each pair." },
           !p ? refusal(percentiles, "Percentiles") : h("div", null,
             kv([
               ["Looks back", `${fmt.int(p.windowDays)} days`],
@@ -4486,7 +4474,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Liquidation bands" }),
-          h("p", { text: `How far each band bot on ${globalThis.DESK.market()} waits for the price to be flushed from its VWAP before it trades. Each band is learned from the pair's recent Bybit prices and worked out again every few minutes.` })),
+          h("p", { text: `Price bands computed from recent Bybit prices.` })),
         h("div.spacer"),
         h("a.btn.primary.sm", { href: "#/create", text: "Make a band bot" })),
       globalThis.DESK.strip([
@@ -4508,9 +4496,9 @@ screen({
             { k: "updated", label: "Worked out", get: (row) => (row.updatedAt ? fmt.short(row.updatedAt) : null) },
           ],
           rows,
-          empty: { title: "No band bots running.", sub: "Make a bot that starts on liquidation bands and switch it on. Its band shows here a minute or two later." },
+          empty: { title: "No band bots running.", sub: "Create a liquidation bands bot and switch it on." },
         }) : refusal(values, "Bands")),
-      waiting.length ? card({ title: "Switched off", sub: "Band bots on this account whose bands are not being worked out." },
+      waiting.length ? card({ title: "Switched off" },
         table({
           cols: [{ k: "pair", label: "Pair" }, { k: "reason", label: "Why", wrap: true, get: (row) => (row.reason ? globalThis.DESK.plain(row.reason) : null) }],
           rows: waiting,
@@ -4635,7 +4623,7 @@ screen({
       for (const other of sideSeg.children) other.setAttribute("aria-pressed", String(other === b));
     });
     const replayNode = h("div.replay");
-    const start = card({ title: "Hedge a trade", focal: true, sub: "Name the pair. The bot waits for a trade on it (yours, or a bot's), then hedges it in steps." },
+    const start = card({ title: "Hedge a trade", focal: true, sub: "Select a pair. The bot hedges an open trade in steps." },
       h("div.formgrid", null,
         h("div.field", null, h("label", { for: "hedgeSymbol", text: "Pair" }), symbolInput),
         h("div.field", null, h("label", { text: "Test it against" }), sideSeg)),
@@ -4725,7 +4713,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Hedge bot" }),
-          h("p", { text: `Opens a counter trade in steps when a trade on ${globalThis.DESK.market()} moves against you, locks in each step's profit with a stop, and closes everything at a shared target.` })),
+          h("p", { text: `Opens an opposite position as price moves against a trade. Both close at a shared target.` })),
         h("div.spacer"),
         data?.ready ? badge("Ready", "good") : null),
       data && !data.ready ? card({ title: "Before you start", aside: badge("Not ready", "warn") },
@@ -4734,7 +4722,7 @@ screen({
       status.ok ? null : globalThis.DESK.refusal(status, "Hedge bot"),
       h("div.cols.split-form", null,
         h("div.stack", null, start, settings),
-        card({ title: "Hedged pairs", sub: "Each pair, the trade it protects and its steps. Updates every few seconds." }, listBody)),
+        card({ title: "Hedged pairs", sub: "Open trades and their hedges." }, listBody)),
     ].filter(Boolean));
   },
 });
@@ -4924,7 +4912,7 @@ screen({
     spacing.onChange(describe);
     describe();
 
-    const form = card({ title: "Start a grid", focal: true, sub: "A grid buys and sells at set steps inside a price range, and keeps the gap each time price goes back and forth." },
+    const form = card({ title: "Start a grid", focal: true, sub: "Place buy and sell orders at set prices in a range." },
       h("div.bbform", null,
         h("div.bbgroup", null,
           h("div.formgrid", null,
@@ -4972,7 +4960,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Grids" }),
-          h("p", { text: `Grid bots on ${globalThis.DESK.market()}: orders at set steps inside a range, profit each time price moves back and forth.` })),
+          h("p", { text: `Grid orders on ${globalThis.DESK.market()}.` })),
         h("div.spacer"),
         data?.ready ? badge("Ready", "good") : null),
       tileBox,
@@ -4982,7 +4970,7 @@ screen({
       stored.ok ? null : globalThis.DESK.refusal(stored, "Your grids"),
       h("div.cols.split-form", null,
         form,
-        card({ title: "Your grids", sub: "Each grid with its range, its steps and what it has made. Updates every few seconds." }, listBody)),
+        card({ title: "Your grids" }, listBody)),
     ].filter(Boolean));
   },
 });
@@ -5145,7 +5133,7 @@ screen({
       if (result.ok) setTimeout(() => { location.hash = "#/strategies"; }, 400);
     }, { kind: "danger", sm: true }) : null;
 
-    const editor = card({ title: chosen ? `Edit "${chosen.name}"` : "New strategy", focal: true, sub: "A rule opens a trade when all its conditions are true. Add more rules for other ways in. Only finished candles count." },
+    const editor = card({ title: chosen ? `Edit "${chosen.name}"` : "New strategy", focal: true, sub: "All conditions in a rule must match. Only closed candles count." },
       h("div.formgrid", null,
         h("div.field", null, h("label", { for: "strategyName", text: "Name" }), nameInput),
         h("div.field", null, h("span.lbl", { text: "Editing" }), sideBar)),
@@ -5158,7 +5146,7 @@ screen({
     /* ---------------- try it */
     const pairInput = h("input", { id: "tryPair", type: "text", value: "BTCUSDT", spellcheck: "false", placeholder: "BTCUSDT" });
     const tried = h("div", { "aria-live": "polite" });
-    const tryCard = card({ title: "Try it on real prices", sub: "Check reads the rules on the pair right now. Test replays a 3x averaging bot (the default one) that opens only where the rules were met." },
+    const tryCard = card({ title: "Try it on real prices", sub: "Check rules now or test them on past prices with a 3x averaging bot." },
       h("div.formgrid", null, h("div.field", null, h("label", { for: "tryPair", text: "Pair" }), pairInput)),
       h("div.actions", null,
         button("Check now", async () => {
@@ -5198,7 +5186,7 @@ screen({
       h("div.hero.compact", null,
         h("div", null,
           h("h1", { text: "Strategy builder" }),
-          h("p", { text: `Indicator rules a bot waits for before each trade. ${fmt.int(inds.length)} indicators on any of ${doc.timeframes.length} timeframes.` })),
+          h("p", { text: `Set rules for when a bot opens a trade.` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/indicators", text: "What each indicator means" })),
       h("div.cols", null, editor, h("div", null, tryCard, listCard)));
@@ -5265,7 +5253,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Indicators" }),
-          h("p", { text: "Every indicator you can use in a strategy rule, with its settings and a short note on how to read it." })),
+          h("p", { text: "Find indicators for your strategy rules." })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/strategies", text: "Open the strategy builder" }),
       ),
@@ -5310,8 +5298,8 @@ screen({
 
     const saveDefaults = async () => {
       const built = form.patch();
-      if (built.blank.length) { saveLog.notice(`Nothing was saved. These need a number: ${built.blank.join(", ")}.`); return; }
-      if (!built.touched) { saveLog.notice("Nothing has changed, so nothing was saved."); return; }
+      if (built.blank.length) { saveLog.notice(`Enter a number for: ${built.blank.join(", ")}.`); return; }
+      if (!built.touched) { saveLog.notice("No changes to save."); return; }
       const result = await api(`/api/config?ctx=${encodeURIComponent(ctx)}`, { method: "PATCH", body: built.patch });
       saveLog.show(result, "Defaults", `${built.touched} ${built.touched === 1 ? "change" : "changes"} saved.`);
       if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
@@ -5323,7 +5311,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Settings" }),
-          h("p", { text: `Your trading defaults for ${globalThis.DESK.market()}, where alerts go, and which version you run.` })),
+          h("p", { text: `${globalThis.DESK.market()}` })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
@@ -5333,7 +5321,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
-        card({ title: "Alerts", sub: "Trellis can post to a Discord channel when a bot opens or closes a trade. The address is kept locked on this computer." },
+        card({ title: "Alerts", sub: "Send bot trade alerts to Discord. Trellis encrypts the webhook URL." },
           routing.ok ? kv([
             ["Alerts go to", routing.data && routing.data.configured ? "Your Discord channel" : "Nowhere yet"],
             routing.data && routing.data.configured ? ["Saved", fmt.when(routing.data.savedAt)] : null,
@@ -5358,7 +5346,7 @@ screen({
           ),
           notifyLog.node,
         ),
-        card({ title: "Updates", sub: "Trellis is free and open source. New versions are published on the project page, and the desk never installs one by itself. To update, download the new version and run the installer again; your data stays." },
+        card({ title: "Updates", sub: "Download and run the new installer. It keeps your data. Updates are manual." },
           kv([
             ["This version", channel.ok && channel.data ? channel.data.version : null],
             ["Sign-in", !(session.ok && session.data) ? null : session.data.localOnly ? "None needed, this computer only" : session.data.authed ? "Signed in with a password" : "Signed out"],
@@ -5368,7 +5356,7 @@ screen({
           ),
         ),
       ),
-      card({ title: "Pairs Trellis watches", focal: true, sub: "The Screener listens for liquidations on these pairs. Trellis builds the list from the filters below and refreshes it by itself. Bots are not limited to it: every bot trades the pair set on its own page." },
+      card({ title: "Pairs Trellis watches", focal: true, sub: "These filters set which pairs the Screener watches. Each bot uses its own pair." },
         form.node,
         h("div.actions", null,
           button("Save", saveDefaults, { kind: "primary" }),
@@ -5377,7 +5365,7 @@ screen({
         saveLog.node,
       ),
       h("div.cols", null,
-        card({ title: "Move to another computer", sub: "Save your trading defaults, strategies and averaging bots to a file, then import it on the other desk. Keys, passwords and alert secrets are never included, and imported bots arrive switched off." },
+        card({ title: "Move to another computer", sub: "Export trading defaults, strategies and averaging bots. The file excludes keys, passwords and alert secrets. Imported bots start switched off." },
           (() => {
             const fileInput = h("input", { id: "bundleFile", type: "file", accept: "application/json,.json" });
             const replaceBox = h("input", { id: "bundleReplace", type: "checkbox" });
@@ -5458,7 +5446,7 @@ screen({
       h("div.hero", null,
         h("div", null,
           h("h1", { text: "Diagnostics" }),
-          h("p", { text: `How the desk itself is running on ${globalThis.DESK.market()}. Useful when something looks wrong, or when you report a problem.` })),
+          h("p", { text: `Check the trading engine and exchange connection.` })),
         h("div.spacer"),
         button("Read again", () => globalThis.DESK.refresh(), { kind: "ghost", sm: true }),
       ),
@@ -5468,7 +5456,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Trading engine" }), h("div.v", null, authority.ready ? badge("Working", "good") : badge("Not working", "warn")), h("div.d", { text: authority.reason ? "Why is below" : "" })),
         h("div.tile", null, h("div.k", { text: "Price checks" }), h("div.v", { text: tick.enabled ? `${fmt.num(tick.intervalMs)} ms` : "Off" }), h("div.d", { text: tick.reason ? globalThis.DESK.plain(tick.reason) : "" })),
       ),
-      card({ title: "Trading engine", focal: true, sub: "The part of the desk that makes every entry, exit and hedge decision. Nothing trades while it is not working." },
+      card({ title: "Trading engine", focal: true, sub: "Bots need the engine to trade." },
         kv([
           ["Switched on", authority.enabled ? "Yes" : "No"],
           ["Working", authority.ready ? "Yes" : "No"],
@@ -5488,7 +5476,7 @@ screen({
         }),
       ),
       h("div.cols", null,
-        card({ title: "Live exchange connection", sub: "The last messages the exchange sent over its live connection." },
+        card({ title: "Live exchange connection", sub: "Latest messages from the exchange." },
           !ws.ok ? refusal(ws, "Live connection") : h("div", null,
             kv([
               ["Recording", ws.data.on ? "Yes" : "No"],
@@ -5571,8 +5559,7 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Help" }),
-          h("p", { text: "Trellis is free and open source. Answers live here and on the project page, and problems you note here stay on this computer." })),
+          h("h1", { text: "Help" })),
         h("div.spacer"),
         h("a.btn.quiet.sm", { href: "#/diagnostics", text: "Open diagnostics" }),
       ),
@@ -5582,7 +5569,7 @@ screen({
             h("details", null, h("summary", { text: row.question || row.q || row.title || "Question" }),
               h("p", { text: row.answer || row.a || "No answer saved." }))))
             : empty("No questions saved yet.", "The project page has the latest answers.")),
-        card({ title: "Note a problem", sub: "Saved to a file on this computer, never sent anywhere. Attach it when you open an issue on the project page." },
+        card({ title: "Note a problem", sub: "Save a local note to attach to a GitHub issue." },
           h("div.field", null, h("label", { for: "feedbackText", text: "What happened" }), report),
           h("div.actions", null,
             button("Save note", async () => {
@@ -5634,14 +5621,14 @@ screen({
         done: accountCount > 0,
         detail: accountCount
           ? `${accountCount} ${accountCount === 1 ? "account is" : "accounts are"} connected, on ${globalThis.DESK.market()}.`
-          : "Add an API key from your exchange. Until you do, bots cannot be created and nothing can trade.",
+          : "Add an API key before creating bots or trading.",
         link: "#/accounts",
         linkText: "Connect an account",
       },
       {
         title: "Set up a bot",
         done: created > 0,
-        detail: created ? `${created} ${created === 1 ? "bot is" : "bots are"} set up on this market. Switch one on when you are ready.` : "Pick the kind of bot you want. It starts switched off.",
+        detail: created ? `${created} ${created === 1 ? "bot is" : "bots are"} set up on this market. Switch one on when you are ready.` : "New bots start switched off.",
         link: "#/create",
         linkText: "Create a bot",
       },
@@ -5650,13 +5637,12 @@ screen({
     root.replaceChildren(
       h("div.hero", null,
         h("div", null,
-          h("h1", { text: "Getting started" }),
-          h("p", { text: "Trellis is free and open source. Three steps stand between a fresh install and your first trade, and nothing trades until you switch a bot on yourself." })),
+          h("h1", { text: "Getting started" })),
         h("div.spacer"),
         h("a.btn.ghost.sm", { href: "#/dashboard", text: "Go to the dashboard" }),
       ),
       h("div.cols", null,
-        card({ title: "Three steps", focal: true, sub: "Each step checks the desk itself, so a step only shows as done when it really is." },
+        card({ title: "Three steps", focal: true },
           h("ul.list", null, steps.map((step) => h("li", null,
             badge(step.done ? "Done" : "To do", step.done ? "good" : "warn"),
             h("span", null,
@@ -5667,7 +5653,7 @@ screen({
             ),
           ))),
         ),
-        card({ title: "Signing in", sub: "Whether this desk needs a password depends on how you started it." },
+        card({ title: "Signing in" },
           !s ? refusal(session, "Sign-in") : h("div", null,
             kv([
               ["Signed in", s.authed ? "Yes" : "No"],
@@ -5675,7 +5661,7 @@ screen({
               ["This computer only", s.localOnly ? "Yes" : "No"],
             ]),
             s.enabled === false
-              ? h("p.hint", { text: "This desk only answers on this computer, so there is nothing to sign in to. Anyone who can reach it is already at your keyboard." })
+              ? h("p.hint", { text: "This desk is accessible only from this computer. No password is required." })
               : h("div", null,
                   h("div.field", null, h("label", { for: "loginPassword", text: "Password" }), passwordInput),
                   h("div.actions", null,

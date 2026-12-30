@@ -154,7 +154,7 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
 
   <section class="card focal" aria-labelledby="title">
     <h1 id="title">Sign in</h1>
-    <p class="sub" id="sub">Checking how sign-in works on this desk.</p>
+    <p class="sub" id="sub">Checking sign-in…</p>
     <div id="sessionBox"></div>
     <form id="form" hidden>
       <label for="password">Password</label>
@@ -164,12 +164,11 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
       </div>
     </form>
     <div id="outcome" aria-live="polite"></div>
-    <p class="hint" id="hint">A desk running on this computer answers this computer without a password, so this page says so instead of showing a password box that cannot work.</p>
+    <p class="hint" id="hint" hidden>Forgot the password? Run <code>trellis password</code> on the server.</p>
   </section>
 
   <section class="card" id="startCard" aria-labelledby="runTitle">
     <h1 id="runTitle">Getting started</h1>
-    <p class="sub">The same steps the desk shows on its Getting started page.</p>
     <ul class="list" id="steps"></ul>
     <div class="actions">
       <a class="btn ghost" href="/#/login">Open the full checklist</a>
@@ -177,7 +176,7 @@ input:focus{outline:2px solid var(--sky-deep);outline-offset:2px;border-color:va
     </div>
   </section>
 
-  <div class="foot" id="foot">Reading the desk server.</div>
+  <div class="foot" id="foot"></div>
 </main>
 
 <script type="module">
@@ -274,24 +273,24 @@ const bots = document_ && Array.isArray(document_.bots)
   : [];
 
 el("foot").textContent = health.ok
-  ? `Trellis ${health.data.version}, ${session.ok && session.data && session.data.localOnly ? "this computer only, no sign-in" : "server answering"}`
-  : "The desk server did not answer.";
+  ? `Trellis ${health.data.version}`
+  : "";
 
 const box = el("sessionBox");
 if (!session.ok) {
-  el("sub").textContent = "The desk server did not say how sign-in works, so this page cannot show the password box.";
+  el("sub").hidden = true;
   box.append(refusal(session, "Sign-in"));
 } else {
   const data = session.data;
   el("sub").textContent = data.enabled === false
-    ? "This desk only answers this computer, so there is no password to enter."
-    : "Enter the desk password set on this server.";
+    ? "Local access. No password needed."
+    : data.authed ? "You’re signed in." : "Enter the password for this desk.";
   if (data.enabled !== false && !data.authed) {
     // A server desk, signed out: just the password box. The checklist below
     // needs a session to read, so it waits until after sign-in.
     el("form").hidden = false;
     el("startCard").hidden = true;
-    el("hint").textContent = "This desk runs on a server, so it asks for its password. Forgot it? On the server, run: trellis password";
+    el("hint").hidden = false;
     el("password").focus();
   } else {
     box.append(kv([
@@ -299,7 +298,6 @@ if (!session.ok) {
       ["Password needed", data.enabled === false ? "No" : "Yes"],
       ["This computer only", data.localOnly ? "Yes" : "No"],
     ]));
-    if (data.enabled !== false) el("hint").textContent = "You are signed in on this browser.";
   }
 }
 
@@ -312,7 +310,6 @@ el("form").addEventListener("submit", async (event) => {
   outcome.replaceChildren(result.ok
     ? node("div", { cls: "refusal success" },
         node("strong", { text: "You are signed in." }),
-        node("p", { text: "Open the desk to carry on." }),
         node("a", { cls: "btn ghost", href: "/#/dashboard", text: "Open the desk" }))
     : refusal(result, "Sign in"));
   if (result.ok) setTimeout(() => location.assign("/#/dashboard"), 600);
@@ -320,26 +317,25 @@ el("form").addEventListener("submit", async (event) => {
   submit.textContent = "Sign in";
 });
 
+const savedBots = bots.filter((bot) => bot.created).length;
 const stepsData = [
   {
     done: health.ok,
-    text: health.ok ? `The desk server is answering, version ${health.data.version}.` : "The desk server did not answer. Check that it is running.",
+    text: health.ok ? "Trellis is running." : "Start Trellis, then reload this page.",
   },
   {
     done: Boolean(session.ok),
-    text: session.ok && session.data.enabled === false
-      ? "No password needed: this desk only answers this computer."
-      : "Sign-in is set up.",
+    text: session.ok ? "Desk access is ready." : "Check server access.",
   },
   {
     done: Boolean(state && (state.accounts || []).length),
     text: (state && (state.accounts || []).length)
-      ? `${state.accounts.length} exchange account${state.accounts.length === 1 ? "" : "s"} stored.`
-      : "No exchange account is connected, so nothing can be traded yet.",
+      ? `${state.accounts.length} exchange account${state.accounts.length === 1 ? "" : "s"} connected.`
+      : "Connect an exchange account.",
   },
   {
-    done: bots.some((bot) => bot.created),
-    text: `${bots.filter((bot) => bot.created).length} of ${bots.length} bots are set up on this market.`,
+    done: savedBots > 0,
+    text: savedBots ? `${savedBots} ${savedBots === 1 ? "bot" : "bots"} set up.` : "Set up a bot to automate trades.",
   },
 ];
 
