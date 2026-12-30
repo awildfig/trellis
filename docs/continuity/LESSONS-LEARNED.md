@@ -101,5 +101,6 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 - The next release check is a native build using the same version, commit and receipts as the tested desk.
 
 ### L23 Test the real active tab while scrolling
-- A decorative copy of the tabs matched the active-link selector ahead of the real link. On phones, a deep link or later screen could be selected off the visible rail. Keep one real active link and test focus, overflow and the sticky offset after scrolling.
+- A decorative copy of the tabs matched the active-link selector ahead of the real link. On phones, a deep link or later screen could be selected off the visible rail. Expose one active link at a time and test focus, overflow and the sticky offset after scrolling.
 - At the next shell change, run the Chromium navigation checks at phone and laptop widths and confirm focus stays visible below the measured header.
+- The owner found the later arrow-based strip hard to browse even though it fit the page. The sticky header now shows a grouped dropdown whenever the tabs would overflow. Verify that both forms preserve the active screen and that resizing leaves focus on a visible control.
