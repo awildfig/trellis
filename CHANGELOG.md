@@ -5,7 +5,7 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+- Shorter instructions and clearer labels across Trellis, including account setup, order previews, bot controls, sign-in and Help.
 
 ## 1.2.1 - 30 December 2026
 

@@ -47,6 +47,7 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 ### L10 Plain words on screen
 - Previous: UI copy exposed API paths and internal terms; the owner called it machinery-heavy.
 - Improved: server messages pass through `plain()` in `index.html`; refusals are full everyday sentences.
+- For trading confirmations, check each choice against the request it sends. In Stop all bots, Cancel still stops new bot trades, so the prompt must say what Cancel does. Verify both button outcomes against a local practice desk when changing that prompt.
 
 ### L11 Recordings and screenshots
 - No progress bars, no flicker; record after UI fixes land; show the desk in use, not empty; clear duplicate sample bots before recording.

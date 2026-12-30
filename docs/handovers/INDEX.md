@@ -6,6 +6,7 @@ Validate a dated manifest at its listed checkpoint. The 21 December handover gai
 
 | When (UTC) | Checkpoint | Summary |
 |---|---|---|
+| [2026-12-30 11:05](2026-12-30-1105/HANDOVER.md) | commit that added its manifest | Plain-language pass and practice checks |
 | [2026-12-30 10:45](2026-12-30-1045/HANDOVER.md) | commit that added its manifest | 1.2.1 design pass and verified release candidate |
 | [2026-12-30 10:22](2026-12-30-1022/HANDOVER.md) | commit that added its manifest | Trellis 1.2.1 audit fixes, release preparation and Demo handover |
 | [2026-12-21 00:00](2026-12-21-0000/HANDOVER.md) | `12bc757` (original manifest checkpoint) | Stage 1 done (PRs 43-50); waiting on the owner for G-15 and the Stage 2 sitting |
