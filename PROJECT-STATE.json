@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T12:31:00Z",
+  "updated": "2026-12-30T12:41:00Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "a99c9bd386537aa0d16b665984022f422073786d",
+    "base": "884cfc248e1cf65ddbb0bd0b1d9f27942157780e",
     "tag": null
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,10 +15,10 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026; local gate and responsive navigation checks in the latest handover",
+    "at": "30 December 2026; local gate and contextual navigation checks in the latest handover",
     "serverTests": "72 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.2.1 at 2ef5bb2, five archives and two Debian packages. The later navigation and copy changes are Unreleased.",
+    "releaseArchivesLocal": "PASS for 1.2.1 at 2ef5bb2. Build the 1.3.0 archives and Debian packages from the version commit.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -28,7 +28,7 @@
   },
   "inFlight": [],
   "next": [
-    "Cut the next patch before building new installers. Stage 2: build and check native installers from its verified commit on the owner's Mac and Windows PC.",
+    "Build and verify assets from the exact 1.3.0 version commit. Stage 2: build and check native installers on the owner's Mac and Windows PC.",
     "Run the isolated Bybit Demo matrix, including Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
     "Record results, rerun any failed rows after fixes, and get the owner’s go for the remaining release steps."
   ],
@@ -41,13 +41,13 @@
     "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
   ],
   "version": {
-    "current": "1.2.1",
+    "current": "1.3.0",
     "published": null,
     "rule": "docs/operations/VERSIONING.md"
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "Prepare a version-matched draft on the exact verified commit after native and Demo verification, with owner approval."
+    "candidate": "1.3.0. Verify archives and Debian packages from the exact versioned commit. Native installers and live Demo verification are still required for the stable release."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
@@ -70,7 +70,7 @@
     "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
     "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages",
     "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
-    "30 Dec responsive navigation: sticky grouped dropdown when the full tab row would not fit, with the current page visible and keyboard focus verified."
+    "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",

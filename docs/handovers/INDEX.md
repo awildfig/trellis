@@ -6,6 +6,7 @@ Validate a dated manifest at its listed checkpoint. The 21 December handover gai
 
 | When (UTC) | Checkpoint | Summary |
 |---|---|---|
+| [2026-12-30 12:41](2026-12-30-1241/HANDOVER.md) | commit that added its manifest | Related quick links and All pages menu |
 | [2026-12-30 12:31](2026-12-30-1231/HANDOVER.md) | commit that added its manifest | Responsive page dropdown and keyboard checks |
 | [2026-12-30 11:41](2026-12-30-1141/HANDOVER.md) | commit that added its manifest | Second copy sweep and practice checks |
 | [2026-12-30 11:05](2026-12-30-1105/HANDOVER.md) | commit that added its manifest | Plain-language pass and practice checks |

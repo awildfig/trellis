@@ -5,7 +5,11 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-- When the tabs need more room, the header shows a dropdown with the current page and grouped links.
+Nothing yet.
+
+## 1.3.0 - 30 December 2026
+
+- The sticky header shows related pages on desktop, with an All pages menu. On narrow screens, the menu shows the current page.
 - Shorter setup and trading text. Account forms and bot choices appear sooner, with key creation and test details available on demand. Order previews keep the warnings that affect that order.
 
 ## 1.2.1 - 30 December 2026
