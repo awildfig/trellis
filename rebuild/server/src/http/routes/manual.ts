@@ -18,7 +18,8 @@ import {
   applyManualDraft, MANUAL_DEFAULT, MANUAL_FIELDS, MANUAL_GROUPS, MANUAL_TRADE, SPLIT, summariseManual, validateManual, type ManualSettings,
 } from "../../domain/manual-bot.ts";
 import { allowed, BOT, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
-import { askTrade, manualBotOf, manualFeedLive, manualRunnerActive, manualRunning, manualStoreFor, tradeKey } from "../../runtime/manual-runner.ts";
+import { askTrade, manualBotOf, manualCapabilityProblems, manualFeedLive, manualRunnerActive, manualRunning, manualStoreFor, tradeKey } from "../../runtime/manual-runner.ts";
+import type { ManualVenue } from "../../runtime/bybit-manual-venue.ts";
 import { botsHalted } from "../../runtime/bot-safety.ts";
 import type { Check } from "./bot-builder.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -66,8 +67,8 @@ function publish(deps: Deps, next: Body): Response | null {
   return null;
 }
 
-function refusedSettings(settings: ManualSettings): Response | null {
-  const list = validateManual(settings);
+function refusedSettings(settings: ManualSettings, venue: ManualVenue | null | undefined): Response | null {
+  const list = [...validateManual(settings), ...manualCapabilityProblems(venue, settings)];
   if (!list.length) return null;
   return json(400, { ok: false, error: list.length === 1 ? list[0].message : `${list.length} settings need a look: ${list[0].message}`, problems: list });
 }
@@ -75,7 +76,8 @@ function refusedSettings(settings: ManualSettings): Response | null {
 function checks(deps: Deps, ctx: string, settings: ManualSettings): Check[] {
   const account = accounts(deps.settings).find((row) => row.contextId === ctx);
   const keys = Boolean(account) && (deps.trading?.ownsContext(ctx) ?? false);
-  const issues = validateManual(settings);
+  const venue = deps.trading?.manualVenue(ctx);
+  const issues = [...validateManual(settings), ...manualCapabilityProblems(venue, settings)];
   const list: Check[] = [
     keys
       ? { id: "account", ok: true, title: "Exchange account connected", detail: `${account!.label || account!.id} is connected and its key is stored.` }
@@ -83,14 +85,24 @@ function checks(deps: Deps, ctx: string, settings: ManualSettings): Check[] {
           fix: { label: "Connect an account", href: "#/accounts" } },
     { id: "settings", ok: !issues.length, title: "Settings make sense", detail: issues.length ? issues.map((issue) => issue.message).join(" ") : "Every setting is inside its limits." },
   ];
-  if (keys && !deps.trading?.manualVenue(ctx)) {
-    list.push({ id: "exchange", ok: false, title: "Works on this exchange", detail: "The Manual bot works on Bybit accounts so far. Choose a Bybit account to use it." });
+  if (keys && !venue) {
+    list.push({ id: "exchange", ok: false, title: "Works on this exchange", detail: "Choose a Bybit account or a BloFin Demo account." });
   }
   if (botsHalted(deps.settings)) list.push({ id: "halt", ok: false, title: "Bots are not stopped", detail: "All bots were stopped. Press Resume bots on My bots first." });
   if (!manualRunnerActive) {
     list.push({ id: "orders", ok: false, title: "Trellis is watching your trades", detail: "The desk's bot runner is not on, so nothing would look for your trades. Start Trellis normally (bots are only off when TRELLIS_BOTS=0)." });
   }
   return list;
+}
+
+async function readiness(venue: ManualVenue | null | undefined): Promise<Check | null> {
+  if (!venue?.requireReady) return null;
+  try {
+    await venue.requireReady();
+    return { id: "mode", ok: true, title: "BloFin position mode is ready", detail: "Standard hedge mode is on and Multi-Position is off." };
+  } catch (error) {
+    return { id: "mode", ok: false, title: "BloFin position mode is ready", detail: (error as Error).message };
+  }
 }
 
 function tradesView(deps: Deps, ctx: string, running: boolean) {
@@ -105,16 +117,19 @@ function tradesView(deps: Deps, ctx: string, running: boolean) {
       pct: level.pct, share: level.share, price: level.price, state: level.state, words: SPLIT.words[level.state], moved: level.moved,
     })),
     stopMoved: trade.stopAt ?? null, warning: trade.warning, openedAt: trade.openedAt ?? trade.foundAt,
+    trailing: trade.trail ? { active: trade.trailPeak != null && trade.stopOwner === "bot" && trade.stopNow !== null, peak: trade.trailPeak ?? null } : null,
     actions: running ? allowed(MANUAL_TRADE, trade.state).filter((event) => event === "take" || event === "leave") : [],
   })).sort((a, b) => b.openedAt - a.openedAt);
 }
 
 function view(deps: Deps, ctx: string, bot: Body) {
   const settings = applyManualDraft(MANUAL_DEFAULT, bot.settings);
+  const venue = deps.trading?.manualVenue(ctx);
   const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
   return {
     id: "manual", ctx, type: "manual", name: bot.name, state, stateWords: BOT.words[state], actions: allowed(BOT, state), enabled: state === "running",
-    settings, summary: summariseManual(settings), problems: validateManual(settings), checks: checks(deps, ctx, settings),
+    settings, summary: summariseManual(settings), problems: [...validateManual(settings), ...manualCapabilityProblems(venue, settings)], checks: checks(deps, ctx, settings),
+    support: venue?.support ?? null,
     trades: tradesView(deps, ctx, manualRunning(bot)),
     /** Heard live from the exchange, or read every second while that feed is away. */
     live: manualFeedLive(ctx),
@@ -125,16 +140,22 @@ function read(rc: RequestContext, deps: Deps): Response {
   const ctx = scope(deps, rc.url.searchParams.get("ctx"));
   if (typeof ctx !== "string") return ctx;
   const bot = manualBotOf(deps.settings, ctx);
-  return json(200, { ok: true, ctx, groups: MANUAL_GROUPS, fields: MANUAL_FIELDS, defaults: MANUAL_DEFAULT, bot: bot ? view(deps, ctx, bot) : null });
+  const support = deps.trading?.manualVenue(ctx)?.support ?? null;
+  const groups = support ? MANUAL_GROUPS.filter((group) => (support.split || group.id !== "split") && (support.followStop || group.id !== "even")) : MANUAL_GROUPS;
+  const fields = MANUAL_FIELDS.filter((field) => groups.some((group) => group.id === field.group));
+  return json(200, { ok: true, ctx, groups, fields, defaults: MANUAL_DEFAULT, support, bot: bot ? view(deps, ctx, bot) : null });
 }
 
-function check(rc: RequestContext, deps: Deps): Response {
+async function check(rc: RequestContext, deps: Deps): Promise<Response> {
   const asked = open(rc, deps);
   if (!("ctx" in asked)) return asked as Response;
   const { body, ctx } = asked as { body: Body; ctx: string };
   const settings = applyManualDraft(MANUAL_DEFAULT, body.settings);
-  const problems = validateManual(settings);
+  const venue = deps.trading?.manualVenue(ctx);
+  const problems = [...validateManual(settings), ...manualCapabilityProblems(venue, settings)];
   const list = checks(deps, ctx, settings);
+  const mode = await readiness(venue);
+  if (mode) list.push(mode);
   return json(200, { ok: true, ctx, ready: list.every((item) => item.ok), checks: list, problems, summary: summariseManual(settings), settings });
 }
 
@@ -146,8 +167,10 @@ function create(rc: RequestContext, deps: Deps): Response {
   const { body, ctx } = asked as { body: Body; ctx: string };
   if (!accounts(deps.settings).length) return json(400, { ok: false, error: "No exchange account is connected yet. Connect your exchange API key under Accounts." });
   if (manualBotOf(deps.settings, ctx)) return json(409, { ok: false, error: "This account already has a Manual bot. Open it from My bots to change it." });
+  const venue = deps.trading?.manualVenue(ctx);
+  if (!venue) return json(409, { ok: false, error: "Choose a Bybit account or a BloFin Demo account." });
   const settings = applyManualDraft(MANUAL_DEFAULT, body.settings);
-  const refused = refusedSettings(settings);
+  const refused = refusedSettings(settings, venue);
   if (refused) return refused;
   const next = structuredClone(deps.settings) as Body;
   next.contexts[ctx].manualBot = { name: cleanName(body.name) || "Manual bot", state: step(BOT, "none", "create"), enabled: false, settings, takesFrom: 0, createdAt: Date.now() };
@@ -156,18 +179,21 @@ function create(rc: RequestContext, deps: Deps): Response {
 
 const sameScope = (a: ManualSettings, b: ManualSettings) => a.side === b.side && a.pairMode === b.pairMode && (a.pairMode === "all" || a.pairs.join() === b.pairs.join());
 
-function update(rc: RequestContext, deps: Deps): Response {
+async function update(rc: RequestContext, deps: Deps): Promise<Response> {
   const asked = open(rc, deps);
   if (!("ctx" in asked)) return asked as Response;
   const { body, ctx } = asked as { body: Body; ctx: string };
   if (!manualBotOf(deps.settings, ctx)) return json(404, { ok: false, error: NONE });
   if (body.enabled !== undefined && typeof body.enabled !== "boolean") return json(400, { ok: false, error: "enabled must be true or false" });
+  const venue = deps.trading?.manualVenue(ctx);
+  const mode = body.enabled === true && !manualRunning(manualBotOf(deps.settings, ctx)) ? await readiness(venue) : null;
+  if (!manualBotOf(deps.settings, ctx)) return json(404, { ok: false, error: NONE });
   const next = structuredClone(deps.settings) as Body;
   const bot = next.contexts[ctx].manualBot;
   let settings = applyManualDraft(MANUAL_DEFAULT, bot.settings);
   if (body.settings !== undefined) {
     const changed = applyManualDraft(settings, body.settings);
-    const refused = refusedSettings(changed);
+    const refused = refusedSettings(changed, deps.trading?.manualVenue(ctx));
     if (refused) return refused;
     // A wider choice of pairs covers trades opened from now on, not ones already open.
     if (!sameScope(settings, changed)) bot.takesFrom = Date.now();
@@ -191,6 +217,10 @@ function update(rc: RequestContext, deps: Deps): Response {
       }
       if (to === "running") {
         const list = checks(deps, ctx, settings);
+        if (mode) list.push(mode);
+        if (venue?.support?.venue === "blofin" && deps.trading?.manualVenue(ctx)?.source !== venue.source) {
+          return json(409, { ok: false, error: "The BloFin Demo connection changed during setup. Try starting the Manual bot again." });
+        }
         const failing = list.filter((item) => !item.ok);
         if (failing.length) {
           return json(409, { ok: false, checks: list, state: from, error: `Not switched on: ${failing.map((item) => item.title.toLowerCase()).join(", ")} ${failing.length === 1 ? "is" : "are"} not ready yet.` });

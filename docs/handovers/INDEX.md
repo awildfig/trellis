@@ -6,6 +6,7 @@ Validate a dated manifest at its listed checkpoint. The 21 December handover gai
 
 | When (UTC) | Checkpoint | Summary |
 |---|---|---|
+| [2026-12-30 19:09](2026-12-30-1909/HANDOVER.md) | commit that added its manifest | Trading controls, app design and practice checks |
 | [2026-12-30 17:47](2026-12-30-1747/HANDOVER.md) | commit that added its manifest | Clean branch and tag history, prerelease provenance and remaining GitHub refs |
 | [2026-12-30 17:33](2026-12-30-1733/HANDOVER.md) | commit that added its manifest | Trellis 1.3.1 published and public downloads verified |
 | [2026-12-30 17:09](2026-12-30-1709/HANDOVER.md) | commit that added its manifest | Trellis 1.3.1 archive release and GitHub draft |

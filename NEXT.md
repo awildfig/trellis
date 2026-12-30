@@ -7,6 +7,6 @@ The [v1.3.1 GitHub archive prerelease](https://github.com/awildfig/trellis/relea
 3. Repeat the relevant checks on Binance, Bitget and BloFin Demo. Keep Bitunix, Aster and WEEX in Preview unless separately verified and approved. Turn failures into practice-copy regressions, fix them and rerun the affected live rows.
 4. Prepare and seal a complete stable release draft. Follow the publishing and indexing steps in [ROADMAP.md](ROADMAP.md) and preserve the archive prereleases and historical 1.0.0 draft.
 
-The branch and tag history scrub is complete. Ask GitHub Support about the old content still reachable through its read-only pull-request refs. [History cleanup](docs/operations/INFRASTRUCTURE.md#history-scrub-stage-4-owners-go-only)
+The verified public replacement holds the clean history and both prereleases. The original repository and its pull requests are private. [History cleanup](docs/operations/INFRASTRUCTURE.md#history-scrub-stage-4-owners-go-only)
 
-The next Manual bot feature is venue-by-venue support. Start by verifying user-placed protection and stable position identity before enabling an adapter. [Audit follow-up](ROADMAP.md#code-audit-follow-up)
+Add the BloFin Demo Manual bot to the practice-to-Demo checks. Verify independent long and short exits, untouched user protection and the same-side reopen path. Expand other venues after verifying position identity and order evidence. [Trading feature completion](ROADMAP.md#trading-feature-completion)

@@ -71,7 +71,7 @@ For an approved archive prerelease, verify the exact files against their build r
 - `scripts/scrub-history.sh rehearse <rules> [<repo-url>]` rewrites branches and tags in a temporary copy and runs local verification.
 - With the owner's approval, verify a recoverable backup and push only the reviewed branches and tags atomically, with an explicit lease for each remote tip. A fresh mirror and a reachable-object scan verify the result. GitHub's `refs/pull/*` require GitHub's assistance.
 
-Completed on 30 December 2026. All 14 branches and both tags passed the fresh remote scan. The rewrite preserved their tip file trees and 103 commits. The two published prerelease tags now point at equivalent source trees in the cleaned history. Their original application archives and checksums were verified after retagging. GitHub's 78 pre-existing pull-request refs still reach the old history.
+Completed on 30 December 2026. The rewrite preserved the branch tip file trees and the two prerelease source trees. An independent public replacement then took the canonical URL with 15 clean branches and both tags. The original repository and its historical pull requests are private. A fresh mirror found no matches, the tested historic public URLs returned 404 and all 22 prerelease downloads matched the originals.
 
 ## Access
 

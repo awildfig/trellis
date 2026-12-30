@@ -60,6 +60,14 @@ export const BYBIT_DEMO = "https://api-demo.bybit.com";
 
 /** Bybit's `orderLinkId` grammar: up to 36 letters, digits, `-` and `_`. */
 const LINK_ID = /^[A-Za-z0-9_-]{1,36}$/;
+const SEVEN_DAYS_MS = 7 * 86_400_000;
+
+function fundingUnits(value: unknown): bigint | null {
+  const match = typeof value === "string" ? /^(-?)(\d{1,18})(?:\.(\d{1,18}))?$/.exec(value) : null;
+  if (!match) return null;
+  const amount = BigInt(match[2] + (match[3] ?? "").padEnd(18, "0"));
+  return match[1] ? -amount : amount;
+}
 
 /** Codes that mean "the exchange may or may not have done it". */
 const AMBIGUOUS_CODES = new Set([10000, 10016, 10019, 170007]);
@@ -92,6 +100,7 @@ export function readPosition(raw: unknown): BybitPosition | null {
   const idx = asNumber(row.positionIdx);
   if (idx !== 0 && idx !== 1 && idx !== 2) return null;
   const side: PositionSide = idx === 1 ? "long" : idx === 2 ? "short" : asText(row.side) === "Sell" ? "short" : "long";
+  const sequence = exchangeSequence(row.seq);
   return {
     symbol: asText(row.symbol),
     side,
@@ -109,6 +118,7 @@ export function readPosition(raw: unknown): BybitPosition | null {
     initialMargin: asNumber(row.positionIM),
     createdTime: asNumber(row.createdTime),
     openTime: asNumber(row.openTime),
+    ...(sequence ? { sequence } : {}),
     updatedTime: asNumber(row.updatedTime),
   };
 }
@@ -163,6 +173,7 @@ export interface BybitPosition {
   readonly initialMargin: number | null;
   /** First time this pair was ever traded; not when this trade opened. */
   readonly createdTime: number | null;
+  readonly sequence?: string;
   /** When this trade opened; null or 0 when Bybit does not say. */
   readonly openTime?: number | null;
   readonly updatedTime: number | null;
@@ -239,6 +250,11 @@ function rowOf(value: unknown): Record<string, unknown> {
 function listOf(result: unknown): Record<string, unknown>[] {
   const list = rowOf(result).list;
   return Array.isArray(list) ? list.map(rowOf) : [];
+}
+
+function exchangeSequence(value: unknown): string | null {
+  if (typeof value === "string" && /^[0-9]+$/.test(value)) return value;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
 }
 
 function positive(value: unknown): number | null {
@@ -727,6 +743,14 @@ export class BybitVenue implements VenueAdapter {
     }
   }
 
+  /** The position and one of this entry order's fills share an exchange sequence. */
+  async confirmsPositionEntry(symbol: string, side: PositionSide, orderLinkId: string, orderId: string, sequence: string): Promise<boolean> {
+    const result = await this.call("GET", "/v5/execution/list", { category: "linear", symbol, orderLinkId, execType: "Trade", limit: 50 });
+    return listOf(result).some((row) => row.symbol === symbol && row.orderLinkId === orderLinkId && row.orderId === orderId
+      && row.side === (side === "long" ? "Buy" : "Sell") && row.execType === "Trade"
+      && exchangeSequence(row.seq) === sequence && positive(row.execQty) !== null);
+  }
+
   /**
    * Closed trades, newest first. Follows Bybit's page cursor until `max` rows
    * are read (default 2000), so totals over a period are not cut at one page.
@@ -839,11 +863,18 @@ export class BybitVenue implements VenueAdapter {
   }
 
   /** Find an order by one of its ids: open and recent orders first, then history. */
-  private async findOrder(symbol: string, key: { orderId?: string; orderLinkId?: string }): Promise<Record<string, unknown> | null> {
+  private async findOrder(symbol: string, key: { orderId?: string; orderLinkId?: string }, exact = false): Promise<Record<string, unknown> | null> {
     const params = { category: "linear", symbol, ...key };
-    const live = listOf(await this.call("GET", "/v5/order/realtime", params));
+    const read = async (path: string) => {
+      const result = await this.call("GET", path, params);
+      if (exact && !Array.isArray(rowOf(result).list)) throw new VenueOrderUnreadable("Bybit did not return a readable split take profit order list.");
+      const list = listOf(result);
+      if (exact && list.length > 1) throw new VenueOrderUnreadable("Bybit returned more than one split take profit for its client ID.");
+      return list;
+    };
+    const live = await read("/v5/order/realtime");
     if (live[0]) return live[0];
-    const past = listOf(await this.call("GET", "/v5/order/history", params));
+    const past = await read("/v5/order/history");
     return past[0] ?? null;
   }
 
@@ -857,6 +888,65 @@ export class BybitVenue implements VenueAdapter {
     const row = await this.findOrder(symbol, { orderLinkId: clientId });
     if (!row) return null;
     return { orderId: asText(row.orderId), state: this.orderState(row) };
+  }
+
+  /** Prove the split limit belongs to this position before using its size or cancelling it. */
+  async getSplitOrder(symbol: string, clientId: string, positionIdx: 0 | 1 | 2, side: "buy" | "sell"): Promise<ClientIdLookup | null> {
+    const row = await this.findOrder(symbol, { orderLinkId: clientId }, true);
+    if (!row) return null;
+    const filled = asNumber(row.cumExecQty);
+    const qty = asNumber(row.qty);
+    const price = positive(row.price);
+    const orderId = asText(row.orderId);
+    const status = asText(row.orderStatus);
+    if (row.symbol !== symbol || row.orderLinkId !== clientId || row.orderType !== "Limit" || row.reduceOnly !== true ||
+        (row.positionIdx !== positionIdx && row.positionIdx !== String(positionIdx)) || row.side !== (side === "buy" ? "Buy" : "Sell") || !orderId ||
+        !(qty !== null && qty > 0 && price !== null && filled !== null && filled >= 0 && filled <= qty) ||
+        (status === "Filled" && filled !== qty) || (status === "PartiallyFilled" && (filled <= 0 || filled >= qty)) ||
+        !["Created", "New", "PartiallyFilled", "Filled", "Cancelled", "PartiallyFilledCanceled", "Rejected"].includes(status)) {
+      throw new VenueOrderUnreadable("Bybit did not confirm the split take profit was this deal's reduce-only limit order.");
+    }
+    return { orderId, state: this.orderState(row) };
+  }
+
+  /** Signed transaction-log funding for one confirmed USDT position, after it opened. */
+  async settledFunding(symbol: string, side: PositionSide, openedAt: number, now: number): Promise<number | null> {
+    if (!Number.isSafeInteger(openedAt) || !Number.isSafeInteger(now) || openedAt <= 0 || now < openedAt || now - openedAt > 4 * SEVEN_DAYS_MS) return null;
+    let total = 0n;
+    const seen = new Set<string>();
+    for (let startTime = openedAt + 1; startTime <= now;) {
+      const endTime = Math.min(now, startTime + SEVEN_DAYS_MS - 1);
+      const cursors = new Set<string>();
+      let cursor = "";
+      for (let page = 0; page < 6; page++) {
+        const result = rowOf(await this.call("GET", "/v5/account/transaction-log", {
+          accountType: "UNIFIED", category: "linear", currency: "USDT", type: "SETTLEMENT", startTime, endTime, limit: 50,
+          ...(cursor ? { cursor } : {}),
+        }));
+        if (!Array.isArray(result.list) || result.list.length > 50 || typeof result.nextPageCursor !== "string") return null;
+        for (const item of result.list) {
+          const row = rowOf(item);
+          const id = typeof row.id === "string" ? row.id.trim() : "";
+          const time = typeof row.transactionTime === "string" && /^\d+$/.test(row.transactionTime) ? Number(row.transactionTime) : NaN;
+          if (!id || seen.has(id) || !Number.isSafeInteger(time) || time < startTime || time > endTime ||
+              row.type !== "SETTLEMENT" || row.category !== "linear" || row.currency !== "USDT" || typeof row.symbol !== "string" || !row.symbol) return null;
+          seen.add(id);
+          if (row.symbol !== symbol) continue;
+          if (row.side !== "Buy" && row.side !== "Sell") return null;
+          if (row.side !== (side === "long" ? "Buy" : "Sell")) continue;
+          const amount = fundingUnits(row.funding);
+          if (amount === null) return null;
+          total += amount;
+        }
+        cursor = result.nextPageCursor;
+        if (!cursor) break;
+        if (cursors.has(cursor)) return null;
+        cursors.add(cursor);
+      }
+      if (cursor) return null;
+      startTime = endTime + 1;
+    }
+    return Number(total) / 1e18;
   }
 
   /* ------------------------------------------------------- account setup */

@@ -24,14 +24,14 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 import {
-  applyManualDraft, breakEvenOf, covers, MANUAL_DEFAULT, MANUAL_TRADE, planBreakEven, planLevel, planSplit, SPLIT, splitsOf, stopGoal, type BreakEven, type SplitEvent, type SplitState,
+  applyManualDraft, breakEvenOf, covers, MANUAL_DEFAULT, MANUAL_TRADE, planBreakEven, planLevel, planOwnedTrail, planSplit, SPLIT, splitsOf, stopGoal, trailingStopOf, type BreakEven, type SplitEvent, type SplitState, type TrailingStop,
   type LevelOwner, type LevelPlan, type ManualSettings, type ManualTradeEvent, type ManualTradeState,
 } from "../domain/manual-bot.ts";
 import { botStateOf, opensTrades, step } from "../domain/lifecycle.ts";
 import { dealIsOpen, dealStoreFor } from "./deal-manager.ts";
 import { otherBotsOwn } from "./bot-safety.ts";
 import { stepDecimals } from "./leg-venue.ts";
-import type { ManualFeed, ManualPosition, ManualVenue } from "./bybit-manual-venue.ts";
+import type { ManualFeed, ManualOwnExits, ManualPosition, ManualPositionIdentity, ManualVenue } from "./bybit-manual-venue.ts";
 
 export type Side = "long" | "short";
 
@@ -64,6 +64,7 @@ export interface ManualTrade {
   seq: number;
   symbol: string;
   side: Side;
+  positionId?: string;
   state: ManualTradeState;
   /** The percentages it was picked up with. */
   tpPct: number;
@@ -76,6 +77,10 @@ export interface ManualTrade {
   movedPct?: number;
   /** Where the stop has been moved to, in percent past the entry; null until it has. */
   stopAt?: number | null;
+  /** Trailing settings, the best mark after activation and the last confirmed stop. */
+  trail?: TrailingStop | null;
+  trailPeak?: number | null;
+  trailFloor?: number | null;
   splitNote?: string | null;
   /** When the exchange says it opened; null when it does not say. */
   openedAt: number | null;
@@ -116,13 +121,14 @@ export interface ManualClosed {
   seq: number;
   symbol: string;
   side: Side;
+  positionId?: string;
   openedAt: number;
   /** The exchange said when it opened; otherwise `openedAt` is when it was found. */
   openKnown?: boolean;
   closedAt: number;
   lastSeenAt: number;
   entry: number;
-  /** As the exchange booked it, after fees; null until it has been read. */
+  /** The exchange's booked result. Null until confirmed. */
   pnl: number | null;
   tries: number;
   nextTry: number;
@@ -136,6 +142,7 @@ export interface ManualBook {
   trades: Record<string, ManualTrade>;
   /** Orders of trades that are over, to be taken off the exchange. */
   sweep?: { symbol: string; id: string; at: number }[];
+  retired?: (ManualPositionIdentity & { at: number })[];
   closed: ManualClosed[];
 }
 
@@ -219,15 +226,17 @@ const RESIZE_AFTER_MS = 1_500;
 /** A level that stays on this long has been accepted; one gone sooner was turned away. */
 const SETTLED_MS = 10_000;
 const RESULT_FOR_MS = 60 * 60_000;
+const TRAIL_POSITION_WAIT = "The stop remains in place. Trellis is waiting for Bybit to identify this position before it starts trailing.";
 
 const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${Math.abs(value).toFixed(2)} USDT`;
 const notModified = (error: unknown) => (error as { retCode?: number })?.retCode === 34040 || /not modified/i.test(String((error as Error)?.message));
 const refused = (error: unknown) => (error as { outcome?: string })?.outcome === "rejected" || Number((error as { retCode?: number })?.retCode) > 0;
 const reason = (error: unknown) => String((error as Error)?.message ?? error).replace(/^bybit \d+: /i, "Bybit said: ");
 
-const exitsFor = (settings: ManualSettings): Pick<ManualTrade, "splits" | "even" | "passed" | "movedPct" | "stopAt" | "splitNote"> => ({
+const exitsFor = (settings: ManualSettings): Pick<ManualTrade, "splits" | "even" | "passed" | "movedPct" | "stopAt" | "trail" | "trailPeak" | "trailFloor" | "splitNote"> => ({
   splits: splitsOf(settings).map((level) => ({ ...level, state: SPLIT.initial, n: 0, id: null, price: null, qty: 0, sentAt: 0, filled: 0, done: 0, moved: false, small: false })),
   even: breakEvenOf(settings), passed: 0, movedPct: 0, stopAt: null, splitNote: null,
+  trail: trailingStopOf(settings), trailPeak: null, trailFloor: null,
 });
 
 /** Orders of a trade that are, or may be, on the exchange. */
@@ -242,7 +251,8 @@ const orderPrefix = (ctx: string) => `tr-${createHash("sha256").update(`manual|$
 
 export function newManualTrade(seq: number, pos: ManualPosition, settings: ManualSettings, now: number, late: boolean): ManualTrade {
   return {
-    seq, symbol: pos.symbol, side: pos.side, state: MANUAL_TRADE.initial, tpPct: settings.tpPct, slPct: settings.slPct, ...exitsFor(settings),
+    seq, symbol: pos.symbol, side: pos.side, ...(pos.positionId ? { positionId: pos.positionId } : {}),
+    state: MANUAL_TRADE.initial, tpPct: settings.tpPct, slPct: settings.slPct, ...exitsFor(settings),
     openedAt: pos.openedAt, foundAt: now, late, stop: null, stopBefore: null, target: null, targetBefore: null, stopOwner: null, targetOwner: null,
     failures: 0, retryAt: 0, ownCheckedAt: 0, closeAttempts: 0, closeSentAt: 0, note: null, warning: null, lastSeenAt: now, missed: 0,
     size: pos.size, entry: pos.avgPrice, mark: pos.markPrice, pnl: pos.pnl, stopNow: pos.stopLoss, targetNow: pos.takeProfit,
@@ -279,7 +289,17 @@ export type Heard = Map<string, PositionReading>;
 const FRESH_MS = 1_000;
 
 function samePosition(before: ManualPosition, current: ManualPosition | null): current is ManualPosition {
-  return current !== null && current.positionIdx === before.positionIdx && current.openedAt === before.openedAt;
+  return current !== null && current.positionIdx === before.positionIdx && current.openedAt === before.openedAt &&
+    current.positionId === before.positionId;
+}
+
+export function manualCapabilityProblems(venue: ManualVenue | null | undefined, settings: ManualSettings): { path: string; message: string }[] {
+  const support = venue?.support;
+  if (!support) return [];
+  const problems = [];
+  if (!support.split && splitsOf(settings).length) problems.push({ path: "targets", message: "BloFin Demo supports one take-profit level." });
+  if (!support.followStop && (settings.breakEven === "move" || settings.breakEven === "trail")) problems.push({ path: "breakEven", message: "The stop cannot follow price on BloFin Demo." });
+  return problems;
 }
 
 /** Trades a round is working on right now. No two rounds ever work on the same one. */
@@ -297,6 +317,11 @@ export async function tickManual(
 ): Promise<void> {
   const clock = options.now ?? Date.now;
   const settings = applyManualDraft(MANUAL_DEFAULT, bot.settings);
+  const [unsupported] = manualCapabilityProblems(venue, settings);
+  if (unsupported) throw new Error(unsupported.message);
+  if (settings.breakEven === "trail" && (!(settings.slPct > 0) || !(settings.bePct > 0) || !(settings.trailGapPct > 0 && settings.trailGapPct <= 25))) {
+    throw new Error("The Manual bot needs a valid initial stop, activation and gap to trail.");
+  }
   const name = String(bot.name || "Manual bot");
   const takesFrom = Number(bot.takesFrom) || 0;
   // The first look after switching on is always at the whole account.
@@ -328,11 +353,16 @@ export async function tickManual(
   const finish = (key: string, trade: ManualTrade, at: number) => {
     delete book.trades[key];
     sweepUp(book, trade, now);
+    if (venue.retireLevels && trade.positionId && trade.openedAt !== null) {
+      const { symbol, side, positionId, openedAt } = trade;
+      book.retired = [...(book.retired ?? []), { symbol, side, positionId, openedAt, at: now }];
+    }
     dirty = true;
     if (trade.state === "left") return;
     moveTrade(trade, "gone", now);
     book.closed = [...book.closed.slice(-199), {
-      seq: trade.seq, symbol: trade.symbol, side: trade.side, openedAt: trade.openedAt ?? trade.foundAt, openKnown: trade.openedAt !== null, closedAt: at,
+      seq: trade.seq, symbol: trade.symbol, side: trade.side, positionId: trade.positionId,
+      openedAt: trade.openedAt ?? trade.foundAt, openKnown: trade.openedAt !== null, closedAt: at,
       lastSeenAt: trade.lastSeenAt, entry: trade.entry, pnl: null, tries: 0, nextTry: 0,
     }];
     tell("closed", `Your ${trade.symbol} ${trade.side} closed. The result follows once the exchange has booked it.`);
@@ -358,12 +388,14 @@ export async function tickManual(
     }
     if (!trade && now - (seen.get(seenKey) ?? -Infinity) < BOT_QUIET_MS) continue;
 
-    if (trade && pos.openedAt !== null && trade.openedAt !== null && pos.openedAt !== trade.openedAt) {
+    const identityChanged = trade && (pos.positionId !== undefined || trade.positionId !== undefined) && pos.positionId !== trade.positionId;
+    const timeChanged = trade && pos.openedAt !== null && trade.openedAt !== null && pos.openedAt !== trade.openedAt;
+    if (trade && (identityChanged || timeChanged)) {
       // Closed and opened again between two looks: a new trade starts with a clean
       // position. One that still carries this bot's own levels is the same trade.
-      const same = planned(trade, pos, 1e-9).some((level) => level.ours);
+      const same = !pos.positionId && !trade.positionId && planned(trade, pos, 1e-9).some((level) => level.ours);
       if (same) trade.openedAt = pos.openedAt;
-      else { finish(key, trade, Math.min(now, pos.openedAt)); trade = undefined; }
+      else { finish(key, trade, Math.min(now, pos.openedAt ?? now)); trade = undefined; }
       dirty = true;
     }
     if (!trade) {
@@ -403,7 +435,9 @@ export async function tickManual(
         await lookAfter(trade!, pos, told.get(pos) ?? askedAt);
       } catch (error) {
         // One trade that cannot be read must not hold up the others.
-        options.log?.(`${pos.symbol} ${pos.side}: ${(error as Error).message}`);
+        const message = (error as Error).message;
+        options.log?.(`${pos.symbol} ${pos.side}: ${message}`);
+        if (venue.support?.venue === "blofin" && trade && holding(trade)) attention(trade, message);
       } finally {
         hands.held.delete(key);
       }
@@ -421,18 +455,25 @@ export async function tickManual(
 
   async function lookAfter(trade: ManualTrade, first: ManualPosition, at: number): Promise<void> {
     if (trade.state === "closing") return sendClose(trade, first);
+    if (first.staleProtection) {
+      return attention(trade, "BloFin still shows an older Manual exit on this side. Trellis waits for it to clear before sending another exit.");
+    }
     const seq = trade.seq;
+    if (first.overlappingProtection) {
+      await venue.reconcileLevels?.(first, { stop: trade.stop ?? undefined, target: trade.target ?? undefined });
+    }
     follow(trade, first);
     await levels(trade, first); // the stop loss first, always
     if (!trade.splits?.length || trade.seq !== seq || !holding(trade)) return;
     const before = goalOf(trade);
+    const peakBefore = trade.trailPeak;
     const checked = { pos: first, at };
     await ladder(trade, first, checked);
     const current = latestReading(tradeKey(trade.symbol, trade.side), checked).pos;
     if (trade.seq !== seq || !holding(trade) || !samePosition(first, current)) return;
     follow(trade, current);
     // A level has just filled: the stop follows at once.
-    if (goalOf(trade) !== before) await levels(trade, current);
+    if (goalOf(trade) !== before || trade.trailPeak !== peakBefore) await levels(trade, current);
   }
 
   /** Still this bot's to change, after whatever was awaited. */
@@ -443,8 +484,14 @@ export async function tickManual(
 
   /** Remember how far the trade has come. It never counts backwards. */
   function follow(trade: ManualTrade, pos: ManualPosition): void {
-    if (!trade.even || pos.markPrice === null) return;
+    if (pos.markPrice === null || !(pos.markPrice > 0) || (!trade.even && !trade.trail)) return;
     const moved = ((pos.markPrice - pos.avgPrice) / pos.avgPrice) * (trade.side === "long" ? 100 : -100);
+    if (trade.trail && pos.openedAt !== null && (trade.trailPeak != null || moved >= trade.trail.activationPct)) {
+      const best = trade.side === "long" ? Math.max : Math.min;
+      const peak = best(trade.trailPeak ?? pos.markPrice, pos.markPrice);
+      if (peak !== trade.trailPeak) { trade.trailPeak = peak; dirty = true; }
+    }
+    if (!trade.even) return;
     // Kept only once it matters, so an ordinary tick writes nothing.
     if (trade.even.after === "move" && moved >= trade.even.pct && (trade.movedPct ?? 0) < trade.even.pct) { trade.movedPct = moved; dirty = true; }
     (trade.splits ?? []).forEach((level, i) => {
@@ -584,6 +631,7 @@ export async function tickManual(
   }
 
   async function levels(trade: ManualTrade, first: ManualPosition): Promise<void> {
+    const seq = trade.seq;
     const tick = await venue.priceStep(trade.symbol);
     if (!tick) return;
     const recent = clock() - trade.ownCheckedAt < OWN_CHECK_MS;
@@ -599,13 +647,23 @@ export async function tickManual(
     let pos: ManualPosition | null | undefined = quickRound && word && clock() - word.at < FRESH_MS ? word.pos : undefined;
     const posAt = pos ? word!.at : clock();
     if (!pos) pos = (await venue.positions(trade.symbol)).find((p) => p.side === trade.side && p.symbol === trade.symbol);
-    if (!pos) return;
+    if (!pos || (trade.trail && !samePosition(first, pos))) return;
     const own = await venue.ownExits(pos, isOurs);
     trade.ownCheckedAt = clock();
     // Something newer came in while that was being read.
     const newer = heard.get(key);
     if (newer && newer.at >= posAt && newer !== word) pos = newer.pos;
-    if (!pos) return;
+    if (!pos || (trade.trail && (trade.seq !== seq || !samePosition(first, pos)))) return;
+    let trailCheckedAt = posAt;
+    let trailWord = newer;
+    if (trade.trail) {
+      trailCheckedAt = clock();
+      const updated = (await venue.positions(trade.symbol)).find((row) => row.side === trade.side && row.symbol === trade.symbol) ?? null;
+      trailWord = heard.get(key);
+      pos = trailWord && trailWord !== newer && trailWord.at >= trailCheckedAt ? trailWord.pos : updated;
+      if (!pos || !samePosition(first, pos) || trade.seq !== seq || !holding(trade)) return;
+      follow(trade, pos);
+    }
     const plan = plans(trade, pos, tick, own);
     if (!plan.stop.send && !plan.target.send) return settled(trade, pos, plan);
     // A stop that has moved up and is already behind the price waits for it: the one before stays on.
@@ -614,7 +672,8 @@ export async function tickManual(
     if (!stillOn() || !isManaged(trade) || book.trades[tradeKey(trade.symbol, trade.side)] !== trade) return;
     if (options.ownedByBot(ctx, trade.symbol, trade.side)) return;
 
-    if (passed && !trade.late) {
+    const crossedTrail = plan.stop.past && !!trade.trail;
+    if (passed && !crossedTrail && !trade.late && venue.marketExitOnPassed !== false) {
       moveTrade(trade, "close", clock());
       trade.note = `The price had already passed the ${passed}, so the trade is being closed at the market.`;
       dirty = true;
@@ -625,7 +684,8 @@ export async function tickManual(
     const send: { stop?: number; target?: number } = {};
     if (plan.stop.send && !plan.stop.past) send.stop = plan.stop.want!;
     if (plan.target.send && !plan.target.past) send.target = plan.target.want!;
-    if (send.stop === undefined && send.target === undefined) return attention(trade, passedNote(passed!));
+    const wait = passed && (crossedTrail ? "The trailing stop cannot be placed at the current mark. Set a stop on Bybit or close the trade yourself." : passedNote(passed));
+    if (send.stop === undefined && send.target === undefined) return attention(trade, wait ?? "The exit level could not be placed.");
 
     if (trade.state === "protected") moveTrade(trade, "moved", clock());
     if (send.stop !== undefined) { trade.stopBefore = pos.stopLoss; trade.stop = send.stop; }
@@ -634,8 +694,18 @@ export async function tickManual(
     trade.targetOwner = plan.target.owner;
     save(); // written before sending: a crash never makes this bot's stop look like yours
 
-    let error = await attempt(pos, send);
-    if (error && refused(error) && send.stop !== undefined && send.target !== undefined) {
+    const checked = pos;
+    const guard = trade.trail ? () => {
+      const next = heard.get(key);
+      const freshest = next && next !== trailWord && next.at >= trailCheckedAt ? next.pos : checked;
+      if (!holding(trade) || trade.seq !== seq || !samePosition(checked, freshest) ||
+        freshest.stopLoss !== checked.stopLoss || freshest.takeProfit !== checked.takeProfit ||
+        freshest.avgPrice !== checked.avgPrice || freshest.markPrice !== checked.markPrice) {
+        throw new Error("The Bybit position changed while its trailing exit was being sent.");
+      }
+    } : undefined;
+    let error = await attempt(pos, send, guard);
+    if (error && refused(error) && send.stop !== undefined && send.target !== undefined && !trade.trail) {
       // One bad level must not keep the other off: the stop first, then the target.
       const stopError = await attempt(pos, { stop: send.stop });
       const targetError = await attempt(pos, { target: send.target });
@@ -650,12 +720,12 @@ export async function tickManual(
     }
     if (!trade.late && trade.placedMs == null) trade.placedMs = Math.max(0, clock() - trade.foundAt);
     // The next look at the position confirms them.
-    if (passed) attention(trade, passedNote(passed));
+    if (wait) attention(trade, wait);
   }
 
-  async function attempt(pos: ManualPosition, levels: { stop?: number; target?: number }): Promise<unknown | null> {
+  async function attempt(pos: ManualPosition, levels: { stop?: number; target?: number }, beforeSend?: () => void): Promise<unknown | null> {
     try {
-      await venue.setLevels(pos, levels);
+      await venue.setLevels(pos, levels, beforeSend);
       return null;
     } catch (error) {
       return notModified(error) ? null : error;
@@ -663,6 +733,7 @@ export async function tickManual(
   }
 
   function passedNote(level: string): string {
+    if (venue.marketExitOnPassed === false) return `The mark is already past the ${level}. Trellis is waiting and leaves the position open. Set a level on BloFin or close it yourself if needed.`;
     return `The price was already past the ${level} when Trellis found this trade, so it was not placed and the trade was left open. Close it or set your own.`;
   }
 
@@ -677,6 +748,11 @@ export async function tickManual(
   /** Everything the bot wants is on the position. */
   function settled(trade: ManualTrade, pos: ManualPosition, plan: Plans): void {
     const goal = goalOf(trade);
+    if (trade.trail && plan.stop.owner === "bot" && pos.stopLoss !== null) {
+      const tighter = trade.side === "long" ? Math.max : Math.min;
+      const floor = tighter(trade.trailFloor ?? pos.stopLoss, pos.stopLoss);
+      if (floor !== trade.trailFloor) { trade.trailFloor = floor; dirty = true; }
+    }
     if (goal !== null && plan.reached && trade.stopAt !== goal) {
       trade.stopAt = goal;
       dirty = true;
@@ -696,6 +772,13 @@ export async function tickManual(
         const parts = [level("take profit", plan.target.owner, pos.takeProfit), level("stop loss", plan.stop.owner, pos.stopLoss)].filter(Boolean).join(", ");
         tell("protected", `${name} is looking after your ${trade.symbol} ${trade.side}: ${parts}.`);
       }
+    }
+    if (trade.trail && pos.openedAt === null && trade.note === null) {
+      trade.note = TRAIL_POSITION_WAIT;
+      dirty = true;
+    } else if (pos.openedAt !== null && trade.note === TRAIL_POSITION_WAIT) {
+      trade.note = null;
+      dirty = true;
     }
     // A stop beyond the forced-close price never gets its turn.
     const beyond = pos.stopLoss !== null && pos.liqPrice !== null && (trade.side === "long" ? pos.stopLoss <= pos.liqPrice : pos.stopLoss >= pos.liqPrice);
@@ -734,6 +817,16 @@ export async function tickManual(
 
   /** Read what the exchange booked for trades that closed without a result yet. */
   async function settle(): Promise<void> {
+    for (const position of [...(book.retired ?? [])]) {
+      try {
+        if (await venue.retireLevels?.(position) && now - position.at >= 10_000) {
+          book.retired = book.retired!.filter((row) => row !== position);
+          dirty = true;
+        }
+      } catch {
+        // A read or cancel that could not be confirmed is tried again.
+      }
+    }
     // A level left behind by a trade that is over must not close part of the next one.
     for (const row of [...(book.sweep ?? [])]) {
       try {
@@ -751,8 +844,9 @@ export async function tickManual(
       row.tries += 1;
       row.nextTry = now + Math.min(60_000, 2_000 * 2 ** Math.min(row.tries, 6));
       try {
-        const [from, to] = spanOf(row);
-        const rows = (await venue.closes(row.symbol, row.side, from)).filter((close) => close.closedAt > from && close.closedAt <= to);
+        const [from, to] = row.positionId ? [row.openedAt, Infinity] : spanOf(row);
+        const rows = (await venue.closes(row.symbol, row.side, from, row.positionId)).filter((close) =>
+          close.closedAt <= to && (row.positionId ? close.closedAt >= from : close.closedAt > from));
         // Parts closed earlier are booked long before the last one: wait for the close itself.
         const last = Math.max(0, ...rows.map((close) => close.closedAt));
         if (!rows.length || last < row.lastSeenAt - 5_000) continue;
@@ -774,7 +868,7 @@ const goalOf = (trade: ManualTrade): number | null => stopGoal(trade.even, trade
 
 const roundTo = (tick: number) => (price: number) => Number((Math.round(price / tick) * tick).toFixed(stepDecimals(tick)));
 
-function plans(trade: ManualTrade, pos: ManualPosition, tick: number, own: { stop: boolean; target: boolean }): Plans {
+function plans(trade: ManualTrade, pos: ManualPosition, tick: number, own: ManualOwnExits): Plans {
   const base = { side: trade.side, avgPrice: pos.avgPrice, mark: pos.markPrice, priceStep: tick, round: roundTo(tick) };
   const stopNow = { current: pos.stopLoss, placed: trade.stop, before: trade.stopBefore };
   const target = planLevel({ ...base, kind: "target", pct: trade.tpPct, current: pos.takeProfit, placed: trade.target, before: trade.targetBefore, ownOrder: own.target });
@@ -785,7 +879,14 @@ function plans(trade: ManualTrade, pos: ManualPosition, tick: number, own: { sto
     // The price fell back before the stop could follow. The stop that is on stays on, and moves when the price is back.
     if (pos.stopLoss !== null) return { stop: { ...moved, send: false, past: false }, target, reached: false };
   }
-  return { stop: planLevel({ ...base, ...stopNow, kind: "stop", pct: trade.slPct, ownOrder: own.stop }), target, reached: false };
+  const initial = planLevel({ ...base, ...stopNow, kind: "stop", pct: trade.slPct, ownOrder: own.stop });
+  if (!trade.trail) return { stop: initial, target, reached: false };
+  if (own.separateStop || (trade.stopOwner === "you" && pos.stopLoss !== null)) {
+    return { stop: { owner: "you", want: null, send: false, past: false }, target, reached: false };
+  }
+  const stop = planOwnedTrail(initial, trade.side, pos.stopLoss, pos.markPrice, trade.trailPeak ?? null, trade.trail.gapPct,
+    trade.trailFloor ?? trade.stop, tick, base.round);
+  return { stop, target, reached: false };
 }
 
 function planned(trade: ManualTrade, pos: ManualPosition, slack: number): { ours: boolean }[] {
@@ -803,6 +904,7 @@ interface Slot {
   /** A read of the whole account is owed. */
   full: boolean;
   lastFull: number;
+  pollEveryMs: number;
   /** Trades the feed spoke about that no round has looked at yet. */
   queue: Set<string>;
   heard: Heard;
@@ -874,6 +976,7 @@ export function startManualRunner(options: ManualRunnerOptions & { intervalMs?: 
     void (async () => {
       const venue = options.venueFor(ctx);
       if (!venue) throw new Error("the account could not be opened");
+      slot.pollEveryMs = venue.pollEveryMs ?? 0;
       if (venue.source !== slot.source || !slot.feed) {
         slot.feed?.stop();
         slot.source = venue.source;
@@ -905,8 +1008,8 @@ export function startManualRunner(options: ManualRunnerOptions & { intervalMs?: 
     for (const ctx of Object.keys(settings.contexts ?? {})) {
       if (!manualRunning(manualBotOf(settings, ctx))) continue;
       let slot = slots.get(ctx);
-      if (!slot) slots.set(ctx, slot = { busy: false, hands: { held: new Set(), freed: () => flush(ctx) }, full: false, lastFull: 0, queue: new Set(), heard: new Map(), feed: null, source: undefined });
-      if (manualFeedLive(ctx) && Date.now() - slot.lastFull < FULL_EVERY_MS) continue;
+      if (!slot) slots.set(ctx, slot = { busy: false, hands: { held: new Set(), freed: () => flush(ctx) }, full: false, lastFull: 0, pollEveryMs: 0, queue: new Set(), heard: new Map(), feed: null, source: undefined });
+      if (Date.now() - slot.lastFull < (manualFeedLive(ctx) ? FULL_EVERY_MS : slot.pollEveryMs)) continue;
       run(ctx);
     }
   };

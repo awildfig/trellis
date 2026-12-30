@@ -101,6 +101,12 @@ export interface GridSpec {
   readonly leverage: number;
   /** Close the grid when price goes this % beyond either end. 0 never. */
   readonly stopPct: number;
+  readonly trailMode?: "off" | "grow" | "shift";
+  readonly trailMaxSteps?: number;
+  readonly trailMaxPct?: number;
+  /** Whole-grid profit and loss thresholds in USDT before fees. Zero is off. */
+  readonly profitTargetUsd?: number;
+  readonly lossLimitUsd?: number;
 }
 
 export const GRID_DEFAULT = { levels: 12, leverage: 3, orderQuote: 20, spacing: "geometric", direction: "neutral", stopPct: 5 } as const;
@@ -127,6 +133,14 @@ export function gridProblems(spec: GridSpec): string[] {
   if (!(spec.orderQuote >= 1)) out.push("Each step needs at least 1 USDT.");
   if (!(spec.leverage >= 1 && spec.leverage <= 20)) out.push("Leverage must be between 1x and 20x.");
   if (!(spec.stopPct >= 0 && spec.stopPct <= 50)) out.push("The stop beyond the range must be between 0% and 50%.");
+  if (spec.trailMode && spec.trailMode !== "off") {
+    if (!["grow", "shift"].includes(spec.trailMode)) out.push("Choose how the grid follows price.");
+    if (!Number.isInteger(spec.trailMaxSteps) || !(spec.trailMaxSteps! >= 1 && spec.trailMaxSteps! <= 20)) out.push("Allow 1 to 20 trailing steps.");
+    if (!(spec.trailMaxPct! >= 0.1 && spec.trailMaxPct! <= 50)) out.push("Limit the trailing range to 0.1–50% past its original edges.");
+  }
+  for (const [value, label] of [[spec.profitTargetUsd ?? 0, "profit target"], [spec.lossLimitUsd ?? 0, "loss limit"]] as const) {
+    if (!(value >= 0 && value <= 1_000_000)) out.push(`Set a ${label} between 0 and 1,000,000 USDT.`);
+  }
   if (spec.lower > 0 && spec.upper > spec.lower && spec.levels >= 3) {
     const lines = gridLines(spec);
     const gap = Math.min(...lines.slice(1).map((p, i) => (p - lines[i]!) / lines[i]!)) * 100;
@@ -183,13 +197,59 @@ export function readGridSpec(body: Record<string, any>, defaults: Record<string,
     orderQuote: n(body.orderQuote, n(defaults.orderQuote, GRID_DEFAULT.orderQuote)),
     leverage: n(body.leverage, n(defaults.leverage, GRID_DEFAULT.leverage)),
     stopPct: n(body.stopPct, GRID_DEFAULT.stopPct),
+    ...(body.trailMode !== undefined ? {
+      trailMode: body.trailMode,
+      trailMaxSteps: n(body.trailMaxSteps, 4),
+      trailMaxPct: n(body.trailMaxPct, 10),
+    } : {}),
+    ...(body.profitTargetUsd !== undefined ? { profitTargetUsd: n(body.profitTargetUsd, 0) } : {}),
+    ...(body.lossLimitUsd !== undefined ? { lossLimitUsd: n(body.lossLimitUsd, 0) } : {}),
   };
 }
 
+export interface GridTrail { low: number; high: number; moves: number }
+
+function gridLine(spec: GridSpec, index: number): number {
+  const fraction = index / (spec.levels - 1);
+  return spec.spacing === "geometric" ? spec.lower * (spec.upper / spec.lower) ** fraction : spec.lower + (spec.upper - spec.lower) * fraction;
+}
+
+export function gridTrailLines(spec: GridSpec, trail?: GridTrail): number[] {
+  if (!trail) return gridLines(spec);
+  return Array.from({ length: trail.high - trail.low + 1 }, (_, i) => gridLine(spec, trail.low + i));
+}
+
+export function gridTrailPlan(spec: GridSpec, price: number, previous?: GridTrail): { next: GridTrail; cell: CellPlan; drop: number | null } | null {
+  if (spec.trailMode !== "grow" && spec.trailMode !== "shift") return null;
+  const state = previous ?? { low: 0, high: spec.levels - 1, moves: 0 };
+  if (state.moves >= (spec.trailMaxSteps ?? 0)) return null;
+  const up = price > gridLine(spec, state.high) && spec.direction !== "long";
+  const down = price < gridLine(spec, state.low) && spec.direction !== "short";
+  if (!up && !down) return null;
+  const edge = gridLine(spec, up ? state.high + 1 : state.low - 1);
+  const max = (spec.trailMaxPct ?? 0) / 100;
+  // Only place a resting order. A jump past the new line must not chase price.
+  if (up ? edge <= price || edge > spec.upper * (1 + max) : edge >= price || edge < spec.lower * (1 - max)) return null;
+  const shift = spec.trailMode === "shift";
+  return {
+    next: { low: state.low + (up ? Number(shift) : -1), high: state.high + (up ? 1 : -Number(shift)), moves: state.moves + 1 },
+    cell: { index: up ? state.high : state.low - 1, kind: up ? "short" : "long", entry: edge, exit: gridLine(spec, up ? state.high : state.low), seed: false },
+    drop: shift ? (up ? state.low : state.high - 1) : null,
+  };
+}
+
+export function gridPnlStop(spec: GridSpec, pnl: number): string | null {
+  if ((spec.profitTargetUsd ?? 0) > 0 && pnl >= spec.profitTargetUsd!) return "The grid reached its profit target.";
+  if ((spec.lossLimitUsd ?? 0) > 0 && pnl <= -spec.lossLimitUsd!) return "The grid reached its loss limit.";
+  return null;
+}
+
 /** The stop lines beyond the range, or null when there are none. */
-export function stopLines(spec: GridSpec): { low: number; high: number } | null {
+export function stopLines(spec: GridSpec, trail?: GridTrail): { low: number; high: number } | null {
   if (!(spec.stopPct > 0)) return null;
-  return { low: spec.lower * (1 - spec.stopPct / 100), high: spec.upper * (1 + spec.stopPct / 100) };
+  const lower = trail ? gridLine(spec, trail.low) : spec.lower;
+  const upper = trail ? gridLine(spec, trail.high) : spec.upper;
+  return { low: lower * (1 - spec.stopPct / 100), high: upper * (1 + spec.stopPct / 100) };
 }
 
 /* ---------------------------------------------------------------- replay */
@@ -250,8 +310,9 @@ export function replayGrid(spec: GridSpec, candles: readonly Candle[]): GridRepl
       fees += cell.qty * startPrice * TAKER_FEE;
     }
   }
-  const lines = stopLines(spec);
   const openPnl = (price: number) => cells.reduce((sum, c) => sum + (c.holding ? (c.plan.kind === "long" ? price - c.held : c.held - price) * c.qty : 0), 0);
+  let trail: GridTrail | undefined;
+  let peakCells = cells.length;
   let peak = 0;
   let worst = 0;
   let stoppedAt: number | null = null;
@@ -287,24 +348,37 @@ export function replayGrid(spec: GridSpec, candles: readonly Candle[]): GridRepl
   for (const candle of candles) {
     const path = candle.c >= candle.o ? [candle.o, candle.l, candle.h, candle.c] : [candle.o, candle.h, candle.l, candle.c];
     for (let i = 1; i < path.length; i++) walk(path[i - 1]!, path[i]!);
-    if (candle.c >= spec.lower && candle.c <= spec.upper) inRange += 1;
+    if (candle.c >= gridLine(spec, trail?.low ?? 0) && candle.c <= gridLine(spec, trail?.high ?? spec.levels - 1)) inRange += 1;
     const equity = profit - fees + openPnl(candle.c);
     peak = Math.max(peak, equity);
     worst = Math.min(worst, equity - peak);
-    if (lines && (candle.l <= lines.low || candle.h >= lines.high)) {
-      const at = candle.l <= lines.low ? lines.low : lines.high;
+    const lines = stopLines(spec, trail);
+    const rangeStop = lines && (candle.l <= lines.low || candle.h >= lines.high) ? (candle.l <= lines.low ? lines.low : lines.high) : null;
+    const pnlStop = gridPnlStop(spec, profit + openPnl(candle.c));
+    if (rangeStop !== null || pnlStop) {
+      const at = rangeStop ?? candle.c;
       const closing = openPnl(at);
       fees += cells.reduce((sum, c) => sum + (c.holding ? c.qty * at * TAKER_FEE : 0), 0);
       profit += closing;
       for (const c of cells) c.holding = false;
       stoppedAt = candle.t;
-      stoppedWhy = candle.l <= lines.low ? "Price fell through the stop below the range." : "Price rose through the stop above the range.";
+      stoppedWhy = rangeStop === null ? pnlStop : rangeStop === lines?.low ? "Price fell through the stop below the range." : "Price rose through the stop above the range.";
       break;
+    }
+    const move = gridTrailPlan(spec, candle.c, trail);
+    if (move) {
+      const drop = cells.findIndex((cell) => cell.plan.index === move.drop);
+      if (drop < 0 || !cells[drop]!.holding) {
+        if (drop >= 0) cells.splice(drop, 1);
+        cells.push({ plan: move.cell, qty: cellQty(spec, move.cell.entry), holding: false, held: 0 });
+        trail = move.next;
+        peakCells = Math.max(peakCells, cells.length);
+      }
     }
   }
   const endPrice = stoppedAt !== null ? (candles.find((c) => c.t === stoppedAt)?.c ?? last?.c ?? 0) : last?.c ?? 0;
   const openResult = stoppedAt !== null ? 0 : openPnl(endPrice);
-  const margin = cells.length * spec.orderQuote;
+  const margin = peakCells * spec.orderQuote;
   const total = profit - fees + openResult;
   const from = first?.t ?? 0;
   const to = stoppedAt ?? last?.t ?? 0;

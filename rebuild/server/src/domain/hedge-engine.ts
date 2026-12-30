@@ -119,6 +119,9 @@ export interface HedgeConfig {
   /** How far the stop moves each time, in %. */
   readonly trailStep: number;
   readonly trailCooldownMs: number;
+  readonly autoAttach?: boolean;
+  readonly autoAttachPairs?: readonly string[];
+  readonly takeProfitOwnership?: boolean;
 }
 
 export const HEDGE_DEFAULT: HedgeConfig = {
@@ -165,6 +168,9 @@ export function hedgeConfigOf(saved: Record<string, any> | undefined): HedgeConf
     trailAfter: num(s.trailAfter ?? s.hedgeTrailTriggerProfit, HEDGE_DEFAULT.trailAfter),
     trailStep: num(s.trailStep ?? s.hedgeTrailAdvancePct, HEDGE_DEFAULT.trailStep),
     trailCooldownMs: num(s.trailCooldownMs ?? s.hedgeTrailCooldownMs, HEDGE_DEFAULT.trailCooldownMs),
+    autoAttach: s.autoAttach === true && Array.isArray(s.autoAttachPairs),
+    autoAttachPairs: Array.isArray(s.autoAttachPairs) ? [...new Set<string>(s.autoAttachPairs.filter((pair: unknown): pair is string => typeof pair === "string" && /^[A-Z0-9]{2,20}USDT$/.test(pair)))].slice(0, 12) : [],
+    takeProfitOwnership: s.takeProfitOwnership === true,
   };
 }
 
@@ -176,6 +182,9 @@ export function hedgeConfigProblems(cfg: HedgeConfig): string[] {
   if (!(cfg.lockGap > 0) || cfg.lockGap >= cfg.lockAt) out.push("The stop's gap must be above 0% and smaller than the profit that turns it on.");
   if (!(cfg.maxWithoutStop > 0)) out.push("The most hedge without a stop must be above 0%.");
   if (cfg.sharedTarget < 0) out.push("The shared target cannot be negative.");
+  if (cfg.autoAttach && !cfg.autoAttachPairs?.length) out.push("List at least one pair to hedge automatically.");
+  if (cfg.takeProfitOwnership && !(cfg.sharedTarget > 0)) out.push("Set a shared target before handing the main target to the hedge.");
+  if (cfg.takeProfitOwnership && !cfg.autoAttach) out.push("Enable automatic attachment to hand off a bot's take profit.");
   return out;
 }
 
@@ -271,6 +280,10 @@ export interface HedgeRecord {
   } | null;
   /** Wait between definitive refusals to open a new step. */
   stepRetry?: HedgeRetry | null;
+  /** The exact managed trade an automatic attachment may protect. */
+  autoFor?: { botId: string; seq: number; openedAt: number };
+  /** The managed deal's own runner must perform a shared-target close. */
+  mainExitRequested?: boolean;
   note: string | null;
   attachedAt: number;
   updatedAt: number;

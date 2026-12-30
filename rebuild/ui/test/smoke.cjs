@@ -13,6 +13,7 @@ const { join } = require("node:path");
 const net = require("node:net");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
+const { pathToFileURL } = require("node:url");
 
 const SCREENS = [
   "dashboard", "bots", "bots/bot1", "bots/manual", "create", "create/kind/manual", "accounts", "deals", "positions", "terminal",
@@ -45,8 +46,63 @@ async function waitForHealth(base, child) {
   throw new Error("server did not answer /api/health within 10 seconds");
 }
 
+async function checkSetup(page, base) {
+  await page.goto(`${base}/#/positions`, { waitUntil: "networkidle" });
+  const connect = page.getByRole("link", { name: "Connect an account", exact: true });
+  assert.equal(await connect.getAttribute("href", { timeout: 3000 }), "#/accounts");
+  await page.goto(`${base}/#/create/kind/manual`, { waitUntil: "networkidle" });
+  const manual = page.locator('#bb-tpPct');
+  await manual.waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await page.locator(".startergrid").count(), 0, "the gallery does not precede a selected bot");
+  const scalper = page.getByRole("button", { name: "Liquidation scalper", exact: true });
+  await scalper.focus();
+  await page.keyboard.press("Enter");
+  const usd = page.locator("#bb-liqMinUsd");
+  const rank = page.locator("#bb-liqPercentile");
+  assert.ok(await usd.isVisible() && !await rank.isVisible(), "dollar totals are the default");
+  await page.locator("#bb-liqSizeMode").getByText("Percentile", { exact: true }).click();
+  assert.ok(!await usd.isVisible() && await rank.isVisible());
+  await page.locator("#bb-liqSizeMode").getByText("Both", { exact: true }).click();
+  assert.ok(await usd.isVisible() && await rank.isVisible());
+  await page.selectOption("#bb-startWhen", "now");
+  assert.ok(!await usd.isVisible() && !await rank.isVisible(), "other triggers hide both thresholds");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+
+  await page.goto(`${base}/#/liquidity`);
+  const scan = page.getByRole("button", { name: "Check price", exact: true });
+  await scan.click();
+  const chart = page.locator("#view svg[aria-label^='Price chart']");
+  await chart.waitFor({ timeout: 5000 });
+  await page.selectOption("#scanMode", "resistance-fade");
+  assert.equal(await chart.count(), 0, "switching scanners clears the last result");
+  await scan.click();
+  await chart.waitFor({ timeout: 5000 });
+  await page.fill("#scanPair", "");
+  await scan.click();
+  assert.equal(await chart.count(), 0);
+  assert.ok(await page.getByText("Enter a pair to check.").isVisible());
+
+  await page.goto(`${base}/#/grids`);
+  const grow = page.getByRole("button", { name: "Grow", exact: true });
+  await grow.waitFor({ timeout: 5000 });
+  assert.ok(!await page.locator("#gTrailSteps").isVisible(), "grids have a fixed range by default");
+  await grow.click();
+  assert.equal(await page.locator("#gTrailSteps").inputValue(), "4");
+  assert.ok(await page.locator("#gTrailPct").isVisible());
+  assert.equal(await page.locator("#gLoss").inputValue(), "0");
+  await page.goto(`${base}/#/hedge`);
+  const auto = page.locator("#hAuto");
+  await auto.waitFor({ timeout: 5000 });
+  assert.ok(!await auto.isChecked());
+  await auto.check();
+  await page.getByRole("button", { name: "Save settings", exact: true }).click();
+  assert.ok(await page.locator("#hPairs").evaluate((el) => el === document.activeElement), "a blank automatic hedge list needs a pair");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+}
+
 async function checkPageMenu(page, base) {
   await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Dashboard");
   const toggle = page.locator("#pageToggle");
   const menu = page.locator("#pageMenu");
   await toggle.waitFor({ state: "visible" });
@@ -118,6 +174,7 @@ async function checkPageMenu(page, base) {
 
 async function checkQuickNavigation(page, base) {
   await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Dashboard");
   const nav = page.getByRole("navigation", { name: "Quick navigation" });
   const toggle = page.locator("#pageToggle");
   const menu = page.getByRole("navigation", { name: "All pages" });
@@ -144,9 +201,11 @@ async function checkQuickNavigation(page, base) {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const serverDir = join(__dirname, "..", "..", "server");
+  const { startFakeBybit } = await import(pathToFileURL(join(serverDir, "test/fake-bybit/server.mjs")));
+  const practice = await startFakeBybit();
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir,
-    env: { ...process.env, TRELLIS_OFFLINE: "1", PORT: String(port), HOST: "127.0.0.1", TRELLIS_DATA: join(dataDir, "trellis.json") },
+    env: { ...process.env, TRELLIS_OFFLINE: "1", TRELLIS_BYBIT_REST: practice.url, PORT: String(port), HOST: "127.0.0.1", TRELLIS_DATA: join(dataDir, "trellis.json") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";
@@ -157,6 +216,10 @@ async function checkQuickNavigation(page, base) {
   const warnings = [];
   let browser;
   try {
+    // The newest completed candle must survive both the practice API and the scanner.
+    const end = Date.UTC(2026, 11, 17, 12, 15);
+    const candles = await fetch(`${practice.url}/v5/market/kline?symbol=BTCUSDT&interval=15&end=${end}&limit=2`);
+    assert.deepEqual((await candles.json()).result.list.map((row) => Number(row[0])), [end, end - 900000]);
     await waitForHealth(base, child);
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -188,19 +251,23 @@ async function checkQuickNavigation(page, base) {
     for (const name of SCREENS) {
       screen = name;
       await page.goto(`${base}/#/${name}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => document.querySelector("#view").dataset.shown === location.hash && !document.querySelector("#view > .load"));
+      assert.equal(await page.locator("#view").getByText("This screen did not open", { exact: true }).count(), 0);
     }
     screen = "quick navigation 1024px";
     await page.setViewportSize({ width: 1024, height: 640 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await checkQuickNavigation(page, base);
+    await checkSetup(page, base);
     for (const viewport of [{ width: 390, height: 820 }, { width: 320, height: 568 }]) {
       screen = `page menu ${viewport.width}px`;
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await checkPageMenu(page, base);
+      await checkSetup(page, base);
     }
     await page.goto(`${base}/#/bots/manual`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Manual bot");
     const toggle = page.locator("#pageToggle");
     assert.equal(await toggle.textContent(), "My bots", "deep links show their parent page");
     await toggle.focus();
@@ -225,6 +292,7 @@ async function checkQuickNavigation(page, base) {
   } finally {
     if (browser) await browser.close();
     child.kill();
+    await practice.close();
     rmSync(dataDir, { recursive: true, force: true });
   }
 

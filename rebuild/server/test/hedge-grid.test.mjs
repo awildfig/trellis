@@ -30,7 +30,9 @@ import { memoryStore } from "../src/runtime/json-store.ts";
 import {
   HEDGE, HEDGE_LEG, HEDGE_DEFAULT, decideHedge, hedgeConfigOf, newHedgeRecord, combinedPct,
 } from "../src/domain/hedge-engine.ts";
-import { attachHedge, closeHedgeSteps, detachHedge, tickHedge } from "../src/runtime/hedge-runner.ts";
+import { attachHedge, closeHedgeSteps, detachHedge, runHedgesOnce, tickHedge } from "../src/runtime/hedge-runner.ts";
+import { AVERAGING_DEFAULT } from "../src/domain/averaging-bot.ts";
+import { memoryDealStore, tickAveraging } from "../src/runtime/deal-manager.ts";
 import { GRID, GRID_CELL, gridLines, gridProblems, planCells, replayGrid, suggestGrid } from "../src/domain/grid-engine.ts";
 import { newGridRecord, restartGrid, stopGrid, tickGrid } from "../src/runtime/grid-runner.ts";
 import { BYBIT_BROKER_ID } from "../src/bybit-broker.ts";
@@ -103,6 +105,68 @@ describe("hedge rules", () => {
 });
 
 describe("hedge on the practice Bybit", () => {
+  test("automatic attachment keeps its managed trade identity and respects detach", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    await venue.useHedgeMode("BTCUSDT");
+    openMain("BTCUSDT", "long", 0.1, 100_000);
+    const sentAt = bybit.state.positions["BTCUSDT|1"].created;
+    let deal = { ctx, symbol: "BTCUSDT", side: "long", botId: "auto-test", seq: 1, openedAt: sentAt - 10_000 };
+    const opts = { settings: () => ({}), configFor: () => ({ ...CFG, autoAttach: true, autoAttachPairs: ["BTCUSDT"] }),
+      venueFor: () => venue, store, autoDeals: () => [deal], now: () => Date.now() };
+    const key = `${ctx}|BTCUSDT`;
+    await runHedgesOnce(opts);
+    assert.equal(store.get(key), null, "similar timestamps cannot authorise a hedge on a replacement");
+    deal = { ...deal, openedAt: sentAt };
+    await runHedgesOnce(opts);
+    const record = store.get(key);
+    assert.deepEqual(record.autoFor, { botId: "auto-test", seq: 1, openedAt: sentAt });
+    assert.equal(record.state, "watching");
+    detachHedge(record, store, Date.now());
+    await runHedgesOnce(opts);
+    assert.equal(store.get(key).state, "off");
+    openMain("BTCUSDT", "long", 0.1, 100_000);
+    deal = { ...deal, seq: 2, openedAt: bybit.state.positions["BTCUSDT|1"].created };
+    await runHedgesOnce(opts);
+    assert.equal(store.get(key).autoFor.seq, 2);
+    bybit.state.positions["BTCUSDT|1"].created += 10_000;
+    await runHedgesOnce(opts);
+    assert.equal(store.get(key).state, "off", "a replacement cannot inherit its predecessor's hedge");
+  });
+
+  test("target hand-off pauses and restores a fixed target while keeping the exchange stop", async () => {
+    const { desk, ctx } = await connected();
+    const venue = desk.botVenue(ctx);
+    const store = memoryDealStore();
+    bybit.state.marks.BTCUSDT = 100_000;
+    let hedgeId = null;
+    const bot = { id: "hedge-handoff", account: ctx, opensTrades: true, hedgeOwnsTarget: () => hedgeId,
+      settings: { ...AVERAGING_DEFAULT, symbol: "BTCUSDT", orders: 1, activeOrders: 1, firstOrderPct: 20, tpPct: 2, stopPct: 5 } };
+    for (let i = 0; i < 3; i++) await tickAveraging(bot, venue, store, later());
+    let position = await venue.position("BTCUSDT", "long");
+    assert.ok(position?.takeProfit > 0 && position?.stopLoss > 0);
+    assert.ok(position.openedAt);
+    assert.equal(store.get(bot.id).positionOpenedAt, position.openedAt, "the entry execution proved the exact position identity");
+    const before = position;
+    hedgeId = "proof";
+    await tickAveraging(bot, venue, store, later());
+    position = await venue.position("BTCUSDT", "long");
+    assert.equal(position.takeProfit, null);
+    assert.equal(position.stopLoss, before.stopLoss);
+    hedgeId = null;
+    await tickAveraging(bot, venue, store, later());
+    position = await venue.position("BTCUSDT", "long");
+    assert.equal(position.takeProfit, before.takeProfit);
+    hedgeId = "next-hedge";
+    let changed = false;
+    await tickAveraging(bot, { ...venue, async price(symbol) {
+      if (!changed) { changed = true; await venue.protect({ symbol, leg: "long", takeProfit: 103_000 }); }
+      return venue.price(symbol);
+    } }, store, later());
+    hedgeId = null;
+    await tickAveraging(bot, venue, store, later());
+    assert.equal((await venue.position("BTCUSDT", "long")).takeProfit, 103_000, "the user's target survives takeover and release");
+  });
   test("switches the pair, hedges a fall, locks profit, and the stop closing it is noticed", async () => {
     const { venue, ctx } = await connected();
     const store = memoryStore();
@@ -281,6 +345,71 @@ describe("grid rules", () => {
 
 describe("grids on the practice Bybit", () => {
   const spec = { symbol: "BTCUSDT", lower: 95_000, upper: 105_000, levels: 5, spacing: "arithmetic", direction: "neutral", orderQuote: 100, leverage: 3, stopPct: 3 };
+
+  test("shifts one bounded step after proving the old outer order is gone", async () => {
+    const { venue, ctx } = await connected();
+    const record = newGridRecord(ctx, { ...spec, trailMode: "shift", trailMaxSteps: 1, trailMaxPct: 10 }, "", now());
+    const store = memoryStore();
+    bybit.state.marks.BTCUSDT = 100_000;
+    await tickGrid(record, venue, store, later());
+    const old = record.cells.find((cell) => cell.index === 0);
+    assert.equal(old.state, "entering");
+    bybit.setMark("BTCUSDT", 106_000);
+    await tickGrid(record, venue, store, later());
+    assert.equal(record.trailDrop?.index, 0);
+    assert.equal(record.trail, undefined);
+    await tickGrid(record, venue, store, later());
+    assert.deepEqual(record.trail, { low: 1, high: 5, moves: 1 });
+    assert.ok(record.cells.some((cell) => cell.entry === 107_500));
+    assert.ok(!record.cells.some((cell) => cell.index === 0));
+    bybit.setMark("BTCUSDT", 108_000);
+    await tickGrid(record, venue, store, later());
+    assert.equal(record.trail.moves, 1);
+  });
+
+  test("the whole-grid loss limit starts an orderly close inside the range", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    const record = newGridRecord(ctx, { ...spec, lossLimitUsd: 0.5 }, "", now());
+    bybit.state.marks.BTCUSDT = 100_000;
+    await tickGrid(record, venue, store, later());
+    bybit.setMark("BTCUSDT", 97_000);
+    await tickGrid(record, venue, store, later());
+    assert.match(record.stopReason, /loss limit/);
+    assert.ok(["stopping", "stopped"].includes(record.state));
+  });
+
+  test("a resting partial fill counts towards the whole-grid loss limit", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    const record = newGridRecord(ctx, { ...spec, lossLimitUsd: 0.5 }, "", now());
+    bybit.state.marks.BTCUSDT = 100_000;
+    await tickGrid(record, venue, store, later());
+    const step = record.cells.find((cell) => cell.kind === "long" && cell.entry === 97_500);
+    const order = bybit.state.orders.find((candidate) => candidate.orderLinkId === step.clientId);
+    Object.assign(order, { orderStatus: "PartiallyFilled", cumExecQty: "0.001", cumExecValue: "97.5", avgPrice: "97500" });
+    openMain("BTCUSDT", "long", .001, 97_500);
+    bybit.state.marks.BTCUSDT = 96_500;
+    await tickGrid(record, venue, store, later());
+    assert.match(record.stopReason, /loss limit/);
+  });
+
+  test("restart starts a new P&L cycle and resets the trailing range", async () => {
+    const { venue, ctx } = await connected();
+    const store = memoryStore();
+    const record = newGridRecord(ctx, { ...spec, profitTargetUsd: .5 }, "", now());
+    record.state = "stopped";
+    record.profit = 7.5;
+    record.trail = { low: 1, high: 5, moves: 1 };
+    record.trailDrop = { index: 1, clientId: "past" };
+    restartGrid(record, store, now());
+    assert.equal(record.cycleBaseProfit, 7.5);
+    assert.equal(record.trail, undefined);
+    assert.equal(record.trailDrop, undefined);
+    bybit.state.marks.BTCUSDT = 100_000;
+    await tickGrid(record, venue, store, later());
+    assert.equal(record.state, "running");
+  });
 
   test("rests orders at the lines, books round trips and re-places entries", async () => {
     const { venue, ctx } = await connected();

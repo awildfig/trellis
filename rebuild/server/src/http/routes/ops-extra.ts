@@ -18,6 +18,8 @@ import {
   type Settings,
 } from "../../state/store.ts";
 import type { FamilyRoute } from "./family.ts";
+import type { FamilyDeps } from "./family.ts";
+import { AVERAGING_ATR_MINUTES, AVERAGING_DEFAULT, applyAveragingDraft, averagingAtrPct, averagingNeedsAtr, averagingTargetPct, ladder, validateAveraging } from "../../domain/averaging-bot.ts";
 
 function ctxOrSole(rc: RequestContext, settings: Record<string, any>): string {
   return rc.url.searchParams.get("ctx") ?? soleContext(settings)?.id ?? "";
@@ -92,10 +94,31 @@ function runMarkets(rc: RequestContext, settings: Settings, config: Config): Res
  * the note says so. `counts` is null for the same reason: there is no ATR to
  * count candles from.
  */
-function atrPreview(rc: RequestContext, settings: Record<string, any>): Response {
+async function atrPreview(rc: RequestContext, deps: FamilyDeps): Promise<Response> {
+  const settings = deps.settings;
   const ctx = ctxOrSole(rc, settings);
   if (!ctx) {
     return json(400, { ok: false, error: "DCA preview requires an exact ctx." });
+  }
+  const id = rc.url.searchParams.get("id");
+  if (id) {
+    const bot = settings.contexts?.[ctx]?.averagingBots?.[id];
+    if (!bot) return json(404, { ok: false, error: "This bot is no longer on this account." });
+    const draft = applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
+    const problems = validateAveraging(draft);
+    if (problems.length || !averagingNeedsAtr(draft) || draft.category !== "linear") return json(400, { ok: false, error: problems[0]?.message ?? "Choose an ATR mode on a USDT perpetual bot." });
+    if (!deps.bars) return json(503, { ok: false, error: "The candle feed is unavailable." });
+    const length = draft.atrLength ?? 14;
+    const now = Date.now();
+    try {
+      const bars = await deps.bars(draft.symbol, "linear", AVERAGING_ATR_MINUTES, now - (length + 2) * 3_600_000, now);
+      const atrPct = averagingAtrPct(bars, length, now);
+      if (atrPct === null) return json(409, { ok: false, error: `Waiting for ${length} continuous closed hourly candles.` });
+      return json(200, { ok: true, symbol: draft.symbol, atrPct, targetPct: averagingTargetPct(draft, atrPct),
+        steps: draft.averagingMode === "timed" ? [] : ladder(draft, atrPct).slice(1) });
+    } catch {
+      return json(502, { ok: false, error: "Could not read closed hourly candles. Try again." });
+    }
   }
   const strategy = settings.strategy ?? {};
   const entry = settings.entry ?? {};
@@ -157,7 +180,7 @@ export const routes: FamilyRoute[] = [
 
 
   { method: "POST", path: "/api/contexts/run-markets", handle: (rc, deps) => runMarkets(rc, deps.settings, deps.config) },
-  { method: "GET", path: "/api/dca/atr-preview", handle: (rc, deps) => atrPreview(rc, deps.settings) },
+  { method: "GET", path: "/api/dca/atr-preview", handle: atrPreview },
   { method: "POST", path: "/api/refresh-universe", handle: (rc, deps) => refreshUniverse(rc, deps.settings) },
   { method: "POST", path: "/api/universe/preview", handle: () => json(400, { error: "Pair preview needs the exact selected account and market", ok: false }) },
   { method: "POST", path: "/api/venue/position-mode", handle: (rc) => positionMode(rc) },

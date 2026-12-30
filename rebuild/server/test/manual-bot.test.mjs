@@ -10,6 +10,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { startFakeBybit } from "./fake-bybit/server.mjs";
 import { TradingDesk } from "../src/trading/desk.ts";
 import { loadAccountStore } from "../src/state/account-store.ts";
+import { fileStore } from "../src/runtime/json-store.ts";
 import { seedSettings } from "../src/state/store.ts";
 import { applyManualDraft, covers, MANUAL_DEFAULT, planBreakEven, planLevel, stopGoal, summariseManual, validateManual } from "../src/domain/manual-bot.ts";
 import { askTrade, manualFeedLive, manualHolds, manualStoreFor, startManualRunner, tickManual, tradingBotsOwn } from "../src/runtime/manual-runner.ts";
@@ -773,6 +774,110 @@ describe("several take profit levels, and the stop that follows", () => {
       console.log(`# every level on after ${levels} ms, stop moved after ${moved} ms, with a 200 ms round trip`);
       assert.ok(levels < 1000 && moved < 1000, `${levels} ${moved}`);
     } finally { stop(); }
+  });
+});
+
+describe("Bybit Manual trailing protection", () => {
+  const settings = { breakEven: "trail", bePct: 1, trailGapPct: 1, tpPct: 0 };
+  const key = "SOLUSDT|long";
+
+  test("the bot tightens a long stop with higher marks and keeps it after retreat, an add and restart", async () => {
+    const d = await desk(settings);
+    const pos = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    assert.equal(pos.sl, 203.3);
+    bybit.setMark("SOLUSDT", 219);
+    await d.tick(2);
+    assert.equal(pos.sl, 216.81);
+    bybit.setMark("SOLUSDT", 225);
+    await d.tick(2);
+    assert.equal(pos.sl, 222.75);
+
+    const sends = sent().length;
+    bybit.setMark("SOLUSDT", 224);
+    pos.avg = 210;
+    pos.size = 12;
+    const disk = fileStore(d.dataFile, "manual-trades.json");
+    assert.equal(disk.get(d.ctx).trades[key].trailPeak, 225);
+    assert.equal(disk.get(d.ctx).trades[key].trailFloor, 222.75);
+    const store = { get: disk.get, put: (book) => disk.put(book.ctx, book), remove: disk.remove };
+    const bot = d.all.contexts[d.ctx].manualBot;
+    await tickManual(d.ctx, structuredClone(bot), d.trading.manualVenue(d.ctx), { ...d.options, store }, new Map());
+    assert.equal(pos.sl, 222.75);
+    assert.equal(sent().length, sends);
+  });
+
+  test("a short trailing stop follows lower marks and a user's replacement stays untouched", async () => {
+    const d = await desk(settings);
+    const pos = open("SOLUSDT", "short", 10, 214);
+    await d.tick(2);
+    assert.equal(pos.sl, 224.7);
+    bybit.setMark("SOLUSDT", 210);
+    await d.tick(2);
+    assert.equal(pos.sl, 212.1);
+    bybit.setMark("SOLUSDT", 206);
+    await d.tick(2);
+    assert.equal(pos.sl, 208.06);
+    pos.sl = 212;
+    bybit.setMark("SOLUSDT", 204);
+    const sends = sent().length;
+    await d.tick(2);
+    assert.equal(pos.sl, 212);
+    assert.equal(sent().length, sends);
+    assert.equal(d.trade("SOLUSDT|short").stopOwner, "you");
+  });
+
+  test("a user-authored stop observed at dispatch blocks the trailing amendment", async () => {
+    const d = await desk(settings);
+    const pos = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    bybit.setMark("SOLUSDT", 219);
+    const heard = new Map();
+    const venue = d.trading.manualVenue(d.ctx);
+    const bot = d.all.contexts[d.ctx].manualBot;
+    const sends = sent().length;
+    await tickManual(d.ctx, structuredClone(bot), {
+      ...venue,
+      setLevels: async (before, levels, guard) => {
+        pos.sl = 205;
+        heard.set(key, { pos: { ...before, stopLoss: 205 }, at: ++d.now });
+        return venue.setLevels(before, levels, guard);
+      },
+    }, d.options, d.seen, heard);
+    assert.equal(pos.sl, 205);
+    assert.equal(sent().length, sends);
+    await d.tick();
+    assert.equal(d.trade(key).stopOwner, "you");
+  });
+
+  test("a retreat through an unplaced trailing level leaves the prior stop and sends no market close", async () => {
+    const d = await desk(settings);
+    const pos = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    bybit.setMark("SOLUSDT", 219);
+    bybit.state.failTradingStop = true;
+    await d.tick();
+    assert.equal(pos.sl, 203.3);
+    bybit.state.failTradingStop = false;
+    bybit.setMark("SOLUSDT", 215);
+    await d.tick(2);
+    assert.equal(pos.sl, 203.3);
+    assert.equal(sent("/v5/order/create").length, 0);
+    bybit.setMark("SOLUSDT", 220);
+    await d.tick(2);
+    assert.equal(pos.sl, 217.8);
+  });
+
+  test("the initial stop is still placed when Bybit omitted position timing, and trailing waits", async () => {
+    const d = await desk(settings);
+    await d.tick();
+    const pos = open("SOLUSDT", "long", 10, 214, { noTime: true });
+    await d.tick(2);
+    assert.equal(pos.sl, 203.3);
+    bybit.setMark("SOLUSDT", 219);
+    await d.tick(2);
+    assert.equal(pos.sl, 203.3);
+    assert.match(d.trade(key).note, /waiting for Bybit to identify/);
   });
 });
 

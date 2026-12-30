@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T17:47:09Z",
+  "updated": "2026-12-30T19:12:04Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "f5303dab0ccc980f07c39eb140ad1320480994b0",
+    "base": "f4993ca5a490c968214fbded9125a95ad28440f4",
     "tag": "v1.3.1"
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,8 +15,8 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026, rewritten main with strict screen retry and fresh remote history verification",
-    "serverTests": "73 passed, 0 failed, 0 need unpublished files",
+    "at": "30 December 2026, trading controls and integrated app design",
+    "serverTests": "75 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
     "releaseArchivesLocal": "PASS for v1.3.0 and v1.3.1: original public files and build receipts verified byte for byte after retagging.",
     "liveChecks": "NOT_RUN"
@@ -27,12 +27,13 @@
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
   "inFlight": [
-    "GitHub's 78 pre-existing read-only pull-request refs still expose old history."
+    "Native Mac and Windows installers and isolated exchange Demo verification are pending.",
+    "Manual adopted-position averaging and TradingView add-size need a position-bound submission and durable ownership evidence."
   ],
   "next": [
     "Version the next build from the cleaned history and verify native Mac and Windows packages.",
-    "Ask GitHub Support about the pre-existing pull-request refs and cached commit views.",
     "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
+    "Verify the Manual bot on BloFin Demo in standard hedge mode, including preservation of user orders and a same-side reopen.",
     "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
     "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
   ],
@@ -78,7 +79,9 @@
     "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown.",
     "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence.",
     "30 Dec 1.3.1: GitHub-only archive prerelease published and verified after authorised GitHub CLI device sign-in.",
-    "30 Dec: removed the retired name from all writable GitHub history and verified both prereleases after retagging."
+    "30 Dec: removed the retired name from all writable GitHub history and verified both prereleases after retagging.",
+    "Verified the replacement public repository and both prereleases. The original and historical pull requests are private.",
+    "Updated the application and practice screenshot gallery. Added BloFin Demo Manual exits, Bybit trailing and automated split exits, advanced averaging, grid controls, hedge ownership checks, scanners and scoped TradingView commands."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",

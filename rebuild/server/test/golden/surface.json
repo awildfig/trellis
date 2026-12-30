@@ -4096,6 +4096,7 @@
   "body": {
    "ctx": "env:futures",
    "generatedAtMs": "<volatile>",
+   "minSamples": 30,
    "ok": true,
    "rows": [],
    "source": "local",
@@ -4856,7 +4857,10 @@
   "status": 200,
   "type": "application/json",
   "body": {
+   "canTakeProfitOwnership": false,
    "config": {
+    "autoAttach": false,
+    "autoAttachPairs": [],
     "levels": [
      {
       "distance": 8,
@@ -4895,6 +4899,7 @@
     "safeZone": 0.4,
     "sharedTarget": 0.7,
     "sharedTargetOf": "combined",
+    "takeProfitOwnership": false,
     "trail": true,
     "trailAfter": 10,
     "trailCooldownMs": "<volatile>",
@@ -4911,7 +4916,10 @@
   "status": 200,
   "type": "application/json",
   "body": {
+   "canTakeProfitOwnership": false,
    "config": {
+    "autoAttach": false,
+    "autoAttachPairs": [],
     "levels": [
      {
       "distance": 8,
@@ -4950,6 +4958,7 @@
     "safeZone": 0.4,
     "sharedTarget": 0.7,
     "sharedTargetOf": "combined",
+    "takeProfitOwnership": false,
     "trail": true,
     "trailAfter": 10,
     "trailCooldownMs": "<volatile>",
@@ -7101,18 +7110,18 @@
   }
  },
  "GET /api/qfl/chart": {
-  "status": 404,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "QFL bot not found on this account and market",
+   "error": "Choose a USDT perpetual pair and candle interval.",
    "ok": false
   }
  },
  "GET /api/resistance-fade/chart": {
-  "status": 404,
+  "status": 400,
   "type": "application/json",
   "body": {
-   "error": "Resistance Fade bot not found on this account and market",
+   "error": "Choose a USDT perpetual pair and candle interval.",
    "ok": false
   }
  },
@@ -7141,27 +7150,47 @@
    "defaults": {
     "activeOrders": 10,
     "amountScale": 1.1,
+    "atrLength": 14,
+    "atrStepMult": 1,
+    "atrTargetMult": 2,
+    "averagingMode": "scaled",
     "bandLookbackDays": 7,
     "bandRisk": 2,
     "bandTimeframe": "5m",
     "category": "linear",
     "cooldownSec": 0,
+    "customStepPcts": "",
     "firstOrderPct": 5,
+    "fundingOffset": "off",
     "leverage": 1,
     "liqMinUsd": 25000,
+    "liqPercentile": 90,
+    "liqSizeMode": "usd",
     "liqWindowSec": 30,
     "marginMode": "isolated",
     "maxTrades": 0,
     "orders": 18,
     "priceStepPct": 1.13,
     "priceStepScale": 1.18,
+    "scannerTimeframe": "15m",
     "side": "long",
+    "splitBreakEven": "off",
+    "splitBreakEvenOffsetPct": 0.12,
     "startWhen": "now",
+    "stepEverySec": 3600,
     "stopLimitPct": 0,
     "stopPct": 0,
     "stopType": "market",
     "strategyId": "<volatile>",
     "symbol": "SOLUSDT",
+    "targetMode": "percent",
+    "targets": "1",
+    "tp1Pct": 0.5,
+    "tp1Share": 50,
+    "tp2Pct": 0.75,
+    "tp2Share": 25,
+    "tp3Pct": 0.9,
+    "tp3Share": 15,
     "tpPct": 1,
     "trailingEntryPct": 0,
     "trailingTpPct": 0
@@ -7176,7 +7205,7 @@
     },
     {
      "group": "where",
-     "help": "Long buys and averages down; short sells and averages up. Both ways needs a strategy with long and short rules.",
+     "help": "Long buys and short sells. Choose both ways when a strategy or TradingView alert gives the direction.",
      "kind": "select",
      "label": "Direction",
      "options": [
@@ -7237,9 +7266,45 @@
       {
        "label": "After a burst of forced closes past the liquidation band",
        "value": "bands"
+      },
+      {
+       "label": "After a break and reclaim of support (QFL)",
+       "value": "qfl"
+      },
+      {
+       "label": "After a rejected break above resistance",
+       "value": "resistance"
       }
      ],
      "path": "<volatile>"
+    },
+    {
+     "group": "start",
+     "help": "The scanner waits for the candle to close.",
+     "kind": "select",
+     "label": "Scanner candles",
+     "options": [
+      {
+       "label": "5 minutes",
+       "value": "5m"
+      },
+      {
+       "label": "15 minutes",
+       "value": "15m"
+      },
+      {
+       "label": "1 hour",
+       "value": "1h"
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "qfl",
+       "resistance"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "start",
@@ -7274,6 +7339,52 @@
       "is": [
        "liquidation",
        "bands"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "Use a dollar total, an unusually large liquidation, or require both.",
+     "kind": "select",
+     "label": "Liquidation threshold",
+     "options": [
+      {
+       "label": "Dollar total",
+       "value": "usd"
+      },
+      {
+       "label": "Percentile",
+       "value": "percentile"
+      },
+      {
+       "label": "Both",
+       "value": "both"
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "liquidation",
+       "bands"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "start",
+     "help": "90 means as large as or larger than 90% of recent measured liquidations on this feed, pair and side.",
+     "integer": true,
+     "kind": "number",
+     "label": "Liquidation percentile",
+     "max": 100,
+     "min": 50,
+     "path": "<volatile>",
+     "step": 1,
+     "when": {
+      "is": [
+       "percentile",
+       "both"
       ],
       "path": "<volatile>"
      }
@@ -7413,6 +7524,31 @@
     },
     {
      "group": "average",
+     "help": "Time steps use market orders. Price steps wait for a move against the trade.",
+     "kind": "select",
+     "label": "When to add",
+     "options": [
+      {
+       "label": "Scaled price steps",
+       "value": "scaled"
+      },
+      {
+       "label": "Custom price steps",
+       "value": "custom"
+      },
+      {
+       "label": "Time steps",
+       "value": "timed"
+      },
+      {
+       "label": "ATR price steps",
+       "value": "atr"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "average",
      "help": "How many averaging orders rest on the exchange at a time.",
      "integer": true,
      "kind": "number",
@@ -7420,7 +7556,15 @@
      "max": 20,
      "min": 1,
      "path": "<volatile>",
-     "step": 1
+     "step": 1,
+     "when": {
+      "is": [
+       "scaled",
+       "custom",
+       "atr"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "average",
@@ -7431,7 +7575,13 @@
      "min": 0.1,
      "path": "<volatile>",
      "step": 0.01,
-     "unit": "%"
+     "unit": "%",
+     "when": {
+      "is": [
+       "scaled"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "group": "average",
@@ -7442,7 +7592,61 @@
      "min": 1,
      "path": "<volatile>",
      "step": 0.01,
-     "unit": "x"
+     "unit": "x",
+     "when": {
+      "is": [
+       "scaled"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "average",
+     "help": "Enter one increasing percentage for each additional order, separated by commas. For example, 2, 5, 9.",
+     "kind": "levels",
+     "label": "Price steps from first entry",
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "custom"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "average",
+     "help": "Add again after this wait while the trade is still open. A replay uses the next available candle open.",
+     "integer": true,
+     "kind": "number",
+     "label": "Wait after each fill",
+     "max": 604800,
+     "min": 60,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "s",
+     "when": {
+      "is": [
+       "timed"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "average",
+     "help": "Each averaging gap is this multiple of the hourly average true range measured when the trade opens.",
+     "kind": "number",
+     "label": "Price gap in ATR",
+     "max": 10,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "x",
+     "when": {
+      "is": [
+       "atr"
+      ],
+      "path": "<volatile>"
+     }
     },
     {
      "advanced": true,
@@ -7454,7 +7658,32 @@
      "min": 0,
      "path": "<volatile>",
      "step": 0.05,
-     "unit": "%"
+     "unit": "%",
+     "when": {
+      "is": [
+       "scaled",
+       "custom",
+       "atr"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "exit",
+     "help": "The final level closes the remaining position. ATR uses the hourly range measured when the trade opens.",
+     "kind": "select",
+     "label": "Final take profit",
+     "options": [
+      {
+       "label": "Percentage",
+       "value": "percent"
+      },
+      {
+       "label": "ATR",
+       "value": "atr"
+      }
+     ],
+     "path": "<volatile>"
     },
     {
      "group": "exit",
@@ -7465,7 +7694,61 @@
      "min": 0.1,
      "path": "<volatile>",
      "step": 0.05,
-     "unit": "%"
+     "unit": "%",
+     "when": {
+      "is": [
+       "percent"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "exit",
+     "help": "Distance from the average entry as a multiple of the hourly average true range.",
+     "kind": "number",
+     "label": "Final target in ATR",
+     "max": 10,
+     "min": 0.1,
+     "path": "<volatile>",
+     "step": 0.1,
+     "unit": "x",
+     "when": {
+      "is": [
+       "atr"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "Completed hourly candles used for ATR price steps and the ATR take profit.",
+     "integer": true,
+     "kind": "number",
+     "label": "ATR history",
+     "max": 100,
+     "min": 3,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "h"
+    },
+    {
+     "advanced": true,
+     "group": "exit",
+     "help": "Adjust the final take profit using funding paid or received on the confirmed Bybit position. The target uses its configured distance when that evidence is missing.",
+     "kind": "select",
+     "label": "Account for settled funding",
+     "options": [
+      {
+       "label": "Off",
+       "value": "off"
+      },
+      {
+       "label": "Use confirmed funding",
+       "value": "actual"
+      }
+     ],
+     "path": "<volatile>"
     },
     {
      "group": "exit",
@@ -7513,6 +7796,181 @@
      "min": 0,
      "path": "<volatile>",
      "step": 1
+    },
+    {
+     "group": "split",
+     "help": "The last level is the take profit above.",
+     "kind": "select",
+     "label": "Take profit levels",
+     "options": [
+      {
+       "label": "One",
+       "value": "1"
+      },
+      {
+       "label": "Two",
+       "value": "2"
+      },
+      {
+       "label": "Three",
+       "value": "3"
+      },
+      {
+       "label": "Four",
+       "value": "4"
+      }
+     ],
+     "path": "<volatile>"
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "First level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "2",
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "First level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "2",
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "Second level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "Second level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How far the price moves your way.",
+     "kind": "number",
+     "label": "Third level at",
+     "max": 90,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "How much of the whole trade.",
+     "kind": "number",
+     "label": "Third level closes",
+     "max": 99,
+     "min": 1,
+     "path": "<volatile>",
+     "step": 1,
+     "unit": "%",
+     "when": {
+      "is": [
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "Move the stop once an earlier take profit fully fills on the exchange.",
+     "kind": "select",
+     "label": "Move the stop after a split",
+     "options": [
+      {
+       "label": "Off",
+       "value": "off"
+      },
+      {
+       "label": "Move to break-even",
+       "value": "first"
+      }
+     ],
+     "path": "<volatile>",
+     "when": {
+      "is": [
+       "2",
+       "3",
+       "4"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "split",
+     "help": "Use zero for the average entry. The stop only tightens.",
+     "kind": "number",
+     "label": "Past the average entry by",
+     "max": 10,
+     "min": 0,
+     "path": "<volatile>",
+     "step": 0.01,
+     "unit": "%",
+     "when": {
+      "is": [
+       "first"
+      ],
+      "path": "<volatile>"
+     }
     }
    ],
    "groups": [
@@ -7540,6 +7998,11 @@
      "id": "exit",
      "intro": "Where each trade takes profit. A stop of 0 means no stop: the trade waits for the price to come back.",
      "title": "Profit and stop"
+    },
+    {
+     "id": "split",
+     "intro": "Close parts of the trade before the final take profit. New levels apply to the next trade.",
+     "title": "Split take profit"
     }
    ],
    "history": {
@@ -7561,27 +8024,47 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
+      "atrLength": 14,
+      "atrStepMult": 1,
+      "atrTargetMult": 2,
+      "averagingMode": "scaled",
       "bandLookbackDays": 7,
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 14400,
+      "customStepPcts": "",
       "firstOrderPct": 50,
+      "fundingOffset": "off",
       "leverage": 1,
       "liqMinUsd": 25000,
+      "liqPercentile": 90,
+      "liqSizeMode": "usd",
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 1,
       "priceStepPct": 2,
       "priceStepScale": 1,
+      "scannerTimeframe": "15m",
       "side": "both",
+      "splitBreakEven": "off",
+      "splitBreakEvenOffsetPct": 0.12,
       "startWhen": "rules",
+      "stepEverySec": 3600,
       "stopLimitPct": 0,
       "stopPct": 4,
       "stopType": "market",
       "strategyId": "<volatile>",
       "symbol": "BTCUSDT",
+      "targetMode": "percent",
+      "targets": "1",
+      "tp1Pct": 0.5,
+      "tp1Share": 50,
+      "tp2Pct": 0.75,
+      "tp2Share": 25,
+      "tp3Pct": 0.9,
+      "tp3Share": 15,
       "tpPct": 6,
       "trailingEntryPct": 0,
       "trailingTpPct": 4
@@ -7611,27 +8094,47 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
+      "atrLength": 14,
+      "atrStepMult": 1,
+      "atrTargetMult": 2,
+      "averagingMode": "scaled",
       "bandLookbackDays": 7,
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 14400,
+      "customStepPcts": "",
       "firstOrderPct": 50,
+      "fundingOffset": "off",
       "leverage": 1,
       "liqMinUsd": 25000,
+      "liqPercentile": 90,
+      "liqSizeMode": "usd",
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 1,
       "priceStepPct": 2,
       "priceStepScale": 1,
+      "scannerTimeframe": "15m",
       "side": "both",
+      "splitBreakEven": "off",
+      "splitBreakEvenOffsetPct": 0.12,
       "startWhen": "rules",
+      "stepEverySec": 3600,
       "stopLimitPct": 0,
       "stopPct": 4,
       "stopType": "market",
       "strategyId": "<volatile>",
       "symbol": "ETHUSDT",
+      "targetMode": "percent",
+      "targets": "1",
+      "tp1Pct": 0.5,
+      "tp1Share": 50,
+      "tp2Pct": 0.75,
+      "tp2Share": 25,
+      "tp3Pct": 0.9,
+      "tp3Share": 15,
       "tpPct": 6,
       "trailingEntryPct": 0,
       "trailingTpPct": 4
@@ -7661,27 +8164,47 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
+      "atrLength": 14,
+      "atrStepMult": 1,
+      "atrTargetMult": 2,
+      "averagingMode": "scaled",
       "bandLookbackDays": 7,
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 14400,
+      "customStepPcts": "",
       "firstOrderPct": 50,
+      "fundingOffset": "off",
       "leverage": 1,
       "liqMinUsd": 25000,
+      "liqPercentile": 90,
+      "liqSizeMode": "usd",
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 1,
       "priceStepPct": 2,
       "priceStepScale": 1,
+      "scannerTimeframe": "15m",
       "side": "both",
+      "splitBreakEven": "off",
+      "splitBreakEvenOffsetPct": 0.12,
       "startWhen": "rules",
+      "stepEverySec": 3600,
       "stopLimitPct": 0,
       "stopPct": 4,
       "stopType": "market",
       "strategyId": "<volatile>",
       "symbol": "SOLUSDT",
+      "targetMode": "percent",
+      "targets": "1",
+      "tp1Pct": 0.5,
+      "tp1Share": 50,
+      "tp2Pct": 0.75,
+      "tp2Share": 25,
+      "tp3Pct": 0.9,
+      "tp3Share": 15,
       "tpPct": 6,
       "trailingEntryPct": 0,
       "trailingTpPct": 4
@@ -7711,27 +8234,47 @@
      "settings": {
       "activeOrders": 1,
       "amountScale": 1,
+      "atrLength": 14,
+      "atrStepMult": 1,
+      "atrTargetMult": 2,
+      "averagingMode": "scaled",
       "bandLookbackDays": 7,
       "bandRisk": 2,
       "bandTimeframe": "5m",
       "category": "linear",
       "cooldownSec": 14400,
+      "customStepPcts": "",
       "firstOrderPct": 50,
+      "fundingOffset": "off",
       "leverage": 1,
       "liqMinUsd": 25000,
+      "liqPercentile": 90,
+      "liqSizeMode": "usd",
       "liqWindowSec": 30,
       "marginMode": "isolated",
       "maxTrades": 0,
       "orders": 1,
       "priceStepPct": 2,
       "priceStepScale": 1,
+      "scannerTimeframe": "15m",
       "side": "both",
+      "splitBreakEven": "off",
+      "splitBreakEvenOffsetPct": 0.12,
       "startWhen": "rules",
+      "stepEverySec": 3600,
       "stopLimitPct": 0,
       "stopPct": 4,
       "stopType": "market",
       "strategyId": "<volatile>",
       "symbol": "XRPUSDT",
+      "targetMode": "percent",
+      "targets": "1",
+      "tp1Pct": 0.5,
+      "tp1Share": 50,
+      "tp2Pct": 0.75,
+      "tp2Share": 25,
+      "tp3Pct": 0.9,
+      "tp3Share": 15,
       "tpPct": 6,
       "trailingEntryPct": 0,
       "trailingTpPct": 4
@@ -7774,7 +8317,8 @@
     "tp2Share": 25,
     "tp3Pct": 1.75,
     "tp3Share": 15,
-    "tpPct": 2
+    "tpPct": 2,
+    "trailGapPct": 0.5
    },
    "fields": [
     {
@@ -7951,6 +8495,10 @@
        "value": "move"
       },
       {
+       "label": "Trail the mark price",
+       "value": "trail"
+      },
+      {
        "label": "Never",
        "value": "off"
       }
@@ -7986,7 +8534,7 @@
     },
     {
      "group": "even",
-     "help": "How far the price moves your way first. Checked every few seconds.",
+     "help": "How far the mark price moves your way first. Checked every few seconds.",
      "kind": "number",
      "label": "After a move of",
      "max": 90,
@@ -7996,7 +8544,8 @@
      "unit": "%",
      "when": {
       "is": [
-       "move"
+       "move",
+       "trail"
       ],
       "path": "<volatile>"
      }
@@ -8016,6 +8565,23 @@
        "level",
        "ladder",
        "move"
+      ],
+      "path": "<volatile>"
+     }
+    },
+    {
+     "group": "even",
+     "help": "How far the bot's stop sits behind the best mark seen since trailing started.",
+     "kind": "number",
+     "label": "Trail by",
+     "max": 25,
+     "min": 0.05,
+     "path": "<volatile>",
+     "step": 0.05,
+     "unit": "%",
+     "when": {
+      "is": [
+       "trail"
       ],
       "path": "<volatile>"
      }
@@ -8090,8 +8656,8 @@
     },
     {
      "id": "even",
-     "intro": "Once the trade is going your way, the stop loss follows.",
-     "title": "Stop loss to break-even"
+     "intro": "Choose how the stop moves as the trade goes your way.",
+     "title": "Moving stop loss"
     },
     {
      "id": "where",
@@ -8099,7 +8665,8 @@
      "title": "Which trades"
     }
    ],
-   "ok": true
+   "ok": true,
+   "support": null
   }
  },
  "GET /api/bots/safety": {

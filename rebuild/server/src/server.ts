@@ -19,7 +19,7 @@ import { authGate, ensurePassword } from "./http/auth.ts";
 import { loadConfig } from "./env.ts";
 import { applySecurityHeaders, json, runGates, text, unsupportedGates } from "./http/pipeline.ts";
 import { dispatch, type Deps } from "./http/dispatch.ts";
-import { loadSettings } from "./state/store.ts";
+import { accounts as deskAccounts, loadSettings, resolveContext } from "./state/store.ts";
 import { lockDataFolder } from "./state/data-folder-lock.ts";
 import { freezeRestoredDeals } from "./state/deals.ts";
 import { AccountStore, loadAccountStore } from "./state/account-store.ts";
@@ -28,10 +28,10 @@ import { TradingDesk } from "./trading/desk.ts";
 import { OTHER_VENUES, previewExchangesOn } from "./trading/other-venues.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
 import { manualHolds, manualStoreFor, startManualRunner, tradingBotsOwn } from "./runtime/manual-runner.ts";
-import { dealStoreFor } from "./runtime/deal-manager.ts";
+import { dealStoreFor, type DealRecord, type DealPosition } from "./runtime/deal-manager.ts";
 import { bybitBars } from "./runtime/candles.ts";
 import { createStartGate, signalStoreFor } from "./runtime/start-gate.ts";
-import { hedgeStoreFor, startHedgeRunner } from "./runtime/hedge-runner.ts";
+import { hedgeKey, hedgeStoreFor, startHedgeRunner } from "./runtime/hedge-runner.ts";
 import { gridStoreFor, startGridRunner } from "./runtime/grid-runner.ts";
 import { InFlight } from "./runtime/in-flight.ts";
 import { hedgeConfigOf } from "./domain/hedge-engine.ts";
@@ -39,7 +39,8 @@ import { EngineClient, loadEngineConfig } from "./engine/index.ts";
 import { contextWatchList } from "./runtime/scheduler.ts";
 import { UniverseWorker, universeEnabled } from "./feed/universe.ts";
 import { setUniverseFacts } from "./state/runtime.ts";
-import { ensureLiqFeed, stopLiqFeed } from "./feed/liq.ts";
+import { ensureLiqFeed, liqSourceStatus, stopLiqFeed } from "./feed/liq.ts";
+import { selectedLiqSources } from "./runtime/liq-overlay.ts";
 import { BybitMarketData } from "./feed/market.ts";
 import { botBandsOn, createBotBands, setBotBands, type BotBandSource } from "./runtime/bot-bands.ts";
 
@@ -146,13 +147,25 @@ let liqFeedOrNull: () => ReturnType<typeof ensureLiqFeed> = () => null;
 // Read lazily: the feed starts further down, and stays null when switched off.
 const liquidations = () => {
   const feed = liqFeedOrNull();
-  return feed ? { live: () => feed.facts().health === "live", recent: () => feed.ring.all() } : null;
+  return feed ? {
+    live: () => feed.facts().health === "live",
+    liveSources: (selected: readonly string[]) => liqSourceStatus(feed, selected).filter((source) => source.enabled && source.state === "live").map(({ id }) => id),
+    recent: () => feed.ring.all(),
+    ring: feed.ring,
+  } : null;
 };
 const startGate = createStartGate({
   settings: () => deps.settings,
   signals: signalStoreFor(config.dataFile),
   bars,
   liquidations,
+  lastTradeAt: (id) => dealStoreFor(config.dataFile).get(id)?.openedAt,
+  liquidationSources: (id) => {
+    const ctx = resolveContext(deps.settings, id);
+    if (!ctx) return [];
+    const venue = deskAccounts(deps.settings).find((account) => account.contextId === id)?.venue;
+    return selectedLiqSources(ctx.liqSources.length ? ctx.liqSources : undefined, ctx.market, venue);
+  },
   bands: () => botBandSource,
 });
 
@@ -247,12 +260,24 @@ const stopRunners: (() => void)[] = [];
 function startRunners(): void {
   if (botsOff) return;
   const otherBots = otherBotsOwn(config.dataFile);
+  const hedgeForTrade = (deal: DealRecord, position: DealPosition) => {
+    if (!deal.account || !deal.positionOpenedAt || position.openedAt !== deal.positionOpenedAt) return null;
+    const hedge = hedgeStoreFor(config.dataFile).get(hedgeKey(deal.account, deal.symbol));
+    return hedge?.autoFor?.botId === deal.botId && hedge.autoFor.seq === deal.seq && hedge.autoFor.openedAt === position.openedAt && hedge.mainSide === deal.side ? hedge : null;
+  };
   stopRunners.push(startBotRunner({
     settings: () => deps.settings,
     venueFor: (ctx) => inFlight.watch(trading.botVenue(ctx)),
     store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
     gate: startGate,
     pairTaken: averagingPairTaken(config.dataFile),
+    hedgeOwnsTarget: (deal, position) => {
+      const hedge = hedgeForTrade(deal, position);
+      if (!hedge) return null;
+      const cfg = hedgeConfigOf(deps.settings.contexts?.[hedge.ctx]?.hedge ?? deps.settings.hedge);
+      return cfg.takeProfitOwnership && cfg.sharedTarget > 0 && hedge.legs.some((leg) => leg.state === "protected" || leg.state === "open") ? hedge.hid : null;
+    },
+    hedgeRequestsClose: (deal, position) => hedgeForTrade(deal, position)?.mainExitRequested === true,
     ownedElsewhere: (ctx, symbol, side) => otherBots(ctx, symbol, side) || manualHolds(config.dataFile, deps.settings, ctx, symbol, side),
     log: runnerLog("bots"),
   }));
@@ -280,6 +305,11 @@ function startRunners(): void {
     configFor: (ctx) => hedgeConfigOf((deps.settings as any).contexts?.[ctx]?.hedge ?? (deps.settings as any).hedge),
     venueFor: (ctx) => inFlight.watch(trading.legVenue(ctx)),
     store: hedgeStoreFor(config.dataFile),
+    autoDeals: () => dealStoreFor(config.dataFile).all().flatMap((deal) => {
+      const { account: ctx, botId, seq, symbol, side, positionOpenedAt } = deal;
+      if (!ctx || deal.state !== "open" || !positionOpenedAt || otherBots(ctx, symbol) || manualHolds(config.dataFile, deps.settings, ctx, symbol, side)) return [];
+      return [{ ctx, botId, seq, symbol, side, openedAt: positionOpenedAt }];
+    }),
     halted: () => botsHalted(deps.settings),
     log: runnerLog("hedge"),
   }));

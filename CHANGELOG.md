@@ -5,7 +5,13 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+- The app has tighter account, bot and trade screens, with clearer actions and consistent desktop and phone layouts. The README gallery shows the updated app.
+- The Manual bot supports one take-profit target and one stop on BloFin Demo in standard hedge mode. Bybit also supports trailing a bot-owned stop.
+- Automated bots on Bybit support split targets, with an optional move to break-even. Averaging can use custom price steps, timed adds or volatility-based spacing.
+- Liquidation bots can use measured size percentiles. QFL and Resistance Fade scanners use closed candles for signals.
+- Grids can extend or shift their range within configured limits and stop at whole-grid profit or loss targets.
+- The Hedge bot can attach to a verified managed position on selected pairs and hold its target while hedged.
+- TradingView alerts support scoped close-all, reversal, bounded entry sizes, exit changes and pause or resume. Command IDs prevent duplicate execution across restarts.
 
 ## 1.3.1 - 30 December 2026
 

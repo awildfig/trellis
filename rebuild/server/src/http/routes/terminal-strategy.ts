@@ -21,6 +21,7 @@ import {
 } from "../../execution/service.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { isProtectionId } from "../../execution/protection.ts";
+import { scanPrices, scannerTimeframe, SCANNER_LOOKBACK, SCANNER_MINUTES, type PriceScanner } from "../../domain/price-scanner.ts";
 
 /* ------------------------------------------------------------------ shared */
 
@@ -48,15 +49,22 @@ function bodyOf(rc: RequestContext): Record<string, any> {
 
 /* ------------------------------------------------- the scanner chart reads */
 
-function scannerChart(rc: RequestContext, path: string, label: string): Response {
-  // The branch is `startsWith("<path>?")`, so the query
-  // string is part of the match. Without one the request falls the whole way
-  // through the dispatcher and ends as the tail, not as a scanner refusal.
+async function scannerChart(rc: RequestContext, deps: FamilyDeps, path: string, mode: PriceScanner): Promise<Response> {
   if (!rc.request.url.includes(`${path}?`)) return notFound();
-  // One sentence covers every reason the scanner cannot be
-  // found (unknown id, wrong bot type, missing ctx, wrong owner, two claimants),
-  // and a fresh install has no scanner at all.
-  return json(404, { error: `${label} bot not found on this account and market`, ok: false });
+  const ctx = resolveContext(deps.settings, rc.url.searchParams.get("ctx"));
+  if (!ctx || ctx.market !== "futures") return json(400, { ok: false, error: "Choose a futures account and market." });
+  const symbol = (rc.url.searchParams.get("symbol") ?? "").trim().toUpperCase();
+  const timeframe = scannerTimeframe(rc.url.searchParams.get("timeframe") ?? "15m");
+  if (!/^[A-Z0-9]{2,20}USDT$/.test(symbol) || !timeframe) return json(400, { ok: false, error: "Choose a USDT perpetual pair and candle interval." });
+  if (!deps.bars) return json(503, { ok: false, error: "The candle feed is unavailable." });
+  const minutes = SCANNER_MINUTES[timeframe];
+  const now = Date.now();
+  try {
+    const bars = await deps.bars(symbol, "linear", minutes, now - (SCANNER_LOOKBACK + 1) * minutes * 60_000, now);
+    return json(200, { ok: true, symbol, timeframe, ...scanPrices(mode, bars, minutes, now) });
+  } catch {
+    return json(502, { ok: false, error: "The scanner could not read closed candles. Try again." });
+  }
 }
 
 /* -------------------------------------------------------- the Terminal */
@@ -371,11 +379,11 @@ async function terminalProtection(rc: RequestContext, deps: FamilyDeps): Promise
 export const routes: FamilyRoute[] = [
   // Both chart branches require the question mark: the test is
   // `startsWith("<path>?")`.
-  { method: "GET", path: "/api/qfl/chart", handle: (rc) => scannerChart(rc, "/api/qfl/chart", "QFL") },
+  { method: "GET", path: "/api/qfl/chart", handle: (rc, deps) => scannerChart(rc, deps, "/api/qfl/chart", "qfl") },
   {
     method: "GET",
     path: "/api/resistance-fade/chart",
-    handle: (rc) => scannerChart(rc, "/api/resistance-fade/chart", "Resistance Fade"),
+    handle: (rc, deps) => scannerChart(rc, deps, "/api/resistance-fade/chart", "resistance"),
   },
 
   { method: "POST", path: "/api/terminal/order/plan", handle: (rc, deps) => terminalOrderPlan(rc, deps) },

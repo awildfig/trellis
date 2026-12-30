@@ -18,7 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { step } from "../domain/lifecycle.ts";
 import {
-  HEDGE, HEDGE_LEG, decideHedge, hedgeQty, liveLegs, newHedgeRecord,
+  HEDGE, HEDGE_LEG, decideHedge, hedgeConfigProblems, hedgeQty, liveLegs, newHedgeRecord,
   type HedgeConfig, type HedgeEvent, type HedgeIntent, type HedgeLeg, type HedgeRecord, type HedgeRetry, type LegEvent, type MainTrade, type OldStop,
 } from "../domain/hedge-engine.ts";
 import {
@@ -328,7 +328,12 @@ async function hedgeRound(record: HedgeRecord, cfg: HedgeConfig, venue: LegVenue
   }
   const mainSide = record.mainSide;
   const hedgeSide: LegSide | null = mainSide ? (mainSide === "long" ? "short" : "long") : null;
-  const mainLeg = mainSide ? seen.legs.find((l) => l.side === mainSide) ?? null : null;
+  const mainLeg = mainSide ? seen.legs.find((l) => l.side === mainSide && (!record.autoFor || l.openedAt === record.autoFor.openedAt)) ?? null : null;
+  if (record.autoFor && !mainLeg && !liveLegs(record).length && (record.state === "waiting" || record.state === "watching")) {
+    detachHedge(record, store, now);
+    return report();
+  }
+  if (record.mainExitRequested && !liveLegs(record).length && !record.oldStops?.length) return report();
   const main: MainTrade | null = mainLeg ? { size: mainLeg.size, entry: mainLeg.avgPrice } : null;
   const openIds = new Set(seen.orders.map((o) => o.clientId));
   const round: Round | null = hedgeSide ? { record, venue, rules, hedgeSide, price, safeZone: cfg.safeZone, now, actions, save } : null;
@@ -703,6 +708,15 @@ async function unwind(
   }
   let mainRefused: string | null = null;
   let mainClosed = !main;
+  if (plan.closeMain && record.autoFor) {
+    if (liveLegs(record).length || record.oldStops?.length) { save(); return; }
+    if (main) {
+      record.mainExitRequested = true;
+      round?.actions.push("asked the main trade's bot to close its position");
+    }
+    plan.closeMain = false;
+    save();
+  }
   if (plan.closeMain && main && mainSide && round) {
     const { venue, actions } = round;
     if (plan.mainClientId) {
@@ -766,12 +780,15 @@ async function unwind(
 export class HedgeCommandRefused extends Error {}
 
 /** Start hedging a pair. The pair is switched to hedge mode when it can be. */
-export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, store: HedgeStore, now: number): Promise<HedgeRecord> {
+export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, store: HedgeStore, now: number,
+  automatic?: { trade: NonNullable<HedgeRecord["autoFor"]>; side: LegSide; stillEligible: () => boolean },
+): Promise<HedgeRecord> {
   const key = hedgeKey(ctx, symbol);
   const record = store.get(key) ?? newHedgeRecord(ctx, symbol, hedgeId(ctx, symbol, now), now);
   if (record.state !== "off") return record;
   if (!(await venue.rules(symbol))) throw new HedgeCommandRefused(`${symbol} is not a pair this exchange trades.`);
-  if ((await venue.mode(symbol).catch(() => "hedge")) !== "hedge") {
+  if ((await venue.mode(symbol).catch(() => automatic ? null : "hedge")) !== "hedge") {
+    if (automatic) throw new HedgeCommandRefused("Automatic attachment needs an existing hedge-mode position.");
     try {
       await venue.useHedgeMode(symbol);
     } catch (error) {
@@ -784,10 +801,14 @@ export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, 
   // A second press while the exchange was answering: the first one already started it.
   const started = store.get(key);
   if (started && started.state !== "off") return started;
+  if (automatic && !automatic.stillEligible()) throw new HedgeCommandRefused("This trade is no longer eligible for automatic attachment.");
   record.hid = hedgeId(ctx, symbol, now);
   move(record, "attach", now);
   record.attachedAt = now;
-  record.mainSide = null;
+  record.mainSide = automatic?.side ?? null;
+  if (automatic) record.autoFor = automatic.trade;
+  else delete record.autoFor;
+  delete record.mainExitRequested;
   record.mainSize = null;
   record.shrink = null;
   record.stepRetry = null;
@@ -800,6 +821,7 @@ export async function attachHedge(ctx: string, symbol: string, venue: LegVenue, 
 /** Stop hedging: closes any open steps first, never the main trade. */
 export function detachHedge(record: HedgeRecord, store: HedgeStore, now: number): HedgeRecord {
   if (record.state === "off") return record;
+  delete record.mainExitRequested;
   if (record.state === "unwinding") {
     if (record.unwind) record.unwind.detach = true;
   } else if (liveLegs(record).length) {
@@ -837,12 +859,49 @@ export interface HedgeRunnerOptions {
   readonly store: HedgeStore;
   /** Stop all bots: no new hedge steps while true. */
   readonly halted?: () => boolean;
+  readonly autoDeals?: () => readonly AutoHedgeDeal[];
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
 
+export interface AutoHedgeDeal {
+  readonly ctx: string;
+  readonly symbol: string;
+  readonly side: LegSide;
+  readonly botId: string;
+  readonly seq: number;
+  readonly openedAt: number;
+}
+
+async function attachConfiguredHedges(options: HedgeRunnerOptions, now: number): Promise<void> {
+  if (!options.autoDeals || options.halted?.()) return;
+  for (const deal of options.autoDeals()) {
+    const { ctx, symbol, side, botId, seq, openedAt } = deal;
+    const eligible = () => {
+      const config = options.configFor(ctx);
+      const record = options.store.get(hedgeKey(ctx, symbol));
+      return !options.halted?.() && config.autoAttach === true && config.autoAttachPairs?.includes(symbol) && !hedgeConfigProblems(config).length
+        && (!record || (record.state === "off" && !record.oldStops?.length && !(record.autoFor?.botId === botId && record.autoFor.seq === seq)));
+    };
+    if (!eligible()) continue;
+    try {
+      const venue = options.venueFor(ctx);
+      if (!venue) continue;
+      const legs = await venue.legs(symbol);
+      const leg = legs[0];
+      if (legs.length !== 1 || leg?.side !== side || leg.openedAt !== openedAt) continue;
+      await attachHedge(ctx, symbol, venue, options.store, now, { trade: { botId, seq, openedAt }, side,
+        stillEligible: () => Boolean(eligible() && options.autoDeals?.().some((current) => current.ctx === ctx && current.botId === botId && current.seq === seq && current.side === side && current.openedAt === openedAt)) });
+      options.log?.(`${ctx}|${symbol}: attached to its managed trade automatically`);
+    } catch (error) {
+      options.log?.(`${ctx}|${symbol}: automatic attachment waits: ${(error as Error).message}`);
+    }
+  }
+}
+
 export async function runHedgesOnce(options: HedgeRunnerOptions): Promise<Map<string, HedgeReport | { error: string }>> {
   const now = options.now ?? Date.now;
+  await attachConfiguredHedges(options, now());
   const results = new Map<string, HedgeReport | { error: string }>();
   const byCtx = new Map<string, HedgeRecord[]>();
   for (const record of options.store.all()) {

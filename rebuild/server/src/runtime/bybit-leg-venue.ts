@@ -92,7 +92,7 @@ export function bybitLegVenue(venue: BybitLegLike, markPrice: (symbol: string) =
           // In one-way mode Bybit reports the side on idx 0; the runners refuse
           // to act there, but they still need to see that something is open.
           side: legOfIdx(p.positionIdx) ?? p.side,
-          size: p.size, avgPrice: p.avgPrice, liqPrice: p.liqPrice,
+          size: p.size, avgPrice: p.avgPrice, liqPrice: p.liqPrice, openedAt: p.openTime,
         }));
     },
     async openOrders(symbol): Promise<LegOrder[]> {

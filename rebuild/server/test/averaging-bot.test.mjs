@@ -13,10 +13,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { AVERAGERS } from "./averagers.mjs";
 
-import { STARTERS, backtest, ladder, marginShares, summariseAveraging, validateAveraging } from "../src/domain/averaging-bot.ts";
+import { AVERAGING_DEFAULT, STARTERS, applyAveragingDraft, averagingAtrPct, backtest, ladder, marginShares, summariseAveraging, validateAveraging } from "../src/domain/averaging-bot.ts";
 import { strategyById, validateStrategy } from "../src/domain/strategy.ts";
 import { backfill, bybitCandles } from "../src/runtime/backfill.ts";
 import { routes } from "../src/http/routes/averaging.ts";
+import { routes as opsRoutes } from "../src/http/routes/ops-extra.ts";
 import { startBotRunner } from "../src/runtime/bot-runner.ts";
 import { memoryDealStore } from "../src/runtime/deal-manager.ts";
 import { seedSettings } from "../src/state/store.ts";
@@ -32,6 +33,24 @@ function scratch(t) {
 }
 
 const candle = (i, o, h, l, c) => ({ t: Date.UTC(2026, 0, 1) + i * M15, o, h, l, c });
+
+test("the saved bot's ATR preview uses the same closed candle plan as its runner", async () => {
+  const settings = seedSettings();
+  settings.contexts[CTX].averagingBots = { atr: { settings: { ...AVERAGING_DEFAULT, symbol: "BTCUSDT", orders: 3, activeOrders: 2,
+    averagingMode: "atr", atrLength: 3, targetMode: "atr" } } };
+  const route = opsRoutes.find(({ path }) => path === "/api/dca/atr-preview");
+  const rc = { url: new URL(`http://localhost/api/dca/atr-preview?ctx=${CTX}&id=atr`) };
+  const bars = async (symbol, category, minutes, from, now) => {
+    assert.deepEqual([symbol, category, minutes], ["BTCUSDT", "linear", 60]);
+    const hour = 3_600_000;
+    const close = Math.floor(now / hour) * hour;
+    return [4, 3, 2, 1].map((age) => ({ t: close - age * hour, o: 100, h: 101, l: 99, c: 100, v: 1 }));
+  };
+  const response = await route.handle(rc, { settings, bars });
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.body), { ok: true, symbol: "BTCUSDT", atrPct: 2, targetPct: 4, steps: [2, 4] });
+  assert.equal((await route.handle(rc, { settings, bars: async () => [] })).status, 409);
+});
 
 test("every ready-made bot trades both ways on the built-in strategy, at 1x, with a stop", () => {
   assert.deepEqual(STARTERS.map((s) => s.settings.symbol), ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"]);
@@ -73,6 +92,23 @@ test("funding is paid by a long and received by a short, only while a trade is o
   assert.equal(backtest({ ...s, side: "short" }, flat, 15, undefined, funding).fundingPct, -0.5);
 });
 
+test("the replay moves the final exit for paid and received funding, with the configured fallback", () => {
+  const fixed = { ...AVERAGING_DEFAULT, symbol: "SOLUSDT", side: "long", orders: 1, firstOrderPct: 10, leverage: 1,
+    tpPct: 4, stopPct: 10, trailingTpPct: 0, maxTrades: 1 };
+  const adjust = { ...fixed, fundingOffset: "actual" };
+  const candles = [candle(0, 100, 100, 100, 100), candle(1, 100, 104.5, 100, 104), candle(2, 104, 106, 104, 106)];
+  const charge = [{ t: candles[1].t, rate: .01 }];
+  assert.equal(backtest(fixed, candles.slice(0, 2), 15, undefined, charge).trades, 1);
+  assert.equal(backtest(adjust, candles.slice(0, 2), 15, undefined, charge).trades, 0);
+  assert.equal(backtest(adjust, candles, 15, undefined, charge).returnPct, .39);
+  assert.deepEqual(backtest(adjust, candles, 15), backtest(fixed, candles, 15));
+
+  const flat = [candle(0, 100, 103.5, 100, 103.5), candle(1, 103.5, 103.5, 103.5, 103.5)];
+  const credit = [{ t: flat[1].t, rate: -.01 }];
+  assert.equal(backtest(fixed, flat, 15, undefined, credit).trades, 0);
+  assert.equal(backtest(adjust, flat, 15, undefined, credit).trades, 1);
+});
+
 test("the ladder and order sizes grow as described", () => {
   const s = { ...AVERAGERS[0].settings, orders: 4, priceStepPct: 1, priceStepScale: 2, amountScale: 1.5 };
   assert.deepEqual(ladder(s), [0, 1, 3, 7]);
@@ -103,6 +139,63 @@ test("a stop closes the trade when it is set", () => {
   const r = backtest(s, [candle(0, 100, 100, 99, 99.5), candle(1, 99.5, 99.6, 96, 96.5)], 15);
   assert.equal(r.stops, 1);
   assert.equal(r.trades, 1);
+});
+
+test("split settings go through the builder, preserve legacy defaults and require ordered levels and a remainder", () => {
+  const draft = applyAveragingDraft(AVERAGING_DEFAULT, { targets: "3", tpPct: 4, tp1Pct: 1, tp1Share: 40, tp2Pct: 2, tp2Share: 30 });
+  assert.deepEqual(validateAveraging(draft), []);
+  assert.match(summariseAveraging(draft).sentences.join(" "), /1%.*40%/);
+  assert.ok(validateAveraging({ ...draft, tp2Pct: 1, tp2Share: 60 }).some((problem) => problem.path === "tp2Pct"));
+  assert.ok(validateAveraging({ ...draft, tp2Share: 60 }).some((problem) => problem.path === "targets"));
+  assert.equal(applyAveragingDraft(AVERAGING_DEFAULT, {}).targets, "1");
+});
+
+test("replay books partial exits at their own prices and leaves only the remainder for a stop", () => {
+  const settings = { ...AVERAGERS[0].settings, leverage: 1, firstOrderPct: 10, orders: 1, stopPct: 3, tpPct: 4,
+    trailingTpPct: 0, targets: "2", tp1Pct: 2, tp1Share: 50, maxTrades: 1 };
+  const reach = [candle(0, 100, 100, 100, 100), candle(1, 100, 104.5, 100, 104)];
+  const split = backtest(settings, reach, 15);
+  assert.equal(split.trades, 1);
+  assert.equal(split.wins, 1);
+  assert.equal(split.returnPct, .29, "half at 102 and half at 104 less entry and exit fees");
+  const reverse = backtest(settings, [candle(0, 100, 100, 100, 100), candle(1, 100, 102.5, 100, 102), candle(2, 102, 102, 96, 96)], 15);
+  assert.equal(reverse.trades, 1);
+  assert.equal(reverse.stops, 1);
+  assert.equal(reverse.returnPct, -.06, "half at 102, half at the 97 stop, less fees");
+  const tightened = backtest({ ...settings, splitBreakEven: "first", splitBreakEvenOffsetPct: .12 },
+    [candle(0, 100, 100, 100, 100), candle(1, 100, 102.5, 100, 102), candle(2, 102, 102, 96, 96)], 15);
+  assert.equal(tightened.stops, 1);
+  assert.equal(tightened.returnPct, .1, "half at 102 and half at the moved stop, less fees");
+});
+
+test("custom and timed entries use the same ladder rules in the builder and replay", () => {
+  const draft = applyAveragingDraft(AVERAGING_DEFAULT, { averagingMode: "custom", orders: 3, activeOrders: 2, customStepPcts: "1, 7" });
+  assert.deepEqual(validateAveraging(draft), []);
+  assert.deepEqual(ladder(draft), [0, 1, 7]);
+  assert.ok(validateAveraging({ ...draft, customStepPcts: "2, 1" }).some((problem) => problem.path === "customStepPcts"));
+  const settings = { ...draft, stopPct: 10, tpPct: 10, firstOrderPct: 10, leverage: 1, amountScale: 1 };
+  const candles = [candle(0, 100, 100, 99.5, 100), candle(1, 100, 100, 98, 100), candle(2, 100, 100, 98, 100)];
+  assert.equal(backtest(settings, candles, 15).openAtEnd.orders, 2, "only the 1% custom price level was reached");
+  const timed = { ...settings, averagingMode: "timed", stepEverySec: 1800 };
+  assert.equal(backtest(timed, candles.slice(0, 2), 15).openAtEnd.orders, 1);
+  assert.equal(backtest(timed, candles, 15).openAtEnd.orders, 2);
+  assert.ok(validateAveraging({ ...timed, stepEverySec: 0 }).some((problem) => problem.path === "stepEverySec"));
+});
+
+test("ATR price steps and final targets use only contiguous, completed hourly candles", () => {
+  const draft = applyAveragingDraft(AVERAGING_DEFAULT, { averagingMode: "atr", atrStepMult: 1.5,
+    targetMode: "atr", atrTargetMult: 2, atrLength: 3, orders: 2, activeOrders: 1, trailingTpPct: 0, maxTrades: 1 });
+  assert.deepEqual(validateAveraging(draft), []);
+  const hour = 60 * 60_000;
+  const history = Array.from({ length: 4 }, (_, index) => ({ t: index * hour, o: 100, h: 101, l: 99, c: 100 }));
+  const move = { t: 4 * hour, o: 100, h: 104.5, l: 100, c: 104 };
+  assert.equal(averagingAtrPct(history, 3, 4 * hour), 2);
+  assert.deepEqual(ladder(draft, 2), [0, 3]);
+  assert.equal(averagingAtrPct([...history, move], 3, 4 * hour), null);
+  assert.equal(averagingAtrPct(history.filter(({ t }) => t !== hour), 3, 4 * hour), null);
+  assert.equal(backtest(draft, history, 60).openAtEnd, null);
+  assert.equal(backtest(draft, [...history, move], 60).trades, 1);
+  assert.equal(backtest(draft, [history[0], history[2], history[3], move], 60).trades, 0);
 });
 
 test("isolated leverage is force-closed past its margin", () => {

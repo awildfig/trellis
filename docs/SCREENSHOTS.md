@@ -1,8 +1,8 @@
 # Trellis screenshots
 
-Every screen, on desktop and phone. **In use** answers a few reads with made-up sample data (one Bybit account, two running bots, three open deals, twelve closed trades, a BTCUSDT chart, liquidations, grids, bands and hedge steps), so none of the figures are real results. **Fresh install** shows the desk exactly as the server answers before an account is connected.
+The trading screens use a local practice exchange. Fresh setup shows a desk with no connected account. Open an image to inspect the full screen. The phone viewport is 390 px wide.
 
-[The sample-data capture](screenshots/capture.cjs) covers the bot picker and fresh screens. In-use figures come from the local [trading](screenshots/capture-trading.cjs), [bot](screenshots/capture-bots.cjs) and [Hedge and Grids](screenshots/capture-hedge-grids.cjs) fixtures. Desktop captures start at 1440 px wide. Phone captures use a 390 px viewport.
+Run the capture scripts one at a time because the practice servers share ports. Use a separate output folder for [sample data and fresh setup](screenshots/capture.cjs). Keep the fresh views and indicator catalogue, then use the [trading](screenshots/capture-trading.cjs), [bot and liquidation](screenshots/capture-bots.cjs), [Manual](screenshots/capture-manual.cjs), [strategy](screenshots/capture-strategies.cjs) and [Hedge and Grids](screenshots/capture-hedge-grids.cjs) fixtures for the desk in use.
 
 ## Quick navigation
 

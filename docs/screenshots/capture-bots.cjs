@@ -7,7 +7,7 @@
 // and sends a burst of liquidations so the scalper opens a trade.
 // Prices, balances and liquidations are the practice setup's, not real data.
 //
-// Create a bot has its own script, capture-create.cjs, because it shows real prices.
+// For historical prices instead of practice prices, use capture-create.cjs.
 //
 //   node docs/screenshots/capture-bots.cjs docs/screenshots
 const { spawn } = require('node:child_process');
@@ -51,6 +51,11 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     const shot = async (name, hash, ready) => {
       await page.goto(`${BASE}/#/${hash}`);
       await page.waitForSelector(ready);
+      if (name === 'liquidity') {
+        await page.getByRole('button', { name: 'Check price', exact: true }).click();
+        await page.waitForSelector('.scan-output svg');
+        await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+      }
       await page.waitForTimeout(900);
       await page.screenshot({ path: join(out, `${name}-desktop.png`), fullPage: true });
       await page.setViewportSize({ width: 390, height: 844 });
@@ -68,7 +73,7 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     await post('/api/bots/averaging/create', { ctx, starter: 'xrp-trend' });
     const scalper = await post('/api/bots/averaging/create', { ctx, name: 'ETH flush scalper', settings: {
       symbol: 'ETHUSDT', side: 'long', leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2, priceStepPct: 0.8, priceStepScale: 1.5,
-      trailingEntryPct: 0, tpPct: 0.5, trailingTpPct: 0, stopPct: 5, stopType: 'market', cooldownSec: 60, startWhen: 'liquidation', liqMinUsd: 100000, liqWindowSec: 30 } });
+      trailingEntryPct: 0, tpPct: 0.5, trailingTpPct: 0, stopPct: 5, stopType: 'market', cooldownSec: 60, startWhen: 'liquidation', liqSizeMode: 'both', liqPercentile: 90, liqMinUsd: 100000, liqWindowSec: 30 } });
     const band = await post('/api/bots/averaging/create', { ctx, name: 'BTC band scalper', settings: {
       symbol: 'BTCUSDT', side: 'long', leverage: 3, firstOrderPct: 2, amountScale: 1.5, orders: 3, activeOrders: 2, priceStepPct: 1, priceStepScale: 1.5,
       trailingEntryPct: 0, tpPct: 0.6, trailingTpPct: 0, stopPct: 5, stopType: 'market', cooldownSec: 60, startWhen: 'bands', liqMinUsd: 50000, liqWindowSec: 30,
@@ -78,6 +83,11 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     await post('/api/bots/averaging/update', { ctx, id: scalper.id, enabled: true });
     // The feed subscribes to the scalper's pair within half a minute.
     await wait(36_000);
+    // Build measured history on one feed, pair and side before the large burst.
+    for (let i = 1; i <= 32; i++) {
+      await liquidation({ s: 'ETHUSDT', S: 'Buy', v: String(i / 100), p: '3000' });
+      await wait(40);
+    }
     for (const row of [
       { s: 'BTCUSDT', S: 'Sell', v: '1.2', p: '60150' }, { s: 'SOLUSDT', S: 'Buy', v: '310', p: '149.2' },
       { s: 'ETHUSDT', S: 'Buy', v: '21', p: '3004' }, { s: 'XRPUSDT', S: 'Sell', v: '42000', p: '0.52' },
@@ -89,6 +99,7 @@ const liquidation = (row) => fetch(`http://127.0.0.1:${LIQ_PORT}/push`, { method
     await wait(12_000);
     await liquidation({ s: 'ETHUSDT', S: 'Buy', v: '9', p: '2991' });
 
+    await shot('create', 'create', '.startergrid');
     await shot('dashboard', 'dashboard', 'text=Bots on this market');
     await shot('bots', 'bots', 'text=ETH flush scalper');
     await shot('deals', 'deals', 'text=ETHUSDT');

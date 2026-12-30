@@ -21,6 +21,7 @@ import { deskBook, overlayBook, type BookAccount } from "../../state/desk-book.t
 import { hedgeRunnerActive } from "../../runtime/hedge-runner.ts";
 import { liveUniverseFacts } from "../../state/runtime.ts";
 import { ensureLiqFeed, liqFeedFacts, liqSourceStatus, tapeFor } from "../../feed/liq.ts";
+import { SIZE_MIN_SAMPLES, SIZE_PERCENTILES, SIZE_SAMPLES_PER_GROUP, SIZE_WINDOW_DAYS } from "../../feed/liquidation-sizes.ts";
 import { ExecutionService } from "../../execution/service.ts";
 import { selectedLiqSources } from "../../runtime/liq-overlay.ts";
 import { contextMarket } from "../../runtime/tick.ts";
@@ -159,17 +160,19 @@ export function liqPercentiles(rc: RequestContext, deps: FamilyDeps): Response {
   for (const source of selected) {
     labels[source] = source === "bybit-usdt" ? "Bybit USDT Perps" : source;
   }
+  const now = Date.now();
   return json(200, {
     ctx: gated.ctx.id,
-    generatedAtMs: Date.now(),
+    generatedAtMs: now,
     ok: true,
-    rows: [],
+    rows: ensureLiqFeed()?.ring.sizes.rows(selected, now) ?? [],
     source: "local",
     sourceLabels: labels,
     sources: selected,
-    stops: [20, 40, 50, 60, 75, 80, 90, 95, 99],
-    targetPrints: 1000,
-    windowDays: 30,
+    stops: SIZE_PERCENTILES,
+    minSamples: SIZE_MIN_SAMPLES,
+    targetPrints: SIZE_SAMPLES_PER_GROUP,
+    windowDays: SIZE_WINDOW_DAYS,
   });
 }
 

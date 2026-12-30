@@ -10,11 +10,22 @@ Trellis can sign and send real orders to real exchanges with your API keys. It i
 
 ## Screenshots
 
-Trellis with a local practice exchange, sample data and a fresh setup. The figures shown are practice examples. See the [desktop and phone screenshot gallery](docs/SCREENSHOTS.md) for every screen and the capture scripts.
+The Dashboard shows open deals, account equity and the bots running on each market. These examples use a local practice exchange. [Browse every desktop and phone screen](docs/SCREENSHOTS.md).
 
-| | |
+[![Trellis Dashboard with running bots and a closed trade](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png)
+
+### On a phone
+
+| Dashboard | My bots | Terminal | Create a bot |
+| --- | --- | --- | --- |
+| [![Dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) | [![My bots on a phone](docs/screenshots/bots-phone.png)](docs/screenshots/bots-phone.png) | [![Terminal on a phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) | [![Create a bot on a phone](docs/screenshots/create-phone.png)](docs/screenshots/create-phone.png) |
+
+<details>
+<summary>Trading, account setup and bot screens on desktop</summary>
+
+| Trading | Setup and monitoring |
 | --- | --- |
-| **Dashboard** [![Dashboard](docs/screenshots/dashboard-desktop.png)](docs/screenshots/dashboard-desktop.png) | **My bots** [![My bots](docs/screenshots/bots-desktop.png)](docs/screenshots/bots-desktop.png) |
+| **My bots** [![My bots](docs/screenshots/bots-desktop.png)](docs/screenshots/bots-desktop.png) | **Strategy bot** [![Strategy bot](docs/screenshots/strategy-bot-desktop.png)](docs/screenshots/strategy-bot-desktop.png) |
 | **Terminal** [![Terminal](docs/screenshots/terminal-desktop.png)](docs/screenshots/terminal-desktop.png) | **Create a bot** [![Create a bot](docs/screenshots/create-desktop.png)](docs/screenshots/create-desktop.png) |
 | **Deals** [![Deals](docs/screenshots/deals-desktop.png)](docs/screenshots/deals-desktop.png) | **Positions and P&L** [![Positions and P&L](docs/screenshots/positions-desktop.png)](docs/screenshots/positions-desktop.png) |
 | **Accounts** [![Accounts](docs/screenshots/accounts-desktop.png)](docs/screenshots/accounts-desktop.png) | **Your first trade** [![Your first trade](docs/screenshots/first-trade-desktop.png)](docs/screenshots/first-trade-desktop.png) |
@@ -24,11 +35,7 @@ Trellis with a local practice exchange, sample data and a fresh setup. The figur
 | **Hedge bot** [![Hedge bot](docs/screenshots/hedge-desktop.png)](docs/screenshots/hedge-desktop.png) | **Grids** [![Grids](docs/screenshots/grids-desktop.png)](docs/screenshots/grids-desktop.png) |
 | **Liquidation bands** [![Liquidation bands](docs/screenshots/bands-desktop.png)](docs/screenshots/bands-desktop.png) | **Band bot** [![Band bot](docs/screenshots/band-bot-desktop.png)](docs/screenshots/band-bot-desktop.png) |
 
-On a phone:
-
-| Dashboard | My bots | Terminal | Create a bot |
-| --- | --- | --- | --- |
-| [![Dashboard on a phone](docs/screenshots/dashboard-phone.png)](docs/screenshots/dashboard-phone.png) | [![My bots on a phone](docs/screenshots/bots-phone.png)](docs/screenshots/bots-phone.png) | [![Terminal on a phone](docs/screenshots/terminal-phone.png)](docs/screenshots/terminal-phone.png) | [![Create a bot on a phone](docs/screenshots/create-phone.png)](docs/screenshots/create-phone.png) |
+</details>
 
 ## What this is
 
@@ -135,7 +142,7 @@ Open a trade on Bybit the way you always do. The Manual bot hears about it on By
 
 It can also take profit in up to four steps, for example half at 1%, a quarter at 2% and the rest at 3%. When a step you choose fills, the stop loss moves to just past your entry. It can instead step up one level each time, or move after a price move. The steps are orders on Bybit, so they work while Trellis is off; moving the stop loss needs Trellis running.
 
-Set it up under Create a bot, "Manual bot". It starts at a 2% take profit and a 5% stop loss, measured from your entry price. It works on Bybit accounts so far.
+Set it up under Create a bot, "Manual bot". It starts at a 2% take profit and a 5% stop loss, measured from your entry price. BloFin Demo in standard hedge mode supports one target and one stop. Bybit also supports split targets and a trailing stop.
 
 ## Strategies and TradingView alerts
 

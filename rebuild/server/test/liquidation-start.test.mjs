@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createStartGate, forcedCloseUsd, memorySignalStore, startWhenOf } from "../src/runtime/start-gate.ts";
 import { AVERAGING_DEFAULT, applyAveragingDraft, validateAveraging, summariseAveraging } from "../src/domain/averaging-bot.ts";
 import { liveDataOn } from "../src/feed/switches.ts";
+import { LiqRing } from "../src/feed/ring.ts";
 
 const settings = (extra = {}) => applyAveragingDraft(AVERAGING_DEFAULT, { symbol: "BTCUSDT", side: "long", startWhen: "liquidation", liqMinUsd: 50000, liqWindowSec: 30, ...extra });
 const gateWith = (feed) => createStartGate({ settings: () => ({}), signals: memorySignalStore(), bars: async () => [], liquidations: () => feed });
@@ -68,4 +69,31 @@ test("live market data is on unless switched off", () => {
   assert.equal(liveDataOn("", { TRELLIS_OFFLINE: "1" }), false);
   assert.equal(liveDataOn("1", { TRELLIS_OFFLINE: "1" }), true);
   assert.equal(liveDataOn("0", {}), false);
+});
+
+test("percentile entries use earlier measured sizes on the selected feed and direction", async () => {
+  const source = "bybit-usdt";
+  const ring = new LiqRing();
+  const at = 100_000;
+  const put = (ts, sizeUsd, extra = {}, lane = source) => ring.ingest({
+    source: lane, nativeSymbol: "BTCUSDT", side: "long", price: 100, sizeUsd, ts, timestampOrigin: "venue", ...extra,
+  }, ts, lane);
+  for (let i = 0; i < 30; i++) put(at - 60_000 + i, 1000 + 100 * i);
+  put(at - 3, 50_000, { side: "short" });
+  put(at - 2, 50_000, {}, "binance-usdt");
+  put(at - 1, 50_000, { sizeEstimated: true });
+  const gate = createStartGate({ settings: () => ({}), signals: memorySignalStore(), bars: async () => [],
+    liquidations: () => ({ live: () => true, recent: () => ring.all(), ring }), liquidationSources: () => [source] });
+  const bot = { id: "rank", settings: settings({ liqSizeMode: "percentile", liqPercentile: 90 }) };
+  assert.equal(await gate.allows(bot, at, "demo:futures"), false);
+  put(at, 10_000);
+  assert.equal(await gate.allows(bot, at + 1, "demo:futures"), true);
+  assert.deepEqual(gate.liquidationReading(bot.id).percentile, { rank: 90, thresholdUsd: 3610, met: true });
+  const both = { id: "both", settings: settings({ liqSizeMode: "both", liqPercentile: 90, liqMinUsd: 15_000 }) };
+  assert.equal(await gate.allows(both, at + 1, "demo:futures"), false);
+  put(at + 2, 5_000);
+  assert.equal(await gate.allows(both, at + 3, "demo:futures"), true);
+  gate.opened(bot.id, at + 3);
+  assert.equal(await gate.allows(bot, at + 4, "demo:futures"), false);
+  assert.equal(ring.sizes.rows([source], at + 4).find((row) => row.side === "long").count, 32);
 });

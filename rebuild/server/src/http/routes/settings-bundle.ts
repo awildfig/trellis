@@ -20,6 +20,7 @@ import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT, validateAveraging } from "../../domain/averaging-bot.ts";
 import { applyManualDraft, MANUAL_DEFAULT, validateManual } from "../../domain/manual-bot.ts";
+import { manualCapabilityProblems } from "../../runtime/manual-runner.ts";
 import { validatePairFilters } from "../../domain/pair-filters.ts";
 import { readyStrategy, strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
@@ -164,8 +165,9 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   let manualBot = false;
   if (bundle.manualBot != null) {
     const [ctx] = shown;
-    if (!ctx || !deps.trading?.manualVenue(ctx)) {
-      problems.push("Manual bot skipped. Select a connected Bybit account to import it.");
+    const venue = ctx ? deps.trading?.manualVenue(ctx) : null;
+    if (!ctx || !venue) {
+      problems.push("Manual bot skipped. Choose a connected Bybit or BloFin Demo account to import it.");
     } else if (next.contexts[ctx].manualBot) {
       problems.push("Manual bot skipped. This account already has one.");
     } else if (typeof bundle.manualBot !== "object" || Array.isArray(bundle.manualBot) ||
@@ -173,7 +175,7 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
       problems.push("Manual bot skipped. Its settings could not be read.");
     } else {
       const draft = applyManualDraft(MANUAL_DEFAULT, bundle.manualBot.settings);
-      const issues = validateManual(draft);
+      const issues = [...validateManual(draft), ...manualCapabilityProblems(venue, draft)];
       if (issues.length) {
         problems.push(`Manual bot skipped. ${issues[0].message}`);
       } else {
