@@ -19,6 +19,8 @@ Changing the number publishes nothing. A release becomes public only when the ow
 
 ## Builds given out
 
+**Source provenance after the history cleanup.** The table records the original build commits embedded in the published archives. The v1.3.0 tag now points to `46f981f73394b4571047632d378f538acd6e88da` and v1.3.1 points to `79af6a2abd07bbc8e0d98f508141c5a2bdf1d1bb`. Both source trees and all published archive bytes were verified after retagging. Give the next build a new version and record its clean-history commit.
+
 | Version | Built from | Date | Status |
 |---|---|---|---|
 | 1.3.1 | `652e7749811e8368aab261fbcbfa40d5909f5ccb` | 30 Dec 2026 | [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1) with five verified archives and two Debian packages. Native installers and live Demo verification pending |

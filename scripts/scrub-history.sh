@@ -6,8 +6,8 @@
 #       branch and tag there, checks no old name is left, and runs the local
 #       verification on the rewritten main. Pushes nothing.
 #   scripts/scrub-history.sh run <rules-file> <mirror-folder>
-#       Rewrites an existing mirror clone in place (after a backup), for the
-#       owner to push with `git push --mirror --force` on their go.
+#       Rewrites an existing mirror clone in place after a backup. Apply only
+#       reviewed branch and tag updates with the owner's approval and explicit leases.
 #
 # The rules file is private (old==>new per line); it is never committed.
 # Pull-request refs on GitHub cannot be rewritten from here: after the real
@@ -65,7 +65,7 @@ case "$mode" in
     [ "$left" = "0" ] || { echo "Stopped: old names remain; nothing replaced."; exit 1; }
     git --git-dir="$mirror.new" remote add origin "$(git --git-dir="$backup" remote get-url origin)"
     rm -rf "$mirror"; mv "$mirror.new" "$mirror"
-    echo "== Rewritten mirror: $mirror. Push only on the owner's go: git -C $mirror push --mirror --force origin"
+    echo "== Rewritten mirror: $mirror. See the history scrub procedure in docs/operations/INFRASTRUCTURE.md for applying reviewed refs."
     ;;
   *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

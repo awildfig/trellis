@@ -14,8 +14,8 @@ Sources: the owner's messages in the Claude project "Trellis" (project chat and 
 | R08 | Fable re-audit, design fixes, "ready for anyone to download install and use in full" | The owner 17 Dec 13:11 | IN_PROGRESS | fix-plan.md; most fixes merged | Live checks, release |
 | R09 | End goal: "the whole thing working as desined, all features, all exchanges" | The owner 17 Dec 13:27 | PARTIALLY_COMPLETE | All features on the practice copies of all seven exchanges, the Hedge bot included (D-31); six exchanges in preview | Live checks |
 | R10 | "trellis v1 ready for release, open source and free" | The owner 17 Dec 13:30 | IN_PROGRESS | Draft release exists (stale) | Path to completion |
-| R11 | "no reference to [old vendor name] or any [old vendor name] terminology anywhere frontend backend or code" | The owner 17 Dec 13:31 | VERIFIED_COMPLETE in the current tree; history PLANNED | grep 18 Dec: none in tree; 6 matching commits in history | R12 |
-| R12 | Rewrite public git history to remove old names | owner "yes" 17 Dec 13:33 | PLANNED (do last) | — | PATH P6 |
+| R11 | "no reference to [old vendor name] or any [old vendor name] terminology anywhere frontend backend or code" | The owner 17 Dec 13:31 | VERIFIED_COMPLETE in the current tree and published application archives | 30 Dec file and archive audit | R12 |
+| R12 | Rewrite public git history to remove old names | Owner approved the live rewrite on 30 Dec | VERIFIED_COMPLETE on all branches and tags | Fresh remote mirror verified after the atomic update | GitHub-controlled pull-request refs still reachable |
 | R13 | Use multiple threads; plan from here to done | The owner 17 Dec 13:33 | VERIFIED_COMPLETE | 12 threads | none |
 | R14 | Refuse keys that can withdraw | owner "yes" 17 Dec 13:34 | VERIFIED_COMPLETE on practice | PR 5 | Live check |
 | R15 | New bot defaults: 5% stop, 3x leverage, 20 USDT, created switched off | owner "yes" 17 Dec 13:34 | VERIFIED_COMPLETE (PR 37) | Every bot built from scratch starts at a 5% stop and 3x in the bot builder, and is created switched off (BOT machine). Starter templates keep their own values, stop off included (R22) | none |
