@@ -10,7 +10,7 @@ You are picking up **Trellis** (by Currents): a free, MIT-licensed, self-hosted 
 4. [docs/handovers/LATEST.md](docs/handovers/LATEST.md): the latest handover.
 5. [NEXT.md](NEXT.md): what to do now. Then follow [docs/continuity/SESSION-START.md](docs/continuity/SESSION-START.md) and start work.
 
-**Where things stand.** Trellis 1.3.0 is the published prerelease. The audit fixes are in v1.3.1, which has verified local archives and a GitHub draft. See [the latest handover](docs/handovers/LATEST.md) for the source and [NEXT.md](NEXT.md) for the remaining upload, native installer and Demo checks.
+**Where things stand.** The [Trellis 1.3.1 prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1) includes the audit fixes. See [the latest handover](docs/handovers/LATEST.md) for the verified source and [NEXT.md](NEXT.md) for native installer and Demo checks.
 
 **Never** without the owner's explicit go: publish a release, rewrite history, force-push, place real-money orders, change repository settings, delete anything, or add spending. GitHub-hosted runners are not available, permanently: local verification is the gate.
 

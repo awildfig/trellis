@@ -110,3 +110,8 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 
 - A clean screen crawl missed the retired scalper controls because they need a saved deal. The practice fixture now restores a deal, exercises the refusal while the exchange still has exposure, and confirms a clear pair can be archived without changing P&L.
 - For changes to process ownership, exercise separate ports, shared and separate folders, and restart after abrupt exit. Preserve the read-only state guarantees of feed routes across restart.
+
+### L25 Verify GitHub asset upload permission separately
+
+- The managed GitHub credential could create the v1.3.1 draft but returned HTTP 401 on binary uploads. An authorised GitHub CLI device sign-in in a separate configuration uploaded the same files successfully.
+- Verify the draft files before publication. Check the public tag, receipt and downloaded hashes after publication.

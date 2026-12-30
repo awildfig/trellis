@@ -21,7 +21,7 @@ Changing the number publishes nothing. A release becomes public only when the ow
 
 | Version | Built from | Date | Status |
 |---|---|---|---|
-| 1.3.1 | `652e7749811e8368aab261fbcbfa40d5909f5ccb` | 30 Dec 2026 | Verified archives and Debian packages. GitHub draft awaiting asset upload |
+| 1.3.1 | `652e7749811e8368aab261fbcbfa40d5909f5ccb` | 30 Dec 2026 | [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1) with five verified archives and two Debian packages. Native installers and live Demo verification pending |
 | 1.3.0 | `f3d32cf0021e1656733e7038181c30fa4f2c8748` | 30 Dec 2026 | [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.0) with five verified archives and two Debian packages. Native installers and live Demo verification pending |
 | 1.2.1 | the commit that sets `rebuild/server/package.json` to 1.2.1 | 30 Dec 2026 | Release candidate. Native installer and Demo verification pending |
 | 1.2.0 | the commit "Version 1.2.0" (`git log -1 -G'"version": "1.2.0"' -- rebuild/server/package.json`) | 29 Dec 2026 | Windows test build: new ready-made bots |
