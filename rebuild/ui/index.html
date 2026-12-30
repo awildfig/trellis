@@ -2372,16 +2372,19 @@ screen({
     // The emergency stop for every bot, and positions on the exchange no bot owns.
     const safety = await api("/api/bots/safety");
     const safe = safety.ok && safety.data ? safety.data : null;
+    const closeable = (data) => data?.openTrades.filter((row) => row.closable).length ?? 0;
+    const managed = closeable(safe);
+    const retired = (safe?.openTrades.length ?? 0) - managed;
     const safetyLog = log("safety");
     const stopAll = button("Stop all bots", async () => {
       // Read the open trades now, not from when the screen was drawn.
       const fresh = await api("/api/bots/safety");
-      const open = fresh.ok && fresh.data ? fresh.data.openTrades.length : (safe ? safe.openTrades.length : 0);
+      const open = fresh.ok ? closeable(fresh.data) : managed;
       const close = open > 0 && confirm(`Bots stop either way.\n\nOK also requests market closes for ${open} bot ${open === 1 ? "trade" : "trades"}. Cancel leaves trades, stops and targets open.`);
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close } });
       const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
       safetyLog.show(res, "Stop all bots", close
-        ? (left ? `bots stopped. ${res.data.closing} close requests sent. Close ${left} scalper ${left === 1 ? "trade" : "trades"} in Deals.` : "bots stopped. Check Deals for trades still closing.")
+        ? (left ? `bots stopped. ${res.data.closing} close requests sent. Review retired deals in Deals.` : "bots stopped. Check Deals for trades still closing.")
         : "bots stopped. Open trades keep their stops and targets.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
@@ -2390,7 +2393,7 @@ screen({
       if (!confirm("Close open bot trades at market price? Bots stay stopped.")) return;
       const res = await api("/api/bots/stop-all", { method: "POST", body: { close: true } });
       const left = res.ok && res.data ? res.data.notClosed || 0 : 0;
-      safetyLog.show(res, "Close bot trades", left ? `close ${left} remaining scalper ${left === 1 ? "trade" : "trades"} in Deals.` : "check Deals for trades still closing.");
+      safetyLog.show(res, "Close bot trades", left ? "review retired deals in Deals." : "check Deals for trades still closing.");
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "danger", sm: true });
     const resume = button("Resume bots", async () => {
@@ -2399,8 +2402,9 @@ screen({
       if (res.ok) setTimeout(() => W.route(), 400);
     }, { kind: "ghost", sm: true });
     const strayRows = safe ? safe.unmanaged : [];
-    const safetyStrip = safe && (safe.halted || strayRows.length || safe.failed.length) ? card({ title: safe.halted ? "New bot trades paused" : "Check your exchange account", focal: safe.halted },
-      safe.halted && safe.openTrades.length ? h("p", { text: `Trellis still manages ${safe.openTrades.length} open bot ${safe.openTrades.length === 1 ? "trade" : "trades"}.` }) : null,
+    const safetyStrip = safe && (safe.halted || retired || strayRows.length || safe.failed.length) ? card({ title: safe.halted ? "New bot trades paused" : "Check your exchange account", focal: safe.halted },
+      safe.halted && managed ? h("p", { text: `Trellis still manages ${managed} open bot ${managed === 1 ? "trade" : "trades"}.` }) : null,
+      retired ? h("p.okline", null, h("span", { text: `${retired} retired ${retired === 1 ? "deal needs" : "deals need"} your attention.` }), h("a", { href: "#/deals", text: "Review deals" })) : null,
       strayRows.length ? h("p.okline", null, badge("Unmanaged positions", "warn"),
         h("span", { text: strayRows.map((row) => `${row.symbol} ${row.side} ${row.size} on ${row.account}`).join(", ") }),
         h("a", { href: "#/positions", text: "Check Positions" })) : null,
@@ -2413,7 +2417,7 @@ screen({
           h("h1", { text: "My bots" }),
           h("p", { text: W.market() })),
         h("div.spacer"),
-        safe && safe.halted && safe.openTrades.length ? closeAll : null,
+        safe && safe.halted && managed ? closeAll : null,
         safe ? (safe.halted ? resume : stopAll) : null,
         h("a.btn.sm", { href: "#/create", text: "Create a bot" }),
       ),
@@ -3455,7 +3459,7 @@ async function renderScalper(root, g, d, bot, back) {
   const mine = W.botTrades(d, bot);
   root.replaceChildren(
     h("div.hero.compact", null,
-      h("div", null, h("h1", { text: bot.name || "Liquidation scalper" }), h("p", { text: `An older scalper on ${W.market()}. It is retired: switch it off, close its trades and delete it.` })),
+      h("div", null, h("h1", { text: bot.name || "Liquidation scalper" }), h("p", { text: `Retired scalper on ${W.market()}.` })),
       h("div.spacer"), back),
     h("div.cols", null,
       card({ title: "Retired bot", focal: true, aside: bot.enabled ? badge("Switched on", "warn") : badge("Switched off", "mute") },
@@ -3463,7 +3467,7 @@ async function renderScalper(root, g, d, bot, back) {
         h("p.hint", { text: "Today's liquidation scalper is an averaging bot with its stop and target on the exchange. Make one per pair you want to watch." }),
         h("div.actions", null, bot.enabled ? off : null, del, h("a.btn.quiet.sm", { href: "#/create/kind/liq-scalper", text: "Make a new liquidation scalper" })),
         actionLog.node),
-      card({ title: "Trades", sub: "What this bot holds now, after fees." },
+      card({ title: "Saved deals", aside: mine.open.length ? h("a.btn.quiet.sm", { href: "#/deals", text: "Review deals" }) : null },
         table({
           cols: [
             { k: "pair", label: "Pair", get: (row) => row.pair || row.symbol || null },
@@ -3563,9 +3567,6 @@ screen({
         bot.type === "tv-signal" ? button("Make a new TradingView secret", async () => {
           actionLog.show(await api("/api/bots/tv-secret/rotate", { method: "POST", body: { id, confirmation: "ROTATE" } }), "New secret", "made. Copy it from Technical details and update your TradingView alerts.");
         }, { kind: "quiet", sm: true }) : null,
-        button("Retire bot", async () => {
-          actionLog.show(await api("/api/bots/retire", { method: "POST", body: { id } }), "Retire", "the bot is retired.");
-        }, { kind: "quiet", sm: true }),
         button("Delete bot", async () => {
           actionLog.show(await api("/api/bots/delete", { method: "POST", body: { id, ctx } }), "Delete", "the bot is deleted.");
         }, { kind: "danger", sm: true }),
@@ -3695,17 +3696,6 @@ screen({
     const pending = Array.isArray(d.pendingEntries) ? d.pendingEntries : [];
     const closed = Array.isArray(d.closed) ? d.closed : [];
     const actionLog = log("deals");
-    const symbolInput = h("input", { id: "dealSymbol", type: "text", placeholder: "BTCUSDT", spellcheck: "false" });
-    const usdInput = h("input", { id: "dealUsd", type: "number", step: "1", min: "0", value: "10" });
-
-    const act = async (what, path, body, okText) => {
-      const result = await api(path, { method: "POST", body });
-      actionLog.show(result, what, okText);
-    };
-    const bodyWith = (extra) => {
-      const symbol = symbolInput.value.trim().toUpperCase();
-      return { ctx: d.ctx, ...(symbol ? { symbol, dealId: symbol } : {}), ...extra };
-    };
 
     const dealTable = (rows, emptyTitle, emptySub) => table({
       cols: [
@@ -3730,8 +3720,15 @@ screen({
       actionLog.show(result, "Close", `${row.pair} is closing at the market price.`);
       if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
     }, { kind: "danger", sm: true });
-    // The older step-in controls work on liquidation scalper deals only, so they show only when one is open.
     const scalperDeals = positions.filter((row) => !row.kind);
+    const archiveLog = log("retired-deals");
+    const archiveButton = (row) => button("Verify and archive", async () => {
+      const result = await api("/api/deals/archive-legacy", { method: "POST", body: {
+        ctx: d.ctx, botId: row.botId, dealId: row.dealId, openedAt: row.episodeOpenedAt,
+      } });
+      archiveLog.show(result, row.symbol, "deal archived.");
+      if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
+    }, { kind: "quiet", sm: true });
 
     root.replaceChildren(...[
       h("div.hero", null,
@@ -3753,8 +3750,8 @@ screen({
         ]);
       })(),
       card({ title: "Open deals", focal: true },
-        dealTable(positions, "No open deals."),
-        scalperDeals.length ? null : actionLog.node,
+        dealTable(positions.filter((row) => row.kind), "No open deals."),
+        actionLog.node,
       ),
       h("div.cols", null,
         card({ title: "Waiting to enter" },
@@ -3764,19 +3761,14 @@ screen({
           dealTable(hedgeOnly, "No hedges open."),
         ),
       ),
-      !scalperDeals.length ? null : card({ title: "Manage a scalper deal", sub: "Enter the pair. Closing sends a market order." },
-        h("div.formgrid", null,
-          h("div.field", null, h("label", { for: "dealSymbol", text: "Pair" }), symbolInput),
-          h("div.field", null, h("label", { for: "dealUsd", text: "Amount to add (USDT)" }), usdInput),
-        ),
-        h("div.actions", null,
-          button("Close deal", () => act("Close", "/api/deals/close", bodyWith({}), "the deal is closing."), { kind: "danger", sm: true }),
-          button("Add the next averaging order now", () => act("Averaging order", "/api/deals/dca-now", bodyWith({}), "placed."), { kind: "ghost", sm: true }),
-          button("Retry averaging orders", () => act("Averaging orders", "/api/deals/dca-retry", bodyWith({}), "placed again."), { kind: "quiet", sm: true }),
-          button("Add funds", () => act("Add funds", "/api/deals/add-funds", bodyWith({ usd: Number(usdInput.value) }), "added."), { kind: "quiet", sm: true }),
-          button("Change target and stop", () => act("Target and stop", "/api/deals/override", bodyWith({}), "changed."), { kind: "quiet", sm: true }),
-        ),
-        actionLog.node,
+      !scalperDeals.length ? null : card({ title: "Retired scalper deals", sub: "Close the positions and cancel their waiting orders before archiving.",
+        aside: h("a.btn.quiet.sm", { href: "#/positions", text: "Open Positions and P&L" }) },
+        table({ cols: [
+          { k: "symbol", label: "Pair" },
+          { k: "side", label: "Side", get: sideWord },
+          { k: "action", label: "", get: archiveButton },
+        ], rows: scalperDeals }),
+        archiveLog.node,
       ),
       card({ title: "Closed deals", sub: "Newest first, after fees." },
         table({
@@ -5306,7 +5298,7 @@ screen({
       api("/api/auth/session"),
       api("/api/health"),
       api("/api/notify/routing"),
-      api("/api/settings/export-bundle"),
+      api(`/api/settings/export-bundle?ctx=${encodeURIComponent(ctx)}`),
     ]);
     const d = state && state.ok ? state.data : null;
     const settings = (d && d.settings) || {};
@@ -5387,7 +5379,7 @@ screen({
         saveLog.node,
       ),
       h("div.cols", null,
-        card({ title: "Move to another computer", sub: "Export trading defaults, strategies and averaging bots. The file excludes keys, passwords and alert secrets. Imported bots start switched off." },
+        card({ title: "Move to another computer", sub: "Export defaults, strategies, averaging bots and this account’s Manual bot. Imported bots start off. Keys and secrets stay here." },
           (() => {
             const fileInput = h("input", { id: "bundleFile", type: "file", accept: "application/json,.json" });
             const replaceBox = h("input", { id: "bundleReplace", type: "checkbox" });
@@ -5401,10 +5393,11 @@ screen({
               kv([
                 ["Strategies", exportBundle.ok && exportBundle.data ? fmt.int(exportBundle.data.bundle.strategies.length) : null],
                 ["Averaging bots", exportBundle.ok && exportBundle.data ? fmt.int(exportBundle.data.bundle.bots.length) : null],
+                ["Manual bot", exportBundle.data?.bundle?.manualBot?.name ?? null],
               ]),
               h("div.actions", null,
                 button("Save settings to a file", async () => {
-                  const res = await api("/api/settings/export-bundle");
+                  const res = await api(`/api/settings/export-bundle?ctx=${encodeURIComponent(ctx)}`);
                   if (!res.ok || !res.data) { bundleLog.show(res, "Export", "saved."); return; }
                   const blob = new Blob([JSON.stringify(res.data.bundle, null, 1)], { type: "application/json" });
                   const a = h("a", { href: URL.createObjectURL(blob), download: `trellis-settings-${new Date().toISOString().slice(0, 10)}.json` });
@@ -5419,7 +5412,7 @@ screen({
                   if (!bundle) return;
                   const res = await api(`/api/settings/import-bundle${replaceBox.checked ? "?replace=1" : ""}`, { method: "POST", body: { bundle, ctx } });
                   const got = res.ok && res.data ? res.data.imported : null;
-                  bundleLog.show(res, "Import", got ? `done: ${got.strategies} ${got.strategies === 1 ? "strategy" : "strategies"} and ${got.bots} ${got.bots === 1 ? "bot" : "bots"}, switched off.${res.data.problems.length ? " " + res.data.problems.join(" ") : ""}` : "done.");
+                  bundleLog.show(res, "Import", got ? `${got.strategies} ${got.strategies === 1 ? "strategy" : "strategies"}, ${got.bots} averaging ${got.bots === 1 ? "bot" : "bots"}${got.manualBot ? " and the Manual bot" : ""} imported.${res.data.problems.length ? " " + res.data.problems.join(" ") : ""}` : "done.");
                   if (res.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
                 }, { kind: "quiet", sm: true })));
           })(),

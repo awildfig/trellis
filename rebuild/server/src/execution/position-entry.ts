@@ -1,5 +1,5 @@
 import type { OrderState, PositionExecution, PositionSide, Side, VenueId, WeexExecution, WeexOrderOwnership } from "./types.ts";
-import { compareNonnegativeDecimals, multiplyNonnegativeDecimals, plainDecimal } from "./format.ts";
+import { compareNonnegativeDecimals, executionQuoteMatches, multiplyNonnegativeDecimals, plainDecimal } from "./format.ts";
 
 /** The decision facts that belong to the original order, even after a restart. */
 export interface PositionEntryTerms {
@@ -130,11 +130,12 @@ function executionValuationMatches(fill: PositionEntryFill): boolean {
   const execution = fill.execution;
   if (!execution) return false;
   const { base, quote, average } = execution;
-  if (average === undefined && Number(quote) / Number(base) === fill.avgPrice) return true;
+  if (!validExecutionAmount(base, fill.base) || !validExecutionAmount(quote, fill.quote)) return false;
+  if (average !== undefined) return validExecutionAmount(average, fill.avgPrice) && executionQuoteMatches(base, quote, average);
+  if (Number(quote) / Number(base) === fill.avgPrice) return true;
   // Before the explicit average token was saved, existing receipts could
   // contain the exact product of a directly reported, representable average.
-  if (average !== undefined && !validExecutionAmount(average, fill.avgPrice)) return false;
-  const product = multiplyNonnegativeDecimals(base, average ?? plainDecimal(fill.avgPrice));
+  const product = multiplyNonnegativeDecimals(base, plainDecimal(fill.avgPrice));
   return product !== null && compareNonnegativeDecimals(product, quote) === 0;
 }
 

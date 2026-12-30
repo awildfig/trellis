@@ -200,7 +200,7 @@ async function fixture(mode) {
     Date.now = realNow;
   }
 
-  assert.deepEqual(readdirSync(root), ["settings.json"]);
+  assert.deepEqual(readdirSync(root).sort(), [".trellis-server.sqlite", "settings.json"]);
   assert.equal(readFileSync(dataFile, "utf8"), bytes);
   assert.equal(statSync(dataFile, { bigint: true }).mtimeNs, savedStat.mtimeNs);
   rmSync(root, { recursive: true, force: true });

@@ -12,7 +12,7 @@ const TICK = 0.1;
 const DAY = 86_400_000;
 const AUTHORITIES = ["coow", "cpow", "stor", "wtor"];
 
-export function fakeBitget() {
+export function fakeBitget({ maxLimitQty, maxMarketQty } = {}) {
   const ledger = createLedger();
   // What the key may do, whether the account is unified, and every request's headers.
   ledger.authorities = AUTHORITIES;
@@ -77,7 +77,7 @@ export function fakeBitget() {
         return ok(p.productType !== "USDT-FUTURES" ? [] : [{
           symbol: SYMBOL, baseCoin: "BTC", quoteCoin: "USDT", symbolStatus: "normal", symbolType: "perpetual",
           sizeMultiplier: "0.001", volumePlace: "3", pricePlace: "1", priceEndStep: "1", minTradeNum: "0.001",
-          minTradeUSDT: "5", maxLever: "125",
+          minTradeUSDT: "5", maxLever: "125", maxOrderQty: maxLimitQty, maxMarketOrderQty: maxMarketQty,
         }]);
       case "GET /api/v2/mix/account/accounts":
         return ok([{ marginCoin: "USDT", usdtEquity: "1000", accountEquity: "1000", available: "1000" }]);

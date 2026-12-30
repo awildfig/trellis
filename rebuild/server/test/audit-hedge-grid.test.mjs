@@ -19,7 +19,7 @@ import { adapterLegVenue } from "../src/runtime/adapter-leg-venue.ts";
 import { TradingDesk } from "../src/trading/desk.ts";
 import { loadAccountStore } from "../src/state/account-store.ts";
 import { seedSettings } from "../src/state/store.ts";
-import { memoryStore } from "../src/runtime/json-store.ts";
+import { fileStore, memoryStore } from "../src/runtime/json-store.ts";
 import { HEDGE_DEFAULT } from "../src/domain/hedge-engine.ts";
 import { attachHedge, closeHedgeSteps, hedgeKey, hedgeStoreFor, runHedgesOnce, startHedgeRunner, tickHedge } from "../src/runtime/hedge-runner.ts";
 import { gridStoreFor, newGridRecord, restartGrid, startGridRunner, stopGrid, tickGrid } from "../src/runtime/grid-runner.ts";
@@ -252,6 +252,172 @@ describe("hedge: what the exchange holds", () => {
     await runHedgesOnce({ ...options, venueFor: () => venue });
     assert.equal(two.note, null);
   });
+});
+
+describe("hedge: reducing a still-open main trade", () => {
+  const marketCloses = () => bybit.state.requests.filter((r) => r.path === "/v5/order/create" && r.params.reduceOnly && r.params.triggerPrice === undefined);
+
+  test("the hedge keeps its ratio and replaces its stop before taking the old one off", async () => {
+    const { record, tick } = await guarded();
+    const [oldStop] = stops();
+    const start = bybit.state.requests.length;
+    bybit.state.positions["BTCUSDT|1"].size = 0.06;
+    bybit.setMark("BTCUSDT", 92_000); // past the next opening step on an ordinary round
+    await tick();
+    assert.equal(long(), 0.06);
+    assert.equal(short(), 0.03);
+    assert.equal(record.legs[0].qty, 0.03);
+    assert.equal(record.legs[0].state, "protected");
+    assert.equal(record.legs[0].takenQty, 0.02);
+    assert.ok(Math.abs(record.cycleRealized - 110) < 1e-9);
+    assert.deepEqual(stops().map((o) => Number(o.qty)), [0.03]);
+    const writes = bybit.state.requests.slice(start).filter((r) => ["/v5/order/create", "/v5/order/cancel"].includes(r.path));
+    assert.deepEqual(writes.map((r) => r.path), ["/v5/order/create", "/v5/order/create", "/v5/order/cancel"]);
+    assert.equal(writes[0].params.positionIdx, 2);
+    assert.equal(writes[0].params.reduceOnly, true);
+    assert.ok(writes[1].params.triggerPrice);
+    assert.equal(writes[2].params.orderId, oldStop.orderId);
+  });
+
+  test("a partly filled reduction with a lost answer is recovered once after restarting", async () => {
+    const { dataFile, record, venue } = await guarded();
+    const disk = () => fileStore(dataFile, "hedges.json");
+    disk().put(record.key, record);
+    const tick = async () => {
+      const store = disk();
+      await tickHedge(store.get(record.key), CFG, venue, store, later());
+      return disk().get(record.key);
+    };
+    bybit.state.positions["BTCUSDT|1"].size = 0.06;
+    bybit.state.partialNextMarket = true;
+    bybit.state.dropNextCreate = true;
+    const sent = await tick();
+    assert.ok(sent.shrink.order.clientId);
+    assert.equal(short(), 0.04);
+    assert.deepEqual(stops().map((o) => Number(o.qty)), [0.05]);
+
+    const settled = await tick();
+    assert.equal(settled.shrink.order, undefined);
+    assert.equal(settled.legs[0].takenQty, 0.01);
+    assert.equal(settled.legs[0].qty, 0.04);
+    assert.deepEqual(stops().map((o) => Number(o.qty)), [0.04]);
+    assert.equal(marketCloses().length, 1, "reconciliation does not resend the reduction");
+
+    const resized = await tick();
+    assert.equal(short(), 0.03);
+    assert.equal(long(), 0.06);
+    assert.equal(resized.legs[0].qty, 0.03);
+    assert.equal(resized.legs[0].takenQty, 0.02);
+    assert.deepEqual(stops().map((o) => Number(o.qty)), [0.03]);
+    assert.deepEqual(marketCloses().map((r) => Number(r.params.qty)), [0.02, 0.01]);
+
+    delete bybit.state.positions["BTCUSDT|1"];
+    await tick();
+    const closed = await tick();
+    assert.equal(short(), 0, "a fully closed main trade still unwinds the hedge");
+    assert.equal(closed.state, "waiting");
+    assert.equal(stops().length, 0);
+    assert.ok(marketCloses().every((r) => r.params.positionIdx === 2));
+  });
+
+  test("if resizing a stop is refused, the original still covers the smaller step", async () => {
+    const { record, venue, tick } = await guarded();
+    const [old] = stops();
+    bybit.state.positions["BTCUSDT|1"].size = 0.06;
+    await tick(bent(venue, { place: (real) => async (order) => {
+      if (order.trigger) throw refusal("cannot hold two conditional orders");
+      return real(order);
+    } }));
+    assert.equal(short(), 0.03);
+    assert.equal(record.legs[0].qty, 0.03);
+    assert.deepEqual(stops().map((o) => o.orderId), [old.orderId]);
+    await tick();
+    assert.deepEqual(stops().map((o) => Number(o.qty)), [0.03]);
+  });
+
+  test("a stale smaller main reading does not persist a reduction for the recovered size", async () => {
+    const { record, venue, tick } = await guarded();
+    let first = true;
+    await tick(bent(venue, { legs: (real) => async (symbol) => {
+      const legs = await real(symbol);
+      if (!first) return legs;
+      first = false;
+      return legs.map((leg) => leg.side === "long" ? { ...leg, size: 0.06 } : leg);
+    } }));
+    await tick();
+    assert.equal(long(), 0.1);
+    assert.equal(short(), 0.05);
+    assert.equal(record.shrink, null);
+    assert.deepEqual(marketCloses(), []);
+  });
+
+  test("an unprotected step can lock in profit when the exchange refuses a reduction", async () => {
+    const { record, venue, tick } = await hedged();
+    bybit.state.positions["BTCUSDT|1"].size = 0.06;
+    bybit.setMark("BTCUSDT", 96_400);
+    await tick(bent(venue, { place: (real) => async (order) => {
+      if (order.reduceOnly && !order.trigger) throw refusal("reduction refused");
+      return real(order);
+    } }));
+    assert.equal(long(), 0.06);
+    assert.equal(short(), 0.05);
+    assert.equal(record.shrink.retry.failures, 1);
+    assert.equal(record.legs[0].state, "protected");
+    assert.deepEqual(stops().map((order) => Number(order.qty)), [0.05]);
+  });
+
+  test("a reduction never seen by the exchange can be retried after the lookup window", async () => {
+    const { record, store, venue, tick } = await guarded();
+    bybit.state.positions["BTCUSDT|1"].size = 0.06;
+    bybit.state.swallowCreates = 1;
+    await tick();
+    const lostId = record.shrink.order.clientId;
+    await tick();
+    assert.equal(record.shrink.order.clientId, lostId);
+    assert.equal(short(), 0.05);
+    await tickHedge(record, CFG, venue, store, later(20_001));
+    assert.equal(record.shrink.order, undefined);
+    assert.equal(record.shrink.retry, undefined);
+    await tick();
+    assert.equal(short(), 0.03);
+    assert.notEqual(marketCloses().at(-1).params.orderLinkId, lostId);
+    assert.deepEqual(stops().map((order) => Number(order.qty)), [0.03]);
+  });
+});
+
+test("definitive step refusals back off across restarts while an unknown submission is checked next round", async () => {
+  const { dataFile, venue, ctx } = await connected();
+  const disk = () => fileStore(dataFile, "hedges.json");
+  const record = await attachHedge(ctx, "BTCUSDT", venue, disk(), now());
+  bybit.state.marks.BTCUSDT = 100_000;
+  put("BTCUSDT", "long", 0.1, 100_000);
+  const tick = async (when, atVenue = venue) => {
+    const store = disk();
+    await tickHedge(store.get(record.key), CFG, atVenue, store, when);
+    return disk().get(record.key);
+  };
+  await tick(now());
+  bybit.setMark("BTCUSDT", 97_500);
+  let attempts = 0;
+  const denied = bent(venue, { place: () => async () => { attempts += 1; throw refusal("margin refused"); } });
+  let at = later();
+  for (const [index, delay] of [5000, 10000, 20000, 40000, 60000, 60000].entries()) {
+    const state = await tick(at, denied);
+    assert.equal(state.stepRetry.at, at + delay);
+    assert.equal(attempts, index + 1);
+    await tick(at + delay - 1, denied);
+    assert.equal(attempts, index + 1, "a restart does not erase the wait");
+    at += delay;
+  }
+
+  bybit.state.dropNextCreate = true;
+  const waiting = await tick(at);
+  assert.equal(waiting.legs[0].state, "opening");
+  const found = await tick(at + 1);
+  assert.equal(found.legs[0].state, "open");
+  assert.equal(found.stepRetry, null);
+  assert.equal(short(), 0.05);
+  assert.equal(bybit.state.requests.filter((r) => r.path === "/v5/order/create").length, 1);
 });
 
 const SPEC = { symbol: "BTCUSDT", lower: 95_000, upper: 105_000, levels: 5, spacing: "arithmetic", direction: "neutral", orderQuote: 200, leverage: 3, stopPct: 3 };

@@ -16,9 +16,9 @@
  * orders, bots or Discord alerts, and no other activity during the run. Several
  * checks use desk- or account-wide controls. Real-money accounts are refused.
  *
- * It prints a PASS/FAIL table and writes the order ids it saw to
- * docs/screenshots/live/ (no keys, balances or account ids). Exit code 0 means
- * every selected step and its cleanup passed.
+ * It writes automated results and observed order ids to docs/screenshots/live/
+ * (no keys, balances or account ids), with the manual checks and screenshots
+ * marked pending. Exit code 0 means every selected step and its cleanup passed.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -442,7 +442,8 @@ async function main() {
   console.log(`Desk ${BASE}, build ${deskVersion}, account "${pick.label}" (${exchange} demo), pair ${SYMBOL}, about ${USDT} USDT per manual order.`);
   results.push({ id: "L-02", step: "account", status: "PASS", note: "connected, balance read on an isolated demo desk" });
 
-  const ids = { manual: "L-04/L-06", limit: "L-05", bot: "L-08 (averaging only)", grid: "L-13", hedge: "L-14 (attachment only)", stopall: "L-15" };
+  const ids = { manual: "L-04/L-06 (halve and close)", limit: "L-05", bot: "L-08 (averaging only)",
+    grid: "L-13 (order placement and stop)", hedge: "L-14 (attachment only)", stopall: "L-15" };
   for (const name of ALL.filter((step) => ONLY.includes(step))) {
     process.stdout.write(`${ids[name]} ${name} ... `);
     try {
@@ -460,6 +461,39 @@ async function main() {
   }
 }
 
+/** Remaining observations from the Demo matrix, including the manual part of a scripted row. */
+function pendingManualChecks(exchange) {
+  const checks = [
+    ["L-06", "Move the stop and check the exchange reflects the new price."],
+    ["L-08", "Observe the ready-made short and its stop above entry. Confirm averaging orders on the exchange and that Trellis books the closed trade."],
+    ["L-13", "Observe a grid cell fill and cycle."],
+    ["L-14", "Observe a hedge leg open and unwind."],
+    ["L-16", "Restart the desk mid-deal and confirm re-adoption, no duplicate order and the same exchange stop."],
+    ["LIVE-SITTING-EXTRA", "Complete the extra checks for this exchange."],
+  ];
+  if (exchange === "bybit") {
+    checks.push(
+      ["L-01", "Install and open the tested build on the owner’s computer."],
+      ["L-03", "Check the withdraw-key refusal under the separately authorised live-account procedure."],
+      ["L-07", "Confirm broker attribution from exchange reporting or request headers."],
+      ["L-09", "Observe a strategy bot open when its rule becomes true."],
+      ["L-10", "Observe Trellis accept a TradingView alert and open the deal."],
+      ["L-11", "Observe the liquidation scalper start on a burst."],
+      ["L-12", "Observe a warmed liquidation band trigger a deal."],
+      ["L-17", "Open a position on the exchange and verify the desk lists it as unmanaged within 30 seconds."],
+      ["L-18", "Verify the desk refuses to disconnect an account with a running bot."],
+      ["L-19", "Verify authorised Discord alert delivery separately from the isolated run."],
+      ["L-20", "Verify the server installation and password sign-in over HTTPS."],
+      ["L-27", "Replay a starter over real prices and verify the 90-day result."],
+      ["LIVE-SITTING-EXTRA (Manual bot)", "Observe split take profit, break-even after a partial fill and the replacement trade after reopening the same side."],
+    );
+  } else {
+    checks.push(["L-21..L-26", "Verify the Terminal shows the selected exchange’s prices and record the matching exchange row."]);
+  }
+  return checks.sort(([first], [second]) => first.localeCompare(second))
+    .map(([id, note]) => ({ id, status: "NOT_RUN", note }));
+}
+
 let failed = false;
 try {
   await main();
@@ -468,13 +502,17 @@ try {
   console.error(`Stopped: ${message(error)}`);
 }
 if (results.length) {
+  const status = failed ? "FAIL" : "PASS";
+  const manualChecks = pendingManualChecks(exchange);
+  const screenshots = { status: "NOT_RUN", files: [] };
   console.log("\nTest       Step      Result  Note");
   for (const r of results) console.log(`${r.id.padEnd(10)} ${r.step.padEnd(9)} ${r.status.padEnd(7)} ${r.note}`);
+  console.log(`\nAutomated checks ${status}. ${manualChecks.length} manual checks and screenshot evidence remain pending.`);
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const file = join(root, "docs", "screenshots", "live", `${at.replace(/[:.]/g, "-")}-${exchange}-demo-${runId}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ at, exchange, kind: "demo", symbol: SYMBOL, deskVersion, sourceCommit: commit ?? null,
-    selectedSteps: ONLY, status: failed ? "FAIL" : "PASS", results, evidence }, null, 2) + "\n", { flag: "wx" });
+    selectedSteps: ONLY, status, statusScope: "automated", results, evidence, manualChecks, screenshots }, null, 2) + "\n", { flag: "wx" });
   console.log(`\nEvidence: ${file}`);
 }
 process.exit(failed ? 1 : 0);

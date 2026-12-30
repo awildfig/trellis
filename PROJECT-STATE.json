@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T13:11:15Z",
+  "updated": "2026-12-30T15:00:36Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "884cfc248e1cf65ddbb0bd0b1d9f27942157780e",
+    "base": "ec02bd61d3bfc3d472659063a5302bc86b7d286e",
     "tag": "v1.3.0"
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,8 +15,8 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026; local gate and contextual navigation checks in the latest handover",
-    "serverTests": "72 passed, 0 failed, 0 need unpublished files",
+    "at": "30 December 2026, code audit follow-up in the latest handover",
+    "serverTests": "73 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
     "releaseArchivesLocal": "PASS for 1.3.0 at f3d32cf: five archives, two Debian packages, verified public downloads and an offline Linux x64 archive boot.",
     "liveChecks": "NOT_RUN"
@@ -28,9 +28,10 @@
   },
   "inFlight": [],
   "next": [
-    "Build and check native installers from the exact 1.3.0 release commit f3d32cf on the owner's Mac and Windows PC.",
-    "Run the isolated Bybit Demo matrix, including Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
-    "Record results, rerun any failed rows after fixes, and get the owner’s go for the remaining release steps."
+    "Version the audit fixes before building and checking Mac and Windows native packages.",
+    "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
+    "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
+    "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
   ],
   "ownerDecisions": [
     "O-1 broker IDs Bitget/BloFin/Binance (default: none yet)",
@@ -71,7 +72,8 @@
     "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
     "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages",
     "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
-    "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown."
+    "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown.",
+    "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",

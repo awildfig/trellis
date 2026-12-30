@@ -5,7 +5,11 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+- A second Trellis instance cannot open the same data folder. Unix launchers keep two 5 MiB logs.
+- Hedge reduces its steps when you reduce the main position and waits longer between refused attempts.
+- Retired scalper deals can be archived once the exchange confirms the pair has no positions or waiting orders.
+- Trellis checks pair filters before saving and carries the selected Bybit account’s Manual bot in settings exports.
+- Order previews apply venue and order-type size caps. Fill evidence allows rounding at the exchange’s reported precision.
 
 ## 1.3.0 - 30 December 2026
 

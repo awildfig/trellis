@@ -269,6 +269,7 @@ test("stopping lets the order under way finish, and an idle browser connection d
   await until("the bot's first order", () => exchange.seen.includes("/v5/order/create"));
   const stopped = Date.now();
   server.child.kill("SIGTERM");
+  server.child.kill("SIGINT");
   const [code] = await server.exited;
   assert.equal(code, 0, server.log);
   assert.ok(Date.now() - stopped < 5_000, "inside the time `trellis stop` allows");
@@ -295,6 +296,48 @@ test("a second copy on a port in use says so and never touches the exchange", { 
   assert.match(server.log, /is already in use\. Trellis may already be running/);
   assert.doesNotMatch(server.log, /\n\s+at /, "no stack trace");
   assert.deepEqual(exchange.seen, []);
+});
+
+test("only one server can own a data folder, and a crash releases it", { timeout: 25_000 }, async (t) => {
+  const exchange = { url: "http://127.0.0.1:1" };
+  const dir = folder(t);
+  const otherDir = folder(t);
+  const probes = [createServer(), createServer()];
+  await Promise.all(probes.map((probe) => {
+    probe.listen(0, "127.0.0.1");
+    return once(probe, "listening");
+  }));
+  const [firstPort, secondPort] = probes.map((probe) => String(probe.address().port));
+  await Promise.all(probes.map((probe) => new Promise((resolve) => probe.close(resolve))));
+
+  const start = (dir, file, PORT, extra = {}) => startServer(t, { dir, dataFile: join(dir, file) }, exchange, { PORT, TRELLIS_BOTS: "0", ...extra });
+  const waitReady = (server) => until("the server", () => server.log.includes("[server] listening"));
+  const first = start(dir, "trellis.json", firstPort);
+  await waitReady(first);
+
+  const refused = start(dir, "alternate.json", secondPort, { TRELLIS_PUBLIC_ORIGIN: "https://trellis.test" });
+  await until("the competing server's verdict", () => refused.child.exitCode !== null || refused.log.includes("[server] listening"));
+  assert.equal(refused.child.exitCode, 1, "a different port and settings filename cannot share the folder");
+  assert.match(refused.log, /Trellis is already using the data folder/);
+  assert.doesNotMatch(refused.log, /\[auth\]|\[engine\]|\n\s+at /);
+  assert.ok(!readdirSync(dir).includes("login.hash"), "the refused process never set up credentials");
+
+  const other = start(otherDir, "trellis.json", secondPort);
+  await waitReady(other);
+  assert.equal(first.child.exitCode, null, "both independent desks can run");
+  for (const port of [firstPort, secondPort]) {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(response.ok, true);
+  }
+
+  first.child.kill("SIGKILL");
+  await first.exited;
+  const restarted = start(dir, "trellis.json", firstPort);
+  await waitReady(restarted);
+  for (const server of [other, restarted]) {
+    server.child.kill("SIGKILL");
+    await server.exited;
+  }
 });
 
 test("a damaged bot row or a background failure never takes the desk down", { timeout: 60_000 }, async (t) => {

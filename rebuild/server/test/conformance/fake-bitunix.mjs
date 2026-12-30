@@ -13,7 +13,7 @@ import { createLedger, paramsOf, reply, SYMBOL } from "./ledger.mjs";
 const STEP = 0.001;
 const TICK = 0.1;
 
-export function fakeBitunix() {
+export function fakeBitunix({ maxLimitQty, maxMarketQty } = {}) {
   const ledger = createLedger();
   const ok = (data) => reply({ code: 0, msg: "Success", data });
   const fail = (code, msg) => reply({ code, msg, data: null });
@@ -57,7 +57,8 @@ export function fakeBitunix() {
     switch (key) {
       case "GET /api/v1/futures/market/trading_pairs":
         return ok([{ symbol: SYMBOL, base: "BTC", quote: "USDT", basePrecision: 3, quotePrecision: 1,
-          minTradeVolume: "0.001", maxLeverage: 125, symbolStatus: "OPEN", isApiSupported: true },
+          minTradeVolume: "0.001", maxLeverage: 125, symbolStatus: "OPEN", isApiSupported: true,
+          maxLimitOrderVolume: maxLimitQty, maxMarketOrderVolume: maxMarketQty },
         { symbol: "BTCUSD", base: "BTC", quote: "USD", basePrecision: 0, quotePrecision: 1, minTradeVolume: "1", maxLeverage: 125, symbolStatus: "OPEN", isApiSupported: true }]);
       case "GET /api/v1/futures/account":
         return ok([{ marginCoin: "USDT", available: "1000", frozen: "0", margin: "0", crossUnrealizedPNL: "0", isolationUnrealizedPNL: "0",

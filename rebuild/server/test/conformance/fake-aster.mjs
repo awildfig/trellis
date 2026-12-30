@@ -6,7 +6,7 @@ import { createLedger, paramsOf, SYMBOL } from "./ledger.mjs";
 const STEP = "0.001";
 const TICK = "0.1";
 
-export function fakeAster() {
+export function fakeAster({ maxLimitQty = "1000", maxMarketQty = "120" } = {}) {
   const ledger = createLedger();
   // Order ids on some real pairs have 19 digits, more than a JavaScript number
   // holds, and travel as bare numbers: `wide` marks one for `reply` below.
@@ -51,8 +51,8 @@ export function fakeAster() {
         return reply({ symbols: [{ symbol: SYMBOL, baseAsset: "BTC", quoteAsset: "USDT", marginAsset: "USDT", contractType: "PERPETUAL",
           status: "TRADING", quantityPrecision: 3, pricePrecision: 1,
           filters: [
-            { filterType: "LOT_SIZE", stepSize: STEP, minQty: STEP, maxQty: "1000" },
-            { filterType: "MARKET_LOT_SIZE", stepSize: STEP, minQty: STEP, maxQty: "120" },
+            { filterType: "LOT_SIZE", stepSize: STEP, minQty: STEP, maxQty: maxLimitQty },
+            { filterType: "MARKET_LOT_SIZE", stepSize: STEP, minQty: STEP, maxQty: maxMarketQty },
             { filterType: "PRICE_FILTER", tickSize: TICK },
             { filterType: "MIN_NOTIONAL", notional: "5" },
           ] }] });

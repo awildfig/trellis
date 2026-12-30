@@ -111,15 +111,27 @@ agent_start() {
   launchctl load -w "$AGENT_FILE"
 }
 
+prepare_logs() {
+  mkdir -p "$LOGS" && (umask 077; : >>"$LOG_FILE")
+}
+
+rotate_logs() {
+  # Keep the server PID unchanged and merge stderr into the same bounded log.
+  trap '' HUP
+  # shellcheck disable=SC2086
+  exec "$NODE_BIN" $NODE_FLAGS "$APP/server/src/launcher-log.ts" "$LOG_FILE"
+}
+
 do_start() {
   case "$SERVICE" in
     systemd) systemctl --user start "$UNIT_NAME" ;;
     launchd) agent_start ;;
     *)
       if bg_pid >/dev/null; then say "Already running at $URL"; return 0; fi
-      mkdir -p "$LOGS"
+      prepare_logs || return 1
+      # A background log reader must not keep a caller's capture pipes open.
       # shellcheck disable=SC2086
-      nohup "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" >>"$LOG_FILE" 2>&1 < /dev/null &
+      nohup "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" < /dev/null > >(rotate_logs >/dev/null 2>&1) 2>&1 &
       echo $! > "$PID_FILE"
       ;;
   esac
@@ -144,9 +156,9 @@ do_stop() {
 cmd="${1:-status}"
 case "$cmd" in
   run)
-    mkdir -p "$LOGS"
+    prepare_logs || exit 1
     # shellcheck disable=SC2086
-    exec "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" >>"$LOG_FILE" 2>&1
+    exec "$NODE_BIN" $NODE_FLAGS "$APP/server/src/server.ts" > >(rotate_logs) 2>&1
     ;;
   start) do_start ;;
   stop) do_stop ;;
@@ -171,8 +183,10 @@ case "$cmd" in
     else echo "Open $target in your browser"; fi
     ;;
   logs)
-    [ -f "$LOG_FILE" ] || { echo "No log yet at $LOG_FILE"; exit 0; }
-    if [ -t 1 ]; then tail -n 200 -f "$LOG_FILE"; else tail -n 200 "$LOG_FILE"; fi
+    [ -f "$LOG_FILE" ] || [ -f "$LOG_FILE.1" ] || { echo "No log yet at $LOG_FILE"; exit 0; }
+    if [ -t 1 ]; then tail -n 200 -F "$LOG_FILE"
+    elif [ -f "$LOG_FILE" ]; then tail -n 200 "$LOG_FILE"
+    else tail -n 200 "$LOG_FILE.1"; fi
     ;;
   update)
     shift

@@ -425,6 +425,7 @@ export class WeexVenue implements VenueAdapter {
       minQty: row.minQty,
       minNotional: null,
       maxQty: row.maxOrderQty,
+      maxMarketQty: Math.min(row.maxOrderQty, row.marketOpenLimitQty),
       market: "futures",
     }));
   }
@@ -439,6 +440,7 @@ export class WeexVenue implements VenueAdapter {
       minQty: row.minQty,
       minNotional: null,
       maxQty: row.maxOrderQty,
+      maxMarketQty: Math.min(row.maxOrderQty, row.marketOpenLimitQty),
     };
   }
 

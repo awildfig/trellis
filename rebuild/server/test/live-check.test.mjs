@@ -48,7 +48,7 @@ async function desk(t, change = {}) {
       case "/api/grids": return json({ ctx: market, grids: market === "env:futures" ? state.envGrids ?? [] : [] });
       case "/api/hedge-attach/status": return json({ ctx: market, hedges: state.hedges ?? [] });
       case "/api/trade/account": return json({ account: {
-        ctx, exchange: "bybit", kind: "demo", positions: state.positions, orders: state.orders, wallet: { equity: 1000 }, ...state.accountOverrides,
+        ctx, exchange: state.accounts[0].exchange, kind: "demo", positions: state.positions, orders: state.orders, wallet: { equity: 1000 }, ...state.accountOverrides,
       } });
       case "/api/trade/preview":
         return state.refusePreview ? json({ ok: false, error: "test preview was refused" }, 503)
@@ -93,7 +93,7 @@ async function desk(t, change = {}) {
   return {
     requests: state.requests,
     run: (...args) => new Promise((resolve) => {
-      execFile(process.execPath, [script, "--url", url, "--account", demo.label, ...args], { env, timeout: 30_000 },
+      execFile(process.execPath, [script, "--url", url, "--account", state.accounts[0]?.label ?? demo.label, ...args], { env, timeout: 30_000 },
         (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
     }),
     evidence() {
@@ -166,7 +166,9 @@ test("does not attempt later checks after the first failed step", async (t) => {
   const result = await stub.run("--only", "manual,limit");
   assert.equal(result.code, 1, result.stderr);
   assert.deepEqual(stub.requests.map(({ path }) => path), ["/api/trade/preview"]);
-  assert.deepEqual(stub.evidence()[0].results.map(({ step }) => step), ["account", "manual"]);
+  const report = stub.evidence()[0];
+  assert.deepEqual(report.results.map(({ step }) => step), ["account", "manual"]);
+  assert.equal(report.manualChecks.find(({ id }) => id === "L-16").status, "NOT_RUN");
 });
 
 test("keeps same-day attempts and records the reported version and scope of each", async (t) => {
@@ -182,4 +184,24 @@ test("keeps same-day attempts and records the reported version and scope of each
   const botReport = evidence.find((report) => report.selectedSteps[0] === "bot");
   assert.equal(botReport.sourceCommit, commit);
   assert.equal(botReport.results[1].id, "L-08 (averaging only)");
+  assert.equal(botReport.statusScope, "automated");
+  assert.ok(botReport.manualChecks.every(({ status }) => status === "NOT_RUN"));
+  const pending = Object.fromEntries(botReport.manualChecks.map(({ id, note }) => [id, note]));
+  assert.match(pending["L-08"], /ready-made short/);
+  assert.match(pending["L-16"], /Restart.*no duplicate order/);
+  assert.match(pending["LIVE-SITTING-EXTRA (Manual bot)"], /split take profit/);
+  assert.deepEqual(botReport.screenshots, { status: "NOT_RUN", files: [] });
+  assert.match(bot.stdout, /manual checks and screenshot evidence remain pending/);
+});
+
+test("another exchange reports its own manual row and the restart check", async (t) => {
+  const stub = await desk(t, { accounts: [{ ...demo, label: "Binance Demo", exchange: "binance" }] });
+  const result = await stub.run("--only", "limit");
+  assert.equal(result.code, 0, result.stderr);
+  const report = stub.evidence()[0];
+  assert.equal(report.exchange, "binance");
+  const pending = report.manualChecks.map(({ id }) => id);
+  assert.ok(pending.includes("L-16"));
+  assert.ok(pending.includes("L-21..L-26"));
+  assert.ok(!pending.includes("LIVE-SITTING-EXTRA (Manual bot)"));
 });

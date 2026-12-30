@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { BitgetVenue } from "../src/execution/bitget.ts";
 import { ExecutionService, submitSlot } from "../src/execution/service.ts";
-import { finalPositionFill } from "../src/execution/position-entry.ts";
+import { finalPositionFill, positionFillProven, samePositionFill } from "../src/execution/position-entry.ts";
 import { VenueSubmitError } from "../src/execution/types.ts";
 
 const symbol = "PAPERUSDT";
@@ -188,3 +188,22 @@ test("Classic history may repeat the same field names in different rows", async 
   const { parser } = fixture("classic", { ...base, history }, true);
   assert.equal((await parser.getOrder(symbol, orderId, owner)).status, "filled");
 });
+
+for (const [mode, history] of [["classic", false], ["classic", true], ["uta", false]]) {
+  test(`Bitget ${mode}${history ? " history" : ""} keeps wire valuation when its average is rounded`, async () => {
+    const owner = { clientId, side: "buy", leg: "long" };
+    const base = rows(owner.side, owner.leg);
+    const data = {
+      classic: { ...base.classic, baseVolume: "0.300", priceAvg: "96.12", quoteVolume: "28.837" },
+      uta: { ...base.uta, cumExecQty: "0.300", avgPrice: "96.12", cumExecValue: "28.837" },
+    };
+    const { parser } = fixture(mode, data, history);
+    const client = finalPositionFill((await parser.getOrderByClientId(symbol, clientId, owner)).state, 1, "bitget");
+    const pinned = finalPositionFill(await parser.getOrder(symbol, orderId, owner), 1, "bitget");
+    assert.deepEqual(pinned.execution, { base: "0.300", quote: "28.837", average: "96.12" });
+    assert.ok(samePositionFill(client, pinned));
+    assert.ok(positionFillProven("bitget", pinned));
+    const contradictory = { ...data, [mode]: { ...data[mode], [mode === "classic" ? "quoteVolume" : "cumExecValue"]: "28.838" } };
+    await assert.rejects(fixture(mode, contradictory, history).parser.getOrder(symbol, orderId, owner), /execution quote/);
+  });
+}

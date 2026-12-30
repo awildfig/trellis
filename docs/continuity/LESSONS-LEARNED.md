@@ -105,3 +105,8 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 - At the next shell change, run the Chromium navigation checks at phone and laptop widths and confirm focus stays visible below the measured header.
 - The owner found the later arrow-based strip hard to browse even though it fit the page. The sticky header now shows a grouped dropdown whenever the tabs would overflow. Verify that both forms preserve the active screen and that resizing leaves focus on a visible control.
 - Use the desktop space for links matched to the current task. Keep the All pages menu in a stable position for cross-workflow navigation, and verify the quick links change when the active screen changes.
+
+### L24 Test restored records and shared storage
+
+- A clean screen crawl missed the retired scalper controls because they need a saved deal. The practice fixture now restores a deal, exercises the refusal while the exchange still has exposure, and confirms a clear pair can be archived without changing P&L.
+- For changes to process ownership, exercise separate ports, shared and separate folders, and restart after abrupt exit. Preserve the read-only state guarantees of feed routes across restart.

@@ -7094,7 +7094,7 @@
     },
     "exportedAt": "<volatile>",
     "kind": "trellis-settings",
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "strategies": []
    },
    "ok": true
@@ -9451,6 +9451,14 @@
   "type": "application/json",
   "body": {
    "error": "symbol or dealId required",
+   "ok": false
+  }
+ },
+ "POST /api/deals/archive-legacy": {
+  "status": 400,
+  "type": "application/json",
+  "body": {
+   "error": "Select the saved deal again from Deals.",
    "ok": false
   }
  },
