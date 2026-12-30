@@ -5,6 +5,10 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.4.0 - 30 December 2026
+
 - The app has tighter account, bot and trade screens, with clearer actions and consistent desktop and phone layouts. The README gallery shows the updated app.
 - The Manual bot supports one take-profit target and one stop on BloFin Demo in standard hedge mode. Bybit also supports trailing a bot-owned stop.
 - Automated bots on Bybit support split targets, with an optional move to break-even. Averaging can use custom price steps, timed adds or volatility-based spacing.
