@@ -19,7 +19,7 @@ Trellis v1 is done when all of these are true, with evidence:
 3. The six other exchanges have each passed the live matrix with a demo or real key, or the owner has decided which stay "Preview" for v1.
 4. Every bot kind the landing page sells is switched on in `main` and has a live check.
 5. No screen shows a control that cannot work; READMEs match the code.
-6. Git history scrubbed of the old product names (owner approved in principle; confirm at the moment); GitHub About text updated.
+6. Branches, tags and GitHub pull-request views clear of the old product names. GitHub About text updated.
 7. The first public release is built from final `main` and published as a normal release on the owner's go.
 
 ## Practice exchange recipe
@@ -53,8 +53,8 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 | A-07 | Server mode sign-in | `node rebuild/server/test/run.mjs server-mode` and `audit-install`; container: `bash scripts/verify-local.sh --docker` | ok | Tests 21 Dec; container last built 18 Dec | PASS 21 Dec (tests); container NOT_RUN on this code |
 | A-08 | Practice Bybit connect | [Practice exchange recipe](#practice-exchange-recipe); `POST /api/accounts` with practice key | `connection: connected`, equity 10000 | Re-run by handover agent 18 Dec | PASS 18 Dec |
 | A-09 | Conformance on all six fakes | part of A-02 (`conformance-*.test.mjs`, `adapter-deal-venue.test.mjs`) | ok | A-02 | PASS 18 Dec |
-| A-10 | No old names in tree | `git grep -niE` with the old-name pattern (kept out of this public file) | empty | 18 Dec grep | PASS 18 Dec |
-| A-11 | No old names in history | `git log --all --oneline -i -G` with the same pattern | empty | 6 commits found | FAIL (planned P6) |
+| A-10 | No old names in tree | Scan tracked file contents and paths using the private pattern | No matches | 30 Dec tracked files, screenshot OCR and published archives | PASS |
+| A-11 | No old names in history | Scan all reachable objects from a fresh GitHub mirror | No matches | 30 Dec branches and tags clear, 78 pre-existing pull-request refs still reach old objects | PARTIAL: GitHub ref cleanup pending |
 | A-12 | Broker header on every Bybit call | `grep -rn Jf000991 rebuild/server/src`; fake-bybit refuses calls without `X-Referer` | present | 18 Dec grep | PASS (C) |
 
 ## B. Live matrix (the owner's computer, Bybit Demo first, then each other exchange)

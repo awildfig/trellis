@@ -66,12 +66,12 @@ For an approved archive prerelease, verify the exact files against their build r
 
 ## History scrub (Stage 4, owner's go only)
 
-`scripts/scrub-history.sh` replaces the old pre-rename names everywhere in history: file contents (text only), file paths, commit and tag messages, and people lines. It reads a private rules file (`old==>new` or `regex:pattern==>new` per line) that is never committed, rewrites through `git fast-export | scripts/scrub-history.mjs | git fast-import`, and needs only git and Node.
+`scripts/scrub-history.sh` rewrites old names in text files, paths, commit and tag messages, and Git identities. It reads a private rules file (`old==>new` or `regex:pattern==>new` per line) that is kept outside the repository.
 
-- `scripts/scrub-history.sh rehearse <rules> [<repo-url>]` mirror-clones into a temporary folder, rewrites every branch and tag, counts lines still holding an old name, and runs `scripts/verify-local.sh` on the rewritten copy. Pushes nothing.
-- `scripts/scrub-history.sh run <rules> <mirror-folder>` backs up the mirror, rewrites it, and stops if any old name is left. The push (`git push --mirror --force`) is the owner's step, on their go.
+- `scripts/scrub-history.sh rehearse <rules> [<repo-url>]` rewrites branches and tags in a temporary copy and runs local verification.
+- With the owner's approval, verify a recoverable backup and push only the reviewed branches and tags atomically, with an explicit lease for each remote tip. A fresh mirror and a reachable-object scan verify the result. GitHub's `refs/pull/*` require GitHub's assistance.
 
-Rehearsed 21 Dec 2026 (G-22): 777 matching lines before, 0 after, every branch and commit kept, local verification PASS on the rewritten copy, and the current `main` tree identical before and after (current files already hold no old name). GitHub keeps `refs/pull/*` read-only: after the real run, ask GitHub Support to purge cached pull-request views.
+Completed on 30 December 2026. All 14 branches and both tags passed the fresh remote scan. The rewrite preserved their tip file trees and 103 commits. The two published prerelease tags now point at equivalent source trees in the cleaned history. Their original application archives and checksums were verified after retagging. GitHub's 78 pre-existing pull-request refs still reach the old history.
 
 ## Access
 

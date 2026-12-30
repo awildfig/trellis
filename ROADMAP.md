@@ -14,7 +14,7 @@ Stage 2  ONE sitting at the owner's computer (about 2 hours; the agent drives it
            agent: build the version-matched .dmg and .exe, run the isolated live check
                   on Bybit Demo, then Binance/Bitget/BloFin demos
 Stage 3  Agents fix whatever the live checks found (cloud), re-check only those rows next sitting
-Stage 4  Owner says "go": history scrub (run from the owner's computer), rebuild draft, publish,
+Stage 4  Owner says "go": GitHub cache follow-up, rebuild draft, publish,
            landing page re-recorded and indexed
 ```
 
@@ -89,7 +89,7 @@ Each live failure becomes a failing practice-copy test first, then the fix, then
 
 ## Stage 4: release (owner's go at each step)
 
-1. History scrub from the owner's computer using the rehearsed script; mirror backup first; ask GitHub Support to purge cached pull-request refs.
+1. Follow up with GitHub Support on cached pull-request refs. The branch and tag history scrub was completed on 30 December 2026 and both prereleases were verified after retagging.
 2. Rebuild and seal the draft from final `main` (script).
 3. Owner says publish; publish as a normal release. Expect `release.yml` to queue or fail on the new tag (no runners); it is not needed.
 4. Verify the one-line installer on the owner's computer.

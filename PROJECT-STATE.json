@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T17:33:02Z",
+  "updated": "2026-12-30T17:47:09Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "652e7749811e8368aab261fbcbfa40d5909f5ccb",
+    "base": "f5303dab0ccc980f07c39eb140ad1320480994b0",
     "tag": "v1.3.1"
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,10 +15,10 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026, v1.3.1 versioned source and release archive checks",
+    "at": "30 December 2026, rewritten main with strict screen retry and fresh remote history verification",
     "serverTests": "73 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.3.1 at 652e774: five archives, two Debian packages, verified public downloads and offline Linux x64 boot with the data folder lock.",
+    "releaseArchivesLocal": "PASS for v1.3.0 and v1.3.1: original public files and build receipts verified byte for byte after retagging.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -26,9 +26,12 @@
     "remoteCI": "extra evidence only; never wait on it",
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
-  "inFlight": [],
+  "inFlight": [
+    "GitHub's 78 pre-existing read-only pull-request refs still expose old history."
+  ],
   "next": [
-    "Build and verify native Mac and Windows packages from the versioned 1.3.1 source.",
+    "Version the next build from the cleaned history and verify native Mac and Windows packages.",
+    "Ask GitHub Support about the pre-existing pull-request refs and cached commit views.",
     "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
     "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
     "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
@@ -38,7 +41,7 @@
     "O-2 real-money check or Preview for Bitunix/Aster/WEEX (default: Preview)",
     "O-3 About text + private vulnerability reporting",
     "O-4 stage 2 live sitting (~2 h)",
-    "O-5 go for history scrub, publish, indexing",
+    "O-5 history rewrite approved and applied; stable publication and indexing still need approval",
     "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
   ],
   "version": {
@@ -49,7 +52,7 @@
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "Published GitHub prerelease v1.3.1 at 652e7749811e8368aab261fbcbfa40d5909f5ccb. All eleven public assets and checksums verified. Native installers and live Demo pending."
+    "candidate": "Published prerelease v1.3.1 at clean tag 79af6a2abd07bbc8e0d98f508141c5a2bdf1d1bb. The public assets retain the original build receipt and hashes. Native installers and live Demo pending."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
@@ -74,7 +77,8 @@
     "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
     "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown.",
     "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence.",
-    "30 Dec 1.3.1: GitHub-only archive prerelease published and verified after authorised GitHub CLI device sign-in."
+    "30 Dec 1.3.1: GitHub-only archive prerelease published and verified after authorised GitHub CLI device sign-in.",
+    "30 Dec: removed the retired name from all writable GitHub history and verified both prereleases after retagging."
   ],
   "stages": {
     "1": "agent implementation and release preparation (DONE)",
