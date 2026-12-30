@@ -1,13 +1,13 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T15:00:36Z",
+  "updated": "2026-12-30T17:09:30Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
   "branch": "main",
   "checkpoint": {
     "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "ec02bd61d3bfc3d472659063a5302bc86b7d286e",
+    "base": "652e7749811e8368aab261fbcbfa40d5909f5ccb",
     "tag": "v1.3.0"
   },
   "projectMachineState": "IMPLEMENTING",
@@ -15,10 +15,10 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "30 December 2026, code audit follow-up in the latest handover",
+    "at": "30 December 2026, v1.3.1 versioned source and release archive checks",
     "serverTests": "73 passed, 0 failed, 0 need unpublished files",
     "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for 1.3.0 at f3d32cf: five archives, two Debian packages, verified public downloads and an offline Linux x64 archive boot.",
+    "releaseArchivesLocal": "PASS for 1.3.1 at 652e774: five archives, two Debian packages, receipts and offline Linux x64 boot with the data folder lock.",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {
@@ -26,9 +26,11 @@
     "remoteCI": "extra evidence only; never wait on it",
     "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
   },
-  "inFlight": [],
+  "inFlight": [
+    "v1.3.1 GitHub draft awaiting the verified asset set. GitHub upload returned HTTP 401 from Cloud."
+  ],
   "next": [
-    "Version the audit fixes before building and checking Mac and Windows native packages.",
+    "Finish the GitHub v1.3.1 archive prerelease after uploading the verified file set. Build and check native Mac and Windows packages from the versioned commit.",
     "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
     "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
     "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
@@ -49,7 +51,7 @@
   },
   "release": {
     "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "GitHub-only prerelease v1.3.0 at f3d32cf0021e1656733e7038181c30fa4f2c8748 includes the verified archives, Debian packages, build receipt and SHA256SUMS.txt. Native installers and live Demo verification remain pending."
+    "candidate": "v1.3.1 GitHub draft at 652e7749811e8368aab261fbcbfa40d5909f5ccb. Archive set, Debian packages, build receipt and SHA256SUMS.txt verified locally. Owner-account upload, native installers and live Demo pending."
   },
   "brokerIds": {
     "bybit": "Jf000991 (mandatory)",
