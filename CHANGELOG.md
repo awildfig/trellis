@@ -5,7 +5,7 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-- Shorter instructions and clearer labels across Trellis, including account setup, order previews, bot controls, sign-in and Help.
+- Shorter setup and trading text. Account forms and bot choices appear sooner, with key creation and test details available on demand. Order previews keep the warnings that affect that order.
 
 ## 1.2.1 - 30 December 2026
 
