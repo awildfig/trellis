@@ -53,7 +53,7 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 
 All NOT_RUN. Each row: screenshot + exchange order id + note. Use demo money; trade-only keys.
 
-Run the automated checks in a fresh, isolated desk with exactly one demo futures account. The whole account must be flat, with no working orders or pre-existing bots. Keep this desk and account idle apart from the check. Stop All acts across the desk and Close Everything acts across the account. Record the commit from the tested archive's `BUILD-COMMIT`.
+Run the automated checks in a fresh, isolated desk with exactly one demo futures account. The whole account must be flat, with no working orders, pre-existing bots or configured Discord alerts. Keep this desk and account idle apart from the check. Stop All acts across the desk and Close Everything acts across the account. Record the commit from the tested archive's `BUILD-COMMIT`.
 
 ```sh
 node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo" --commit "$source_commit"
@@ -61,7 +61,7 @@ node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo" -
 
 The script runs account, order, averaging, grid, Hedge attachment and Stop All checks through the desk API. It refuses real-money accounts. Each attempt writes its own JSON evidence file with the desk version, supplied source commit, results and order IDs under `docs/screenshots/live/`. After a failed or interrupted run, verify the account is flat and the desk is clear before retrying.
 
-Finish L-08 by observing a ready-made short and its stop, and L-14 by observing the Hedge leg open and unwind. Verify the Manual bot's split take profit and break-even on Bybit Demo. The remaining by-hand rows include native installers, service restarts, alerts and exchange-specific checks in [LIVE-SITTING-EXTRA.md](LIVE-SITTING-EXTRA.md). Record market-dependent rows as pending until the event occurs.
+Finish L-06 by moving a stop, L-08 by observing a ready-made short and its stop, L-13 by observing a grid cell cycle and L-14 by observing the Hedge leg open and unwind. Verify the Manual bot's split take profit and break-even on Bybit Demo. The remaining by-hand rows include native installers, service restarts, alerts and exchange-specific checks in [LIVE-SITTING-EXTRA.md](LIVE-SITTING-EXTRA.md). Record market-dependent rows as pending until the event occurs.
 
 When an exchange's run is green, add a `key-checked` step to its history in `rebuild/server/src/domain/readiness.ts` with the evidence file's path; a failed run adds a step back to `practice`. Dropping the Preview label (`offered`) needs the owner's go.
 

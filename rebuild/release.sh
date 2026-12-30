@@ -114,8 +114,9 @@ for target in "${targets[@]}"; do
 
   engine_name="engine"; [ "$os" = windows ] && engine_name="engine.exe"
   echo "  building the engine for $target"
+  # BUILD-COMMIT identifies the archived source. Go has no checkout to inspect there.
   (cd "$source_dir/engine" && GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 \
-    go build -trimpath -ldflags "-s -w" -o "$stage/$engine_name" .)
+    go build -buildvcs=false -trimpath -ldflags "-s -w" -o "$stage/$engine_name" .)
 
   if [ "$os" = windows ]; then
     cp "$source_dir/install.ps1" "$source_dir/install.cmd" "$source_dir/trellis.ps1" "$source_dir/trellis.cmd" "$stage/"
