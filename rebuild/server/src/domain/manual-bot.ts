@@ -36,11 +36,12 @@ export interface ManualSettings {
   tp2Share: number;
   tp3Pct: number;
   tp3Share: number;
-  /** When the stop loss moves: never, when level `beLevel` fills, up with every level, or after a price move. */
-  breakEven: "off" | "level" | "ladder" | "move";
+  /** How the stop moves after the trade goes your way. */
+  breakEven: "off" | "level" | "ladder" | "move" | "trail";
   beLevel: "1" | "2" | "3";
   bePct: number;
   beOffsetPct: number;
+  trailGapPct: number;
   side: "both" | "long" | "short";
   pairMode: "all" | "only" | "except";
   pairs: string[];
@@ -48,13 +49,13 @@ export interface ManualSettings {
 
 export const MANUAL_DEFAULT: ManualSettings = {
   tpPct: 2, slPct: 5, targets: "1", tp1Pct: 1, tp1Share: 50, tp2Pct: 1.5, tp2Share: 25, tp3Pct: 1.75, tp3Share: 15,
-  breakEven: "level", beLevel: "1", bePct: 1, beOffsetPct: 0.12, side: "both", pairMode: "all", pairs: [],
+  breakEven: "level", beLevel: "1", bePct: 1, beOffsetPct: 0.12, trailGapPct: 0.5, side: "both", pairMode: "all", pairs: [],
 };
 
 export const MANUAL_GROUPS = [
   { id: "exit", title: "Take profit and stop loss", intro: "Placed on every trade you open, measured from its average entry." },
   { id: "split", title: "Split take profit", intro: "Close part of the trade early and let the rest run to the take profit above." },
-  { id: "even", title: "Stop loss to break-even", intro: "Once the trade is going your way, the stop loss follows." },
+  { id: "even", title: "Moving stop loss", intro: "Choose how the stop moves as the trade goes your way." },
   { id: "where", title: "Which trades", intro: "The trades you open yourself that this bot looks after." },
 ] as const;
 
@@ -72,11 +73,12 @@ export const MANUAL_FIELDS: readonly (Omit<BuilderField, "group"> & { group: str
   { path: "tp3Pct", group: "split", kind: "number", label: "Third level at", help: "How far the price moves your way.", unit: "%", min: 0.05, max: 90, step: 0.05, when: { path: "targets", is: ["4"] } },
   { path: "tp3Share", group: "split", kind: "number", label: "Third level closes", help: "How much of the whole trade.", unit: "%", min: 1, max: 99, step: 1, when: { path: "targets", is: ["4"] } },
   { path: "breakEven", group: "even", kind: "select", label: "Move the stop loss", help: "The first two choices need at least two take profit levels.",
-    options: [{ value: "level", label: "To your entry, when a level fills" }, { value: "ladder", label: "Up one level, each time a level fills" }, { value: "move", label: "To your entry, after a price move" }, { value: "off", label: "Never" }] },
+    options: [{ value: "level", label: "To your entry, when a level fills" }, { value: "ladder", label: "Up one level, each time a level fills" }, { value: "move", label: "To your entry, after a price move" }, { value: "trail", label: "Trail the mark price" }, { value: "off", label: "Never" }] },
   { path: "beLevel", group: "even", kind: "select", label: "Which level", help: "The level that has to fill first.",
     options: [{ value: "1", label: "First" }, { value: "2", label: "Second" }, { value: "3", label: "Third" }], when: { path: "breakEven", is: ["level"] } },
-  { path: "bePct", group: "even", kind: "number", label: "After a move of", help: "How far the price moves your way first. Checked every few seconds.", unit: "%", min: 0.05, max: 90, step: 0.05, when: { path: "breakEven", is: ["move"] } },
+  { path: "bePct", group: "even", kind: "number", label: "After a move of", help: "How far the mark price moves your way first. Checked every few seconds.", unit: "%", min: 0.05, max: 90, step: 0.05, when: { path: "breakEven", is: ["move", "trail"] } },
   { path: "beOffsetPct", group: "even", kind: "number", label: "Past your entry by", help: "0.12% covers Bybit's standard fees. 0 is your exact entry.", unit: "%", min: 0, max: 10, step: 0.01, when: { path: "breakEven", is: ["level", "ladder", "move"] } },
+  { path: "trailGapPct", group: "even", kind: "number", label: "Trail by", help: "How far the bot's stop sits behind the best mark seen since trailing started.", unit: "%", min: 0.05, max: 25, step: 0.05, when: { path: "breakEven", is: ["trail"] } },
   { path: "side", group: "where", kind: "select", label: "Direction", help: "Trades in the other direction are left alone.",
     options: [{ value: "both", label: "Both" }, { value: "long", label: "Long" }, { value: "short", label: "Short" }] },
   { path: "pairMode", group: "where", kind: "select", label: "Pairs", help: "Pairs another bot is trading are always left to that bot.",
@@ -125,6 +127,10 @@ export function validateManual(settings: ManualSettings): Problem[] {
   const even = breakEvenOf(settings);
   const trigger = !even ? null : even.after === "move" ? even.pct : levels[(even.after === "level" ? even.level : 1) - 1]?.pct;
   if (even && trigger != null && !(trigger > even.offset)) problems.push({ path: "beOffsetPct", message: "The stop loss must move to a price closer to your entry than the one that triggers it." });
+  if (settings.breakEven === "trail") {
+    if (!(settings.slPct > 0)) problems.push({ path: "slPct", message: "Set an initial stop loss before using a trailing stop." });
+    if (settings.tpPct > 0 && settings.bePct >= settings.tpPct) problems.push({ path: "bePct", message: "Start trailing before the final take profit, or turn that take profit off." });
+  }
   if (settings.tpPct === 0 && settings.slPct === 0 && !levels.length) problems.push({ path: "slPct", message: "Set a take profit, a stop loss or both. With both off the bot has nothing to do." });
   if (settings.pairMode !== "all") {
     const bad = settings.pairs.filter((pair) => !PAIR.test(pair));
@@ -155,8 +161,17 @@ export type BreakEven =
 export function breakEvenOf(settings: ManualSettings): BreakEven | null {
   const offset = settings.beOffsetPct;
   if (settings.breakEven === "move") return { after: "move", pct: settings.bePct, offset };
-  if (settings.breakEven === "off" || !splitsOf(settings).length) return null;
+  if (settings.breakEven === "off" || settings.breakEven === "trail" || !splitsOf(settings).length) return null;
   return settings.breakEven === "ladder" ? { after: "ladder", offset } : { after: "level", level: Number(settings.beLevel), offset };
+}
+
+export interface TrailingStop {
+  readonly activationPct: number;
+  readonly gapPct: number;
+}
+
+export function trailingStopOf(settings: ManualSettings): TrailingStop | null {
+  return settings.breakEven === "trail" ? { activationPct: settings.bePct, gapPct: settings.trailGapPct } : null;
 }
 
 /** How far past the average entry the stop belongs now, in percent; null while it has not moved. */
@@ -184,6 +199,7 @@ export function summariseManual(settings: ManualSettings) {
   const levels = [settings.tpPct > 0 ? `a take profit ${pct(settings.tpPct)}` : null, settings.slPct > 0 ? `a stop loss ${pct(settings.slPct)}` : null].filter(Boolean).join(" and ");
   const splits = splitsOf(settings);
   const even = breakEvenOf(settings);
+  const trail = trailingStopOf(settings);
   const left = 100 - splits.reduce((sum, level) => sum + level.share, 0);
   // Below this leverage the exchange's forced close is further away than the stop, roughly.
   const maxLeverage = settings.slPct > 0 ? Math.max(1, Math.floor(100 / (settings.slPct + 0.5))) : null;
@@ -199,7 +215,8 @@ export function summariseManual(settings: ManualSettings) {
       splits.length ? `${splits.map((level) => `At ${pct(level.pct)} it closes ${pct(level.share)} of the trade`).join(". ")}. ${settings.tpPct > 0 ? `The last ${pct(left)} closes at ${pct(settings.tpPct)}` : `The last ${pct(left)} runs until its stop loss`}.` : null,
       even ? `${even.after === "move" ? `When the price has moved ${pct(even.pct)} your way` : `When the ${["first", "second", "third"][even.after === "level" ? even.level - 1 : 0]} level fills`}, the stop loss moves to ${even.offset > 0 ? `${pct(even.offset)} past ` : ""}your entry${even.after === "ladder" && splits.length > 1 ? ", then up one level each time another fills" : ""}, even if you set the stop yourself.` : null,
       even ? "Moving the stop loss needs Trellis to be running." : null,
-      "Add to the trade and the bot moves every level to match your new average.",
+      trail ? `After the mark moves ${pct(trail.activationPct)} your way, Trellis tightens its stop to within ${pct(trail.gapPct)} of the best mark it sees. Your own stops stay where you put them. Trailing needs Trellis to keep running.` : null,
+      trail ? "Add to the trade and the take profit follows your new average. The trailing stop can only tighten." : "Add to the trade and the bot moves every level to match your new average.",
       even ? "Set your own on the exchange and the bot keeps yours until the stop loss moves." : "Set your own on the exchange and the bot keeps yours.",
       maxLeverage !== null ? `Above about ${maxLeverage}x on isolated margin, the exchange can force-close the trade before a ${pct(settings.slPct)} stop is reached.` : null,
     ].filter(Boolean) as string[],
@@ -307,6 +324,22 @@ export function planBreakEven(input: BreakEvenInput): LevelPlan & { readonly rea
   if (current !== null && !ours && (input.done || tighter)) return { owner: "you", want: null, send: false, past: false, reached: true };
   const past = input.mark !== null && (long ? input.mark <= want : input.mark >= want);
   return { owner: "bot", want, send: true, past, reached: false };
+}
+
+export function planOwnedTrail(
+  base: LevelPlan, side: "long" | "short", current: number | null, mark: number | null, peak: number | null, gapPct: number,
+  floor: number | null, step: number, round: (price: number) => number,
+): LevelPlan {
+  if (base.owner !== "bot" || base.want === null) return base;
+  const long = side === "long";
+  const tighter = long ? Math.max : Math.min;
+  let want = tighter(base.want, floor ?? base.want, current ?? base.want);
+  if (peak !== null) want = tighter(want, round(peak * (long ? 1 - gapPct / 100 : 1 + gapPct / 100)));
+  const send = current === null || Math.abs(current - want) > step / 2;
+  const past = send && (mark === null || (long ? mark <= want : mark >= want));
+  // A retreat before an amendment leaves the previous stop on the exchange.
+  if (past && current !== null) return { owner: "bot", want: current, send: false, past: false };
+  return { owner: "bot", want, send, past };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -54,7 +54,7 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 | A-08 | Practice Bybit connect | [Practice exchange recipe](#practice-exchange-recipe); `POST /api/accounts` with practice key | `connection: connected`, equity 10000 | Re-run by handover agent 18 Dec | PASS 18 Dec |
 | A-09 | Conformance on all six fakes | part of A-02 (`conformance-*.test.mjs`, `adapter-deal-venue.test.mjs`) | ok | A-02 | PASS 18 Dec |
 | A-10 | No old names in tree | Scan tracked file contents and paths using the private pattern | No matches | 30 Dec tracked files, screenshot OCR and published archives | PASS |
-| A-11 | No old names in history | Scan all reachable objects from a fresh GitHub mirror | No matches | 30 Dec branches and tags clear, 78 pre-existing pull-request refs still reach old objects | PARTIAL: GitHub ref cleanup pending |
+| A-11 | No old names in history | Scan all reachable objects from a fresh GitHub mirror | No matches | 30 Dec public replacement scan clear and historical pull requests private | PASS |
 | A-12 | Broker header on every Bybit call | `grep -rn Jf000991 rebuild/server/src`; fake-bybit refuses calls without `X-Referer` | present | 18 Dec grep | PASS (C) |
 
 ## B. Live matrix (the owner's computer, Bybit Demo first, then each other exchange)

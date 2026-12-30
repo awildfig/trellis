@@ -24,6 +24,7 @@
  */
 
 import { ENTRY_EXPIRY, printExpiry } from "./freshness.ts";
+import { LiquidationSizes } from "./liquidation-sizes.ts";
 
 export const RING_CAP = 600;
 
@@ -263,6 +264,7 @@ export interface LiqRingOptions {
  * print was refused or was a duplicate.
  */
 export class LiqRing {
+  readonly sizes = new LiquidationSizes();
   private readonly tape: RingPrint[] = [];
   // Each lane, including the home lane, has capacity independent of every other lane and the tape.
   private readonly entryQueues = new Map<string, EntryCandidate[]>();
@@ -337,6 +339,7 @@ export class LiqRing {
     const expiresAt = localOkx ? printExpiry(now, now, monotonicNow) : row[ENTRY_EXPIRY];
     if (!Number.isFinite(expiresAt)) return;
 
+    this.sizes.record(row, freshAt);
     let queue = this.entryQueues.get(row.src);
     if (!queue) this.entryQueues.set(row.src, queue = []);
     queue.push({ row, sequence: ++this.entrySequence, receivedAt: now, receivedMono: monotonicNow, freshAt, expiresAt });

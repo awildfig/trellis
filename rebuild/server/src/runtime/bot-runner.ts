@@ -31,6 +31,8 @@ export interface RunnerOptions {
    * this pair on this account, so no averaging deal opens there.
    */
   readonly pairTaken?: (ctx: string, symbol: string, side?: "long" | "short") => boolean;
+  readonly hedgeOwnsTarget?: NonNullable<AveragingBotRun["hedgeOwnsTarget"]>;
+  readonly hedgeRequestsClose?: NonNullable<AveragingBotRun["hedgeRequestsClose"]>;
   /** How often to check every account against the deal book; the first check is at start. */
   readonly reconcileMs?: number;
   /** Positions other kinds of bot hold, for the account check. Defaults to `pairTaken`. */
@@ -105,29 +107,41 @@ export async function runOnce(options: RunnerOptions, busy: Set<string> = new Se
       let seqBefore: number | null = null;
       let told = false;
       try {
-        let run = bot;
+        let run = { ...bot, hedgeOwnsTarget: options.hedgeOwnsTarget, hedgeRequestsClose: options.hedgeRequestsClose };
         const before = options.store.get(bot.id);
         // The store may hand back the live record, which the tick changes: keep the number.
         seqBefore = before?.seq ?? 0;
         if (options.gate) {
           const at = now();
+          const signalBot = { id: bot.id, account: ctx, mayOpen: bot.opensTrades && (bot.stillOpens?.() ?? true), settings: bot.settings };
+          const signalMode = bot.settings.startWhen === "alert" && options.gate.signalEntry && options.gate.takeSignalEntry;
+          let signal: ReturnType<NonNullable<StartGate["signalEntry"]>> = null;
           // A "close" alert moves an open trade to closing; this tick sends the close.
           const trade = !dealIsOpen(before) ? "none" : dealCanClose(before) ? "closable" : "settling";
-          if (options.gate.takeClose(bot.id, at, trade) && (await closeDeal(bot.id, options.store, at))) {
+          const closing = options.gate.signalClose ? options.gate.signalClose(signalBot, at, before, trade) : options.gate.takeClose(bot.id, at, trade);
+          if (closing && (await closeDeal(bot.id, options.store, at))) {
             options.log?.(`${bot.id}: closing on a TradingView alert`);
+          }
+          if (before && dealIsOpen(before) && options.gate.signalExits) {
+            run = { ...run, settings: { ...run.settings, ...options.gate.signalExits(signalBot, before) } };
           }
           const flat = !before || before.state === "flat" || before.state === "cooldown";
           if (bot.opensTrades && flat) {
-            const go = await options.gate.allows(bot, at);
-            if (!go) run = { ...bot, opensTrades: false };
+            if (signalMode) signal = options.gate.signalEntry!(signalBot, at, before);
+            const go = signalMode ? (signal?.command?.direction ?? !!signal) : await options.gate.allows(bot, at, ctx);
+            if (!go) run = { ...run, opensTrades: false };
             // A two-way bot opens in the direction its rules are met for; the deal keeps it.
-            else if (go !== true) run = { ...bot, settings: { ...bot.settings, side: go } };
+            else if (go !== true) run = { ...run, settings: { ...run.settings, side: go } };
+            if (signal?.command?.firstOrderPct !== undefined) run = { ...run, settings: { ...run.settings, firstOrderPct: signal.command.firstOrderPct } };
           }
           // The alert is marked used just before the entry is written down and
           // sent, so a crash in between can lose it but never use it twice.
           run = { ...run, stillOpens: () => {
             if (bot.stillOpens && !bot.stillOpens()) return false;
-            options.gate!.opened(bot.id, now());
+            if (signalMode) {
+              const current = options.settings().contexts?.[ctx]?.averagingBots?.[bot.id];
+              if (!signal || !current || !options.gate!.takeSignalEntry!({ ...signalBot, settings: applyAveragingDraft(AVERAGING_DEFAULT, current.settings ?? {}) }, now(), options.store.get(bot.id), signal.id)) return false;
+            } else options.gate!.opened(bot.id, now());
             told = true;
             return true;
           } };

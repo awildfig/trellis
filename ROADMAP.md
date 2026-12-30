@@ -79,6 +79,19 @@ Owner decisions the audit raised. All four settled 22 Dec: the owner did not obj
 
 Native installers, exchange checks and fresh live screenshots remain Stage 2 and Stage 4 work.
 
+## Trading feature completion
+
+| Order | Work | Acceptance |
+|---|---|---|
+| 1 | Manual bot on BloFin Demo | Adopt only a proven position identity in supported hedge mode. Preserve user orders, recover a lost acknowledgement and leave unsupported protection settings disabled. Verify on a practice exchange, then on Demo. |
+| 1 | Split take profit for automated bots | Share allocation rules with Manual. Verify partial fills, rounding, restarts and reduce-only orders through the shared deal engine and replay. Keep the stop in place throughout. |
+| 2 | Advanced averaging and exit rules | Add configurable price and time steps, ATR spacing and targets, and exchange-reported funding offsets. Verify preview, replay and live ownership agree. Extend adopted Manual positions with explicitly opted-in averaging and trailing exits. |
+| 2 | Hedge management | Opt-in automatic attachment, with a pair allowlist. Confirm ownership and hand off the main target only with supported order evidence. Restore it on release. Verify resets and competing owners. |
+| 2 | Grids | Bound trailing growth and shifts by range and exposure. Preserve filled cells and tracked orders. Verify portfolio profit and loss exits, live and replay. |
+| 2 | TradingView controls | Reconcile each command once. Add safe reversal, sizing, additions, protection changes, bot pause/resume and bulk close limited to the bot's own trades. Verify retries and restarts. |
+| 2 | Liquidation and scanner tools | Learn size percentiles within the selected feed, pair and side. Add documented candle-based scanner rules, test signal timing and leave incomplete samples idle. |
+| 3 | Screen and release verification | Check each screen and refresh the README captures. Run the local gate, then version and verify native installers and the isolated Demo matrix. |
+
 ## Stage 2: native installers and live Demo (OWNER, O-4)
 
 Use [the version-matched build procedure](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners) and the source commit in [Next](NEXT.md) to build and test Mac and Windows installers. Run `scripts/live-check.mjs` on a dedicated, empty desk with one Bybit Demo account, then repeat for Binance, Bitget and BloFin Demo. Complete the manual rows in the [live matrix](docs/verification/VERIFICATION.md#b-live-matrix-the-owners-computer-bybit-demo-first-then-each-other-exchange) and [extra checks](docs/verification/LIVE-SITTING-EXTRA.md), including Manual split take profit and the ready-made short. Record untriggered rows as pending. If a position lacks its stop or an order duplicates, halt the session and verify the test account is flat. Seal the assets for the exact tested version with the owner's approval.
@@ -89,7 +102,7 @@ Each live failure becomes a failing practice-copy test first, then the fix, then
 
 ## Stage 4: release (owner's go at each step)
 
-1. Follow up with GitHub Support on cached pull-request refs. The branch and tag history scrub was completed on 30 December 2026 and both prereleases were verified after retagging.
+1. Preserve the clean public repository and both verified prereleases. The original repository and its historical pull requests are private.
 2. Rebuild and seal the draft from final `main` (script).
 3. Owner says publish; publish as a normal release. Expect `release.yml` to queue or fail on the new tag (no runners); it is not needed.
 4. Verify the one-line installer on the owner's computer.

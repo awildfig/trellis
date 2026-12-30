@@ -73,6 +73,19 @@ export interface BlofinOptions {
   timeoutMs?: number;
 }
 
+export interface BlofinManualPosition {
+  symbol: string;
+  id: string;
+  side: PositionSide;
+  size: number;
+  avgPrice: number;
+  markPrice: number;
+  liqPrice: number | null;
+  pnl: number | null;
+  marginMode: MarginMode;
+  openedAt: number;
+}
+
 /** The most rows one list request answers (it answers 20 unless asked for more). */
 const PAGE = 100;
 /** The most orders one batch cancel takes. */
@@ -734,6 +747,113 @@ export class BlofinVenue implements VenueAdapter {
   }
 
   /* -------------------------------------------------------------- stops */
+
+  async requireManualMode(): Promise<void> {
+    if (!this.demo) throw new Error("The Manual bot is available on BloFin Demo only.");
+    const data = BlofinVenue.first(await this.call("GET", "/api/v1/account/position-mode"));
+    if (data.positionMode !== "long_short_mode" || data.multiPosition !== false) {
+      throw new Error("Choose standard hedge mode on BloFin Demo and switch off Multi-Position before starting the Manual bot.");
+    }
+  }
+
+  async manualPositions(symbol?: string): Promise<BlofinManualPosition[]> {
+    await this.requireManualMode();
+    await this.ensureInstruments();
+    const data = await this.call("GET", "/api/v1/account/positions", symbol ? { instId: BlofinVenue.toInst(symbol) } : {});
+    if (!Array.isArray(data)) throw new VenueOrderUnreadable("BloFin position list is unreadable.");
+    const positions: BlofinManualPosition[] = [];
+    for (const row of data) {
+      if (!row || typeof row !== "object" || typeof row.instId !== "string") throw new VenueOrderUnreadable("BloFin position identity is missing.");
+      if (!/^[A-Z0-9]+-USDT$/.test(row.instId)) continue;
+      const pair = BlofinVenue.fromInst(row.instId);
+      const side = BlofinVenue.leg(row.positionSide);
+      const id = typeof row.positionId === "string" ? row.positionId.trim() : "";
+      const contracts = firstNumber(row, ["positions"]);
+      const avgPrice = firstNumber(row, ["averagePrice"]);
+      const markPrice = firstNumber(row, ["markPrice"]);
+      const openedAt = firstNumber(row, ["createTime"]);
+      const marginMode = row.marginMode;
+      if (contracts === 0) continue;
+      if (!id || !side || (symbol && pair !== symbol) || !(contracts > 0) || !(avgPrice > 0) || !(markPrice > 0) ||
+        !Number.isSafeInteger(openedAt) || !(openedAt > 0) || (marginMode !== "cross" && marginMode !== "isolated") ||
+        !this.contractValueOf.has(pair) || positions.some((pos) => pos.symbol === pair && pos.side === side)) {
+        throw new VenueOrderUnreadable(`BloFin position ${pair} has unreadable or conflicting identity, size or price.`);
+      }
+      positions.push({
+        symbol: pair, id, side, size: this.baseOf(pair, contracts), avgPrice, markPrice, marginMode, openedAt,
+        liqPrice: firstNumber(row, ["liquidationPrice"], 0) || null,
+        pnl: firstNumber(row, ["unrealizedPnl"], NaN),
+      });
+    }
+    return positions.map((position) => ({ ...position, pnl: Number.isFinite(position.pnl) ? position.pnl : null }));
+  }
+
+  manualTpsl(symbol?: string): Promise<Array<Record<string, unknown>>> {
+    return this.pendingStops(symbol);
+  }
+
+  async manualClosedResult(symbol: string, side: PositionSide, positionId: string): Promise<{ pnl: number; closedAt: number }[]> {
+    await this.requireManualMode();
+    const instId = BlofinVenue.toInst(symbol);
+    // Ask for the full close only: the public API does not establish how
+    // partial rows and the final position result overlap.
+    const data = await this.call("GET", "/api/v1/account/positions-history", { positionId, instId, state: "closed", limit: 2 });
+    if (!Array.isArray(data) || data.length > 1) throw new VenueOrderUnreadable("BloFin did not return one confirmed final position result.");
+    const [row] = data;
+    if (!row) return [];
+    const pnl = firstNumber(row, ["realizedPnl"]);
+    const closedAt = firstNumber(row, ["updateTime"]);
+    if (row.positionId !== positionId || row.instId !== instId || row.positionSide !== side || !Number.isFinite(pnl) || !Number.isSafeInteger(closedAt) || closedAt <= 0) {
+      throw new VenueOrderUnreadable("BloFin returned an unverified final position result.");
+    }
+    return [{ pnl, closedAt }];
+  }
+
+  async manualLimitExit(position: BlofinManualPosition): Promise<boolean> {
+    const instId = BlofinVenue.toInst(position.symbol);
+    const orders = await this.waiting("/api/v1/trade/orders-pending", { instId }, "orderId");
+    const exitSide = position.side === "long" ? "sell" : "buy";
+    return orders.some((row) => {
+      if (row.instId !== instId || !BlofinVenue.leg(row.positionSide) || (row.side !== "buy" && row.side !== "sell")) {
+        throw new VenueOrderUnreadable("BloFin returned a pending order whose instrument or leg could not be verified.");
+      }
+      return row.positionSide === position.side && row.side === exitSide;
+    });
+  }
+
+  async manualTpslHistory(position: BlofinManualPosition, clientId: string): Promise<Record<string, unknown> | null> {
+    const match = (row: Record<string, unknown>) => row.clientOrderId === clientId;
+    const { rows, complete } = await this.findInHistory("/api/v1/trade/orders-tpsl-history", position.symbol, "tpslId", match, position.openedAt);
+    if (rows.length > 1 || (!rows.length && !complete)) throw new VenueOrderUnreadable("BloFin could not verify the Manual bot's earlier order.");
+    return rows[0] ?? null;
+  }
+
+  async placeManualProtection(position: BlofinManualPosition, kind: "stop" | "target", price: number, clientId: string): Promise<string> {
+    const current = (await this.manualPositions(position.symbol)).find((row) => row.side === position.side);
+    if (!current || current.id !== position.id || current.openedAt !== position.openedAt || current.size !== position.size || current.avgPrice !== position.avgPrice) {
+      throw new VenueRefusal("BloFin position changed while its exits were being checked.");
+    }
+    const rising = (kind === "target") === (current.side === "long");
+    if (rising ? price <= current.markPrice : price >= current.markPrice) throw new VenueRefusal("The mark has already passed this exit level.");
+    const rules = this.instrumentRows.find((row) => row.symbol === position.symbol)!;
+    const trigger = gridAssert(price, plainDecimal(rules.priceStep), "price", position.symbol);
+    const body = {
+      instId: BlofinVenue.toInst(position.symbol), marginMode: current.marginMode, positionSide: position.side,
+      side: position.side === "long" ? "sell" : "buy", size: "-1", reduceOnly: "true", clientOrderId: clientId,
+      ...(kind === "stop"
+        ? { slTriggerPrice: trigger, slOrderPrice: "-1", slTriggerPriceType: "mark" }
+        : { tpTriggerPrice: trigger, tpOrderPrice: "-1", tpTriggerPriceType: "mark" }),
+    };
+    try {
+      const row = BlofinVenue.first(await this.call("POST", "/api/v1/trade/order-tpsl", {}, withBlofinBroker(body)));
+      if (String(row.code) !== "0") throw refusedRow(`blofin: exit refused: ${asText(row.msg)} (${asText(row.code)})`);
+      const orderId = asText(row.tpslId);
+      if (!orderId || asText(row.clientOrderId) !== clientId) throw new VenueSubmitError("ambiguous", "BloFin did not confirm the exit order identity.");
+      return orderId;
+    } catch (error) {
+      throw this.submitFailure(error);
+    }
+  }
 
   private async placeProtection(intent: ProtectionIntent, beforeSend?: () => void): Promise<string> {
     let trigger: string;

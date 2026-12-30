@@ -108,14 +108,14 @@ function fileState({ root }) {
   });
 }
 
-function assertFamily([sources, screen, percentiles], { selected, enabled = [], labels = {}, count = 0, longUsd = 0, shortUsd = 0 }) {
+function assertFamily([sources, screen, percentiles], { selected, enabled = [], labels = {}, count = 0, longUsd = 0, shortUsd = 0, samples = [] }) {
   assert.deepEqual([sources.selected, screen.sources, percentiles.sources], [selected, selected, selected]);
   assert.deepEqual(sources.sources.filter(({ enabled }) => enabled).map(({ id }) => id), enabled);
   assert.deepEqual(screen.rows.map(({ src }) => src), Array(count).fill(selected[0]));
   assert.deepEqual(screen.agg5m, count ? { count, longUsd, shortUsd, biggest: screen.rows.at(-1) } : noAggregate);
-  const { sourceLabels, source, rows, windowDays, targetPrints, generatedAtMs, stops: actualStops } = percentiles;
-  assert.deepEqual({ sourceLabels, source, rows, windowDays, targetPrints, stops: actualStops },
-    { sourceLabels: labels, source: "local", rows: [], windowDays: 30, targetPrints: 1000, stops });
+  const { sourceLabels, source, rows, windowDays, targetPrints, generatedAtMs, minSamples, stops: actualStops } = percentiles;
+  assert.deepEqual({ sourceLabels, source, rows, windowDays, targetPrints, minSamples, stops: actualStops },
+    { sourceLabels: labels, source: "local", rows: samples, windowDays: 30, targetPrints: 1000, minSamples: 30, stops });
   assert.ok(Number.isSafeInteger(generatedAtMs) && generatedAtMs > 0);
 }
 
@@ -155,9 +155,13 @@ test("clear and restart project one default across the feed-backed replies", { t
   const reloaded = await restarted.getFamily();
   assert.deepEqual(fileState(files), before);
   t.diagnostic(JSON.stringify({ cleared, reloaded, inversePeer }));
-  assertFamily(cleared, { selected: [home], enabled: [home], labels: homeLabels, count: 2, longUsd: 80 });
-  assertFamily(reloaded, { selected: [home], enabled: [home], labels: homeLabels, count: 1, longUsd: 40 });
-  assertFamily(inversePeer, { selected: [inverse], enabled: [inverse], labels: { [inverse]: inverse }, count: 2, shortUsd: 16 });
+  const sample = (source, symbol, side, count) => ({ source, symbol, side, count, usd: stops.map(() => null) });
+  assertFamily(cleared, { selected: [home], enabled: [home], labels: homeLabels, count: 2, longUsd: 80,
+    samples: [sample(home, "BTCUSDT", "long", 2)] });
+  assertFamily(reloaded, { selected: [home], enabled: [home], labels: homeLabels, count: 1, longUsd: 40,
+    samples: [sample(home, "BTCUSDT", "long", 1)] });
+  assertFamily(inversePeer, { selected: [inverse], enabled: [inverse], labels: { [inverse]: inverse }, count: 2, shortUsd: 16,
+    samples: [sample(inverse, "BTCUSD", "short", 2)] });
 });
 
 test("account-backed and unreadable states retain their previous readback", { timeout: 30_000 }, async (t) => {

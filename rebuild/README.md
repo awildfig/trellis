@@ -66,12 +66,14 @@ This matters more than the list above, so it is not buried:
   loop is retired: the server never starts it, and an old one can only be
   switched off and deleted. For a saved deal, use Positions and P&L to close
   the position and cancel its waiting orders. Then verify and archive it in Deals.
-- **The Manual bot looks after your trades.** Open a trade on Bybit yourself and
-  it sets your take profit and stop loss (`server/src/runtime/manual-runner.ts`),
-  on the account's private live feed, with a regular read as the safety net. It
-  never opens a trade, keeps levels you set yourself, and leaves other bots'
-  trades alone. Bybit only so far. A settings export includes the Manual bot on
-  the selected account and imports it switched off into an empty Manual bot slot.
+- **The Manual bot looks after your trades.** On Bybit it listens to the private
+  feed, with polling as a fallback, and can split targets and trail a stop.
+  It polls BloFin Demo in standard hedge mode for one stop and one target. The
+  bot preserves user orders and leaves other bots' trades alone. Settings export
+  includes the Manual bot and import creates it switched off.
+- **Automated bots can split take profit on Bybit.** Averaging, strategy,
+  TradingView and liquidation bots use the same execution rules. Earlier
+  targets are reduce-only limit orders. The position stop remains in place.
 - **Everything is kept on disk.** Settings, bots, deal books, grids, hedges,
   pending submits, protective orders and the encrypted key store are written to
   the data folder and survive a restart. One Trellis server can use a folder at
@@ -81,8 +83,10 @@ This matters more than the list above, so it is not buried:
   server (`--server`, or Docker), it needs a password for every page and call;
   see "Run it on a server" in the root README and `server/src/http/auth.ts`.
   Either way, browser requests are accepted only from the desk's own page.
-- **No liquidation history.** The print archive only fills from a live feed.
-  There is no endpoint to backfill it, so a fresh install starts empty.
+- **Liquidation percentiles learn from the live feed.** An entry can use a
+  dollar total, a percentile threshold or both. Thresholds require at least 30
+  measured prints on the chosen feed, pair and side. The sample warms up again
+  after a restart. QFL and Resistance Fade check closed candles in the Screener.
 - **Live market data is on by default.** The Screener's liquidation feed
   (Bybit, Binance and OKX public streams) and the pair list start with the
   server. `TRELLIS_LIQ_FEED=0` or `TRELLIS_UNIVERSE=0` switches one off, and

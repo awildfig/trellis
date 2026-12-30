@@ -97,8 +97,14 @@ svg{display:block}
 #view a:not(.btn),.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn-h);min-width:var(--btn-h)}
 
 #view{padding:20px var(--page-gutter) var(--s8);width:100%;max-width:1680px;margin:0 auto;display:grid;gap:var(--s4);align-content:start;min-width:0}
-.hero{display:flex;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin:0}
+.hero{display:flex;align-items:flex-end;gap:var(--s2) var(--s3);flex-wrap:wrap;margin:0}
 .hero>div:first-child{min-width:0}
+.hero>.btn.quiet,.cardbody>.actions>.btn.quiet:only-child{padding-inline:0;color:var(--sky-deep);text-decoration:underline;text-underline-offset:3px}
+.hero>.btn.quiet:hover,.cardbody>.actions>.btn.quiet:only-child:hover{color:var(--ink)}
+#view:focus:has(h1){outline:none}
+#view:focus-visible h1{box-shadow:-6px 0 var(--paper),-9px 0 var(--sky-deep)}
+@media(forced-colors:active){#view:focus-visible h1{outline:2px solid Highlight}}
+.top :is(.brand,.topreload):focus-visible{outline-color:var(--paper)}
 .hero h1{font-family:var(--font-display);font-size:clamp(28px,3vw,34px);font-weight:620;line-height:1.12;letter-spacing:-0.015em;color:var(--ink);margin:0 0 6px}
 .hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.5;max-width:68ch;overflow-wrap:anywhere}
 .hero .spacer{flex:1}
@@ -108,7 +114,7 @@ svg{display:block}
 .unit{font-size:max(13px,.4em);font-weight:500;color:var(--muted);margin-left:.25em;letter-spacing:0}
 .kicker{margin:0;font-size:13px;font-weight:500;color:var(--muted)}
 .hero .kicker{color:var(--muted);font-size:13px}
-.foot{padding:0 var(--page-gutter) var(--s8);max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
+.foot{padding:var(--s3) var(--page-gutter) var(--s6);border-block-start:1px solid var(--line-quiet);max-width:1680px;width:100%;margin:0 auto;color:var(--muted);font-size:13px;line-height:1.45;display:flex;gap:8px 16px;flex-wrap:wrap}
 
 /* Cards, grid and tiles */
 .card{background:var(--white);border:1px solid var(--line-card);padding:var(--s4) var(--card-inset);min-width:0;overflow-wrap:anywhere}
@@ -128,7 +134,7 @@ svg{display:block}
 .cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
 .cols.split-wide{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
 .cols.main-side{grid-template-columns:minmax(0,1fr) minmax(0,380px)}
-.card.first-trade{width:100%;max-width:960px}
+.card.first-trade{width:100%}
 .botfacts.strip{margin:0;padding:4px 0 12px}
 .hero.compact h1{margin-bottom:2px}
 .botname{display:flex;flex-direction:column;line-height:1.3}
@@ -171,7 +177,13 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .pairbar label{font-size:13px;color:var(--muted)}
 .pairbar input{width:9.5em;min-height:var(--btn-h);padding:0 8px}
 .h2sub{font-family:var(--font-ui);font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
-.pricestrip{margin-bottom:8px}
+.botfacts.pricestrip{margin-bottom:var(--s2);gap:var(--s3) var(--s4);justify-content:space-between}
+.pricestrip .bfact:not(.lead) .v{font-size:20px}
+@media(min-width:601px) and (max-width:850px),(min-width:1101px) and (max-width:1320px){
+  .botfacts.pricestrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pricestrip .bfact.lead{grid-row:span 2;align-self:center}
+  .pricestrip .bfact.lead .v{font-size:28px}
+}
 .ohlc{margin:0 0 8px;font-size:13px;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:pre-wrap}
 .stack{display:grid;gap:16px;align-content:start;min-width:0}
 .card.pickcard{padding:0}
@@ -198,6 +210,10 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .bbhead h3{margin:0;font-size:16px;font-weight:600;color:var(--ink)}
 .bbform .formgrid{gap:12px 20px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .field.bb[hidden]{display:none}
+.scan-output:not(:empty){margin-block-start:var(--s4)}
+.scan-output .botfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.scan-output .bfact.lead{grid-column:1/-1}
+.scan-output .bfact.lead .v{font-size:28px}
 .bbform .seg{display:flex;width:100%}
 .bbform .seg button{flex:1 1 auto;padding:0 8px;white-space:nowrap}
 @media (max-width:1240px){.bbform .formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -222,6 +238,17 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .checks li .k{font-size:13px}
 .startergrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:stretch}
 .card.starter{display:flex;flex-direction:column}
+.card.starter h2{font-size:20px}
+@media (min-width:901px) and (max-width:1415px){.startergrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bot-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s3)}
+.bot-kinds{display:grid;gap:var(--s2);margin-block-end:var(--s3)}
+.bot-kinds h2{font-family:var(--font-display);font-size:24px;margin:0}
+.bot-kinds .seg{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line-card)}
+.bot-kinds .seg button{border:0;padding:var(--s1) var(--s2)}
+.bot-kinds .seg button[aria-pressed=true]{box-shadow:inset 0 -3px var(--sky-deep)}
+.bot-kinds .hint{margin:0}
+@media(max-width:1050px){.bot-kinds .seg{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.bot-kinds .seg{grid-template-columns:repeat(2,1fr)}}
 .card.starter .cardbody{display:flex;flex-direction:column;gap:10px;flex:1}
 .card.starter .starterresult{flex:1}
 .card.starter .botfacts{gap:8px 20px;margin-bottom:8px}
@@ -248,10 +275,10 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .searchbar input{flex:1;max-width:480px;min-height:var(--btn-h);padding:8px 12px;border:1px solid var(--line-input);background:var(--white);font:inherit}
 .botgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}
 .botfacts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 40px;padding-bottom:16px;border-bottom:1px solid var(--ink);margin-bottom:16px}
-.bfact{min-width:0}
+.bfact{min-width:0;overflow-wrap:anywhere}
 .bfact .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
 .bfact .v{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
-.bfact.lead .v{font-size:44px;line-height:1;letter-spacing:-0.02em}
+.bfact.lead .v{font-size:40px;line-height:1;letter-spacing:-0.02em}
 .bfact .v.up{color:var(--gain)}
 .bfact .v.down{color:var(--loss)}
 .bfact .v .unit{font-size:max(13px,.45em)}
@@ -272,7 +299,7 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .feedhead{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 4px}
 .feedhead h3{margin:0;font-size:15px}
 .feedhead span{font-size:13px;color:var(--muted)}
-@media (max-width:600px){.botfacts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;align-items:start}.bfact.lead{grid-column:1/-1}.bfact.lead .v{font-size:36px}.livemark{margin-left:0;grid-column:1/-1}}
+@media (max-width:600px){.botfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}.bfact.lead{grid-column:1/-1}.bfact.lead .v{font-size:36px}.livemark{margin-left:0;grid-column:1/-1}}
 /* Figures: an unboxed strip with a ruled base, as on the Trading-desk price strip.
    tiles() and strip() draw the same thing, so every screen reads one way. */
 .tiles{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 40px;padding-bottom:14px;border-bottom:1px solid var(--ink);min-width:0}
@@ -280,7 +307,7 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .tile{min-width:0;max-width:28ch}
 .tile .k{font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
 .tile .v{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;overflow-wrap:anywhere}
-.tiles>.tile:first-child .v{font-size:32px;line-height:1.05;letter-spacing:-0.02em}
+.tiles>.tile:first-child .v{font-size:36px;line-height:1.05;letter-spacing:-0.02em}
 .tile .v.up{color:var(--gain)}
 .tile .v.down{color:var(--loss)}
 .tile .d{font-size:13px;line-height:1.4;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
@@ -289,10 +316,10 @@ details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
 .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
 
 /* Tables */
-.tw{background:var(--white);border:1px solid var(--line-row);max-width:100%;max-height:72vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.tw{background:var(--white);border:1px solid var(--line-row);max-width:100%;max-height:72vh;overflow:auto;overscroll-behavior-inline:contain;scroll-padding-block-start:3rem}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.45;table-layout:auto}
-thead{background:var(--white)}
-th{position:sticky;top:0;z-index:2;text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:10px 12px;background:var(--white);border-bottom:1px solid var(--line-card);white-space:normal;vertical-align:bottom;overflow-wrap:normal}
+thead{background:var(--paper-inset)}
+th{position:sticky;top:0;z-index:2;text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:8px 12px;background:var(--paper-inset);border-bottom:1px solid var(--line-card);white-space:normal;vertical-align:bottom;overflow-wrap:normal}
 td{padding:8px 12px;border-bottom:1px solid var(--line-row);vertical-align:middle;white-space:normal;overflow-wrap:break-word}
 .cellv{display:inline;min-width:0;overflow-wrap:inherit}
 tbody tr:last-child td{border-bottom:0}
@@ -441,7 +468,10 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
   .tiles>.tile:first-child{grid-column:1/-1}
   .tw{max-height:none;overflow:visible;border:0;background:transparent}
   table,tbody,tr,td{display:block;width:100%}
-  thead{display:none}
+  thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  th{position:static}
+  td[data-label=""]::before{display:none}
+  td[data-label=""]{justify-content:flex-end}
   tbody tr{background:var(--white);border:1px solid var(--line-row);margin-bottom:10px;padding:2px 12px}
   tbody tr:last-child{margin-bottom:0}
   td,.card.inset td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:right;border-bottom:1px solid var(--line-row);padding:8px 0;white-space:normal;overflow-wrap:anywhere;min-width:0}
@@ -457,7 +487,10 @@ tbody tr[aria-selected="true"] td{background:var(--sky-pale);font-weight:600}
 }
 @media (max-width:600px){
   :root{--fs-display-xl:3rem;--fs-display:2rem;--btn-h:44px}
-  .hero{flex-direction:column;align-items:flex-start;gap:12px}
+  .hero{align-items:center;justify-content:space-between;gap:var(--s2)}
+  .hero>div:first-child:has(p){flex-basis:100%}
+  .hero.compact>div:first-child:has(p){flex-basis:auto}
+  .hero:has(>.btn.danger)>div:first-child{flex-basis:100%}
   .hero .spacer{display:none}
   .kv{grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 16px}
   .actions{gap:10px}
@@ -570,8 +603,11 @@ tbody tr.fresh>td{animation:row-tint var(--m-event) ease var(--m-long) backwards
 .inlineedit input{width:96px;min-height:30px;padding:2px 6px;border:1px solid var(--line-input);background:var(--white);font:inherit;font-size:13px}
 ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.45}
 .okblock{display:grid;gap:8px}
-ol.firststeps{margin:0;padding-inline-start:var(--s6);display:grid;gap:var(--s2)}
-ol.firststeps li::marker{color:var(--muted);font-weight:600}
+ol.firststeps{counter-reset:step;list-style:none;margin:0;padding:0;display:grid;gap:var(--s3) var(--s6);grid-template-columns:repeat(3,minmax(0,1fr))}
+.firststeps li{display:flex;align-items:center;gap:var(--s3);counter-increment:step;min-height:var(--btn-h)}
+.firststeps li::before{content:counter(step);display:grid;place-items:center;width:26px;height:26px;flex:none;border:1px solid var(--line-input);font-weight:600;color:var(--muted);font-size:13px}
+.firststeps li[aria-current]::before{background:var(--sky-pale);border-color:var(--sky-deep);color:var(--ink)}
+@media(max-width:1000px){ol.firststeps{grid-template-columns:1fr;gap:var(--s1)}}
 .firststep{display:flex;gap:var(--s2) var(--s3);align-items:center;flex-wrap:wrap}
 .firststep.done>span:first-child{color:var(--muted)}
 .bbform .formgrid>.field.span{grid-column:1/-1}
@@ -2206,7 +2242,7 @@ screen({
           h("span.t", { text: row.closedAt ? fmt.short(row.closedAt) : "" }),
           h("span.what", null, row.pair || row.symbol || "", h("small", { text: row.botName || "" })),
           h("span.res", { cls: fmt.tone(row.closedPnl ?? row.pnl), text: fmt.signed(row.closedPnl ?? row.pnl) }))))) : null,
-      h("p.hint", { text: `Best trade ${d.best === null || d.best === undefined ? "not read" : fmt.signed(d.best)}, worst ${d.worst === null || d.worst === undefined ? "not read" : fmt.signed(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. Times are UTC.` }),
+      d.closed?.length ? h("p.hint", { text: `Best trade ${d.best === null || d.best === undefined ? "not read" : fmt.signed(d.best)}, worst ${d.worst === null || d.worst === undefined ? "not read" : fmt.signed(d.worst)}, average hold ${fmt.dur(d.avgDurMs)}. Times are UTC.` }) : empty("No closed trades yet."),
       h("div.actions", null, h("a.btn.quiet.sm", { href: "#/positions", text: "Positions and P&L" })),
     );
 
@@ -2221,13 +2257,13 @@ screen({
     const botTraded = (Array.isArray(d.positions) && d.positions.length > 0) || (Array.isArray(d.closed) && d.closed.length > 0);
     const traded = botTraded || Boolean(journal && journal.ok && journal.data.entries.some((e) => e.kind === "open" && (e.outcome === "filled" || e.outcome === "placed")));
     if (!traded) {
-      const step = (text, href, done = false) => h("li", null, h("div.firststep", { cls: done ? "done" : "" },
+      const step = (text, href, done = false) => h("li", { "aria-current": href ? "step" : null }, h("div.firststep", { cls: done ? "done" : "" },
         href ? h("a.btn.sm", { href, text }) : h("span", { text }), done ? badge("Done", "good") : null));
       firstTrade = card({ title: "Your first trade", focal: !gateCard },
         h("ol.firststeps", null,
           step(tradeOk ? "Account connected" : accountsMissing ? "Connect Bybit Demo" : "Check your account", tradeOk ? null : "#/accounts", tradeOk),
           step("Open a trade with a stop loss", tradeOk ? "#/terminal" : null),
-          step("Move the stop, then close in Positions")));
+          step("Move the stop, then close the trade in Positions")));
     }
     const showSetup = firstTrade && accountsMissing && g.accounts?.ok && blocked;
     if (showSetup) {
@@ -2498,6 +2534,12 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
   const K = KINDS[kind];
   const presets = doc.presets || [];
   let settings = structuredClone(mode === "edit" && bot ? bot.settings : start || (presets[0] && presets[0].settings) || doc.defaults);
+  // Saved bots from before the threshold picker used a dollar total.
+  if (kind === "averaging") {
+    settings.liqSizeMode ??= doc.defaults.liqSizeMode;
+    settings.liqPercentile ??= doc.defaults.liqPercentile;
+    settings.scannerTimeframe ??= doc.defaults.scannerTimeframe;
+  }
   let preset = mode === "edit" || !presets.length ? null : presets[0].id;
   let dirty = false;
   let lastCheck = null;
@@ -2542,7 +2584,6 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
         id, type: isList ? "text" : "number", inputmode: isList ? null : "decimal",
         min: field.min, max: field.max, step: field.step ?? "any", spellcheck: "false",
         placeholder: field.kind === "pairs" ? "BTCUSDT, ETHUSDT" : field.kind === "pair" ? "SOLUSDT" : null,
-        "aria-describedby": id + "-help " + id + "-err",
       });
       const show = (v) => (Array.isArray(v) ? v.join(", ") : v ?? "");
       input.value = show(value);
@@ -2550,6 +2591,7 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
       input.read = () => input.value;
       input.write = (v) => { input.value = show(v); };
     }
+    input.setAttribute("aria-describedby", id + "-help " + id + "-err");
     inputs.set(field.path, input);
     const unit = field.unit && field.kind !== "select" ? h("span.inunit", null, input, h("span.u", { text: field.unit })) : input;
     const row = h("div.field.bb", { data: { path: field.path } },
@@ -2571,7 +2613,11 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
       more.length ? h("details.bbmore", null, h("summary", { text: "More settings" }), h("div.formgrid", null, more.map(fieldNode))) : null);
   });
 
-  const visible = (field) => !field.when || field.when.is.map(String).includes(String(getPath(settings, field.when.path)));
+  const visible = (field) => {
+    if (field.path === "liqMinUsd" && settings.liqSizeMode === "percentile") return false;
+    if (field.path === "liqPercentile" && !["liquidation", "bands"].includes(settings.startWhen)) return false;
+    return !field.when || field.when.is.map(String).includes(String(getPath(settings, field.when.path)));
+  };
   const applyVisibility = () => {
     for (const field of doc.fields) {
       const row = rows.get(field.path);
@@ -2716,6 +2762,11 @@ function botBuilder({ ctx, doc, mode, bot, onSaved, kind = "averaging", start, n
   return h("div.builder", null, form, side);
 }
 globalThis.DESK.botBuilder = botBuilder;
+function manualSummary(support) {
+  if (support?.venue === "blofin") return "BloFin Demo supports one take profit and a fixed stop. Use hedge mode with Multi-Position off.";
+  return support ? "Set take profit and stop loss on trades you open on Bybit." : "Set take profit and stop loss on trades you open.";
+}
+globalThis.DESK.manualSummary = manualSummary;
 
 /**
  * The four steps from an idea to a running bot, with where this bot is.
@@ -2738,14 +2789,14 @@ const CHECK_FIX = {
 
 /** The single next thing to do before this bot can run, or null when ready. */
 function botNextStep(checks, enabled) {
-  if (enabled) return h("div.nextstep", null, badge("Running", "good"), h("span", { text: "Nothing to do. Pause it any time; an open trade is still looked after." }));
+  if (enabled) return null;
   const missing = checks.filter((c) => !c.ok);
   if (!missing.length) return h("div.nextstep", null, badge("Ready", "good"), h("span", { text: "Every check passes. Switch it on when you're ready." }));
   const first = missing.find((c) => CHECK_FIX[c.id]) || missing[0];
   const fix = CHECK_FIX[first.id];
   const action = !fix ? null
     : fix.href ? h("a.btn.sm", { href: fix.href, text: fix.go })
-    : button(fix.go, () => document.querySelector(fix.scroll)?.scrollIntoView({ behavior: "smooth", block: "start" }), { kind: "ghost", sm: true });
+    : button(fix.go, () => document.querySelector(fix.scroll)?.scrollIntoView({ block: "start" }), { kind: "ghost", sm: true });
   const waiting = missing.filter((c) => !CHECK_FIX[c.id]);
   return h("div.nextstep", null,
     badge("Next step", "warn"),
@@ -2792,6 +2843,9 @@ screen({
         if (res.ok) setTimeout(() => { location.hash = `#/bots/${res.data.id}`; W.refresh(); }, 500);
       }, { kind: "primary", sm: true });
       const tune = button("Edit settings", () => drawBuilder("averaging", starter.settings), { kind: "quiet", sm: true });
+      use.setAttribute("aria-label", "Use this bot, " + starter.name);
+      tune.setAttribute("aria-label", "Edit settings for " + starter.name);
+      use.classList.add("ghost");
       return { id: starter.id, paint, node: h("section.card.starter", null,
         h("div.cardlink", null, h("h2", { text: starter.name }), badge(starter.summary.hasStop ? "Has a stop" : "No stop", starter.summary.hasStop ? "mute" : "warn")),
         h("p.sub", { text: starter.note }),
@@ -2820,10 +2874,10 @@ screen({
     };
 
     // Build your own.
-    const holder = h("div");
+    const holder = h("div", { tabindex: "-1", role: "group", "aria-label": "Bot settings" });
     const kindBar = h("div.seg", { role: "group", "aria-label": "Kind of bot" });
     const kinds = [
-      { id: "manual", label: "Manual bot", note: "Sets take profit and stop loss on trades you open." },
+      { id: "manual", label: "Manual bot", note: manualSummary(man?.support) },
       { id: "averaging", label: "Averaging bot", note: "Adds as price moves against the trade. Starts again after taking profit." },
       { id: "rules", label: "Strategy bot", note: "Trades when your strategy rules match." },
       { id: "alert", label: "TradingView signal bot", note: "Opens or closes trades on TradingView alerts." },
@@ -2863,7 +2917,10 @@ screen({
           noun: { rules: "strategy bot", alert: "signal bot", "liq-scalper": "scalper", bands: "band scalper" }[kind] || "averager",
           onSaved: (saved) => setTimeout(() => { location.hash = `#/bots/${saved.id}`; W.refresh(); }, 500) }));
       }
-      if (start) holder.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (start && holder.isConnected) {
+        holder.focus({ preventScroll: true });
+        holder.scrollIntoView({ block: "start" });
+      }
     }
     for (const k of kinds) {
       const b = h("button", { type: "button", text: k.label, data: { kind: k.id } });
@@ -2878,17 +2935,26 @@ screen({
     else if (wantedKind) drawBuilder(wantedKind);
     else drawBuilder("averaging");
 
-    // Trading by hand is the one job no ready-made bot below covers, so it is offered first.
-    const byHand = card({ title: "Manual bot" },
-      h("p.sub", { text: "Set take profit and stop loss on trades you open on Bybit." }),
-      h("div.actions", null, man && man.bot
+    // A saved strategy or an explicit kind opens directly on its controls.
+    const editor = h("section", null,
+      h("div.bot-kinds", null, h("h2", { text: "Build your own" }), kindBar, kindNote),
+      holder);
+    if (wanted || wantedKind) {
+      root.replaceChildren(hero, editor,
+        h("div.actions.flush", null, h("a.btn.quiet.sm", { href: "#/create", text: "Browse ready-made bots" })));
+      return;
+    }
+    const byHand = h("section.card.bot-intro", null,
+      h("div", null, h("h2", { text: "Manual bot" }),
+        h("p.sub", { text: manualSummary(man?.support) })),
+      h("div.actions.flush", null, man?.bot
         ? h("a.btn.sm", { href: "#/bots/manual", text: "Open your Manual bot" })
-        : button("Set up the Manual bot", () => { drawBuilder("manual"); holder.scrollIntoView({ behavior: "smooth", block: "start" }); }, { kind: "primary", sm: true })));
-
-    root.replaceChildren(hero, byHand, gallery,
-      h("section", null,
-        h("div.sectionhead", null, h("h2", { text: "Build your own" }), kindBar, kindNote),
-        holder));
+        : h("a.btn.sm", { href: "#/create/kind/manual", text: "Set up the Manual bot" }),
+        button("Build your own", () => {
+          kindBar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+          editor.scrollIntoView({ block: "start" });
+        }, { kind: "ghost", sm: true })));
+    root.replaceChildren(hero, byHand, gallery, editor);
     // Poll only once the gallery is on the page; the guard above stops it when the page changes.
     poll();
   },
@@ -2928,7 +2994,7 @@ screen({
     // Each connected Bybit account, with its balance read live.
     const balances = await Promise.all(rows.map((row) => api(`/api/trade/account?ctx=${encodeURIComponent(`${row.id}:futures`)}`)));
     const listLog = log("accounts");
-    const listCard = card({ title: "Connected accounts" },
+    const listCard = card({ title: "Connected accounts", focal: rows.length > 0 },
       table({
         cols: [
           { k: "label", label: "Name" },
@@ -3002,7 +3068,7 @@ screen({
     const signup = bybit.signupUrl
       ? h("p.hint", null, h("a", { href: bybit.signupUrl, target: "_blank", rel: "noopener", text: "Open a Bybit account" }))
       : null;
-    const connectCard = card({ title: "Connect Bybit", focal: true },
+    const connectCard = card({ title: "Connect Bybit", focal: !rows.length },
       kindSeg,
       h("details", null, keyGuideTitle, steps, signup),
       keyPermissions,
@@ -3127,11 +3193,29 @@ screen({
 <script type="module" data-screen="bot-detail">
 const { h, api, card, kv, table, badge, refusal, show, empty, nil, button, log, fmt, screen, configForm } = globalThis.DESK;
 
-/**
- * A liquidation scalper's own page: its controls, the same builder as "Create a
- * bot" in edit mode, and its trades. Switching on runs the server's checks and
- * shows exactly which one is in the way.
- */
+// A total and a single measured liquidation are distinct conditions.
+function liquidationProgress(settings, reading) {
+  const mode = settings.liqSizeMode ?? "usd";
+  const rank = settings.liqPercentile ?? 90;
+  const measured = reading?.percentile;
+  const total = `${fmt.int(settings.liqMinUsd)} USD in total`;
+  const single = `one liquidation at or above P${rank}`;
+  const rule = mode === "usd" ? total : mode === "both" ? total + " and " + single : single;
+  const intro = `${settings.symbol} ${settings.side} liquidations within ${settings.liqWindowSec} seconds need ${rule}`;
+  const figures = [];
+  if (mode !== "percentile") figures.push({
+    k: "Forced closes now", v: reading ? `${fmt.int(reading.seenUsd)} USD` : "Not checked yet",
+    d: `${fmt.int(settings.liqMinUsd)} USD needed`, tone: reading?.seenUsd >= settings.liqMinUsd ? "up" : "",
+  });
+  if (mode !== "usd") figures.push({
+    k: `P${rank} per liquidation`,
+    v: measured?.thresholdUsd != null ? `${fmt.num(measured.thresholdUsd)} USD` : reading ? "Waiting" : "Not checked yet",
+    d: measured?.thresholdUsd != null ? measured.met ? "Threshold met" : "Below threshold" : "By feed, pair and side",
+    tone: measured?.met ? "up" : "",
+  });
+  return { intro, figures };
+}
+
 /**
  * How the bot decides to open a trade, on its own page. A strategy bot shows
  * each rule's latest reading; a TradingView bot shows where alerts go, the
@@ -3141,6 +3225,19 @@ async function startCard(ctx, me) {
   const W = globalThis.DESK;
   const start = me.start || { mode: "now" };
   if (start.mode === "now") return null;
+  if (start.mode === "qfl" || start.mode === "resistance") {
+    const text = start.mode === "qfl" ? "dips below support and closes back above it" : "breaks above resistance and closes back below it";
+    const reading = start.reading;
+    const level = reading?.conditions?.[0]?.value;
+    return card({ title: "When it opens a trade", sub: `When ${me.settings.symbol} ${text}. Checked on each closed ${me.settings.scannerTimeframe ?? "15m"} candle.` },
+      W.strip([
+        { k: "Entry condition", v: !reading ? "Not checked yet" : reading.met ? "Met" : "Waiting", tone: reading?.met ? "up" : "" },
+        { k: start.mode === "qfl" ? "Support" : "Resistance", v: level == null ? "Not found" : fmt.price(level) },
+        { k: "Last checked", v: reading ? fmt.short(reading.at) : "Not yet" },
+      ]),
+      reading?.error ? h("p.hint", { text: reading.error }) : null,
+      h("div.actions", null, h("a.btn.quiet.sm", { href: "#/liquidity", text: "Open the Screener" })));
+  }
   if (start.mode === "rules") {
     const r = start.reading;
     const rows = r && r.conditions ? r.conditions : [];
@@ -3165,13 +3262,13 @@ async function startCard(ctx, me) {
   if (start.mode === "bands") {
     const r = start.liquidation;
     const b = r && r.band;
-    const need = Number(me.settings.liqMinUsd) || 0;
+    const { intro, figures } = liquidationProgress(me.settings, r);
     const below = me.settings.side !== "short";
     const edge = b ? (below ? b.lower : b.upper) : null;
     const BAND_WORD = { off: "Switched off", warming: "Working it out", ready: "Ready", stale: "Updating" };
-    return card({ title: "When it opens a trade", sub: `After at least ${fmt.int(need)} USD of ${me.settings.side} positions on ${me.settings.symbol} are forcibly closed within ${me.settings.liqWindowSec} seconds, ${below ? "below" : "above"} its liquidation band. The band is learned from ${me.settings.bandLookbackDays} ${Number(me.settings.bandLookbackDays) === 1 ? "day" : "days"} of ${me.settings.bandTimeframe} candles on Bybit.` },
+    return card({ title: "When it opens a trade", sub: `${intro}. Price must be ${below ? "below the floor" : "above the ceiling"} of the band.` },
       W.strip([
-        { k: "Forced closes now", v: !r ? "Not checked yet" : `${fmt.int(r.seenUsd)} USD`, d: r ? `of ${fmt.int(r.needUsd)} needed, last ${r.windowSec} s` : "", tone: r && r.seenUsd >= r.needUsd ? "up" : "", lead: true },
+        ...figures,
         { k: below ? "Band floor" : "Band ceiling", v: edge ? fmt.price(edge) : nil(), d: b && b.vwap ? `VWAP ${fmt.price(b.vwap)}` : "" },
         { k: "Last forced close at", v: b && b.price ? fmt.price(b.price) : nil(), d: b && b.price ? (b.past ? "past the band" : "inside the band") : "", tone: b && b.past ? "up" : "" },
         { k: "Band", v: !b ? "Not checked yet" : BAND_WORD[b.state] || b.state, tone: b && b.state === "ready" ? "" : "warn" },
@@ -3185,11 +3282,11 @@ async function startCard(ctx, me) {
   }
   if (start.mode === "liquidation") {
     const r = start.liquidation;
-    const need = Number(me.settings.liqMinUsd) || 0;
-    return card({ title: "When it opens a trade", sub: `After at least ${fmt.int(need)} USD of ${me.settings.side} positions on ${me.settings.symbol} are forcibly closed within ${me.settings.liqWindowSec} seconds, counted across Bybit, Binance and OKX. One burst opens one trade.` },
+    const { intro, figures } = liquidationProgress(me.settings, r);
+    return card({ title: "When it opens a trade", sub: `${intro}. One burst opens one trade.` },
       W.strip([
-        { k: "Forced closes now", v: !r ? "Not checked yet" : `${fmt.int(r.seenUsd)} USD`, d: r ? `of ${fmt.int(r.needUsd)} needed, last ${r.windowSec} s` : "", tone: r && r.met ? "up" : "", lead: true },
-        { k: "Liquidation feed", v: !r ? "Not checked yet" : r.error ? "Not live" : "Live", tone: r && r.error ? "warn" : "" },
+        ...figures,
+        { k: "Entry condition", v: !r ? "Not checked yet" : r.met ? "Met" : "Waiting", tone: r?.met ? "up" : "" },
         { k: "Last checked", v: r ? fmt.short(r.at) : "Not yet", d: me.enabled ? "every few seconds while it is on and free" : "switch it on to check" },
       ]),
       r && r.error ? h("p.hint", { text: r.error }) : null,
@@ -3278,13 +3375,13 @@ async function renderAveraging(root, g, id) {
     badge(deal.open ? "Trade open" : "No trade open", deal.open ? "good" : "mute"),
     h("span", { text: `Trade ${deal.number}: ${deal.words}${deal.open ? `, ${deal.ordersFilled} of ${me.settings.orders} orders filled` : ""}. ${deal.trades} closed so far.` }),
     deal.note ? h("span.k", { text: " " + deal.note }) : null) : null;
-  return card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("averaging"), "mute"), stateBadge) },
+  return card({ title: "Trading activity", focal: true, aside: stateBadge },
     W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
     dealLine,
     h("div.actions", null,
       button(me.enabled ? "Pause" : "Switch on", toggle, { kind: me.enabled ? "ghost" : "primary", sm: true }),
       me.actions.includes("delete") ? del : null,
-      !me.enabled && !me.checks.every((c) => c.ok) ? h("span.k", { text: "Switching on needs every check under the form to pass." }) : null),
+      me.enabled ? h("span.k", { text: "Pausing stops new trades. The bot still manages open trades." }) : null),
     actionLog.node);
   };
 
@@ -3293,7 +3390,7 @@ async function renderAveraging(root, g, id) {
   const topFor = async (me) => {
     const start = await startCard(ctx, me);
     return [
-      W.botJourney(me.enabled ? 5 : me.checks.every((c) => c.ok) ? 4 : 3),
+      me.enabled ? null : W.botJourney(me.checks.every((c) => c.ok) ? 4 : 3),
       W.botNextStep(me.checks, me.enabled),
       controlsFor(me),
       start,
@@ -3323,11 +3420,20 @@ async function renderAveraging(root, g, id) {
   }, 6000);
   live();
 
+  const atrPreview = h("div", { attrs: { "aria-live": "polite" } });
   root.replaceChildren(
     h("div.hero.compact", null,
-      h("div", null, h("h1", { text: me.name }), h("p", { text: `Averaging bot on ${me.settings.symbol}, ${W.market()}.` })),
+      h("div", null, h("h1", { text: me.name }), h("p", { text: `${({ qfl: "QFL bot", resistance: "Resistance fade bot", liquidation: "Liquidation scalper", bands: "Liquidation bands", rules: "Strategy bot", alert: "TradingView signal bot" })[me.settings.startWhen] || "Averaging bot"} on ${me.settings.symbol}, ${W.market()}.` })),
       h("div.spacer"), back),
     ...top,
+    me.settings.averagingMode === "atr" || me.settings.targetMode === "atr" ? card({ title: "Volatility preview" },
+      button("Read latest candles", async () => {
+        const report = await api(`/api/dca/atr-preview?ctx=${encodeURIComponent(ctx)}&id=${encodeURIComponent(id)}`);
+        if (!report.ok) { atrPreview.replaceChildren(refusal(report, "Volatility preview")); return; }
+        const { atrPct, targetPct, steps } = report.data;
+        atrPreview.replaceChildren(h("p", { text: `Hourly ATR ${fmt.num(atrPct)}%.${targetPct == null ? " The target overlaps an earlier exit." : ` Take profit ${fmt.num(targetPct)}%.`}` }),
+          steps.length ? h("p.k", { text: `Averaging distances ${steps.map((pct) => `${fmt.num(pct)}%`).join(", ")}.` }) : null);
+      }, { sm: true }), atrPreview) : null,
     W.botBuilder({ ctx, doc: result.data, mode: "edit", kind: "averaging", bot: me, onSaved: () => setTimeout(() => W.route(), 400) }),
   );
 }
@@ -3342,7 +3448,7 @@ async function renderManual(root, g) {
   const bot = result.ok && result.data ? result.data.bot : null;
   if (!bot) {
     root.replaceChildren(
-      h("div.hero.compact", null, h("div", null, h("h1", { text: "Manual bot" }), h("p", { text: `Sets take profit and stop loss on trades you open.` })), h("div.spacer"), back),
+      h("div.hero.compact", null, h("div", null, h("h1", { text: "Manual bot" }), h("p", { text: W.manualSummary(result.data?.support) })), h("div.spacer"), back),
       result.ok ? card({ title: "Not set up yet", focal: true }, empty("This account has no Manual bot yet.", "Set your take profit and stop loss once, then switch it on."),
           h("div.actions", null, h("a.btn.sm", { href: "#/create/kind/manual", text: "Set up the Manual bot" })))
         : card({ title: "This bot did not load", focal: true }, refusal(result, "Manual bot")));
@@ -3367,10 +3473,11 @@ async function renderManual(root, g) {
     const missing = me.checks.filter((c) => !c.ok);
     const asBot = { id: "manual", name: me.name, type: "manual", enabled: me.enabled, running: me.enabled };
     return [
-      card({ title: me.name, aside: h("div.actions", null, badge(W.botKind("manual"), "mute"), badge(me.enabled ? "Running" : me.stateWords.replace(/^./, (c) => c.toUpperCase()), me.enabled ? "good" : "mute")) },
+      card({ title: "Trading activity", aside: badge(me.enabled ? "Running" : me.stateWords.replace(/^./, (c) => c.toUpperCase()), me.enabled ? "good" : "mute") },
         W.botFacts(g.state && g.state.ok ? g.state.data : {}, asBot),
         h("p.okline", null, h("span", { text: me.enabled
-          ? me.live ? "Listening to the exchange live. Your take profit and stop loss go on the moment a trade opens."
+          ? me.support?.feed === "polling" ? "Checking the exchange regularly for new trades."
+            : me.live ? "Listening for new trades on the exchange."
             : "Connecting to the exchange's live feed. Until it is up, your trades are checked every second."
           : "Switch it on, then open your trade. Trades already open are left alone unless you choose Look after it." })),
         !me.enabled && missing.length ? h("ul.list.checks", null, missing.map((c) => h("li", null, badge("Needed", "warn"),
@@ -3427,7 +3534,7 @@ async function renderManual(root, g) {
 
   root.replaceChildren(
     h("div.hero.compact", null,
-      h("div", null, h("h1", { text: bot.name }), h("p", { text: `Sets take profit and stop loss on trades you open.` })),
+      h("div", null, h("h1", { text: bot.name }), h("p", { text: W.manualSummary(result.data?.support) })),
       h("div.spacer"), back),
     ...top,
     h("div.sectionhead", null, h("h2", { text: "Settings" }), h("span.k", { text: "Changes apply to the next trade you open." })),
@@ -3501,10 +3608,8 @@ screen({
     if (!bot) {
       root.replaceChildren(
         h("div.hero", null, h("div", null, h("h1", { text: "Bot not found" }), h("p", { text: `There is no bot called "${id}" on ${globalThis.DESK.market()}.` })), h("div.spacer"), back),
-        card({ title: "Bot not found", focal: true },
-          empty("This bot is not on this market.",
-            "Each market keeps its own bots, so it may be on another account or market. Your bots here are listed on My bots."),
-          h("div.actions", null, h("a.btn.ghost.sm", { href: "#/bots", text: "Back to my bots" }))),
+        card({ title: "Check the account", focal: true, sub: "Each account and market has its own bots." },
+          h("a.btn.ghost.sm", { href: "#/accounts", text: "View accounts" })),
       );
       return;
     }
@@ -3804,7 +3909,13 @@ screen({
     ]);
     const hero = h("div.hero", null, h("div", null,
       h("h1", { text: "Positions and P&L" }),
-      h("p", { text: `Positions and orders from ${globalThis.exchangeName(read.ok ? read.data.account : "bybit")}, including manual trades.` })));
+      read.ok ? h("p", { text: `Positions and orders from ${globalThis.exchangeName(read.data.account)}, including manual trades.` }) : null));
+    if (!read.ok && read.data?.code === "no-account") {
+      root.replaceChildren(hero,
+        card({ title: "Open positions", focal: true, sub: "Connect an account to see positions, orders and closed trades." },
+          h("a.btn.sm", { href: "#/accounts", text: "Connect an account" })));
+      return;
+    }
     if (!read.ok) {
       root.replaceChildren(hero, card({ title: "Open positions", focal: true }, refusal(read, "Reading the account")));
       return;
@@ -3950,9 +4061,9 @@ function readCandles(data) {
  * The brand candle chart: sky bodies rising, gold falling, horizontal grid only.
  * Lines mark the open position's entry (ink), stop (loss red) and target (gain).
  */
-function candleChart(all, marks) {
+function candleChart(all, marks, compact = false) {
   // A phone gets fewer candles on a narrower drawing, so the prices stay readable.
-  const narrow = matchMedia("(max-width:600px)").matches;
+  const narrow = compact || matchMedia("(max-width:600px)").matches;
   const candles = narrow ? all.slice(-60) : all;
   const W = narrow ? 420 : 1200, H = 380, padR = 88, padT = 12, padB = 24;
   const levels = (marks || []).filter((m) => Number.isFinite(m.v));
@@ -3994,6 +4105,8 @@ function candleChart(all, marks) {
   root.append(tag);
   return root;
 }
+
+globalThis.DESK.candleChart = candleChart;
 
 function seg(label, options, value, onPick) {
   const node = h("div.seg", { role: "group", "aria-label": label }, options.map(([v, text]) =>
@@ -4312,9 +4425,9 @@ screen({
           fact("24h change", signedPct(t.change24hPct), fmt.tone(t.change24hPct)),
           fact("24h high", fmt.price(t.high24h)),
           fact("24h low", fmt.price(t.low24h)),
-          fact("Funding, next", t.fundingRate !== null && t.fundingRate !== undefined ? signedPct(t.fundingRate * 100) : "Not read"),
+          fact("Next funding", t.fundingRate !== null && t.fundingRate !== undefined ? signedPct(t.fundingRate * 100) : "Not read"),
           fact("Smallest order", `${rules.minQty} ${symbol.replace(/USDT$/, "")}`),
-          fact("Most leverage", `${rules.maxLeverage}x`),
+          fact("Max leverage", `${rules.maxLeverage}x`),
         );
         levInput.max = String(rules.maxLeverage);
         if (type === "limit" && t.last) priceInput.value = String(t.last);
@@ -4356,7 +4469,51 @@ screen({
 </script>
 
 <script type="module" data-screen="liquidity">
-const { h, api, card, table, badge, refusal, show, empty, nil, fmt, kv, screen, needContext } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, button, nil, fmt, screen, needContext } = globalThis.DESK;
+
+function priceScanner(ctx) {
+  const pair = h("input", { id: "scanPair", value: "BTCUSDT", spellcheck: "false", autocomplete: "off" });
+  const mode = h("select", { id: "scanMode" },
+    h("option", { value: "qfl", text: "QFL support" }),
+    h("option", { value: "resistance-fade", text: "Resistance fade" }));
+  const interval = h("select", { id: "scanInterval" }, ["5m", "15m", "1h"].map((text) =>
+    h("option", { text, selected: text === "15m" })));
+  const output = h("div.scan-output", { "aria-live": "polite" });
+  const field = (text, node) => h("div.field", null, h("label", { for: node.id, text }), node);
+  let version = 0;
+  const invalidate = () => { version++; output.replaceChildren(); };
+  for (const control of [pair, mode, interval]) control.addEventListener("input", invalidate);
+  const scan = button("Check price", async () => {
+    const symbol = pair.value.trim().toUpperCase();
+    if (!symbol) {
+      invalidate();
+      output.append(h("p.hint", { text: "Enter a pair to check." }));
+      pair.focus();
+      return;
+    }
+    const request = ++version;
+    const query = new URLSearchParams({ ctx, symbol, timeframe: interval.value });
+    output.replaceChildren(h("p.hint", { text: "Reading closed candles…" }));
+    const result = await api(`/api/${mode.value}/chart?${query}`);
+    if (request !== version) return;
+    if (!result.ok) { output.replaceChildren(refusal(result, "Price scanner")); return; }
+    const d = result.data;
+    if (d.lastClose == null || !d.rows?.length) {
+      output.replaceChildren(h("p.hint", { text: "Waiting for a complete run of recent candles." }));
+      return;
+    }
+    const label = mode.value === "qfl" ? "Support" : "Resistance";
+    output.replaceChildren(globalThis.DESK.strip([
+      { k: d.symbol, v: d.signal ? "Signal" : "No signal", d: fmt.short(d.at) },
+      { k: label, v: d.level == null ? "Not found" : fmt.price(d.level) },
+      { k: "Last close", v: fmt.price(d.lastClose) },
+    ]), globalThis.DESK.candleChart(d.rows, [{ label, v: d.level }], true));
+  }, { sm: true });
+  pair.addEventListener("keydown", (e) => { if (e.key === "Enter") scan.click(); });
+  return card({ title: "Price scanner", sub: "QFL checks for a close back above support. Resistance fade checks for a close back below resistance." },
+    h("div.formgrid", null, field("Pair", pair), field("Signal", mode), field("Candle interval", interval)),
+    h("div.actions", null, scan), output);
+}
 
 /** Feed ids are exchange-market pairs such as bybit-usdt. */
 function feedName(id) {
@@ -4381,6 +4538,13 @@ screen({
     const src = sources.ok && sources.data ? sources.data : null;
 
     const selected = src && Array.isArray(src.selected) ? src.selected : [];
+    const thresholds = [50, 90, 99].map((pct) => ({
+      label: "P" + pct + " (USD)", num: true,
+      get: (row) => {
+        const value = row.usd[p.stops.indexOf(pct)];
+        return value == null ? "Waiting" : fmt.big(value);
+      },
+    }));
     // The desk sends single liquidations; the table adds them up per pair.
     const prints = s && Array.isArray(s.rows) ? s.rows : [];
     const pairs = new Map();
@@ -4407,7 +4571,7 @@ screen({
         h("div.tile", null, h("div.k", { text: "Biggest" }), h("div.v", null, s && s.agg5m && s.agg5m.biggest ? `${s.agg5m.biggest.pair || s.agg5m.biggest.symbol || ""} ${fmt.big(s.agg5m.biggest.sizeUsd ?? s.agg5m.biggest.usd ?? s.agg5m.biggest.value)}`.trim() : nil("None in the last five minutes."))),
       ),
       h("div.cols.split-wide", null,
-        card({ title: "Liquidation feeds" },
+        h("div.grid-list", null, priceScanner(ctx), card({ title: "Liquidation feeds" },
           !src ? refusal(sources, "Liquidation feeds") : h("div", null,
             h("div.actions.flush", null, selected.length ? selected.map((id) => badge(feedName(id), "good")) : badge("No feed chosen", "warn")),
             h("div.sectionhead", null, h("h3", { text: "Available feeds" })),
@@ -4417,7 +4581,7 @@ screen({
               empty: { title: "No feeds offered yet.", sub: "The exchange lists its feeds once the desk has connected to it." },
             }),
           ),
-        ),
+        )),
         card({ title: "Pairs with liquidations", focal: true, sub: "Largest first." },
           !s ? refusal(screener, "Screener") : table({
             cols: [
@@ -4444,21 +4608,20 @@ screen({
         ),
       ),
       h("div.cols", null,
-        card({ title: "Liquidation thresholds", sub: "Based on recent liquidations for each pair." },
+        card({ title: "Liquidation thresholds", sub: p
+          ? `P90 is the 90th percentile by size. Each feed, pair and side needs ${p.minSamples} measured liquidations. Up to ${fmt.int(p.targetPrints)} from the last ${fmt.int(p.windowDays)} days count.`
+          : null },
           !p ? refusal(percentiles, "Percentiles") : h("div", null,
-            kv([
-              ["Looks back", `${fmt.int(p.windowDays)} days`],
-              ["Worked out", fmt.when(p.generatedAtMs)],
-            ]),
             table({
               cols: [
-                { k: "pair", label: "Pair" },
-                { k: "p50", label: "Typical", num: true, get: (row) => (row.p50 === undefined ? null : fmt.big(row.p50)) },
-                { k: "p90", label: "Large", num: true, get: (row) => (row.p90 === undefined ? null : fmt.big(row.p90)) },
-                { k: "p99", label: "Rare", num: true, get: (row) => (row.p99 === undefined ? null : fmt.big(row.p99)) },
+                { k: "symbol", label: "Pair" },
+                { k: "source", label: "Feed", get: (row) => feedName(row.source) },
+                { k: "side", label: "Side", get: (row) => row.side === "long" ? "Long" : "Short" },
+                { k: "count", label: "Samples", num: true },
+                ...thresholds,
               ],
               rows: p.rows || [],
-              empty: { title: "Waiting for more liquidations." },
+              empty: { title: "Waiting for measured liquidations." },
             })),
         ),
       ),
@@ -4490,7 +4653,7 @@ screen({
           h("h1", { text: "Liquidation bands" }),
           h("p", { text: `Price bands computed from recent Bybit prices.` })),
         h("div.spacer"),
-        h("a.btn.primary.sm", { href: "#/create", text: "Make a band bot" })),
+        h("a.btn.primary.sm", { href: "#/create/kind/bands", text: "Make a band bot" })),
       globalThis.DESK.strip([
         { k: "Band bots running", v: fmt.int(rows.length), lead: true },
         { k: "Bands ready", v: fmt.int(ready), d: rows.length && ready < rows.length ? "the rest are being worked out" : "" },
@@ -4695,6 +4858,13 @@ screen({
     };
     const trail = h("input", { type: "checkbox", id: "hTrail" });
     trail.checked = cfg.trail !== false;
+    const auto = h("input", { type: "checkbox", id: "hAuto", checked: cfg.autoAttach });
+    const pairs = h("input", { id: "hPairs", type: "text", spellcheck: "false", autocomplete: "off",
+      value: (cfg.autoAttachPairs || []).join(", "), placeholder: "BTCUSDT, ETHUSDT" });
+    const autoPairs = h("div.field.bb.span", null, h("label.lbl", { for: "hPairs", text: "Pairs to hedge automatically" }), pairs);
+    autoPairs.hidden = !auto.checked;
+    auto.addEventListener("change", () => { autoPairs.hidden = !auto.checked; });
+    const ownership = h("input", { type: "checkbox", id: "hOwnership", checked: cfg.takeProfitOwnership });
     const saveLog = log();
     const settings = card({ title: "Hedge settings", sub: "For every pair hedged on this market." },
       h("div.bbform", null,
@@ -4709,9 +4879,23 @@ screen({
           h("div.bbhead", null, h("h3", { text: "Follow price" })),
           h("div.formgrid", null,
             h("label.field.check", { for: "hTrail" }, trail, h("span", { text: "Move stops up as a step gains" })),
-            f.trailAfter.node, f.trailStep.node))),
+            f.trailAfter.node, f.trailStep.node)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Automatic hedging" })),
+          h("div.formgrid", null,
+            h("label.field.check.span", { for: "hAuto" }, auto, h("span", { text: "Hedge eligible trades on selected pairs" })),
+            autoPairs,
+            data?.canTakeProfitOwnership ? h("label.field.check.span", { for: "hOwnership" }, ownership,
+              h("span", { text: "Let the Hedge bot manage take profit" })) : null))),
       h("div.actions", null, button("Save settings", async () => {
-        const hedge = { levels, trail: trail.checked };
+        const autoAttachPairs = [...new Set(pairs.value.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+        if (auto.checked && !autoAttachPairs.length) {
+          saveLog.notice("Enter at least one pair for automatic hedging.");
+          pairs.focus();
+          return;
+        }
+        const hedge = { levels, trail: trail.checked, autoAttach: auto.checked, autoAttachPairs,
+          ...(data?.canTakeProfitOwnership ? { takeProfitOwnership: ownership.checked } : {}) };
         for (const [key, field] of Object.entries(f)) hedge[key] = Number(field.input.value);
         const res = await api("/api/hedge-attach/settings", { method: "POST", body: { ctx, hedge } });
         // The desk names a setting by its key; the form knows its label.
@@ -4797,18 +4981,24 @@ function gridRow(grid, ctx, refresh) {
   };
   const can = (event) => (grid.actions || []).includes(event);
   const s = grid.spec;
+  const lines = grid.lines?.length ? grid.lines : null;
   const held = grid.held || {};
   return h("div.gridrow", null,
     h("div.sectionhead", null,
       h("h3", { text: grid.name }),
       badge(cap(grid.words), STATE_TONE[grid.state] || "mute"),
-      h("span.k", { text: `${cap(s.direction)}, ${fmt.price(s.lower)} to ${fmt.price(s.upper)}, ${s.levels} lines, ${s.leverage}x` })),
+      h("span.k", { text: `${cap(s.direction)}, ${fmt.price(lines?.[0] ?? s.lower)} to ${fmt.price(lines?.at(-1) ?? s.upper)}, ${lines?.length ?? s.levels} lines, ${s.leverage}x` })),
     strip([
       { k: "Profit from round trips", v: moneyNum(grid.profit, true), unit: "USDT", tone: fmt.tone(grid.profit), d: "Before fees" },
       { k: "Round trips", v: fmt.int(grid.trips), lead: false },
       { k: "Holding", v: held.long || held.short ? [held.long ? `${fmt.price(held.long)} long` : null, held.short ? `${fmt.price(held.short)} short` : null].filter(Boolean).join(", ") : "Nothing", lead: false },
       { k: "Stops at", v: grid.stops ? `${fmt.price(grid.stops.low)} / ${fmt.price(grid.stops.high)}` : "No stop", lead: false },
     ]),
+    s.trailMode && s.trailMode !== "off" ? h("p.hint", { text: `${cap(s.trailMode)} up to ${s.trailMaxSteps} steps or ${s.trailMaxPct}%.` }) : null,
+    s.profitTargetUsd || s.lossLimitUsd ? h("p.hint", { text: [
+      s.profitTargetUsd ? `Profit target ${fmt.num(s.profitTargetUsd)} USD` : "",
+      s.lossLimitUsd ? `Loss limit ${fmt.num(s.lossLimitUsd)} USD` : "",
+    ].filter(Boolean).join(" · ") + " before fees." }) : null,
     grid.note ? h("p.hint", { text: plain(grid.note) }) : null,
     (grid.cells || []).length ? h("details.bbmore", { data: { key: grid.id } },
       h("summary", { text: `Steps (${grid.cells.length})` }),
@@ -4885,9 +5075,26 @@ screen({
       orderQuote: numField("gQuote", "Margin per step", defaults.orderQuote ?? 20, "USDT"),
       leverage: numField("gLev", "Leverage", defaults.leverage ?? 3, "x"),
       stopPct: numField("gStop", "Stop beyond the range", 5, "%"),
+      trailMaxSteps: numField("gTrailSteps", "Maximum steps", defaults.trailMaxSteps ?? 4, "steps"),
+      trailMaxPct: numField("gTrailPct", "Maximum move", defaults.trailMaxPct ?? 10, "%"),
+      profitTargetUsd: numField("gProfit", "Profit target", defaults.profitTargetUsd ?? 0, "USD"),
+      lossLimitUsd: numField("gLoss", "Loss limit", defaults.lossLimitUsd ?? 0, "USD"),
     };
     const direction = segField("Direction", [["neutral", "Both ways"], ["long", "Long"], ["short", "Short"]], "neutral");
     const spacing = segField("Spacing", [["geometric", "Same %"], ["arithmetic", "Same price"]], defaults.spacing === "arithmetic" ? "arithmetic" : "geometric");
+    const trail = segField("Follow price", [["off", "Off"], ["grow", "Grow"], ["shift", "Shift"]], defaults.trailMode ?? "off");
+    const trailHint = h("p.hint");
+    const showTrail = () => {
+      const mode = trail.read();
+      f.trailMaxSteps.node.hidden = f.trailMaxPct.node.hidden = mode === "off";
+      trailHint.textContent = mode === "off" ? "Keep the range fixed." : mode === "grow"
+        ? "Extend the range with extra steps. This can use more margin."
+        : "Move the range with the price. Keep the same number of steps.";
+    };
+    Object.assign(f.trailMaxSteps.input, { min: "1", max: "20", step: "1" });
+    Object.assign(f.trailMaxPct.input, { min: "0.1", max: "50" });
+    f.profitTargetUsd.input.min = f.lossLimitUsd.input.min = "0";
+    trail.node.classList.add("span");
     direction.node.classList.add("span");
     spacing.node.classList.add("span");
     const summary = h("p.hint");
@@ -4895,10 +5102,14 @@ screen({
       symbol: symbolInput.value.trim().toUpperCase(), name: nameInput.value.trim(),
       lower: Number(f.lower.input.value), upper: Number(f.upper.input.value), levels: Number(f.levels.input.value),
       orderQuote: Number(f.orderQuote.input.value), leverage: Number(f.leverage.input.value), stopPct: Number(f.stopPct.input.value),
-      direction: direction.read(), spacing: spacing.read(),
+      direction: direction.read(), spacing: spacing.read(), trailMode: trail.read(),
+      trailMaxSteps: Number(f.trailMaxSteps.input.value), trailMaxPct: Number(f.trailMaxPct.input.value),
+      profitTargetUsd: Number(f.profitTargetUsd.input.value), lossLimitUsd: Number(f.lossLimitUsd.input.value),
     });
     const describe = () => {
       const s = spec();
+      result.replaceChildren();
+      showTrail();
       const info = pairInfo.get(s.symbol);
       if (!(s.lower > 0 && s.upper > s.lower && s.levels >= 3)) {
         summary.textContent = "Set a range, or let the desk suggest one from last week's prices.";
@@ -4906,7 +5117,7 @@ screen({
       }
       const stepsN = s.levels - 1;
       const gap = s.spacing === "geometric" ? ((s.upper / s.lower) ** (1 / stepsN) - 1) * 100 : ((s.upper - s.lower) / stepsN / s.lower) * 100;
-      summary.textContent = `${stepsN} steps about ${fmt.num(gap)}% apart. Each puts ${fmt.usdt(s.orderQuote)} of margin into a ${fmt.usdt(s.orderQuote * s.leverage)} order; ${fmt.usdt(s.orderQuote * stepsN)} in all at most.` +
+      summary.textContent = `${stepsN} steps about ${fmt.num(gap)}% apart. Each puts ${fmt.usdt(s.orderQuote)} of margin into a ${fmt.usdt(s.orderQuote * s.leverage)} order. Initial margin for all steps is ${fmt.usdt(s.orderQuote * stepsN)}.` +
         (info && info.lev ? ` ${s.symbol} allows up to ${fmt.int(info.lev)}x.` : "");
     };
     for (const field of Object.values(f)) field.input.addEventListener("input", describe);
@@ -4924,6 +5135,7 @@ screen({
     });
     direction.onChange(describe);
     spacing.onChange(describe);
+    trail.onChange(describe);
     describe();
 
     const form = card({ title: "Start a grid", focal: true, sub: "Place buy and sell orders at set prices in a range." },
@@ -4947,12 +5159,22 @@ screen({
               direction.write(s.direction);
               describe();
               formLog.clear();
-              result.replaceChildren(...resultStrip(res.data.result));
+              // A range suggestion uses the server defaults, not edited limits.
+              const proposed = spec();
+              if (proposed.trailMode === "off" && !proposed.profitTargetUsd && !proposed.lossLimitUsd)
+                result.replaceChildren(...resultStrip(res.data.result));
+              else formLog.notice("Range updated. Try it on past prices to test your settings.");
             }, { kind: "ghost", sm: true })),
           h("div.formgrid", null, f.lower.node, f.upper.node, f.levels.node, spacing.node)),
         h("div.bbgroup", null,
           h("div.bbhead", null, h("h3", { text: "Size and safety" })),
-          h("div.formgrid", null, f.orderQuote.node, f.leverage.node, f.stopPct.node))),
+          h("div.formgrid", null, f.orderQuote.node, f.leverage.node, f.stopPct.node)),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Range movement" })),
+          h("div.formgrid", null, trail.node, f.trailMaxSteps.node, f.trailMaxPct.node), trailHint),
+        h("div.bbgroup", null,
+          h("div.bbhead", null, h("h3", { text: "Automatic exits" }), h("span.k", { text: "Before fees. Set either amount to 0 to disable it." })),
+          h("div.formgrid", null, f.profitTargetUsd.node, f.lossLimitUsd.node))),
       summary,
       h("div.actions", null,
         button("Start grid", async () => {

@@ -41,7 +41,9 @@ export function fakeBlofin({ instrument = {} } = {}) {
     reduceOnly: String(Boolean(o.reduceOnly)), createTime: String(o.createdAt), state: { resting: "live", filled: "filled", gone: "canceled" }[o.status],
   });
   const stopRow = (a) => ({ tpslId: a.id, clientOrderId: a.clientId, instId: INST, positionSide: a.positionSide, side: a.side,
-    size: a.qty ? String(Math.round(a.qty / CT_VAL)) : "-1", ...(a.kind === "sl" ? { slTriggerPrice: String(a.trigger) } : { tpTriggerPrice: String(a.trigger) }), state: a.status });
+    size: a.qty ? String(Math.round(a.qty / CT_VAL)) : "-1", [`${a.kind}TriggerPrice`]: String(a.trigger),
+    [`${a.kind}TriggerPriceType`]: a.triggerType ?? "last", [`${a.kind}OrderPrice`]: a.orderPrice ?? "-1",
+    createTime: String(a.createdAt ?? Date.now()), state: a.status });
   const sym = (instId) => instId?.replace(/-/g, "");
 
   // A stop with a size (part of a leg) closes that much at the market when the mark reaches it.
@@ -66,7 +68,7 @@ export function fakeBlofin({ instrument = {} } = {}) {
     switch (key) {
       case "GET /api/v1/market/instruments":
         return ok([pair]);
-      case "GET /api/v1/account/position-mode": return ok({ positionMode: ledger.positionMode === "hedge" ? "long_short_mode" : "net_mode" });
+      case "GET /api/v1/account/position-mode": return ok({ positionMode: ledger.positionMode === "hedge" ? "long_short_mode" : "net_mode", multiPosition: ledger.multiPosition ?? false });
       case "POST /api/v1/account/set-position-mode":
         if (ledger.positions.size) return fail("102000", "Position mode cannot be changed with positions");
         ledger.positionMode = p.positionMode === "long_short_mode" ? "hedge" : "one-way";
@@ -88,11 +90,15 @@ export function fakeBlofin({ instrument = {} } = {}) {
       case "GET /api/v1/user/query-apikey": return ok({ apiName: "desk", apiKey: "key", readOnly: 0, ips: [], type: 1 });
       case "GET /api/v1/account/balance": return ok({ totalEquity: "1000", details: [] });
       case "GET /api/v1/account/positions":
-        return ok([...ledger.positions.values()].map((x) => ({ instId: INST, positionSide: x.side, positions: String(x.size / CT_VAL),
-          averagePrice: String(x.entry), leverage: String(ledger.leverage.get(x.symbol) ?? 20) })));
+        return ok([...ledger.positions.values()].filter((x) => !p.instId || sym(p.instId) === x.symbol).map((x) => ({
+          instId: INST, positionSide: x.side, positions: String(x.size / CT_VAL), marginMode,
+          positionId: x.positionId ??= ledger.nextId(), createTime: String(x.createdAt ??= Date.now()),
+          markPrice: String(ledger.marks.get(x.symbol)), averagePrice: String(x.entry), leverage: String(ledger.leverage.get(x.symbol) ?? 20),
+        })));
       case "GET /api/v1/account/positions-history": {
-        const rows = ledger.closes.filter((c) => !p.after || Number(c.id) < Number(p.after)).reverse().slice(0, Number(p.limit ?? 20));
-        return ok(rows.map((c) => ({ positionId: c.id, instId: INST, positionSide: c.side, marginMode: "cross",
+        const rows = ledger.closes.filter((c) => (!p.after || Number(c.id) < Number(p.after)) &&
+          (!p.positionId || c.positionId === p.positionId) && (!p.state || (c.state ?? "closed") === p.state)).reverse().slice(0, Number(p.limit ?? 20));
+        return ok(rows.map((c) => ({ positionId: c.positionId ?? c.id, instId: INST, positionSide: c.side, marginMode: "cross",
           openAveragePrice: String(c.entry), closeAveragePrice: String(c.exit), closePositions: String(c.qty / CT_VAL),
           realizedPnl: String(c.pnl), leverage: String(c.leverage), createTime: String(c.at), updateTime: String(c.at) })));
       }
@@ -132,8 +138,10 @@ export function fakeBlofin({ instrument = {} } = {}) {
         if (!ledger.onGrid(trigger, 0.1)) return ok({ code: "102013", msg: "Price precision" });
         const row = { id: ledger.nextId(), clientId: p.clientOrderId, symbol: sym(p.instId), positionSide: p.positionSide, side: p.side,
           kind: p.slTriggerPrice ? "sl" : "tp", trigger: Number(trigger), status: "live",
+          triggerType: p.slTriggerPriceType ?? p.tpTriggerPriceType, orderPrice: p.slOrderPrice ?? p.tpOrderPrice, createdAt: Date.now(),
           ...(p.size !== "-1" ? { qty: Number(p.size) * CT_VAL } : {}) };
         ledger.conditionals.set(row.id, row);
+        if (ledger.dropNextTpslAnswer) { ledger.dropNextTpslAnswer = false; throw new TypeError("fetch failed: socket hang up"); }
         return ok({ tpslId: row.id, clientOrderId: row.clientId, code: "0", msg: "" });
       }
       case "GET /api/v1/trade/orders-tpsl-pending":

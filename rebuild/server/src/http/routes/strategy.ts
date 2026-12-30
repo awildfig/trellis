@@ -33,6 +33,7 @@ import { botStateOf } from "../../domain/lifecycle.ts";
 import { bybitBars, type BarSource } from "../../runtime/candles.ts";
 import { testStrategy } from "../../runtime/strategy-test.ts";
 import { bybitFunding } from "../../runtime/funding.ts";
+import { botsHalted } from "../../runtime/bot-safety.ts";
 import { receiveAlert, signalStoreFor, startWhenOf } from "../../runtime/start-gate.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
@@ -240,13 +241,23 @@ function alertsRead(rc: RequestContext, deps: Deps): Response {
   const store = signalStoreFor(deps.config.dataFile);
   const secret = store.secret(id);
   const settings = applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
+  const command = (action: string, fields: Body = {}) => JSON.stringify({ secret, action, symbol: settings.symbol, alertId: `{{timenow}}:${action}`, ...fields });
+  const twoWay = settings.side === "both" && startWhenOf(settings) === "alert";
   return json(200, {
     ok: true, ctx, id, startWhen: startWhenOf(settings), ...address(deps, id),
     messages: {
-      open: JSON.stringify({ secret, action: "open" }),
-      close: JSON.stringify({ secret, action: "close" }),
-      strategy: `{"secret": "${secret}", "action": "{{strategy.order.action}}", "symbol": "{{ticker}}"}`,
+      open: twoWay ? command("open", { direction: "long" }) : JSON.stringify({ secret, action: "open" }),
+      close: twoWay ? command("close") : JSON.stringify({ secret, action: "close" }),
+      strategy: twoWay ? command("{{strategy.order.action}}", { symbol: "{{ticker}}" }) : `{"secret": "${secret}", "action": "{{strategy.order.action}}", "symbol": "{{ticker}}"}`,
     },
+    ...(startWhenOf(settings) === "alert" ? { pausedByAlert: store.paused(id), commands: {
+      pause: command("pause"), resume: command("resume"), closeAll: command("close-all"),
+      ...(settings.orders === 1 ? { sizedOpen: command("open", { firstOrderPct: settings.firstOrderPct, ...(twoWay ? { direction: "long" } : {}) }) } : {}),
+      ...(settings.trailingTpPct === 0 && settings.targetMode !== "atr" ? { setTakeProfit: command("set-exits", { tpPct: settings.tpPct }) } : {}),
+      ...(twoWay ? { openShort: command("open", { direction: "short", alertId: "{{timenow}}:open-short" }),
+        reverseLong: command("reverse", { direction: "long", alertId: "{{timenow}}:reverse-long" }),
+        reverseShort: command("reverse", { direction: "short", alertId: "{{timenow}}:reverse-short" }) } : {}),
+    } } : {}),
     alerts: store.alerts(id).reverse().map((a) => ({ ...a, words: ALERT.words[a.state] })),
   });
 }
@@ -261,13 +272,17 @@ function alertsRotate(rc: RequestContext, deps: Deps): Response {
 }
 
 function alertBot(deps: Deps, id: string) {
-  const found = allBots(deps.settings).find((b) => b.id === id);
-  if (!found) return null;
+  const matches = allBots(deps.settings).filter((b) => b.id === id && b.bot && typeof b.bot === "object");
+  if (matches.length !== 1) return null;
+  const [found] = matches;
   const state = botStateOf({ created: true, enabled: found.bot.enabled, state: found.bot.state });
+  const record = dealStoreFor(deps.config.dataFile).get(id);
   return {
-    id, running: state === "running",
-    hasTrade: dealIsOpen(dealStoreFor(deps.config.dataFile).get(id)),
-    settings: applyAveragingDraft(AVERAGING_DEFAULT, found.bot.settings) as any,
+    id, account: found.ctx, running: state === "running" && !botsHalted(deps.settings),
+    hasTrade: dealIsOpen(record),
+    ...(record ? { deal: { seq: record.seq, side: record.side, account: record.account, symbol: record.symbol, leverage: record.leverage,
+      earlyTargetPct: Math.max(0, ...(record.splitExits?.levels ?? []).map((level) => level.pct)) } } : {}),
+    settings: applyAveragingDraft(AVERAGING_DEFAULT, found.bot.settings),
   };
 }
 
@@ -279,7 +294,10 @@ function alertsTest(rc: RequestContext, deps: Deps): Response {
   if (!findBot(deps, String(body.ctx ?? ""), id)) return json(404, { ok: false, error: "There is no averaging bot with that id on this market." });
   const store = signalStoreFor(deps.config.dataFile);
   const action = body.action === "close" ? "close" : "open";
-  const answer = receiveAlert(store, alertBot(deps, id), id, { secret: store.secret(id), action }, Date.now());
+  const bot = alertBot(deps, id);
+  const now = Date.now();
+  const command = bot?.settings.side === "both" ? { symbol: bot.settings.symbol, alertId: `test:${now}`, direction: body.direction } : {};
+  const answer = receiveAlert(store, bot, id, { secret: store.secret(id), action, ...command }, now);
   return json(answer.status, answer.body);
 }
 
@@ -309,6 +327,7 @@ export function startView(deps: FamilyDeps, id: string, settings: Body) {
   if (mode === "alert") return { mode, words: "When a TradingView alert arrives" };
   if (mode === "liquidation") return { mode, words: "After a burst of forced closes", liquidation: deps.startGate?.liquidationReading?.(id) ?? null };
   if (mode === "bands") return { mode, words: "After a burst of forced closes past the liquidation band", liquidation: deps.startGate?.liquidationReading?.(id) ?? null };
+  if (mode === "qfl" || mode === "resistance") return { mode, words: mode === "qfl" ? "When a candle reclaims support" : "When a candle rejects resistance", reading: deps.startGate?.reading(id) ?? null };
   const strategy = strategyById(deps.settings, settings.strategyId);
   return { mode, words: "When the strategy's rules are met", strategy: strategy ? { id: strategy.id, name: strategy.name, ready: readyStrategy(strategy.id) !== null } : null, reading: deps.startGate?.reading(id) ?? null };
 }

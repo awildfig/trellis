@@ -15,7 +15,7 @@ import { json, type RequestContext, type Response } from "../pipeline.ts";
 import { accounts, saveSettings, type ContextSettingsPublished } from "../../state/store.ts";
 import { openDeals } from "../../state/deals.ts";
 import {
-  AVERAGING_DEFAULT, AVERAGING_FIELDS, AVERAGING_GROUPS, STARTERS, applyAveragingDraft, starterSettings,
+  AVERAGING_DEFAULT, AVERAGING_FIELDS, AVERAGING_GROUPS, STARTERS, applyAveragingDraft, averagingNeedsAtr, averagingSplits, starterSettings,
   summariseAveraging, validateAveraging, type AveragingSettings,
 } from "../../domain/averaging-bot.ts";
 import { BOT, allowed, botStateOf, step, TransitionRefused, type BotEvent } from "../../domain/lifecycle.ts";
@@ -23,8 +23,9 @@ import { backfill, backfillNow, BACKFILL_DAYS, CANDLE_MINUTES } from "../../runt
 import { type Check } from "./bot-builder.ts";
 import { runnerActive } from "../../runtime/bot-runner.ts";
 import { botsHalted } from "../../runtime/bot-safety.ts";
-import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
+import { averagingAtrUnavailable, closeDeal, dealIsOpen, dealStoreFor, fundingOffsetUnavailable, splitTakeProfitUnavailable } from "../../runtime/deal-manager.ts";
 import { DEAL } from "../../domain/lifecycle.ts";
+import { SPLIT } from "../../domain/manual-bot.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { READY_STRATEGIES, strategiesOf, strategyById } from "../../domain/strategy.ts";
 import { forgetBotAlerts, startView } from "./strategy.ts";
@@ -140,6 +141,15 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
       detail: "This bot was saved with a stop-limit stop, which Trellis no longer offers. Save the bot again to use a market stop." });
   }
   const venue = runnerActive && account && keys ? (deps.trading?.botVenue(ctx) ?? null) : null;
+  if (averagingSplits(settings).length && (venue?.splitTakeProfit !== true || !venue.lookupSplit || settings.category !== "linear")) {
+    list.push({ id: "split", ok: false, title: "Split take profit can be placed", detail: splitTakeProfitUnavailable });
+  }
+  if (averagingNeedsAtr(settings) && (!venue?.atrPct || settings.category !== "linear")) {
+    list.push({ id: "atr", ok: false, title: "ATR can be read", detail: averagingAtrUnavailable });
+  }
+  if (settings.fundingOffset === "actual" && (!venue?.settledFunding || settings.category !== "linear")) {
+    list.push({ id: "funding", ok: false, title: "Funding can be read", detail: fundingOffsetUnavailable });
+  }
   list.push(!runnerActive
     ? { id: "orders", ok: false, title: "Orders are managed on the exchange",
         detail: "The desk's bot runner is not on, so nothing would look after this bot's orders. Start Trellis normally (bots are only off when TRELLIS_BOTS=0)." }
@@ -179,6 +189,11 @@ function dealView(deps: Deps, id: string, settings: AveragingSettings) {
     state: record.state, words: DEAL.words[record.state], open: dealIsOpen(record),
     number: record.seq, ordersFilled: record.filled, trades: record.doneTrades,
     note: [record.note, marginNote(record.marginMode, settings.marginMode)].filter(Boolean).join(" ") || null,
+    ...(record.funding ? { fundingReceived: record.funding.received } : {}),
+    ...(record.splitExits ? { splitNote: record.splitExits.note ?? null, splitExits: record.splitExits.levels.map((level) => ({
+      pct: level.pct, share: level.share, state: level.state, words: SPLIT.words[level.state], price: level.order?.price ?? null,
+      filledQty: level.done + (level.order?.filled ?? 0),
+    })) } : {}),
     since: record.history.at(-1)?.at ?? record.updatedAt,
   };
 }

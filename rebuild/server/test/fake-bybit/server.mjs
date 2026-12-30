@@ -71,6 +71,7 @@ function freshState() {
     partialNextMarket: false,
     unified: true,
     nextOrderId: 1,
+    nextExecSeq: 1,
   };
 }
 
@@ -81,8 +82,8 @@ function round(value, step) {
 
 function candles(mark, interval, limit, end) {
   const ms = { 1: 60e3, 3: 180e3, 5: 300e3, 15: 900e3, 30: 1800e3, 60: 3600e3, 120: 7200e3, 240: 14400e3, 360: 21600e3, 720: 43200e3, D: 864e5, W: 6048e5 }[interval] || 300e3;
-  // A fixed clock keeps screenshots repeatable; a reader that names `end` gets candles up to it.
-  const now = Math.floor((Number(end) > 0 ? Number(end) - ms : Date.UTC(2026, 11, 17, 13, 0)) / ms) * ms;
+  // The exchange bounds the candle opening time inclusively. The caller filters unclosed candles.
+  const now = Math.floor((Number(end) > 0 ? Number(end) : Date.UTC(2026, 11, 17, 13, 0)) / ms) * ms;
   const rows = [];
   let price = mark * 0.985;
   for (let i = limit - 1; i >= 0; i -= 1) {
@@ -125,6 +126,7 @@ export async function startFakeBybit(options = {}) {
           takeProfit: p && p.tp ? String(p.tp) : "", stopLoss: p && p.sl ? String(p.sl) : "",
           unrealisedPnl: String(upl), positionIM: String(size * (p ? p.avg : 0) / lev),
           createdTime: String(p ? p.created : Date.now()), openTime: p && size && !p.noTime ? p.created : 0, updatedTime: String(Date.now()), tpslMode: "Full",
+          ...(p?.seq ? { seq: p.seq } : {}),
         });
       }
     }
@@ -168,6 +170,8 @@ export async function startFakeBybit(options = {}) {
     order.cumExecQty = String(qty);
     order.cumExecValue = String(qty * mark);
     order.avgPrice = String(mark);
+    order.execSeq = state.nextExecSeq++;
+    if (state.positions[key]) state.positions[key].seq = order.execSeq;
     return true;
   };
 
@@ -282,6 +286,10 @@ export async function startFakeBybit(options = {}) {
       if (params.stopLoss !== undefined) p.sl = Number(params.stopLoss) || null;
       if (params.takeProfit !== undefined) p.tp = Number(params.takeProfit) || null;
       return ok({});
+    }
+    if (path === "/v5/execution/list") {
+      return ok({ list: state.orders.filter((o) => o.execSeq && o.symbol === params.symbol && o.orderLinkId === params.orderLinkId)
+        .map((o) => ({ symbol: o.symbol, orderId: o.orderId, orderLinkId: o.orderLinkId, side: o.side, execType: "Trade", seq: o.execSeq, execQty: o.cumExecQty })) });
     }
     if (path === "/v5/order/create") {
       if (state.swallowCreates > 0) {

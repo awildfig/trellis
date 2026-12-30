@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
 
 const out = resolve(process.argv[2] || 'docs/screenshots');
 const serverDir = join(__dirname, '..', '..', 'rebuild', 'server');
-const FAKE_PORT = 8797, DESK_PORT = 8796;
+const FAKE_PORT = 8795, DESK_PORT = 8796;
 const BASE = `http://127.0.0.1:${DESK_PORT}`;
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +66,7 @@ async function post(path, body) {
 
     // Grids: one neutral grid on ETH swinging through its range, one long grid on XRP.
     await post('/api/grids/create', { ctx, symbol: 'ETHUSDT', name: 'ETH both ways', lower: 3700, upper: 4100, levels: 11, spacing: 'arithmetic', direction: 'neutral', orderQuote: 50, leverage: 3, stopPct: 5 });
-    await post('/api/grids/create', { ctx, symbol: 'XRPUSDT', name: 'XRP long', lower: 2.2, upper: 2.6, levels: 9, spacing: 'geometric', direction: 'long', orderQuote: 25, leverage: 3, stopPct: 5 });
+    await post('/api/grids/create', { ctx, symbol: 'XRPUSDT', name: 'XRP long', trailMode: 'shift', trailMaxSteps: 4, trailMaxPct: 10, profitTargetUsd: 60, lossLimitUsd: 30, lower: 2.2, upper: 2.6, levels: 9, spacing: 'geometric', direction: 'long', orderQuote: 25, leverage: 3, stopPct: 5 });
     await settle();
     for (const [eth, xrp] of [[3850, 2.31], [3960, 2.42], [3830, 2.33], [3975, 2.45], [3880, 2.36]]) {
       await walk('ETHUSDT', eth);
@@ -90,7 +90,12 @@ async function post(path, body) {
     await shot('hedge');
     await page.goto(`${BASE}/#/grids`);
     await page.waitForSelector('.gridrow');
-    await page.click('text=Suggest from last week').catch(() => {});
+    await page.click('text=Suggest from last week');
+    await page.waitForFunction(() => document.querySelector('#gLower').value !== '');
+    await page.getByRole('button', { name: 'Grow', exact: true }).click();
+    await page.fill('#gProfit', '50');
+    await page.fill('#gLoss', '25');
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
     await shot('grids');
   } finally {
     await browser.close();

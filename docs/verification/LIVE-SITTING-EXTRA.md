@@ -39,6 +39,13 @@ practice-copy test first, then a fix (Stage 3).
 
 - Leave a ready-made bot on Demo until its short rule qualifies on a closed candle. Confirm the order is short and the stop is above entry. Record the time and order evidence. Keep this row pending if the signal has yet to occur.
 
+## Bybit Demo: automated exits and Hedge
+
+- Split exits: record the earlier reduce-only targets and the native stop. Confirm a complete earlier target moves the configured break-even stop. Restart between a partial fill and reconciliation and check remaining quantities.
+- Check custom levels, timed adds and ATR plans at minimum size. When using funding adjustment, compare the reported settlement and target against the signed transaction log for the position's side.
+- Confirm the entry's execution sequence identifies the managed position before enabling automatic hedging on its pair. Record the managed position identity, the target hand-off and restoration. Close and reopen the main side and confirm the previous hedge leaves the new position alone.
+- Shift a grid by one step. Confirm its old entry is cancelled before the new one rests. Confirm a partial fill contributes to the whole-grid loss limit and Restart starts from a fresh P&L baseline.
+
 ## Bitget Demo
 - Account type first: a unified demo account is refused by design; a classic one must connect. Note what the signed `/api/v3/account/settings` answers.
 - What `authorities` lists for a demo key, and whether a futures-only key may read `/api/v2/spot/account/info` (if not, connecting fails).
@@ -47,6 +54,7 @@ practice-copy test first, then a fix (Stage 3).
 - Order detail: is `tradeSide` filled in for two-sided orders. Closed trades: does `startTime` filter by open or close time.
 
 ## BloFin Demo
+- Standard hedge mode with Multi-Position off: open both sides manually, then check each side's independent stop and one target. Edit a target yourself and verify Trellis preserves it. Close and reopen that side and verify the old orders retire without affecting the new position.
 - Leverage on a cross and on an isolated account: the rows `batch-leverage-info` returns; whether `set-leverage` takes `positionSide` on cross.
 - `order-detail` with a made-up client id (error or empty?). An order cancelled unfilled, looked up hours later.
 - More than 20 waiting orders: `limit=100`, `after` pages to older rows, 20 is the batch-cancel limit.

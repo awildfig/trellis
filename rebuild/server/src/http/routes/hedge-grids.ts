@@ -17,7 +17,7 @@ import {
   type HedgeConfig, type HedgeLeg, type HedgeRecord,
 } from "../../domain/hedge-engine.ts";
 import {
-  GRID, GRID_CELL, gridLines, gridProblems, readGridSpec, replayGrid, stopLines, suggestGrid,
+  GRID, GRID_CELL, gridTrailLines, gridProblems, readGridSpec, replayGrid, stopLines, suggestGrid,
   type Candle, type GridSpec,
 } from "../../domain/grid-engine.ts";
 import {
@@ -177,6 +177,7 @@ async function hedgeStatus(rc: RequestContext, deps: FamilyDeps, body: Body) {
       : "Connect an exchange account on the Accounts screen to start hedging.") : null;
   return {
     ctx, ready: reason === null, reason, config: configView(cfg),
+    canTakeProfitOwnership: deps.trading?.botVenue(ctx)?.hedgeExitHandoff === true,
     hedges: await Promise.all(records.map((r) => hedgeView(r, cfg, venue))),
   };
 }
@@ -246,6 +247,17 @@ function hedgeSettings(rc: RequestContext, deps: FamilyDeps, body: Body) {
     next[key] = n;
   }
   if (input.trail !== undefined) next.trail = Boolean(input.trail);
+  if (input.autoAttach !== undefined) next.autoAttach = input.autoAttach === true;
+  if (input.autoAttachPairs !== undefined) {
+    if (!Array.isArray(input.autoAttachPairs) || input.autoAttachPairs.length > 12 || input.autoAttachPairs.some((pair: unknown) => typeof pair !== "string" || !/^[A-Z0-9]{2,20}USDT$/.test(pair))) {
+      throw new Refused(400, "Enter up to 12 USDT perpetual pairs for automatic hedging.");
+    }
+    next.autoAttachPairs = input.autoAttachPairs;
+  }
+  if (input.takeProfitOwnership !== undefined) {
+    if (input.takeProfitOwnership === true && deps.trading?.botVenue(ctx)?.hedgeExitHandoff !== true) throw new Refused(409, "This exchange cannot hand off the take-profit target.");
+    next.takeProfitOwnership = input.takeProfitOwnership === true;
+  }
   if (input.sharedTargetOf !== undefined) next.sharedTargetOf = input.sharedTargetOf === "main" ? "main" : "combined";
   if (input.levels !== undefined) {
     if (!Array.isArray(input.levels) || input.levels.length > 12) throw new Refused(400, "Use between 1 and 12 hedge steps.");
@@ -282,7 +294,7 @@ function gridView(record: GridRecord) {
   const held = heldBySide(record);
   return {
     id: record.id, name: record.name, symbol: record.symbol, state: record.state, words: GRID.words[record.state],
-    spec: record.spec, lines: gridLines(record.spec), stops: stopLines(record.spec), startPrice: record.startPrice,
+    spec: record.spec, lines: gridTrailLines(record.spec, record.trail), stops: stopLines(record.spec, record.trail), startPrice: record.startPrice,
     trips: record.trips, profit: record.profit, held, note: record.note, createdAt: record.createdAt, updatedAt: record.updatedAt,
     actions: allowed(GRID, record.state),
     cells: record.cells.map((c) => ({

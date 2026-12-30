@@ -13,8 +13,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { step } from "../domain/lifecycle.ts";
 import {
-  GRID, GRID_CELL, cellQty, planCells, stopLines,
-  type CellEvent, type CellState, type GridEvent, type GridSpec, type GridState,
+  GRID, GRID_CELL, cellQty, gridPnlStop, gridTrailPlan, planCells, stopLines,
+  type CellEvent, type CellState, type GridEvent, type GridSpec, type GridState, type GridTrail,
 } from "../domain/grid-engine.ts";
 import {
   closeSide, floorTo, isRefusal, openSide, roundTo,
@@ -51,6 +51,9 @@ export interface GridRecord {
   spec: GridSpec;
   state: GridState;
   cells: GridCell[];
+  trail?: GridTrail;
+  /** A resting entry being cancelled before shifting the range. */
+  trailDrop?: { index: number; clientId: string };
   orders: number;
   startPrice: number | null;
   /** The market order that fills the cells a long or short grid holds from the start. */
@@ -58,6 +61,8 @@ export interface GridRecord {
   setupDone: boolean;
   /** Profit from finished round trips, before fees. */
   profit: number;
+  /** Keep lifetime results visible, but apply limits to the current run. */
+  cycleBaseProfit?: number;
   trips: number;
   /** While stopping: the closing orders, by side. */
   closing: Partial<Record<LegSide, {
@@ -332,7 +337,7 @@ async function gridRound(record: GridRecord, venue: LegVenue, store: GridStore, 
   if (record.state !== "running" && record.state !== "attention") return { id: record.id, state: record.state, actions };
 
   // The stop beyond the range. A grid waiting for you keeps it: what it holds has no other stop.
-  const lines = stopLines(record.spec);
+  const lines = stopLines(record.spec, record.trail);
   if (lines && (price <= lines.low || price >= lines.high)) {
     record.stopReason = price <= lines.low
       ? `Price fell ${record.spec.stopPct}% below the range, so the grid stopped and closed.`
@@ -349,7 +354,8 @@ async function gridRound(record: GridRecord, venue: LegVenue, store: GridStore, 
   // 1. Settle every order that is no longer resting: did it fill, or is it gone?
   const settleCell = async (cell: GridCell) => {
     const r = cell.clientId ? await settle(venue, symbol, cell.clientId, cell.sentAt ?? now, now) : ({ kind: "gone" } as const);
-    if (r.kind === "wait") return;
+    const dropping = record.trailDrop?.clientId === cell.clientId;
+    if (r.kind === "wait" || (dropping && r.kind === "lost")) return;
     if (cell.state === "entering") {
       if (r.kind === "filled") {
         bookEntry(cell, r.qty, r.price, rules);
@@ -365,6 +371,7 @@ async function gridRound(record: GridRecord, venue: LegVenue, store: GridStore, 
     }
     cell.clientId = null;
     cell.orderId = null;
+    if (dropping) delete record.trailDrop;
     save();
   };
   for (const cell of record.cells) {
@@ -373,13 +380,36 @@ async function gridRound(record: GridRecord, venue: LegVenue, store: GridStore, 
     await settleCell(cell);
   }
 
+  const liveFills: Record<LegSide, number> = { long: 0, short: 0 };
+  let partialPnl = 0;
+  let completePnl = true;
+  for (const cell of record.cells) {
+    const resting = cell.clientId ? open.get(cell.clientId) : undefined;
+    if (!resting || !(resting.filled > 0)) continue;
+    const entering = cell.state === "entering";
+    if (!entering && cell.state !== "exiting") continue;
+    if (resting.leg !== cell.kind || resting.side !== (entering ? openSide(cell.kind) : closeSide(cell.kind)) || resting.reduceOnly === entering) {
+      completePnl = false;
+      continue;
+    }
+    const fill = await venue.lookup(symbol, resting.clientId, cell.sentAt ?? undefined).catch(() => null);
+    if (!fill || fill.orderId !== resting.orderId || !(fill.filledQty >= resting.filled && fill.filledQty <= resting.qty) || !(fill.avgPrice > 0)) {
+      completePnl = false;
+      continue;
+    }
+    const sign = cell.kind === "long" ? 1 : -1;
+    liveFills[cell.kind] += entering ? fill.filledQty : -fill.filledQty;
+    partialPnl += sign * (entering ? price - fill.avgPrice : fill.avgPrice - price) * fill.filledQty;
+  }
+
   // 2. The exchange is the truth: if it holds less than the grid's filled steps, someone closed part of it.
   const shortSide = async () => {
     const fresh = await venue.legs(symbol);
     const held = heldBySide(record);
     for (const side of ["long", "short"] as const) {
       const onExchange = fresh.find((l) => l.side === side)?.size ?? 0;
-      if (held[side] > onExchange + rules.qtyStep / 2) return { side, onExchange, held: held[side] };
+      const expected = held[side] + liveFills[side];
+      if (expected > onExchange + rules.qtyStep / 2) return { side, onExchange, held: expected };
     }
     return null;
   };
@@ -401,6 +431,44 @@ async function gridRound(record: GridRecord, venue: LegVenue, store: GridStore, 
     record.note = `The exchange holds ${short.onExchange} ${symbol} ${short.side}, less than the ${short.held} the grid's filled steps hold. Part of it was closed outside the grid. Stop the grid and start it again, or open the missing part again and carry on.`;
     save();
     return { id: record.id, state: record.state, actions };
+  }
+
+  const pnl = record.cells.reduce((sum, cell) => sum + (cell.held === null ? 0
+    : (cell.kind === "long" ? price - cell.held : cell.held - price) * holds(cell)), record.profit - (record.cycleBaseProfit ?? 0) + partialPnl);
+  const pnlStop = completePnl ? gridPnlStop(record.spec, pnl) : null;
+  if (pnlStop) {
+    record.stopReason = pnlStop;
+    gridMove(record, "stopLine", now);
+    record.note = pnlStop;
+    save();
+    await stopNow(record, venue, rules, legs, open, actions, now, save);
+    return { id: record.id, state: record.state, actions };
+  }
+
+  const move = isHalted() ? null : gridTrailPlan(record.spec, price, record.trail);
+  if (move) {
+    const entry = roundTo(move.cell.entry, rules.priceStep);
+    const exit = roundTo(move.cell.exit, rules.priceStep);
+    const qty = floorTo(cellQty(record.spec, entry), rules.qtyStep);
+    const resting = move.cell.kind === "long" ? entry < price : entry > price;
+    const drop = record.cells.find((cell) => cell.index === move.drop);
+    if (resting && entry !== exit && qty > 0 && qty >= rules.minQty && (!rules.minNotional || qty * entry >= rules.minNotional)) {
+      if (drop?.state === "entering" && drop.clientId) {
+        const order = open.get(drop.clientId);
+        if (order && !order.reduceOnly && order.leg === drop.kind && order.side === openSide(drop.kind)) {
+          record.trailDrop = { index: drop.index, clientId: drop.clientId };
+          save();
+          await venue.cancel(symbol, order.orderId).catch(() => undefined);
+        }
+      } else if ((!drop || drop.state === "ready") && !record.trailDrop) {
+        if (drop) record.cells = record.cells.filter((cell) => cell !== drop);
+        record.cells.push({ index: move.cell.index, kind: move.cell.kind, entry, exit, qty, state: "ready",
+          clientId: null, orderId: null, sentAt: null, held: null, trips: 0, profit: 0, failures: 0 });
+        record.trail = move.next;
+        actions.push(`moved the grid range one step ${move.cell.kind === "short" ? "up" : "down"}`);
+        save();
+      }
+    }
   }
 
   // 3. Place what each step is missing: an entry when ready, an exit when holding.
@@ -553,6 +621,9 @@ export function restartGrid(record: GridRecord, store: GridStore, now: number): 
   } else {
     gridMove(record, "restart", now);
     record.cells = [];
+    record.cycleBaseProfit = record.profit;
+    delete record.trail;
+    delete record.trailDrop;
     record.seed = null;
     record.setupDone = false;
     record.closing = {};

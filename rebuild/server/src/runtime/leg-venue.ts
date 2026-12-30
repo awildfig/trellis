@@ -24,6 +24,7 @@ export interface Leg {
   readonly size: number;
   readonly avgPrice: number;
   readonly liqPrice: number | null;
+  readonly openedAt?: number | null;
 }
 
 export interface LegOrder {

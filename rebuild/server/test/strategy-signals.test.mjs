@@ -12,11 +12,11 @@ import { test } from "node:test";
 import { series, computable } from "../src/domain/indicator-math.ts";
 import { aggregate, barsNeeded, firesOn, validateStrategy } from "../src/domain/strategy.ts";
 import { ALERT, parseAlert } from "../src/domain/signal.ts";
-import { AVERAGING_DEFAULT, STARTERS, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
+import { AVERAGING_DEFAULT, STARTERS, applyAveragingDraft, backtest, validateAveraging } from "../src/domain/averaging-bot.ts";
 import { step } from "../src/domain/lifecycle.ts";
 import { testStrategy } from "../src/runtime/strategy-test.ts";
 import { bybitBars } from "../src/runtime/candles.ts";
-import { createStartGate, memorySignalStore, receiveAlert } from "../src/runtime/start-gate.ts";
+import { createStartGate, fileSignalStore, memorySignalStore, receiveAlert } from "../src/runtime/start-gate.ts";
 import { runOnce } from "../src/runtime/bot-runner.ts";
 import { fileDealStore, memoryDealStore } from "../src/runtime/deal-manager.ts";
 import { routes as strategyRoutes, tvWebhook } from "../src/http/routes/strategy.ts";
@@ -163,7 +163,7 @@ class Venue {
   async openOrders() { return []; }
   async place(order) {
     this.sent.push(order);
-    if (order.type === "market" && !order.reduceOnly) this.pos = { side: "long", size: order.qty, avgPrice: 100, stopLoss: null, takeProfit: null };
+    if (order.type === "market" && !order.reduceOnly) this.pos = { side: order.leg, size: order.qty, avgPrice: 100, stopLoss: null, takeProfit: null };
     if (order.reduceOnly) this.pos = null;
     return { orderId: `o${this.sent.length}` };
   }
@@ -234,6 +234,92 @@ test("an alert is used once even when the exchange fails right after the entry",
   for (let i = 0; i < 3; i++) await runOnce({ settings: () => doc, venueFor: () => venue, store, gate, now: () => now + i * 1000 });
   assert.equal(signals.alerts("b1").at(-1).state, "taken");
   assert.equal(venue.sent.filter((o) => o.type === "market" && !o.reduceOnly).length, 1, "one entry for one alert");
+});
+
+test("TradingView controls persist, size stays bounded, and reversal waits for the original trade to close", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "trellis-signal-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dataFile = join(dir, "trellis.json");
+  const doc = desk("alert", { side: "both", firstOrderPct: 10, tpPct: 4, cooldownSec: 0 });
+  const settings = doc.contexts[CTX].averagingBots.b1.settings;
+  assert.deepEqual(validateAveraging(settings), []);
+  const venue = new Venue();
+  let holdClose = true;
+  const place = venue.place.bind(venue);
+  venue.place = async (order) => {
+    const position = venue.pos;
+    const answer = await place(order);
+    if (holdClose && order.reduceOnly) venue.pos = position;
+    return answer;
+  };
+  let now = Date.UTC(2026, 11, 17, 12);
+  let signals, store, gate;
+  const restart = () => {
+    signals = fileSignalStore(dataFile);
+    store = fileDealStore(dataFile);
+    gate = createStartGate({ settings: () => doc, signals, bars: async () => [] });
+  };
+  restart();
+  const secret = signals.secret("b1");
+  const round = async () => {
+    const result = await runOnce({ settings: () => doc, venueFor: () => venue, store, gate, now: () => ++now });
+    assert.equal(result.get("b1")?.error, undefined);
+  };
+  const post = (action, alertId, fields = {}) => {
+    const deal = store.get("b1");
+    const hasTrade = !!deal && !["flat", "cooldown"].includes(deal.state);
+    return receiveAlert(signals, { id: "b1", account: CTX, running: true, hasTrade, deal, settings }, "b1", {
+      secret, action, alertId, symbol: "BTCUSDT", ...fields,
+    }, ++now).body;
+  };
+
+  assert.equal(post("open", "old", { direction: "long" }).state, "received");
+  assert.equal(post("pause", "pause").state, "taken");
+  restart();
+  assert.equal(post("open", "blocked", { direction: "long" }).state, "ignored");
+  assert.equal(post("resume", "resume").state, "taken");
+  await round();
+  assert.equal(venue.sent.length, 0, "resume cannot replay an alert cancelled by pause");
+  assert.equal(post("open", "wrong-pair", { direction: "long", symbol: "ETHUSDT" }).state, "ignored");
+  assert.equal(post("open", "too-large", { direction: "long", firstOrderPct: 11 }).state, "ignored");
+  assert.equal(post("open", "interrupted", { direction: "long" }).state, "received");
+  venue.setLeverage = async () => { assert.equal(post("pause", "in-flight-pause").state, "taken"); };
+  await round();
+  assert.equal(venue.sent.length, 0, "a pause received while the entry checks the exchange prevents the order");
+  venue.setLeverage = async () => {};
+  assert.equal(post("resume", "in-flight-resume").state, "taken");
+  assert.equal(post("open", "enter", { direction: "long", firstOrderPct: 5 }).state, "received");
+  await round();
+  await round();
+  assert.equal(venue.sent[0].qty, 1.5, "5 percent of 1000 at 3x and a price of 100");
+  restart();
+  assert.equal(post("open", "enter", { direction: "long", firstOrderPct: 5 }).duplicate, true);
+  const foreign = receiveAlert(signals, { id: "b1", account: "different:futures", running: true, hasTrade: true, deal: store.get("b1"), settings }, "b1", {
+    secret, action: "close-all", alertId: "foreign", symbol: "BTCUSDT",
+  }, ++now).body;
+  assert.equal(foreign.state, "ignored");
+  assert.equal(post("set-exits", "liquidation-stop", { stopPct: 50 }).state, "ignored");
+  assert.equal(post("set-exits", "exit", { stopPct: 3, tpPct: 8 }).state, "taken");
+  restart();
+  await round();
+  assert.deepEqual([venue.pos.stopLoss, venue.pos.takeProfit], [97, 108]);
+  assert.equal(post("reverse", "reverse", { direction: "short" }).state, "received");
+  await round();
+  assert.equal(venue.sent.filter((order) => order.reduceOnly).length, 1);
+  restart();
+  await round();
+  assert.equal(venue.sent.filter((order) => order.leg === "short").length, 0, "the old position is still on the exchange");
+  holdClose = false;
+  venue.pos = null;
+  await round();
+  await round();
+  await round();
+  assert.equal(venue.sent.filter((order) => order.leg === "short" && !order.reduceOnly).length, 1);
+  assert.equal(venue.pos.stopLoss, 105, "the previous deal's override did not follow the new position");
+  assert.equal(post("reverse", "reverse", { direction: "short" }).duplicate, true);
+  assert.equal(post("close-all", "close").state, "received");
+  await round();
+  assert.equal(venue.pos, null);
 });
 
 test("a close alert waits while the trade is still opening, then closes it", () => {
@@ -401,6 +487,10 @@ test("the webhook and the page's test alert take the same path", async (t) => {
   const ok = hook(JSON.stringify({ secret, action: "buy", symbol: "SOLUSDT" }));
   assert.equal(ok.status, 200);
   assert.equal(JSON.parse(ok.body).state, "received");
+  const pause = JSON.stringify({ secret, action: "pause", alertId: "one", symbol: "SOLUSDT" });
+  assert.equal(JSON.parse(hook(pause).body).state, "taken");
+  assert.equal(JSON.parse(hook(pause).body).duplicate, true);
+  assert.equal((await call("GET", `/api/bots/averaging/alerts?ctx=${CTX}&id=b1`)).body.pausedByAlert, true);
   const test2 = await call("POST", "/api/bots/averaging/alerts/test", { ctx: CTX, id: "b1", action: "close" });
   assert.equal(test2.body.state, "ignored", "no trade to close");
   await call("POST", "/api/bots/averaging/alerts/rotate", { ctx: CTX, id: "b1" });
