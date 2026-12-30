@@ -1,7 +1,7 @@
 # Latest handover
 
-**[2026-12-21 00:00 UTC](2026-12-21-0000/HANDOVER.md)**. Checkpoint: the `main` commit that added that folder (`git log -1 --format=%H -- docs/handovers/2026-12-21-0000`), built on `a15bd2c`. No tag: cloud sessions cannot push tags.
+**[30 December 2026](2026-12-30-1022/HANDOVER.md)**. Resolve the checkpoint with `git log -1 --diff-filter=A --format=%H -- docs/handovers/2026-12-30-1022/MANIFEST.json`.
 
-- Verification: [2026-12-21-0000/VERIFICATION.md](2026-12-21-0000/VERIFICATION.md)
-- Successor prompt: [2026-12-21-0000/NEW-SESSION-PROMPT.md](2026-12-21-0000/NEW-SESSION-PROMPT.md) (current copy: [docs/continuity/NEW-SESSION-PROMPT.md](../continuity/NEW-SESSION-PROMPT.md))
-- Plan: [ROADMAP.md](../../ROADMAP.md) · Next actions: [NEXT.md](../../NEXT.md)
+- [Verification](2026-12-30-1022/VERIFICATION.md)
+- [Successor prompt](2026-12-30-1022/NEW-SESSION-PROMPT.md)
+- [Next actions](../../NEXT.md) and [roadmap](../../ROADMAP.md)

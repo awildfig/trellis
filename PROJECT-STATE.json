@@ -1,6 +1,6 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T10:21:00Z",
+  "updated": "2026-12-30T10:28:41Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
   "visibility": "public",
@@ -15,10 +15,10 @@
   "verification": {
     "gate": "bash scripts/verify-local.sh",
     "lastResult": "PASS",
-    "at": "Manual bot PR, 29 Dec",
-    "serverTests": "69 passed, 0 failed",
-    "screens": "ok 19 screens, 4 warning(s) (Terminal 503 offline)",
-    "releaseArchivesLocal": "PASS (scripts/release-draft.sh build 1.0.0 on Linux, 19 Dec)",
+    "at": "822b213, 30 December 2026; see the current handover for evidence",
+    "serverTests": "72 passed, 0 failed, 0 need unpublished files",
+    "screens": "ok 19 screens, 0 warnings",
+    "releaseArchivesLocal": "PASS at 3f07668, five archives and two Debian packages, Linux x64 boots offline",
     "liveChecks": "NOT_RUN"
   },
   "infrastructure": {

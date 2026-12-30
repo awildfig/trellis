@@ -86,3 +86,14 @@ Format: trigger → previous behaviour → root cause → improved behaviour →
 - Improved: the practice copies now apply the seven-day rule and refuse a longer period (`test/hardening.test.mjs`). When adding an exchange read with a time range, look up its window limit and default, and teach the practice copy the same rule before writing the adapter.
 - Also from that read-through: every record book is flushed to disk before it replaces the old one, and an unreadable book is kept aside under a dated name instead of being overwritten (`state/files.ts`).
 
+
+### L21 Check the inputs again before trading
+- A Manual split order could outlive the position reading it used. The practice regressions replace or resize the position while the runner waits for exchange data.
+- A strategy could use the previous candle after a new one had closed. The live gate now tests for the expected closing period and retries during publication lag.
+- The Demo check used desk-wide commands after checking one pair. It now checks account and desk inventory before global commands and verifies bot cleanup before resuming.
+- Next check for each change is the corresponding row on the isolated Bybit Demo desk.
+
+### L22 Bind evidence to the source
+- A stale draft version could label a current archive. The build rejects a mismatch, records the commit from clean source, and uses asset receipts at upload and seal.
+- A late edit to a handover moved its inferred checkpoint. Resolve a dated handover at its manifest-addition commit and keep the manifest tied to that tree.
+- The next release check is a native build using the same version, commit and receipts as the tested desk.

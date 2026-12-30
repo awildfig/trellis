@@ -38,16 +38,16 @@ release_source() {
 draft_check() {
   command -v gh >/dev/null || { echo "The GitHub CLI (gh) is not installed." >&2; exit 2; }
   gh auth status >/dev/null 2>&1 || { echo "The GitHub CLI is not signed in: run gh auth login." >&2; exit 2; }
-  local state target err
+  local details state target err
   err="$(mktemp)"
-  if ! state="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>"$err")"; then
+  if ! details="$(gh release view "$tag" --repo "$repo" --json isDraft,targetCommitish --jq '[.isDraft, .targetCommitish] | @tsv' 2>"$err")"; then
     if grep -qi "not found" "$err"; then echo "No release $tag exists. See the draft procedure in INFRASTRUCTURE.md." >&2
     else cat "$err" >&2; fi
     rm -f "$err"; exit 2
   fi
   rm -f "$err"
+  IFS=$'\t' read -r state target <<<"$details"
   [ "$state" = "true" ] || { echo "$tag is already published. This script only changes drafts." >&2; exit 2; }
-  target="$(gh api "repos/$repo/releases" --paginate --jq ".[] | select(.tag_name == \"$tag\" and .draft) | .target_commitish")"
   [ "$target" = "$commit" ] || { echo "Draft $tag must target the full source commit $commit (currently ${target:-unknown})." >&2; exit 2; }
 }
 
