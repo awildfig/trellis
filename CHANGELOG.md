@@ -7,6 +7,13 @@ Everything a user would notice, newest first. Versions follow
 
 Nothing yet.
 
+## 1.2.1 - 30 December 2026
+
+- The Manual bot rechecks the position before sending or resizing split take-profit orders.
+- Strategy bots wait for the latest closed candle before using its timeframe for an entry.
+- The automated Demo check requires an isolated desk and records a separate evidence file for each run.
+- Release packaging checks the source version and records the commit and hashes of the build assets.
+
 ## 1.2.0 - 29 December 2026
 
 Test build, not published.

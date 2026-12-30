@@ -642,6 +642,92 @@ describe("several take profit levels, and the stop that follows", () => {
     assert.deepEqual([d.trade("SOLUSDT|long").seq, d.trade("SOLUSDT|long").size], [2, 4]);
   });
 
+  for (const source of ["live feed", "position poll"]) {
+    test(`a split waits when the ${source} finds a same-side replacement during its rule lookup`, async () => {
+      const d = await desk({ ...three, targets: "2" });
+      open("SOLUSDT", "long", 10, 214);
+      const venue = d.trading.manualVenue(d.ctx);
+      const bot = d.all.contexts[d.ctx].manualBot;
+      const heard = new Map();
+      const viaFeed = source === "live feed";
+      await tickManual(d.ctx, structuredClone(bot), {
+        ...venue,
+        rules: async (symbol) => {
+          const rules = await venue.rules(symbol);
+          d.now += viaFeed ? 1 : 1001;
+          open(symbol, "long", 2, 213, { at: d.now });
+          if (viaFeed) {
+            const [replacement] = await venue.positions(symbol);
+            heard.set("SOLUSDT|long", { pos: replacement, at: d.now });
+          }
+          return rules;
+        },
+      }, d.options, d.seen, heard);
+      assert.equal(sent("/v5/order/create").length, 0, "the earlier trade cannot place a split on the replacement");
+      assert.equal(sent().length, 1, "the first trade's stop was sent before planning its split");
+
+      const before = bybit.state.requests.length;
+      await tickManual(d.ctx, structuredClone(bot), venue, d.options, d.seen, heard, viaFeed ? ["SOLUSDT|long"] : []);
+      assert.deepEqual([d.trade("SOLUSDT|long").seq, d.trade("SOLUSDT|long").size], [2, 2]);
+      const writes = bybit.state.requests.slice(before).filter((r) => ["/v5/position/trading-stop", "/v5/order/create"].includes(r.path));
+      assert.deepEqual(writes.map((r) => r.path), ["/v5/position/trading-stop", "/v5/order/create"]);
+      assert.deepEqual(resting().map((o) => [o.price, o.qty]), [["215.13", "1.0"]]);
+    });
+  }
+
+  test("an update during a split order lookup defers resizing until the next look", async () => {
+    const d = await desk({ ...three, targets: "2" });
+    const pos = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    const [first] = resting();
+    pos.size = 20;
+    await d.tick(); // the runner has seen the mismatch long enough by the next round
+    const venue = d.trading.manualVenue(d.ctx);
+    const bot = d.all.contexts[d.ctx].manualBot;
+    const heard = new Map();
+    let looked = false;
+    await tickManual(d.ctx, structuredClone(bot), {
+      ...venue,
+      findLevel: async (symbol, clientId) => {
+        const order = await venue.findLevel(symbol, clientId);
+        if (!looked) {
+          looked = true;
+          pos.size = 12;
+          const [reduced] = await venue.positions(symbol);
+          heard.set("SOLUSDT|long", { pos: reduced, at: ++d.now });
+        }
+        return order;
+      },
+    }, d.options, d.seen, heard);
+    assert.equal(looked, true);
+    assert.deepEqual(resting().map((o) => o.orderId), [first.orderId]);
+    assert.equal(sent("/v5/order/create").length, 1);
+
+    await d.tick(3);
+    assert.deepEqual(resting().map((o) => o.qty), ["6.0"]);
+    assert.equal(sent("/v5/order/create").length, 2);
+  });
+
+  test("a cancelled split is sized for what remains after its partial fill", async () => {
+    const d = await desk({ ...three, targets: "2" });
+    const pos = open("SOLUSDT", "long", 10, 214);
+    await d.tick(2);
+    const [first] = resting();
+    first.orderStatus = "PartiallyFilled";
+    first.cumExecQty = "2";
+    pos.size = 8;
+    await d.tick(2);
+    assert.equal(d.trade("SOLUSDT|long").splits[0].filled, 2);
+    assert.equal(sent("/v5/order/create").length, 1);
+    assert.equal(pos.sl, 203.3, "a partial fill alone does not move the stop");
+
+    first.orderStatus = "PartiallyFilledCanceled";
+    await d.tick(2);
+    assert.equal(d.trade("SOLUSDT|long").splits[0].done, 2);
+    assert.deepEqual(resting().map((o) => o.qty), ["3.0"]);
+    assert.notEqual(resting()[0].orderLinkId, first.orderLinkId);
+  });
+
   test("a price that fell back past the entry keeps the stop that is on, and never closes the trade", async () => {
     const d = await desk(three);
     const p = open("SOLUSDT", "long", 10, 214);

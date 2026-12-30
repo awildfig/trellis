@@ -7,65 +7,89 @@
  *
  *   node scripts/live-check.mjs --url http://127.0.0.1:8790 [--account "Bybit Demo"]
  *       [--symbol BTCUSDT] [--usdt 120] [--bot-pct 1] [--only manual,limit,bot,grid,hedge,stopall]
- *       [--real-money]
+ *       [--commit <full source commit>]
  *
  * On a server desk with a password, set TRELLIS_LIVE_PASSWORD in the
  * environment and the script signs in first.
  *
- * Safety: it refuses a real-money account unless --real-money is given, keeps
- * every order small (--usdt, default 120 USDT of position value), and closes
- * whatever it opened, also when a step fails. Run it on a pair with nothing
- * else open: it checks that first and stops if anything is.
+ * Run on a dedicated desk with one connected demo futures account, no positions,
+ * orders, bots or Discord alerts, and no other activity during the run. Several
+ * checks use desk- or account-wide controls. Real-money accounts are refused.
  *
  * It prints a PASS/FAIL table and writes the order ids it saw to
- * docs/screenshots/live/<date>-<exchange>-<kind>.json (no keys, balances or
- * account ids). Exit code 0 means every step that ran passed.
+ * docs/screenshots/live/ (no keys, balances or account ids). Exit code 0 means
+ * every selected step and its cleanup passed.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 /* ------------------------------------------------------------------ options */
 
-const args = process.argv.slice(2);
-function option(name, fallback) {
-  const i = args.indexOf(`--${name}`);
-  if (i === -1) return fallback;
-  const value = args[i + 1];
-  return value === undefined || value.startsWith("--") ? true : value;
-}
-if (args.includes("--help") || args.includes("-h")) {
-  console.log(readFirstComment());
-  process.exit(0);
-}
-const BASE = String(option("url", "http://127.0.0.1:8790")).replace(/\/+$/, "");
-const WANT_ACCOUNT = option("account", null);
-const SYMBOL = String(option("symbol", "BTCUSDT")).toUpperCase();
-const USDT = Number(option("usdt", 120));
-const BOT_PCT = Number(option("bot-pct", 1));
-const REAL = option("real-money", false) === true;
 const ALL = ["manual", "limit", "bot", "grid", "hedge", "stopall"];
-const ONLY = option("only", null) ? String(option("only")).split(",").map((s) => s.trim()) : ALL;
-const WAIT_MS = Number(option("wait", 90)) * 1000;
-
-function readFirstComment() {
-  return `Usage: node scripts/live-check.mjs --url <desk> [--account <label>] [--symbol BTCUSDT] [--usdt 120] [--bot-pct 1] [--only ${ALL.join(",")}] [--real-money]`;
+function options(args) {
+  if (args.some((arg) => arg === "--real-money" || arg.startsWith("--real-money="))) {
+    throw new Error("Real-money accounts are refused. Use a dedicated demo-only desk.");
+  }
+  const { values } = parseArgs({ args, options: {
+    help: { type: "boolean", short: "h" }, url: { type: "string", default: "http://127.0.0.1:8790" },
+    account: { type: "string" }, symbol: { type: "string", default: "BTCUSDT" }, usdt: { type: "string", default: "120" },
+    "bot-pct": { type: "string", default: "1" }, only: { type: "string" }, wait: { type: "string", default: "90" },
+    commit: { type: "string" },
+  } });
+  if (values.help) {
+    console.log(`Usage: node scripts/live-check.mjs --url <desk> [--account <label>] [--symbol BTCUSDT] [--usdt 120] [--bot-pct 1] [--only ${ALL.join(",")}] [--wait 90] [--commit <full source commit>]`);
+    process.exit(0);
+  }
+  const url = new URL(values.url);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("Use an HTTP or HTTPS desk origin without a path, credentials, query or fragment.");
+  }
+  const selected = values.only === undefined ? ALL : values.only.split(",").map((step) => step.trim());
+  if (selected.some((step) => !ALL.includes(step))) throw new Error(`Choose checks from ${ALL.join(", ")}.`);
+  if (!/^[A-Z0-9]+$/i.test(values.symbol)) throw new Error("Give a trading pair such as BTCUSDT.");
+  for (const name of ["usdt", "bot-pct", "wait"]) {
+    const value = Number(values[name]);
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`--${name} must be a positive number.`);
+  }
+  if (values.commit !== undefined && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(values.commit)) {
+    throw new Error("--commit must be a full Git commit hash for the desk build.");
+  }
+  return { base: url.origin, account: values.account, symbol: values.symbol.toUpperCase(), usdt: Number(values.usdt),
+    botPct: Number(values["bot-pct"]), only: selected, wait: Number(values.wait) * 1000, commit: values.commit };
 }
+const { base: BASE, account: WANT_ACCOUNT, symbol: SYMBOL, usdt: USDT, botPct: BOT_PCT, only: ONLY, wait: WAIT_MS, commit } = (() => {
+  try { return options(process.argv.slice(2)); }
+  catch (error) { console.error(`Stopped: ${error.message}`); process.exit(2); }
+})();
 
 /* --------------------------------------------------------------------- wire */
 
 let cookie = "";
+let interrupted = null;
+let cleaning = false;
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { interrupted = signal; });
+
+function checkInterrupt() {
+  if (interrupted && !cleaning) throw new Error(`Interrupted by ${interrupted}.`);
+}
 async function call(method, path, body) {
+  checkInterrupt();
   const headers = { accept: "application/json", origin: BASE };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (cookie) headers.cookie = cookie;
-  const response = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(BASE + path, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "error", signal: AbortSignal.timeout(15_000),
+  });
   const set = response.headers.get("set-cookie");
   if (set) cookie = set.split(";")[0];
   let data = null;
   try { data = await response.json(); } catch { /* not JSON */ }
-  return { status: response.status, ok: response.ok && data?.ok !== false, data };
+  return { status: response.status, ok: response.ok && isRecord(data) && data.ok !== false, data };
 }
 const get = (path) => call("GET", path);
 const post = (path, body) => call("POST", path, body ?? {});
@@ -74,14 +98,36 @@ function must(result, what) {
   if (!result.ok) throw new Error(`${what}: ${result.data?.error ?? result.data?.message ?? `HTTP ${result.status}`}`);
   return result.data;
 }
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function rows(value, what) {
+  if (!Array.isArray(value) || value.some((row) => !isRecord(row))) throw new Error(`${what} could not be verified.`);
+  return value;
+}
+function message(error) {
+  return String(error?.message ?? error);
+}
+async function withCleanup(work, cleanup) {
+  let failure;
+  try { return await work(); }
+  catch (error) { failure = error; throw error; }
+  finally {
+    cleaning = true;
+    try { await cleanup(); }
+    catch (error) {
+      throw new Error(`${failure ? `${message(failure)} ` : ""}Cleanup failed: ${message(error)} Check Positions and My bots before retrying.`);
+    } finally { cleaning = false; }
+  }
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(what, read, test, ms = WAIT_MS) {
   const started = Date.now();
-  let last;
   while (Date.now() - started < ms) {
-    last = await read();
-    if (test(last)) return last;
-    await sleep(3000);
+    const observed = await read();
+    if (test(observed)) return observed;
+    const remaining = ms - (Date.now() - started);
+    if (remaining > 0) await sleep(Math.min(3000, remaining));
   }
   throw new Error(`${what}: not seen within ${Math.round(ms / 1000)} s`);
 }
@@ -90,24 +136,100 @@ async function until(what, read, test, ms = WAIT_MS) {
 
 let ctx = "";
 let exchange = "";
-let kind = "";
+let deskVersion = "";
 const evidence = [];
 const results = [];
+const at = new Date().toISOString();
+const runId = randomUUID();
+
+async function demoAccount() {
+  const listed = rows(must(await get("/api/accounts"), "Accounts").accounts, "The account list");
+  if (listed.length !== 1) throw new Error("Use an isolated desk with exactly one connected demo futures account.");
+  const [pick] = listed;
+  if (WANT_ACCOUNT !== undefined && WANT_ACCOUNT !== pick.label && WANT_ACCOUNT !== pick.id) {
+    throw new Error("The requested account is not the desk's only account.");
+  }
+  if (pick.env !== "demo" || typeof pick.id !== "string" || !pick.id || !/^[a-z0-9-]+$/.test(pick.exchange ?? "") ||
+      !Array.isArray(pick.connectedMarkets) || pick.connectedMarkets.length !== 1 || pick.connectedMarkets[0] !== "futures") {
+    throw new Error("The desk must have exactly one connected demo futures account. Real-money accounts are refused.");
+  }
+  if (ctx && (`${pick.id}:futures` !== ctx || pick.exchange !== exchange)) throw new Error("The desk account changed during the run.");
+  return pick;
+}
 
 async function account() {
-  return must(await get(`/api/trade/account?ctx=${encodeURIComponent(ctx)}`), "Account read").account;
+  const a = must(await get(`/api/trade/account?ctx=${encodeURIComponent(ctx)}&fresh=1`), "Account read").account;
+  if (a?.ctx !== ctx || a.kind !== "demo" || a.exchange !== exchange) throw new Error("Could not verify the selected demo account.");
+  rows(a.positions, "The complete position list");
+  rows(a.orders, "The complete order list");
+  return a;
 }
+const flat = (a) => !a.positions.length && !a.orders.length;
 async function mine() {
   const a = await account();
   return {
-    positions: (a.positions ?? []).filter((p) => p.symbol === SYMBOL && Number(p.size) > 0),
-    orders: (a.orders ?? []).filter((o) => o.symbol === SYMBOL),
+    positions: a.positions.filter((p) => p.symbol === SYMBOL),
+    orders: a.orders.filter((o) => o.symbol === SYMBOL),
   };
 }
 async function flatten() {
-  const { positions, orders } = await mine();
-  for (const p of positions) await post("/api/trade/close", { ctx, symbol: SYMBOL, side: p.side });
-  for (const o of orders) if (o.orderId) await post("/api/trade/cancel", { ctx, symbol: SYMBOL, orderId: o.orderId });
+  await demoAccount();
+  const a = await account();
+  if (flat(a)) return;
+  if ([...a.positions, ...a.orders].some((row) => row.symbol !== SYMBOL)) throw new Error("Unexpected trading activity appeared on another pair.");
+  for (const p of a.positions) must(await post("/api/trade/close", { ctx, symbol: SYMBOL, side: p.side }), "Close test position");
+  for (const o of (await account()).orders.filter((row) => row.symbol === SYMBOL)) {
+    if (!o.orderId) throw new Error("A remaining test order has no order ID.");
+    must(await post("/api/trade/cancel", { ctx, symbol: SYMBOL, orderId: o.orderId }), "Cancel test order");
+  }
+  await until("the entire account flat after cleanup", account, flat);
+}
+
+async function inventory({ botId, halted = false, allowTestPosition = false } = {}) {
+  await demoAccount();
+  const query = (forCtx) => `?ctx=${encodeURIComponent(forCtx)}`;
+  const [config, safety, alerts] = await Promise.all([
+    get(`/api/config${query(ctx)}`).then((result) => must(result, "Read desk settings")),
+    get("/api/bots/safety").then((result) => must(result, "Read bot safety status")),
+    get("/api/notify/routing").then((result) => must(result, "Read notification status")),
+  ]);
+  const noExistingBots = "Use an empty demo desk with no configured bots, grids or active hedges.";
+  if (config.ctx !== ctx || !isRecord(config.contexts) || !isRecord(config.contexts[ctx])) {
+    throw new Error("The desk contexts could not be verified.");
+  }
+  if (rows(config.bots, "The bot registrations").some((bot) => bot.created !== false || bot.enabled !== false)) throw new Error(noExistingBots);
+  for (const [market, settings] of Object.entries(config.contexts)) {
+    if (!isRecord(settings) || [settings.botSlots, settings.averagingBots, settings.manualBot].some((value) => value != null && !isRecord(value))) {
+      throw new Error("A context's saved bots could not be verified.");
+    }
+    if (settings.manualBot || Object.values(settings.botSlots ?? {}).some((bot) => bot?.created !== false || bot?.enabled !== false) ||
+        Object.keys(settings.averagingBots ?? {}).some((id) => market !== ctx || id !== botId)) throw new Error(noExistingBots);
+  }
+  if (botId && config.contexts[ctx].averagingBots?.[botId]?.enabled !== true) throw new Error("The running test bot could not be verified.");
+  if (safety.halted !== halted) throw new Error(halted ? "The desk did not confirm bots are halted." : "The desk is already halted or its halt status is unreadable.");
+  if (!Array.isArray(safety.failed) || safety.failed.length) throw new Error("The desk could not reconcile all accounts.");
+  if (alerts.configured !== false) throw new Error("Use a demo desk with Discord alerts switched off.");
+  if (rows(safety.openTrades, "Open bot trades").some((trade) => !botId || trade.botId !== botId || trade.ctx !== ctx || trade.kind !== "averaging" || trade.symbol !== SYMBOL) ||
+      rows(safety.unmanaged, "Unmanaged positions").some((position) => position.ctx !== ctx || (allowTestPosition && position.symbol !== SYMBOL))) {
+    throw new Error("The desk reports trading activity outside this check.");
+  }
+  for (const market of Object.keys(config.contexts)) {
+    const [grids, hedge] = await Promise.all([
+      get(`/api/grids${query(market)}`).then((result) => must(result, "Read grids")),
+      get(`/api/hedge-attach/status${query(market)}`).then((result) => must(result, "Read hedges")),
+    ]);
+    if (grids.ctx !== market || hedge.ctx !== market) throw new Error("Grid or hedge status did not match its market.");
+    if (rows(grids.grids, "The grid list").length || rows(hedge.hedges, "The hedge list").some((hedge) => hedge.state !== "off" || rows(hedge.steps, "Hedge steps").length)) {
+      throw new Error(noExistingBots);
+    }
+  }
+}
+
+async function emptyDesk(settings) {
+  await inventory(settings);
+  const a = await account();
+  if (!flat(a)) throw new Error("The entire demo account must have no open positions or orders.");
+  return a;
 }
 
 async function placeMarket(side, extra = {}) {
@@ -117,6 +239,53 @@ async function placeMarket(side, extra = {}) {
   const order = must(await post("/api/trade/order", { token: preview.token }), "Order").order;
   evidence.push({ step: "market order", orderId: order.orderId, side, qty: order.qty });
   return { preview, order };
+}
+
+async function createTestBot(cooldownSec, maxTrades) {
+  const made = must(await post("/api/bots/averaging/create", {
+    ctx, name: "Live check",
+    settings: { symbol: SYMBOL, side: "long", startWhen: "now", leverage: 3, firstOrderPct: BOT_PCT, orders: 2, activeOrders: 1,
+      priceStepPct: 3, tpPct: 5, stopPct: 5, stopType: "market", cooldownSec, maxTrades },
+  }), "Create test bot");
+  if (typeof made.id !== "string" || !made.id) throw new Error("The desk did not identify the test bot. Check My bots.");
+  return made.id;
+}
+
+async function testBot(id) {
+  const view = must(await get(`/api/bots/averaging?ctx=${encodeURIComponent(ctx)}&results=0`), "Read test bot");
+  if (view.ctx !== ctx) throw new Error("The test bot's market could not be verified.");
+  const bot = rows(view.bots, "The averaging bot list").find((row) => row.id === id);
+  if (bot && (bot.ctx !== ctx || typeof bot.enabled !== "boolean" || (bot.deal !== null && typeof bot.deal?.open !== "boolean"))) {
+    throw new Error("The test bot's status could not be verified.");
+  }
+  return bot;
+}
+
+async function cleanBot(id) {
+  await demoAccount();
+  const paused = must(await post("/api/bots/averaging/update", { ctx, id, enabled: false }), "Disable test bot");
+  if (paused.enabled !== false) throw new Error("The test bot did not confirm it was disabled.");
+  const bot = await testBot(id);
+  if (!bot || bot.enabled !== false) throw new Error("Cannot confirm the test bot is disabled.");
+  if (bot.deal?.open === true) {
+    must(await post("/api/bots/averaging/close", { ctx, id }), "Close test bot's trade");
+    await until("the test bot's trade booked", () => testBot(id), (observed) => observed && observed.deal?.open !== true);
+  }
+  await until("the account flat after the test bot", account, flat);
+  must(await post("/api/bots/averaging/delete", { ctx, id }), "Delete test bot");
+  if (await testBot(id)) throw new Error("The test bot is still configured.");
+}
+
+async function matchingGrid(id) {
+  const view = must(await get(`/api/grids?ctx=${encodeURIComponent(ctx)}`), "Read test grid");
+  if (view.ctx !== ctx) throw new Error("The grid's market could not be verified.");
+  return rows(view.grids, "The grid list").find((grid) => grid.id === id);
+}
+
+async function hedges() {
+  const view = must(await get(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`), "Hedge status");
+  if (view.ctx !== ctx) throw new Error("The hedge's market could not be verified.");
+  return rows(view.hedges, "The hedge list");
 }
 
 /* -------------------------------------------------------------------- steps */
@@ -158,28 +327,16 @@ const STEPS = {
     return `rested at ${price}, then cancelled`;
   },
 
-  /** L-08: an averaging bot opens a trade with its stop, then is closed, switched off and deleted. */
+  /** L-08, averaging only: the ready-made trend short requires a separate check. */
   async bot() {
-    const made = must(await post("/api/bots/averaging/create", {
-      ctx, name: "Live check",
-      settings: { symbol: SYMBOL, side: "long", startWhen: "now", leverage: 3, firstOrderPct: BOT_PCT, orders: 2, activeOrders: 1,
-        priceStepPct: 3, tpPct: 5, stopPct: 5, stopType: "market", cooldownSec: 600, maxTrades: 1 },
-    }), "Create bot");
-    const id = made.id;
-    try {
+    const id = await createTestBot(600, 1);
+    return withCleanup(async () => {
       must(await post("/api/bots/averaging/update", { ctx, id, enabled: true }), "Switch the bot on");
-      const read = async () => must(await get(`/api/bots/averaging?ctx=${encodeURIComponent(ctx)}`), "Bot list").bots.find((b) => b.id === id);
-      await until("the bot's trade", read, (b) => b?.deal?.open === true);
+      await until("the bot's trade", () => testBot(id), (bot) => bot?.deal?.open === true);
       const held = await until("the bot's position with its stop", mine, (m) => m.positions.some((p) => p.side === "long" && (p.protectedBy?.stop || p.stopLoss)), 30_000);
       evidence.push({ step: "bot trade", position: held.positions.map((p) => ({ side: p.side, size: p.size, stop: p.stopLoss ?? null })) });
-      must(await post("/api/bots/averaging/close", { ctx, id }), "Close the bot's trade");
-      await until("the bot's trade closed", mine, (m) => !m.positions.length && !m.orders.length);
-      await until("the bot's trade booked", read, (b) => b?.deal?.open !== true);
-      return "opened with its stop on the exchange, closed on request";
-    } finally {
-      await post("/api/bots/averaging/update", { ctx, id, enabled: false });
-      await post("/api/bots/averaging/delete", { ctx, id });
-    }
+      return "long averaging trade opened with its stop and was closed. The ready-made trend short remains a manual check";
+    }, () => cleanBot(id));
   },
 
   /** L-13: a small grid rests orders on the exchange, then is stopped and deleted. */
@@ -190,35 +347,41 @@ const STEPS = {
       orderQuote: Math.max(10, Math.round(USDT / 2)), leverage: 3, stopPct: 10, direction: "neutral", spacing: s.spacing ?? "arithmetic" };
     const made = must(await post("/api/grids/create", { ctx, ...spec }), "Create grid");
     const gridId = made.grid?.id ?? made.id;
-    try {
+    if (typeof gridId !== "string" || !gridId) throw new Error("The desk did not identify the test grid. Check My bots.");
+    return withCleanup(async () => {
       await until("the grid's orders", mine, (m) => m.orders.length >= 2);
       const { orders } = await mine();
       evidence.push({ step: "grid orders", orderIds: orders.map((o) => o.orderId) });
-      must(await post("/api/grids/stop", { ctx, gridId }), "Stop grid");
-      await until("the grid's orders gone and nothing held", mine, (m) => !m.orders.length && !m.positions.length);
       return `${orders.length} orders rested, stopped clean`;
-    } finally {
-      await post("/api/grids/stop", { ctx, gridId });
-      await sleep(5000);
-      await post("/api/grids/delete", { ctx, gridId });
-    }
+    }, async () => {
+      await demoAccount();
+      const grid = await matchingGrid(gridId);
+      if (!grid) throw new Error("The test grid could not be found.");
+      if (!["stopping", "stopped"].includes(grid.state)) must(await post("/api/grids/stop", { ctx, gridId }), "Stop grid");
+      await until("the grid stopped", () => matchingGrid(gridId), (observed) => observed?.state === "stopped");
+      await until("the account flat after the grid", account, flat);
+      must(await post("/api/grids/delete", { ctx, gridId }), "Delete grid");
+    });
   },
 
   /** L-14 (first half): the Hedge bot attaches before the trade and recognises the trade it protects. */
   async hedge() {
-    must(await post("/api/hedge-attach/attach", { ctx, symbol: SYMBOL }), "Start hedging");
-    try {
+    return withCleanup(async () => {
+      must(await post("/api/hedge-attach/attach", { ctx, symbol: SYMBOL }), "Start hedging");
       await placeMarket("long");
-      const status = async () => must(await get(`/api/hedge-attach/status?ctx=${encodeURIComponent(ctx)}`), "Hedge status");
-      const seen = await until("the hedge watching the trade", status,
-        (s) => (s.hedges ?? []).some((h) => h.symbol === SYMBOL && ["watching", "hedging"].includes(h.state)));
-      const h = seen.hedges.find((x) => x.symbol === SYMBOL);
-      return `watching the ${h.mainSide ?? "open"} trade; steps open only after a real move against it (check by hand)`;
-    } finally {
-      await post("/api/hedge-attach/detach", { ctx, symbol: SYMBOL });
-      await sleep(3000);
+      const seen = await until("the hedge watching the trade", hedges,
+        (items) => items.some((h) => h.symbol === SYMBOL && h.mainSide && ["watching", "hedging"].includes(h.state)));
+      const h = seen.find((x) => x.symbol === SYMBOL);
+      return `attached and recognised the ${h.mainSide} trade. Opening a hedge leg and unwinding remain manual checks`;
+    }, async () => {
+      await demoAccount();
+      const active = (items) => items.some((h) => h.symbol === SYMBOL && h.state !== "off");
+      if (active(await hedges())) {
+        must(await post("/api/hedge-attach/detach", { ctx, symbol: SYMBOL }), "Detach hedge");
+        await until("the hedge off", hedges, (items) => !active(items));
+      }
       await flatten();
-    }
+    });
   },
 
   /**
@@ -226,70 +389,73 @@ const STEPS = {
    * nothing new opens; then Close everything (Positions) closes a hand-placed trade.
    */
   async stopall() {
-    const made = must(await post("/api/bots/averaging/create", {
-      ctx, name: "Live check",
-      settings: { symbol: SYMBOL, side: "long", startWhen: "now", leverage: 3, firstOrderPct: BOT_PCT, orders: 2, activeOrders: 1,
-        priceStepPct: 3, tpPct: 5, stopPct: 5, stopType: "market", cooldownSec: 0, maxTrades: 0 },
-    }), "Create bot");
-    const id = made.id;
-    try {
+    const id = await createTestBot(0, 0);
+    await withCleanup(async () => {
       must(await post("/api/bots/averaging/update", { ctx, id, enabled: true }), "Switch the bot on");
-      await until("the bot's position", mine, (m) => m.positions.length > 0);
-      must(await post("/api/bots/stop-all", { close: true }), "Stop all bots");
-      await until("the bot's trade closed", mine, (m) => !m.positions.length && !m.orders.length);
+      await until("the bot's position", mine, (m) => m.positions.some((p) => p.side === "long"));
+      await inventory({ botId: id, allowTestPosition: true });
+      const a = await account();
+      if (a.positions.length !== 1 || a.positions[0].symbol !== SYMBOL || a.positions[0].side !== "long" || a.orders.some((o) => o.symbol !== SYMBOL)) {
+        throw new Error("The account no longer holds only the test bot's trade.");
+      }
+      const stopped = must(await post("/api/bots/stop-all", { close: true }), "Stop all bots");
+      if (stopped.halted !== true || stopped.notClosed !== 0) throw new Error("The desk did not confirm all bot trades would close.");
+      await until("the bot's trade closed", account, flat);
       await sleep(15_000);
-      const later = await mine();
-      if (later.positions.length) throw new Error("a bot opened a new trade after Stop all bots");
-    } finally {
-      await post("/api/bots/resume", {});
-      await post("/api/bots/averaging/update", { ctx, id, enabled: false });
-      await sleep(3000);
-      await post("/api/bots/averaging/delete", { ctx, id });
-    }
-    await placeMarket("long");
-    await until("the hand-placed position", mine, (m) => m.positions.length > 0, 20_000);
-    must(await post("/api/trade/close-all", { ctx, confirm: true }), "Close everything");
-    await until("everything closed", mine, (m) => !m.positions.length && !m.orders.length, 30_000);
-    return "bots stopped and their trade closed, nothing new opened; Close everything closed a hand-placed trade";
+      if (!flat(await account())) throw new Error("New trading activity appeared after Stop all bots.");
+    }, () => cleanBot(id));
+    // If the test or cleanup failed, leave the halt alone. Resume only after the
+    // test bot has been disabled, deleted and verified absent from an empty desk.
+    await emptyDesk({ halted: true });
+    const resumed = must(await post("/api/bots/resume", {}), "Resume the empty desk");
+    if (resumed.halted !== false) throw new Error("The desk did not confirm it resumed.");
+    return withCleanup(async () => {
+      await placeMarket("long");
+      await until("the hand-placed position", mine, (m) => m.positions.some((p) => p.side === "long"), 20_000);
+      await inventory({ allowTestPosition: true });
+      const a = await account();
+      if (a.positions.length !== 1 || a.positions[0].symbol !== SYMBOL || a.positions[0].side !== "long" || a.orders.length) {
+        throw new Error("The account no longer holds only the hand-placed test trade.");
+      }
+      const { closeAll } = must(await post("/api/trade/close-all", { ctx, confirm: true }), "Close everything");
+      if (!Array.isArray(closeAll?.problems) || closeAll.problems.length) throw new Error("Close everything did not confirm a clean response.");
+      await until("the entire account flat", account, flat, 30_000);
+      return "bots stayed stopped, their trade closed, and Close everything closed a hand-placed trade";
+    }, flatten);
   },
 };
 
 /* --------------------------------------------------------------------- main */
 
 async function main() {
-  const health = await get("/api/health").catch((error) => ({ ok: false, data: { error: String(error.message ?? error) } }));
-  if (!health.ok) throw new Error(`The desk at ${BASE} did not answer: ${health.data?.error ?? health.status}`);
+  const health = must(await get("/api/health"), "Desk health");
+  if (typeof health.version !== "string" || !health.version.trim() || health.version === "unknown") throw new Error("The desk build version could not be verified.");
+  deskVersion = health.version;
   const password = process.env.TRELLIS_LIVE_PASSWORD;
   if (password) must(await post("/api/auth/login", { password }), "Sign in");
 
-  const listed = must(await get("/api/accounts"), "Accounts").accounts ?? [];
-  const pick = WANT_ACCOUNT
-    ? listed.find((a) => a.label === WANT_ACCOUNT || a.id === WANT_ACCOUNT)
-    : listed.find((a) => a.active) ?? listed[0];
-  if (!pick) throw new Error(WANT_ACCOUNT ? `No account called "${WANT_ACCOUNT}" is connected.` : "No account is connected. Connect one in Accounts first.");
+  const pick = await demoAccount();
   ctx = `${pick.id}:futures`;
-  exchange = String(pick.exchange);
-  kind = pick.env === "demo" || pick.kind === "demo" ? "demo" : "real";
-  if (kind !== "demo" && !REAL) throw new Error(`${pick.label} trades real money. Add --real-money to run small real orders on it.`);
-  const a = await account();
-  console.log(`Desk ${BASE}, account "${pick.label}" (${exchange}, ${kind}), pair ${SYMBOL}, about ${USDT} USDT per order.`);
+  exchange = pick.exchange;
+  const a = await emptyDesk();
   if (!(Number(a.wallet?.equity ?? a.equity ?? 0) > 0)) throw new Error("The account shows no balance.");
-  const before = await mine();
-  if (before.positions.length || before.orders.length) throw new Error(`${SYMBOL} already has a position or orders on this account. Close them, or pick another pair with --symbol.`);
-  results.push({ id: "L-02", step: "account", status: "PASS", note: "connected, balance read" });
+  console.log(`Desk ${BASE}, build ${deskVersion}, account "${pick.label}" (${exchange} demo), pair ${SYMBOL}, about ${USDT} USDT per manual order.`);
+  results.push({ id: "L-02", step: "account", status: "PASS", note: "connected, balance read on an isolated demo desk" });
 
-  const ids = { manual: "L-04/L-06", limit: "L-05", bot: "L-08", grid: "L-13", hedge: "L-14", stopall: "L-15" };
-  for (const name of ALL) {
-    if (!ONLY.includes(name)) continue;
-    process.stdout.write(`${ids[name].padEnd(10)} ${name} ... `);
+  const ids = { manual: "L-04/L-06", limit: "L-05", bot: "L-08 (averaging only)", grid: "L-13", hedge: "L-14 (attachment only)", stopall: "L-15" };
+  for (const name of ALL.filter((step) => ONLY.includes(step))) {
+    process.stdout.write(`${ids[name]} ${name} ... `);
     try {
-      const note = await STEPS[name]();
+      const note = name === "manual" || name === "limit" ? await withCleanup(STEPS[name], flatten) : await STEPS[name]();
+      // This is also the next step's preflight. The operator must keep the desk
+      // dedicated to this run, and global actions have their own checks.
+      await emptyDesk();
       results.push({ id: ids[name], step: name, status: "PASS", note });
       console.log("PASS");
     } catch (error) {
-      results.push({ id: ids[name], step: name, status: "FAIL", note: String(error?.message ?? error) });
+      results.push({ id: ids[name], step: name, status: "FAIL", note: message(error) });
       console.log("FAIL");
-      await flatten().catch(() => undefined);
+      throw error;
     }
   }
 }
@@ -299,16 +465,16 @@ try {
   await main();
 } catch (error) {
   failed = true;
-  console.error(`Stopped: ${error?.message ?? error}`);
+  console.error(`Stopped: ${message(error)}`);
 }
 if (results.length) {
   console.log("\nTest       Step      Result  Note");
   for (const r of results) console.log(`${r.id.padEnd(10)} ${r.step.padEnd(9)} ${r.status.padEnd(7)} ${r.note}`);
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const file = join(root, "docs", "screenshots", "live", `${new Date().toISOString().slice(0, 10)}-${exchange}-${kind}.json`);
+  const file = join(root, "docs", "screenshots", "live", `${at.replace(/[:.]/g, "-")}-${exchange}-demo-${runId}.json`);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), exchange, kind, symbol: SYMBOL, results, evidence }, null, 2) + "\n");
+  writeFileSync(file, JSON.stringify({ at, exchange, kind: "demo", symbol: SYMBOL, deskVersion, sourceCommit: commit ?? null,
+    selectedSteps: ONLY, status: failed ? "FAIL" : "PASS", results, evidence }, null, 2) + "\n", { flag: "wx" });
   console.log(`\nEvidence: ${file}`);
 }
-failed ||= results.some((r) => r.status === "FAIL");
 process.exit(failed ? 1 : 0);

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Refresh the unpublished GitHub release draft from a local machine, because
+# Prepare an unpublished GitHub release draft from a local machine, because
 # GitHub-hosted runners are not available (see docs/operations/INFRASTRUCTURE.md).
 # Never publishes: the draft stays a draft until the owner says publish.
 #
 #   bash scripts/release-draft.sh build VERSION   build what this computer can into dist/ and packages/
 #        Linux: every archive + .deb files.  macOS: every archive + both .dmg files.
-#        (Windows .exe: see INFRASTRUCTURE.md, "Releases without GitHub runners", step 4.)
-#   bash scripts/release-draft.sh upload VERSION FILE...   replace these files on the draft
-#   bash scripts/release-draft.sh seal VERSION    rebuild SHA256SUMS.txt from every file now on the draft
+#        (Windows .exe: see INFRASTRUCTURE.md, "Releases without GitHub runners".)
+#   bash scripts/release-draft.sh upload VERSION FILE...   upload a receipt and the assets it covers
+#   bash scripts/release-draft.sh seal VERSION    verify all build receipts and write SHA256SUMS.txt
 #   bash scripts/release-draft.sh status VERSION  list the draft's files and their dates
 #
-# Usual order on a Mac: build, upload dist/* packages/*, (exe from Windows: upload), seal.
-# seal refuses while any draft file is missing, or older than the commit being released.
+# Build on a Mac with dpkg-deb for all but the Windows setup. See INFRASTRUCTURE.md
+# for the Windows build and how to create the draft against the exact commit.
 # upload and seal need the GitHub CLI signed in (`gh auth status`) with write access.
 # VERSION is the release version (e.g. 1.0.0); the release tag is v<VERSION>.
 set -euo pipefail
@@ -26,22 +26,34 @@ if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then shift; else
 fi
 tag="v$version"
 
+release_source() {
+  local actual status
+  actual="$(node -p 'require("./rebuild/server/package.json").version')"
+  [ "$version" = "$actual" ] || { echo "Requested version $version does not match the source version $actual." >&2; exit 2; }
+  commit="$(git rev-parse --verify HEAD)"
+  status="$(git status --porcelain --untracked-files=normal)"
+  [ -z "$status" ] || { echo "Use a clean checkout of $commit for draft builds and uploads." >&2; exit 2; }
+}
+
 draft_check() {
   command -v gh >/dev/null || { echo "The GitHub CLI (gh) is not installed." >&2; exit 2; }
   gh auth status >/dev/null 2>&1 || { echo "The GitHub CLI is not signed in: run gh auth login." >&2; exit 2; }
-  local state err
+  local state target err
   err="$(mktemp)"
   if ! state="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>"$err")"; then
-    if grep -qi "not found" "$err"; then echo "No release $tag exists. Create the draft first (INFRASTRUCTURE.md step 6)." >&2
+    if grep -qi "not found" "$err"; then echo "No release $tag exists. See the draft procedure in INFRASTRUCTURE.md." >&2
     else cat "$err" >&2; fi
     rm -f "$err"; exit 2
   fi
   rm -f "$err"
   [ "$state" = "true" ] || { echo "$tag is already published. This script only changes drafts." >&2; exit 2; }
+  target="$(gh api "repos/$repo/releases" --paginate --jq ".[] | select(.tag_name == \"$tag\" and .draft) | .target_commitish")"
+  [ "$target" = "$commit" ] || { echo "Draft $tag must target the full source commit $commit (currently ${target:-unknown})." >&2; exit 2; }
 }
 
 case "$cmd" in
   build)
+    release_source
     echo "Clearing dist/ and packages/ (build output only)."
     rm -rf dist packages; mkdir -p packages
     bash rebuild/release.sh --version "$version"
@@ -52,43 +64,29 @@ case "$cmd" in
     # .deb files build anywhere dpkg-deb exists (Linux; on a Mac: brew install dpkg, free).
     if command -v dpkg-deb >/dev/null; then
       for arch in x64 arm64; do bash rebuild/packaging/linux/build-deb.sh "dist/trellis-linux-$arch.tar.gz" "$version" "$arch" packages/; done
-    else echo "WARNING: dpkg-deb not found, so no .deb files were built; seal will refuse while the draft's .deb files are older than this commit."; fi
+    else echo "WARNING: dpkg-deb not found, so no .deb files were built."; fi
+    [ "$(tar -xOf dist/trellis-linux-x64.tar.gz ./BUILD-COMMIT)" = "$commit" ] || { echo "The archive did not come from $commit." >&2; exit 2; }
     rm -f dist/SHA256SUMS.txt   # seal writes the full list from the draft
-    echo; echo "Built $version from $(git rev-parse --short HEAD):"; ls -1 dist packages ;;
+    shopt -s nullglob
+    node scripts/release-assets.mjs record "$version" "$commit" dist/TRELLIS-BUILD.json dist/install.* dist/trellis-* packages/*.dmg packages/*.deb
+    echo; echo "Built $version from $commit:"; ls -1 dist packages ;;
   upload)
+    release_source
     [ $# -gt 0 ] || { echo "upload needs files" >&2; exit 2; }
-    for f in "$@"; do [ -f "$f" ] || { echo "No such file: $f" >&2; exit 2; }; done
+    node scripts/release-assets.mjs verify "$version" "$commit" "$@"
     draft_check
-    gh release upload "$tag" "$@" --clobber --repo "$repo"
+    gh release upload "$tag" "$@" --repo "$repo"
     echo "Uploaded $# file(s) to draft $tag. Run seal when every file is up." ;;
   seal)
+    release_source
     draft_check
-    # Refuse if any file on the draft is older than the commit being released.
-    since="$(date -u -r "$(git log -1 --format=%ct HEAD)" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$(git log -1 --format=%ct HEAD)" +%Y-%m-%dT%H:%M:%SZ)"
-    stale="$(gh release view "$tag" --repo "$repo" --json assets --jq ".assets[] | select(.name != \"SHA256SUMS.txt\" and .updatedAt < \"$since\") | .name")"
-    if [ -n "$stale" ] && [ "${FORCE_SEAL:-0}" != "1" ]; then
-      echo "These draft files are older than commit $(git rev-parse --short HEAD) ($since):" >&2
-      echo "$stale" >&2
-      echo "Rebuild and upload them first (or FORCE_SEAL=1 if they truly have not changed)." >&2; exit 2
+    work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+    mkdir "$work/assets"
+    gh release download "$tag" --repo "$repo" --dir "$work/assets" --pattern '*'
+    node scripts/release-assets.mjs seal "$version" "$commit" "$work/assets/"* > "$work/SHA256SUMS.txt"
+    if [ ! -f "$work/assets/SHA256SUMS.txt" ]; then
+      gh release upload "$tag" "$work/SHA256SUMS.txt" --repo "$repo"
     fi
-    # Refuse if a file people are told to download is not there at all.
-    have="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"
-    missing=""
-    for f in install.sh install.ps1 trellis-{linux,macos}-{x64,arm64}.tar.gz trellis-windows-x64.zip \
-             Trellis-macos-{arm64,x64}.dmg Trellis-Setup-windows-x64.exe "trellis_${version}_amd64.deb" "trellis_${version}_arm64.deb"; do
-      grep -qxF "$f" <<<"$have" || missing="$missing $f"
-    done
-    if [ -n "$missing" ] && [ "${FORCE_SEAL:-0}" != "1" ]; then
-      echo "These files are not on the draft yet:$missing" >&2
-      echo "Build and upload them first (or FORCE_SEAL=1 to release without them)." >&2; exit 2
-    fi
-    work="$(mktemp -d)"; sums="$(mktemp)"; trap 'rm -rf "$work" "$sums"' EXIT
-    gh release download "$tag" --repo "$repo" --dir "$work" --pattern '*'
-    rm -f "$work/SHA256SUMS.txt"
-    (cd "$work" && { sha256sum -- * 2>/dev/null || shasum -a 256 -- *; }) > "$sums"
-    mv "$sums" "$work/SHA256SUMS.txt"
-    cat "$work/SHA256SUMS.txt"
-    gh release upload "$tag" "$work/SHA256SUMS.txt" --clobber --repo "$repo"
     echo "Draft $tag sealed: SHA256SUMS.txt covers every file." ;;
   status)
     gh release view "$tag" --repo "$repo" --json isDraft,assets --jq '"draft: \(.isDraft)", (.assets[] | "\(.updatedAt)  \(.name)")' ;;

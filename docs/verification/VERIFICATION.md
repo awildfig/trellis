@@ -6,13 +6,13 @@ Local verification is the gate (GitHub-hosted runners are not available; see [IN
 
 Trellis v1 is done when all of these are true, with evidence:
 
-1. `bash scripts/verify-local.sh` passes on final `main`: engine vet, test and build; server tests 0 failed; screen crawl "ok 17 screens".
+1. `bash scripts/verify-local.sh` passes on final `main` with engine vet, test and build, 0 server test failures and a completed Chromium screen crawl.
 2. Every row of the live matrix (section B) has passed on Bybit Demo on the owner's own computer, with screenshots in `docs/screenshots/live/`.
 3. The six other exchanges have each passed the live matrix with a demo or real key, or the owner has decided which stay "Preview" for v1.
 4. Every bot kind the landing page sells is switched on in `main` and has a live check.
 5. No screen shows a control that cannot work; READMEs match the code.
 6. Git history scrubbed of the old product names (owner approved in principle; confirm at the moment); GitHub About text updated.
-7. Release v1.0.0 rebuilt from final `main` and published on the owner's go, as a normal (not pre-) release.
+7. The first public release is built from final `main` and published as a normal release on the owner's go.
 
 ## Practice exchange recipe
 
@@ -53,13 +53,15 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 
 All NOT_RUN. Each row: screenshot + exchange order id + note. Use demo money; trade-only keys.
 
-Most rows run by themselves: connect the account in the app, then
+Run the automated checks in a fresh, isolated desk with exactly one demo futures account. The whole account must be flat, with no working orders or pre-existing bots. Keep this desk and account idle apart from the check. Stop All acts across the desk and Close Everything acts across the account. Record the commit from the tested archive's `BUILD-COMMIT`.
 
 ```sh
-node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo"
+node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo" --commit "$source_commit"
 ```
 
-It runs L-02, L-04/L-06, L-05, L-08, L-13, L-14 (attach and recognise the trade) and L-15 through the desk's own API, keeps every order small, closes what it opened, refuses a real-money account without `--real-money`, prints a PASS/FAIL table and writes the order ids to `docs/screenshots/live/`. Verified green against the practice Bybit on 20 Dec 2026. The rest (install, withdraw-key refusal, broker header, signal and liquidation bots, restart, reconcile, disconnect guard, Discord, server install, replay) stay by hand.
+The script runs account, order, averaging, grid, Hedge attachment and Stop All checks through the desk API. It refuses real-money accounts. Each attempt writes its own JSON evidence file with the desk version, supplied source commit, results and order IDs under `docs/screenshots/live/`. After a failed or interrupted run, verify the account is flat and the desk is clear before retrying.
+
+Finish L-08 by observing a ready-made short and its stop, and L-14 by observing the Hedge leg open and unwind. Verify the Manual bot's split take profit and break-even on Bybit Demo. The remaining by-hand rows include native installers, service restarts, alerts and exchange-specific checks in [LIVE-SITTING-EXTRA.md](LIVE-SITTING-EXTRA.md). Record market-dependent rows as pending until the event occurs.
 
 When an exchange's run is green, add a `key-checked` step to its history in `rebuild/server/src/domain/readiness.ts` with the evidence file's path; a failed run adds a step back to `practice`. Dropping the Preview label (`offered`) needs the owner's go.
 
@@ -93,7 +95,7 @@ When an exchange's run is green, add a `key-checked` step to its history in `reb
 1. ~~**`botTrading` flag false** (G-19)~~ fixed 18 Dec: the flag and the legacy slot loop are gone; `/api/bots/builder`, `/create`, `/preflight` answer 410 and point to Create a bot.
 2. ~~**Stale README** (G-08)~~ fixed: both READMEs, SECURITY.md and CONTRIBUTING.md were checked line by line against the code on 21 Dec.
 3. ~~**Stop-limit refused** (G-12)~~ fixed 21 Dec (D-34): the option is gone; every stop is a market order. A bot saved earlier with a stop-limit stop is refused in words until it is saved again.
-4. **Stale release draft** (G-02): `gh api repos/awildfig/trellis/releases --jq '.[0].assets[]|.name+" "+.updated_at'` shows 17 Dec times.
+4. **Stale release draft** (G-02). The unpublished `v1.0.0` draft holds assets from 18 December. Prepare a new version-matched draft using the [release procedure](../operations/INFRASTRUCTURE.md#releases-without-github-runners).
 
 ## D. Final release checklist
 

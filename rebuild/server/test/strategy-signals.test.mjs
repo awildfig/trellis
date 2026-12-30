@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { series, computable } from "../src/domain/indicator-math.ts";
 import { aggregate, barsNeeded, firesOn, validateStrategy } from "../src/domain/strategy.ts";
 import { ALERT, parseAlert } from "../src/domain/signal.ts";
-import { AVERAGING_DEFAULT, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
+import { AVERAGING_DEFAULT, STARTERS, applyAveragingDraft, backtest } from "../src/domain/averaging-bot.ts";
 import { step } from "../src/domain/lifecycle.ts";
 import { testStrategy } from "../src/runtime/strategy-test.ts";
 import { bybitBars } from "../src/runtime/candles.ts";
@@ -272,6 +272,59 @@ test("a strategy bot opens when its rules are met on the latest candles", async 
   await runOnce({ settings: () => doc, venueFor: () => venue, store, gate, now: () => now + 60 * MIN });
   assert.equal(gate.reading("b1").met, true);
   assert.equal(venue.sent.filter((o) => o.type === "market").length, 1);
+});
+
+test("the ready-made trend bot waits for the latest closed candle and retries within the same period", async () => {
+  const boundary = Date.UTC(2026, 11, 17, 12);
+  const fourHours = 240 * MIN;
+  const day = 1440 * MIN;
+  const priceAt = (t) => 100 + (t - boundary) / (10 * day);
+  const candle = (t, span) => {
+    const o = priceAt(t);
+    const c = span === fourHours && t === boundary - span ? 75 : priceAt(t + span);
+    return { t, o, c, h: Math.max(o, c), l: Math.min(o, c), v: 1 };
+  };
+  let fourHourReads = 0;
+  const gate = createStartGate({ settings: () => ({}), signals: memorySignalStore(), bars: async (_symbol, _category, minutes, from, to) => {
+    const span = minutes * MIN;
+    const next = Math.floor(to / span) * span;
+    const history = [];
+    for (let t = Math.ceil(from / span) * span; t < next; t += span) history.push(candle(t, span));
+    if (span !== fourHours) return history;
+    fourHourReads += 1;
+    if (fourHourReads <= 2) history.pop();
+    if (fourHourReads >= 2) history.push(candle(next, span));
+    return history;
+  } });
+  const bot = { id: "starter", settings: STARTERS[0].settings };
+
+  assert.equal(await gate.allows(bot, boundary), false, "an old candle cannot reuse its qualifying signal after the next one closes");
+  assert.equal(await gate.allows(bot, boundary + 1_000), false, "a newer unfinished candle does not cover the missing one");
+  assert.match(gate.reading(bot.id).error, /latest closed 4h candle/);
+  assert.equal(await gate.allows(bot, boundary + 2_000), false, "the newly arrived candle invalidates the old long signal");
+  assert.equal(gate.reading(bot.id).error, null);
+  assert.ok(gate.reading(bot.id).conditions.every(({ value }) => typeof value === "number"));
+  assert.equal(await gate.allows(bot, boundary + 3_000), false);
+  assert.equal(fourHourReads, 3, "only a response with the latest closed candle is cached");
+  assert.equal(await gate.allows(bot, boundary + fourHours + 1_000), "long", "a fresh qualifying candle can open a trade");
+});
+
+test("a two-way bot waits when the other side's candles are missing", async () => {
+  const now = Date.UTC(2026, 11, 17, 12);
+  const doc = desk("rules", { strategyId: "both", side: "both" });
+  const condition = (tf) => ({ conditions: [{ ind: "rsi", tf, op: "lt", value: 30, params: {} }] });
+  doc.strategies = { both: { name: "Both", def: { long: [condition("1m")], short: [condition("5m")] } } };
+  const bot = { id: "b1", settings: doc.contexts[CTX].averagingBots.b1.settings };
+  let haveShort = false;
+  const gate = createStartGate({ settings: () => doc, signals: memorySignalStore(), bars: async (_s, _c, minutes) => {
+    if (minutes === 5 && !haveShort) return [];
+    const candles = bars(500, { now, down: minutes === 1 ? 500 : 0 });
+    return minutes === 1 ? candles : aggregate(candles, 1, 5);
+  } });
+  assert.equal(await gate.allows(bot, now), false);
+  assert.match(gate.reading(bot.id).error, /latest closed 5m candle/);
+  haveShort = true;
+  assert.equal(await gate.allows(bot, now + 1000), "long");
 });
 
 /* --------------------------------------------------------------- routes */

@@ -3,12 +3,15 @@
 #   mac/build-app.sh dist/trellis-macos-arm64.tar.gz 1.0.0 arm64 dist/
 # The .dmg needs macOS (hdiutil); the .app alone builds anywhere.
 set -euo pipefail
+umask 022
 archive="$1"; version="$2"; arch="$3"; out="$4"
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 app="$work/Trellis.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/desk"
 tar -xzf "$archive" -C "$app/Contents/Resources/desk"
+[ "$(cat "$app/Contents/Resources/desk/VERSION")" = "$version" ] || { echo "Archive version does not match $version." >&2; exit 2; }
 cp "$here/../launcher.sh" "$app/Contents/Resources/launcher.sh"
 cat > "$app/Contents/MacOS/Trellis" <<'SH'
 #!/bin/bash
@@ -61,4 +64,3 @@ TXT
 else
   (cd "$work" && tar -czf "$out/Trellis-macos-$arch.app.tar.gz" "Trellis.app")
 fi
-rm -rf "$work"

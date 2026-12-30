@@ -272,10 +272,15 @@ export function askTrade(store: ManualStore, ctx: string, key: string, action: "
   return trade;
 }
 
+type PositionReading = { pos: ManualPosition | null; at: number };
 /** The newest word from the live feed on each trade; null once it is gone. */
-export type Heard = Map<string, { pos: ManualPosition | null; at: number }>;
+export type Heard = Map<string, PositionReading>;
 /** How long a pushed position is good enough to act on without reading it again. */
 const FRESH_MS = 1_000;
+
+function samePosition(before: ManualPosition, current: ManualPosition | null): current is ManualPosition {
+  return current !== null && current.positionIdx === before.positionIdx && current.openedAt === before.openedAt;
+}
 
 /** Trades a round is working on right now. No two rounds ever work on the same one. */
 export interface Hands { readonly held: Set<string>; readonly freed: () => void }
@@ -296,12 +301,16 @@ export async function tickManual(
   const takesFrom = Number(bot.takesFrom) || 0;
   // The first look after switching on is always at the whole account.
   const quickRound = pushed.length > 0 && options.store.get(ctx)?.baseline === takesFrom;
-  const told = quickRound ? pushed.map((key) => heard.get(key)).filter((row) => !!row?.pos) as { pos: ManualPosition; at: number }[] : [];
-  if (quickRound && !told.length) return;
+  const told = new Map<ManualPosition, number>();
+  if (quickRound) for (const key of pushed) {
+    const word = heard.get(key);
+    if (word?.pos) told.set(word.pos, word.at);
+  }
+  if (quickRound && !told.size) return;
   const askedAt = clock();
   // What the feed said after a read was asked for is newer than its answer.
   const newest = (pos: ManualPosition) => { const word = heard.get(tradeKey(pos.symbol, pos.side)); return word && word.at > askedAt ? word.pos : pos; };
-  const positions = quickRound ? told.map((row) => row.pos) : (await venue.positions()).map(newest).filter((pos) => pos !== null);
+  const positions = quickRound ? [...told.keys()] : (await venue.positions()).map(newest).filter((pos) => pos !== null);
   const now = clock();
   // Switched off, or deleted, while the exchange was answering: change nothing.
   if (!stillOn()) return;
@@ -391,7 +400,7 @@ export async function tickManual(
       if (!isManaged(trade) || hands.held.has(key)) return;
       hands.held.add(key);
       try {
-        await lookAfter(trade!, pos);
+        await lookAfter(trade!, pos, told.get(pos) ?? askedAt);
       } catch (error) {
         // One trade that cannot be read must not hold up the others.
         options.log?.(`${pos.symbol} ${pos.side}: ${(error as Error).message}`);
@@ -405,16 +414,25 @@ export async function tickManual(
   await settle();
   if (dirty) save();
 
-  async function lookAfter(trade: ManualTrade, first: ManualPosition): Promise<void> {
+  function latestReading(key: string, checked: PositionReading): PositionReading {
+    const word = heard.get(key);
+    return word && word.at >= checked.at ? word : checked;
+  }
+
+  async function lookAfter(trade: ManualTrade, first: ManualPosition, at: number): Promise<void> {
     if (trade.state === "closing") return sendClose(trade, first);
+    const seq = trade.seq;
     follow(trade, first);
     await levels(trade, first); // the stop loss first, always
-    if (!trade.splits?.length || !holding(trade)) return;
+    if (!trade.splits?.length || trade.seq !== seq || !holding(trade)) return;
     const before = goalOf(trade);
-    await ladder(trade, first);
-    follow(trade, first);
+    const checked = { pos: first, at };
+    await ladder(trade, first, checked);
+    const current = latestReading(tradeKey(trade.symbol, trade.side), checked).pos;
+    if (trade.seq !== seq || !holding(trade) || !samePosition(first, current)) return;
+    follow(trade, current);
     // A level has just filled: the stop follows at once.
-    if (goalOf(trade) !== before && holding(trade)) await levels(trade, first);
+    if (goalOf(trade) !== before) await levels(trade, current);
   }
 
   /** Still this bot's to change, after whatever was awaited. */
@@ -450,8 +468,29 @@ export async function tickManual(
   }
 
   /** Keep the earlier take profit levels on the exchange. */
-  async function ladder(trade: ManualTrade, pos: ManualPosition): Promise<void> {
+  async function ladder(trade: ManualTrade, pos: ManualPosition, checked: PositionReading): Promise<void> {
     const splits = trade.splits!;
+    const seq = trade.seq;
+    const key = tradeKey(trade.symbol, trade.side);
+    let refreshing: Promise<void> | undefined;
+    const currentPosition = () => {
+      const current = latestReading(key, checked).pos;
+      if (!holding(trade) || trade.seq !== seq || !samePosition(pos, current)) return null;
+      // A newer size may be from a fill that the order lookup has not seen yet.
+      if (current.size !== pos.size || current.avgPrice !== pos.avgPrice) return null;
+      if (current.takeProfit !== pos.takeProfit && current.takeProfit !== trade.target) return null;
+      return current;
+    };
+    const refreshPosition = () => {
+      if (clock() - latestReading(key, checked).at < FRESH_MS) return;
+      const at = clock();
+      // Concurrent levels share a fresh position read when the last one is old.
+      refreshing ??= venue.positions(pos.symbol).then((positions) => {
+        checked.pos = positions.find((row) => row.symbol === pos.symbol && row.side === pos.side) ?? null;
+        checked.at = at;
+      }).finally(() => { refreshing = undefined; });
+      return refreshing;
+    };
     const nth = (level: ManualSplit) => ["First", "Second", "Third"][splits.indexOf(level)];
     const closedBy = () => splits.reduce((sum, level) => sum + level.done + level.filled, 0);
     const takenBefore = closedBy();
@@ -494,7 +533,7 @@ export async function tickManual(
     const taken = closedBy();
     if (taken !== takenBefore) return;
     const rules = await venue.rules(trade.symbol);
-    if (!rules) return;
+    if (!rules || !currentPosition()) return;
     const round = roundTo(rules.priceStep);
     await Promise.all(splits.map(async (level) => {
       if (level.state !== "waiting" && level.state !== "resting") return;
@@ -507,9 +546,11 @@ export async function tickManual(
         // A fill can show on the position before it shows on the order, so a mismatch must last.
         if (!level.offAt) { level.offAt = clock(); dirty = true; return; }
         if (clock() - level.offAt < RESIZE_AFTER_MS) return;
-        level.offAt = null;
         // The average or the size changed: this order goes, and the next look puts the new one.
         const order = await venue.findLevel(trade.symbol, level.id!);
+        await refreshPosition();
+        if (!currentPosition()) return;
+        level.offAt = null;
         if (order?.status === "resting") await venue.cancelLevel(trade.symbol, order.orderId).catch(() => undefined);
         const after = await venue.findLevel(trade.symbol, level.id!);
         if (after?.status !== "gone") return;
@@ -518,14 +559,17 @@ export async function tickManual(
         moveSplit(level, "gone");
         if (after.filled > 0) return;
       }
-      if (!want || !holding(trade) || clock() < (level.retryAt ?? 0)) return;
+      if (!want || clock() < (level.retryAt ?? 0)) return;
+      await refreshPosition();
+      const current = currentPosition();
+      if (!current) return;
       // A trade found late is not sold into just because the price is already there.
-      if (trade.late && pos.markPrice !== null && (trade.side === "long" ? pos.markPrice >= want.price : pos.markPrice <= want.price)) return;
+      if (trade.late && current.markPrice !== null && (trade.side === "long" ? current.markPrice >= want.price : current.markPrice <= want.price)) return;
       Object.assign(level, { id: `${prefix}${trade.seq}-${trade.foundAt.toString(36)}-p${splits.indexOf(level) + 1}-${level.n}`, price: want.price, qty: want.qty, sentAt: clock(), filled: 0 });
       moveSplit(level, "send");
       save(); // written before sending
       try {
-        await venue.placeLevel(pos, { price: want.price, qty: want.qty, clientId: level.id! });
+        await venue.placeLevel(current, { price: want.price, qty: want.qty, clientId: level.id! });
       } catch (error) {
         if (!refused(error)) return; // it may be there: looked up on the next round
         if (/110072|duplicate/i.test(String((error as Error).message))) return; // already there under this id

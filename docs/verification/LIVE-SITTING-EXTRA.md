@@ -30,8 +30,13 @@ practice-copy test first, then a fix (Stage 3).
 - Add to the trade: both levels move. Drag the stop on Bybit's chart: it stays where you put it.
 - Two-sided mode: a long and a short on one pair each get their own levels.
 - Three levels: both earlier orders show on Bybit as reduce-only. Let the first fill: the stop moves just past the entry (aim: under a second). Close the trade by hand: the waiting orders are gone.
+- Close and reopen the same side at a different size and entry. The replacement has its own stop and correctly sized split orders. Record separate order IDs and sizes for each position.
 - Close the trade: the result shows on the bot's page. Leave it on for ten minutes with no trades: the feed is still up.
 - `openTime` on a position is this trade's opening time, not the pair's first ever.
+
+## Bybit Demo: ready-made strategies
+
+- Leave a ready-made bot on Demo until its short rule qualifies on a closed candle. Confirm the order is short and the stop is above entry. Record the time and order evidence. Keep this row pending if the signal has yet to occur.
 
 ## Bitget Demo
 - Account type first: a unified demo account is refused by design; a classic one must connect. Note what the signed `/api/v3/account/settings` answers.

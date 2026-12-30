@@ -1,6 +1,6 @@
-# Roadmap: from today to Trellis v1.0.0, with the owner's part kept small
+# Roadmap to the first public release
 
-Updated 19 Dec 2026, base `3160511`; checkpoint per [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Task states: `DONE`, `READY` (an agent can start now), `IN_PROGRESS`, `BLOCKED` (on what), `OWNER` (needs the project owner). Priorities: **P0** no release without it, **P1** required for the agreed v1, **P2** important, **P3** after v1.
+Current checkpoint and evidence are in [docs/handovers/LATEST.md](docs/handovers/LATEST.md). Task states are `DONE`, `READY`, `IN_PROGRESS`, `BLOCKED` and `OWNER`. Priorities run from **P0** (release blocker) to **P3** (after the first release).
 
 ## The plan in one picture
 
@@ -11,8 +11,8 @@ Stage 1  Agents, in the cloud, no owner needed (most of the remaining work)
            · history-scrub rehearsal · release-draft script (done)
 Stage 2  ONE sitting at the owner's computer (about 2 hours; the agent drives it by Remote Control)
            owner: approve the session, type demo keys into Trellis, answer 3 short questions
-           agent: refresh the release draft (+ .dmg), run the live-check script on Bybit Demo,
-                  then Binance/Bitget/BloFin demos; on the Windows PC build the .exe
+           agent: build the version-matched .dmg and .exe, run the isolated live check
+                  on Bybit Demo, then Binance/Bitget/BloFin demos
 Stage 3  Agents fix whatever the live checks found (cloud), re-check only those rows next sitting
 Stage 4  Owner says "go": history scrub (run from the owner's computer), rebuild draft, publish,
            landing page re-recorded and indexed
@@ -34,7 +34,7 @@ Suggested About text: "Trellis by Currents: free, open-source trading bots for c
 
 Everything else is agent work. Hedge on all seven exchanges is built (D-31, 20 Dec) because the owner's goal is "all features, all exchanges"; the owner can still say Bybit-only.
 
-## Stage 1: agent work (READY now)
+## Stage 1: agent work (DONE)
 
 | ID | Pri | Task | Where | Acceptance |
 |---|---|---|---|---|
@@ -66,11 +66,11 @@ Owner decisions the audit raised. All four settled 22 Dec: the owner did not obj
 | O-8 | Two copies of Trellis on one data folder would both trade (no lock). Add a lock file? | Add it in Stage 3 |
 | O-9 | Dead code in a default install (old tick loop, position-entry path, four engine operations; list in the 22 Dec handover addendum). Remove after v1? | Keep for v1, remove after |
 
-Left for Stage 3 (small, known, not blocking the sitting): largest market order is not checked in the preview (the exchange refuses instead); `execution/position-order-read.ts` compares average price times size to the quote exactly; Hedge is not shrunk when the main trade is reduced by hand; refused hedge steps retry every round with no back-off; settings values are not range-checked by the server; `trellis.log` is never trimmed; `scripts/live-check.mjs` leaves its test trade open on Ctrl-C; `rebuild/server/package.json` still says 0.1.1 (set to 1.0.0 when the draft is rebuilt); README screenshots predate the two-press close buttons (re-capture in Stage 4).
+Left for Stage 3 (known from the December audit): largest market order is not checked in the preview (the exchange refuses instead); `execution/position-order-read.ts` compares average price times size to the quote exactly; Hedge is not shrunk when the main trade is reduced by hand; refused hedge steps retry every round with no back-off; settings values are not range-checked by the server; `trellis.log` is never trimmed; README screenshots predate the two-press close buttons (re-capture in Stage 4).
 
-## Stage 2: the live sitting (BLOCKED on Stage 1, O-4)
+## Stage 2: native installers and live Demo (OWNER, O-4)
 
-Agent prepares: fresh `main`, the sitting's checklist, Remote Control on the owner's Mac. During the sitting the agent runs, on the Mac, `brew install dpkg` (free, so the .deb files build there too), `bash scripts/release-draft.sh build 1.0.0` and `upload 1.0.0 dist/* packages/*` (the owner approved replacing draft files on 18 Dec); builds and uploads the `.exe` on the PC; then `seal 1.0.0`, which refuses while any draft file is older than the released commit; installs from the refreshed draft; runs `scripts/live-check.mjs` on Bybit Demo (rows L-01 to L-20 of [VERIFICATION](docs/verification/VERIFICATION.md)), then Binance, Bitget and BloFin demos (L-21 to L-26). Any unprotected position or double order: Stop all bots with close-everything, record, stop the sitting.
+Use the [version-matched build procedure](docs/operations/INFRASTRUCTURE.md#releases-without-github-runners) to build and test the Mac and Windows installers. Run `scripts/live-check.mjs` on a dedicated, empty desk with one Bybit Demo account, then repeat for Binance, Bitget and BloFin Demo. Complete the manual rows in the [live matrix](docs/verification/VERIFICATION.md#b-live-matrix-the-owners-computer-bybit-demo-first-then-each-other-exchange) and [extra checks](docs/verification/LIVE-SITTING-EXTRA.md), including Manual split take profit and the ready-made short. Record untriggered rows as pending. If a position lacks its stop or an order duplicates, halt the session and verify the test account is flat. Prepare a new draft for the exact tested version with the owner's approval.
 
 ## Stage 3: fixes (agents)
 
