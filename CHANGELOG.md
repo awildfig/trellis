@@ -5,6 +5,10 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.3.1 - 30 December 2026
+
 - A second Trellis instance cannot open the same data folder. Unix launchers keep two 5 MiB logs.
 - Hedge reduces its steps when you reduce the main position and waits longer between refused attempts.
 - Retired scalper deals can be archived once the exchange confirms the pair has no positions or waiting orders.
