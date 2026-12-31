@@ -8,7 +8,6 @@
  */
 
 import { activityFor } from "./runtime/activity.ts";
-import { notifierFor } from "./runtime/notifier.ts";
 import { sentenceFor, watchedDealStore, type DealEvent } from "./runtime/deal-events.ts";
 import { ownerOf } from "./state/desk-book.ts";
 import { averagingPairTaken, botsHalted, otherBotsOwn } from "./runtime/bot-safety.ts";
@@ -196,8 +195,7 @@ const market = botBandsOn()
   : null;
 /**
  * Liquidation bands for averaging bots that start on them: one small warm
- * loop per such bot, started the first time its band is asked for. On unless
- * `TRELLIS_BANDS=0` or `TRELLIS_OFFLINE=1`.
+ * loop per such bot after the operator enables market data with `TRELLIS_BANDS=1`.
  */
 botBandSource = createBotBands({ engine, fetchCandles: market ? market.fetcher() : null });
 setBotBands(botBandSource);
@@ -231,8 +229,7 @@ homeTopicTimer?.unref();
  */
 const botsOff = (process.env.TRELLIS_BOTS ?? "").trim() === "0";
 /**
- * Every bot trade that opens, closes or gets its result goes to the activity
- * list and, when a Discord webhook is saved, to Discord.
+ * Bot trade activity is kept in this desk's local activity list.
  */
 const activity = activityFor(config.dataFile);
 if (!loaded.settingsAvailableAtBoot && existsSync(config.dataFile)) {
@@ -248,8 +245,6 @@ function botNameOf(botId: string): string {
 function tellDealEvent(event: DealEvent): void {
   const sentence = sentenceFor(event, botNameOf(event.botId));
   activity.record(event.kind === "unprotected" ? "warn" : "trade", sentence);
-  const notifier = notifierFor(config.dataFile);
-  if (notifier.status().configured) void notifier.send(sentence);
 }
 /** A runner's own line, kept in the activity list as well as the console. */
 const runnerLog = (tag: string) => (line: string) => { console.log(`[${tag}] ${line}`); activity.record(/fail|could not|refus|error/i.test(line) ? "warn" : "info", tag === "bots" ? line.replace(/^(avg-[a-z0-9]+)/, (id) => botNameOf(id)) : `${tag === "hedge" ? "Hedge" : "Grid"} ${line}`); };
@@ -290,8 +285,6 @@ function startRunners(): void {
     halted: () => botsHalted(deps.settings),
     onEvent: (event) => {
       activity.record(event.kind === "attention" || event.kind === "warning" || event.kind === "closing" ? "warn" : "trade", event.sentence);
-      const notifier = notifierFor(config.dataFile);
-      if (notifier.status().configured) void notifier.send(event.sentence);
     },
     log: (line) => { console.log(`[manual] ${line}`); activity.record("warn", `Manual bot: ${line}`); },
   }));

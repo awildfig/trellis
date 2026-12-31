@@ -140,7 +140,7 @@ const FAQS: readonly { question: string; answer: string }[] = [
   { question: "What is cross margin?",
     answer: "Bots use the Bybit account's margin mode. With cross margin, a losing trade can draw on the whole balance. Change the mode on Bybit when no trades are open." },
   { question: "How do I get an alert when a bot trades?",
-    answer: "Paste a Discord webhook URL in Settings under Alerts. Trellis posts when a bot opens or closes a trade." },
+    answer: "Open Activity to see bot entries, exits and trade results. Activity is stored on this desk." },
   { question: "What does Preview mean for an exchange?",
     answer: "Preview exchanges passed practice tests. See Exchange availability in Accounts for test status. Use Demo where available. If you use real money, limit funds in the account and start small." },
   { question: "How do I update?",

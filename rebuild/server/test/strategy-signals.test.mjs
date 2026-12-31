@@ -557,7 +557,11 @@ test("the webhook and the page's test alert take the same path", async (t) => {
   assert.equal(JSON.parse(hook(pause).body).duplicate, true);
   assert.equal((await call("GET", `/api/bots/averaging/alerts?ctx=${CTX}&id=b1`)).body.pausedByAlert, true);
   const test2 = await call("POST", "/api/bots/averaging/alerts/test", { ctx: CTX, id: "b1", action: "close" });
-  assert.equal(test2.body.state, "ignored", "no trade to close");
+  assert.equal(test2.body.state, "ignored", "the test never queues a close");
+  const testOpen = await call("POST", "/api/bots/averaging/alerts/test", { ctx: CTX, id: "b1", action: "open" });
+  assert.equal(testOpen.body.state, "ignored");
+  const log = (await call("GET", `/api/bots/averaging/alerts?ctx=${CTX}&id=b1`)).body.alerts;
+  assert.match(log[0].note, /Test alert recorded on this desk/);
   await call("POST", "/api/bots/averaging/alerts/rotate", { ctx: CTX, id: "b1" });
   assert.equal(hook(JSON.stringify({ secret, action: "open" })).status, 401, "the old secret stops working");
 });

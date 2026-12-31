@@ -449,7 +449,7 @@ export class LiqHub {
 
 let shared: LiqHub | null = null;
 
-/** Is the feed switched on for this process? On unless `TRELLIS_LIQ_FEED=0` or `TRELLIS_OFFLINE=1`. */
+/** Whether the operator enabled the liquidation feed with `TRELLIS_LIQ_FEED=1`. */
 export function liqFeedEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return liveDataOn(env.TRELLIS_LIQ_FEED, env);
 }

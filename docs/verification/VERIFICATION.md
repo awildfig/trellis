@@ -61,7 +61,7 @@ Status: PASS (with date), FAIL, NOT_RUN, BLOCKED. "Practice" = against `fake-byb
 
 All NOT_RUN. Each row: screenshot + exchange order id + note. Use demo money; trade-only keys.
 
-Run the automated checks in a fresh, isolated desk with exactly one demo futures account. The whole account must be flat, with no working orders, pre-existing bots or configured Discord alerts. Keep this desk and account idle apart from the check. Stop All acts across the desk and Close Everything acts across the account. Record the commit from the tested archive's `BUILD-COMMIT`.
+Run the automated checks in a fresh, isolated desk with exactly one demo futures account. The whole account must be flat, with no working orders or pre-existing bots. Keep this desk and account idle apart from the check. Stop All acts across the desk and Close Everything acts across the account. Record the commit from the tested archive's `BUILD-COMMIT`.
 
 ```sh
 node scripts/live-check.mjs --url http://127.0.0.1:8790 --account "Bybit Demo" --commit "$source_commit"
@@ -93,7 +93,7 @@ When an exchange's run is green, add a `key-checked` step to its history in `reb
 | L-16 | Restart safety | Kill the desk mid-deal, restart | Deal re-adopted, no duplicate order, stop still on exchange |
 | L-17 | Reconcile | Open a position on Bybit's site directly | Desk lists it as owned by no bot within 30 s |
 | L-18 | Disconnect guard | Try to disconnect with a bot running | Refused |
-| L-19 | Discord alert | Configure webhook | Trade alert arrives |
+| L-19 | Local activity | Open and close a Demo deal | The desk records the fills and result locally |
 | L-20 | Server install | `install.sh --server` or Docker on a VPS with HTTPS | Password sign-in; all above work remotely |
 | L-21..L-26 | Each other exchange (Binance, Bitget, BloFin demos; Bitunix, Aster, WEEX per the owner's decision) | L-02, L-04, L-06, L-08, L-13, L-15, L-16 on each | Same as Bybit; correct own prices on Terminal |
 | L-27 | Starter replay on real data | Bot builder replay on the owner's computer (Bybit candles reachable) | Real 90-day result shown |

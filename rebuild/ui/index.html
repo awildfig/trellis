@@ -2838,7 +2838,7 @@ screen({
         else if (b && b.pending) body.replaceChildren(h("p.hint", { text: "Testing on past prices…" }));
         else body.replaceChildren(h("p.hint", { text: (b && b.error) ? globalThis.DESK.plain(b.error) : "No result yet." }));
       };
-      paint(starter.backfill);
+      if (starter.backfill) paint(starter.backfill);
       const use = button("Use this bot", async () => {
         const res = await api("/api/bots/averaging/create", { method: "POST", body: { ctx: g.ctx, starter: starter.id } });
         outcome.show(res, starter.name, "created, switched off. Opening it now.");
@@ -2855,25 +2855,31 @@ screen({
         h("div.actions", null, use, tune)) };
     };
     const starters = avg.starters.map(starterCard);
+    let polls = 0;
+    const replay = button("Test on Bybit price history", () => {
+      polls = 0;
+      replay.disabled = true;
+      for (const card of starters) card.paint({ pending: true });
+      void pollResults();
+    }, { kind: "quiet", sm: true });
     const gallery = h("section", null,
-      h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }),
-        h("span.k", { text: `Simulated on past ${avg.history.source} prices.` })),
+      h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }), replay),
       h("div.startergrid", null, starters.map((s) => s.node)),
       outcome.node);
-
-    // Results arrive in the background; poll until they are in.
-    let polls = 0;
-    const poll = async () => {
-      if (!document.body.contains(gallery) || polls++ > 40) return;
-      if (!avg.starters.some((st) => st.backfill && st.backfill.pending)) return;
-      await new Promise((r) => setTimeout(r, 3000));
-      const again = await api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`);
-      if (again.ok && again.data) {
-        avg.starters = again.data.starters;
-        for (const st of again.data.starters) starters.find((x) => x.id === st.id)?.paint(st.backfill);
+    async function pollResults() {
+      if (!document.body.contains(gallery)) return;
+      const result = await api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}&results=1`);
+      if (!result.ok || !result.data) {
+        for (const card of starters) card.paint({ error: "Could not get the replay. Try again." });
+      } else {
+        for (const starter of result.data.starters) starters.find((card) => card.id === starter.id)?.paint(starter.backfill);
+        if (result.data.starters.some((starter) => starter.backfill?.pending) && polls++ < 40) {
+          setTimeout(pollResults, 3000);
+          return;
+        }
       }
-      poll();
-    };
+      replay.disabled = false;
+    }
 
     // Build your own.
     const holder = h("div", { tabindex: "-1", role: "group", "aria-label": "Bot settings" });
@@ -2958,8 +2964,6 @@ screen({
           editor.scrollIntoView({ block: "start" });
         }, { kind: "ghost", sm: true })));
     root.replaceChildren(hero, byHand, gallery, editor);
-    // Poll only once the gallery is on the page; the guard above stops it when the page changes.
-    poll();
   },
 });
 </script>
@@ -3307,25 +3311,33 @@ async function startCard(ctx, me) {
     }, { kind: "quiet", sm: true });
     return h("div.field", null, h("label", { text: label }), h("div.copyrow", null, field, b));
   };
-  const send = (action) => button(action === "open" ? "Send a test open alert" : "Send a test close alert", async () => {
-    alertLog.show(await api("/api/bots/averaging/alerts/test", { method: "POST", body: { ctx, id: me.id, action } }), "Test alert", "received.");
-    setTimeout(() => W.route(), 900);
-  }, { kind: action === "open" ? "ghost" : "quiet", sm: true });
+  const twoWay = Boolean(a.commands?.openShort);
+  const send = (action, direction) => button(
+    direction ? `Test ${direction} alert` : action === "open" ? "Test open alert" : "Test close alert",
+    async () => {
+      alertLog.show(await api("/api/bots/averaging/alerts/test", { method: "POST", body: { ctx, id: me.id, action, direction } }), "Test alert", "recorded on this desk.");
+      setTimeout(() => W.route(), 900);
+    }, { kind: "quiet", sm: true });
   let armed = false;
   const rotate = button("Make a new secret", async () => {
     if (!armed) { armed = true; rotate.textContent = "Press again: old alerts stop working"; setTimeout(() => { armed = false; rotate.textContent = "Make a new secret"; }, 4000); return; }
     alertLog.show(await api("/api/bots/averaging/alerts/rotate", { method: "POST", body: { ctx, id: me.id } }), "New secret", "made. Paste the new message into your TradingView alerts.");
     setTimeout(() => W.route(), 900);
   }, { kind: "quiet", sm: true });
-  return card({ title: "TradingView alerts", sub: "In TradingView, paste the Webhook URL and a message from below into your alert." },
-    h("p.okline", null, badge(a.reachable ? "Reachable" : "This computer only", a.reachable ? "good" : "warn"), h("span", { text: a.reach })),
+  return card({ title: "TradingView alerts", sub: "TradingView sends the alert to your Trellis desk." },
+    h("p.okline", null, badge(a.reachable ? "HTTPS address configured" : "Setup needed", a.reachable ? "good" : "warn"), h("span", { text: a.reach })),
+    h("ol", null,
+      h("li", { text: "Use a desk running in server mode at an HTTPS address and enable two-factor authentication on TradingView." }),
+      h("li", { text: "Create a TradingView alert. Under Notifications, turn on Webhook URL and paste the URL below. Paste the matching JSON into Message." }),
+      h("li", { text: "With the bot switched off, fire a TradingView test alert. Check that it arrived in the list below before trying entries on a Demo account." })),
     h("div.copygrid", null,
       copyRow("Webhook URL", a.url),
-      copyRow("Message to open a trade", a.messages.open),
+      copyRow(twoWay ? "Message to open a long" : "Message to open a trade", a.messages.open),
+      twoWay ? copyRow("Message to open a short", a.commands.openShort) : null,
       copyRow("Message to close the trade", a.messages.close),
       copyRow("Or, from a TradingView strategy (buy and sell)", a.messages.strategy)),
-    h("p.hint", { text: "The message carries this bot's secret, so keep it to your own alerts. An open alert is used once, within two minutes, and only while the bot is on and has no trade open." }),
-    h("div.actions", null, send("open"), send("close"), rotate),
+    h("p.hint", { text: "Keep the bot secret in the alert message. The desk test checks local ingestion. An open alert expires after two minutes and can start a trade only when the bot is running and has room for it." }),
+    h("div.actions", null, twoWay ? send("open", "long") : send("open"), twoWay ? send("open", "short") : null, send("close"), rotate),
     alertLog.node,
     table({
       cols: [
@@ -5536,17 +5548,15 @@ screen({
     if (!needContext(root)) return;
     const ctx = g.ctx;
     const state = g.state;
-    const [session, channel, routing, exportBundle] = await Promise.all([
+    const [session, channel, exportBundle] = await Promise.all([
       api("/api/auth/session"),
       api("/api/health"),
-      api("/api/notify/routing"),
       api(`/api/settings/export-bundle?ctx=${encodeURIComponent(ctx)}`),
     ]);
     const d = state && state.ok ? state.data : null;
     const settings = (d && d.settings) || {};
 
     const saveLog = log("settings");
-    const notifyLog = log("notify");
     const bundleLog = log("bundle");
 
     // Each bot keeps its own trading settings on its own page; what is shared is the pair list.
@@ -5560,8 +5570,6 @@ screen({
       saveLog.show(result, "Defaults", `${built.touched} ${built.touched === 1 ? "change" : "changes"} saved.`);
       if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
     };
-
-    const webhookInput = h("input", { id: "notifyUrl", type: "url", placeholder: "https://discord.com/api/webhooks/…", spellcheck: "false" });
 
     root.replaceChildren(
       h("div.hero", null,
@@ -5577,30 +5585,8 @@ screen({
         h("div.tile", null, h("div.k", { text: "Settings version" }), h("div.v", { text: fmt.int(settings.__v) })),
       ),
       h("div.cols", null,
-        card({ title: "Discord alerts" },
-          routing.ok ? kv([
-            ["Alerts go to", routing.data && routing.data.configured ? "Your Discord channel" : "Nowhere yet"],
-            routing.data && routing.data.configured ? ["Saved", fmt.when(routing.data.savedAt)] : null,
-            routing.data && routing.data.lastError ? ["Last problem", routing.data.lastError] : null,
-          ]) : refusal(routing, "Alerts"),
-          h("div.field", null, h("label", { for: "notifyUrl", text: "Discord webhook address" }), webhookInput,
-            h("small.k", { text: "In Discord: channel settings, Integrations, Webhooks, New webhook, Copy webhook URL." })),
-          h("div.actions", null,
-            button("Save", async () => {
-              const result = await api("/api/notify/routing", { method: "PATCH", body: { webhookUrl: webhookInput.value.trim() } });
-              notifyLog.show(result, "Alerts", webhookInput.value.trim() ? "saved. Press Send a test alert to check it." : "switched off.");
-              if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 900);
-            }, { kind: "ghost", sm: true }),
-            routing.ok && routing.data && routing.data.configured ? button("Send a test alert", async () => {
-              notifyLog.show(await api("/api/notify/test", { method: "POST", body: {} }), "Test alert", "sent. Look in your Discord channel.");
-            }, { kind: "quiet", sm: true }) : null,
-            routing.ok && routing.data && routing.data.configured ? button("Switch alerts off", async () => {
-              const result = await api("/api/notify/routing", { method: "PATCH", body: { webhookUrl: "" } });
-              notifyLog.show(result, "Alerts", "switched off.");
-              if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 900);
-            }, { kind: "quiet", sm: true }) : null,
-          ),
-          notifyLog.node,
+        card({ title: "Privacy" },
+          h("p", { text: "Settings, keys and trading activity stay on this desk. Market data and trading use exchange connections you choose." }),
         ),
         card({ title: "Updates", sub: "Run the new installer to update. It keeps your data." },
           kv([
@@ -5762,15 +5748,12 @@ screen({
             empty: { title: "Nothing recorded yet." },
           })),
           h("div.sectionhead", null, h("h3", { text: "Problem report" })),
-          h("p.hint", { text: "Saves what this screen shows to a file you can attach to an issue on the project page. It holds no keys, passwords or balances." }),
+          h("p.hint", { text: "Saves version and feature status to a local file. Review it before sharing." }),
           h("div.actions", null, button("Save a problem report", () => {
             const report = {
               madeAt: new Date().toISOString(), version: health.ok && health.data ? health.data.version : null,
-              browser: navigator.userAgent, screen: `${innerWidth}x${innerHeight}`,
-              engine: { ready: Boolean(authority.ready), reason: authority.reason || null, restarts: authority.restartCount ?? null },
-              positionUpdates: stream.health || null, features: (d && d.flags) || {},
-              bots: ((d && d.bots) || []).map((bot) => ({ type: bot.type, state: bot.state || (bot.running ? "running" : "off") })),
-              activity: logs.ok && logs.data ? logs.data.rows.slice(0, 200) : [],
+              engineReady: Boolean(authority.ready),
+              features: (d && d.flags) || {},
             };
             const blob = new Blob([JSON.stringify(report, null, 1)], { type: "application/json" });
             const a = h("a", { href: URL.createObjectURL(blob), download: `trellis-report-${new Date().toISOString().slice(0, 10)}.json` });

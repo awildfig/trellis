@@ -101,8 +101,7 @@ export function setup(preview = false): Record<string, unknown> {
       };
     }),
     bybit: {
-      // The project's Bybit referral link, for people without a Bybit account yet.
-      signupUrl: "https://partner.bybit.com/b/JOINCURRENTS",
+      signupUrl: "https://www.bybit.com/",
       demoKeyUrl: "https://www.bybit.com/app/user/api-management",
       realKeyUrl: "https://www.bybit.com/app/user/api-management",
       demoTradingUrl: "https://www.bybit.com/en/help-center/article/Demo-Trading",

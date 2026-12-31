@@ -33,7 +33,7 @@ type Row = Record<string, any>;
 export const BAND_TIMEFRAME_CHOICES = ["1m", "5m", "15m", "1h"] as const;
 export const BAND_DEFAULTS = { bandTimeframe: "5m", bandLookbackDays: 7, bandRisk: 2 } as const;
 
-/** What the bands are worked out from. `TRELLIS_BANDS=0` or `TRELLIS_OFFLINE=1` switches the loop off. */
+/** Whether the operator enabled bands with `TRELLIS_BANDS=1`. */
 export function botBandsOn(env: NodeJS.ProcessEnv = process.env): boolean {
   return liveDataOn(env.TRELLIS_BANDS, env);
 }
@@ -83,7 +83,7 @@ export interface BotBandsOptions {
   readonly idleMs?: number;
 }
 
-const OFF_NOTE = "Bands are switched off on this install (TRELLIS_OFFLINE=1 or TRELLIS_BANDS=0), so this bot cannot open a trade.";
+const OFF_NOTE = "Bands are off. Enable TRELLIS_BANDS=1 to read public Bybit candles for this bot.";
 
 export function createBotBands(options: BotBandsOptions): BotBandSource {
   const enabled = options.enabled ?? (botBandsOn() && !!options.engine && !!options.fetchCandles);

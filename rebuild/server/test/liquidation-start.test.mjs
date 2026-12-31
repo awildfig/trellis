@@ -64,10 +64,10 @@ test("liquidation settings are checked and described in words", () => {
   assert.match(JSON.stringify(summariseAveraging(settings())), /50,000 USD of long positions are forcibly closed within 30 seconds/);
 });
 
-test("live market data is on unless switched off", () => {
-  assert.equal(liveDataOn(undefined, {}), true);
-  assert.equal(liveDataOn("", { TRELLIS_OFFLINE: "1" }), false);
-  assert.equal(liveDataOn("1", { TRELLIS_OFFLINE: "1" }), true);
+test("live market data requires opt-in and offline mode takes precedence", () => {
+  assert.equal(liveDataOn(undefined, {}), false);
+  assert.equal(liveDataOn("1", {}), true);
+  assert.equal(liveDataOn("1", { TRELLIS_OFFLINE: "1" }), false);
   assert.equal(liveDataOn("0", {}), false);
 });
 

@@ -258,7 +258,6 @@ export class BinanceVenue implements VenueAdapter {
       beforeSend,
       headers: signed ? { "X-MBX-APIKEY": this.apiKey } : {},
       // Signed account configuration belongs to the configured venue host.
-      ...(path === ACCOUNT_CONFIG ? { redirect: "manual" as const } : {}),
     });
 
     if (isSuccessStatus(answer.status)) {
