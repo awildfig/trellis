@@ -13,9 +13,12 @@
  * would have to be widened for every new one.
  */
 
+import { smcIndicators } from "./smc.ts";
+import { taIndicators } from "./ta-lib.ts";
+
 export const timeframes = ["1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d"] as const;
 
-export const indicators = [
+const nativeIndicators = [
   {
     "id": "rsi",
     "name": "RSI",
@@ -2670,6 +2673,8 @@ export const indicators = [
     "liq": true
   }
 ] as const;
+
+export const indicators = [...nativeIndicators, ...smcIndicators, ...taIndicators];
 
 export function indicatorCatalogue() {
   return { indicators, ok: true as const, timeframes };

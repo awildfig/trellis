@@ -100,6 +100,31 @@ async function checkSetup(page, base) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
 }
 
+async function checkAdvancedStrategy(page, base) {
+  await page.goto(`${base}/#/create/kind/rules`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Build entry rules", exact: true }).click();
+  const indicators = page.getByLabel("Indicator", { exact: true });
+  await indicators.first().focus();
+  await indicators.first().selectOption("ta_ma");
+  assert.ok(await indicators.first().evaluate((el) => el === document.activeElement), "a redrawn indicator keeps keyboard focus");
+  const type = page.getByLabel("MA Type", { exact: true });
+  await type.selectOption("1");
+  await page.getByRole("button", { name: "Add a condition", exact: true }).click();
+  await indicators.nth(1).selectOption("smc_fvg");
+  assert.equal(await page.getByLabel("Condition", { exact: true }).nth(1).inputValue(), "gt");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+  await page.locator("#strategyName").fill("Moving average and gap");
+  await page.getByRole("button", { name: "Save strategy", exact: true }).click();
+  await page.waitForURL("**/#/strategies/moving-average-and-gap");
+  await type.waitFor();
+  assert.equal(await type.inputValue(), "1");
+  assert.equal(await indicators.nth(1).inputValue(), "smc_fvg");
+  await page.getByRole("link", { name: "Make a bot with it", exact: true }).click();
+  await page.waitForURL("**/#/create/strategy/moving-average-and-gap");
+  await page.locator("#bb-strategyId").waitFor();
+  assert.equal(await page.locator("#bb-strategyId").inputValue(), "moving-average-and-gap");
+}
+
 async function checkPageMenu(page, base) {
   await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Dashboard");
@@ -266,6 +291,8 @@ async function checkQuickNavigation(page, base) {
       await checkPageMenu(page, base);
       await checkSetup(page, base);
     }
+    screen = "TA-Lib and SMC strategy on 320px";
+    await checkAdvancedStrategy(page, base);
     await page.goto(`${base}/#/bots/manual`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Manual bot");
     const toggle = page.locator("#pageToggle");

@@ -5,8 +5,7 @@ computer: a control plane that serves the API and the interface, and a decision
 engine that the bots ask before they trade.
 
 The visible product name is Trellis, following the Currents Trading Desk
-Brand and Design Guide v1.0 dated 11 December 2026. Everything here, code and
-branding, is MIT licensed.
+Brand and Design Guide v1.0 dated 11 December 2026.
 
 ## What is in the box
 
@@ -288,5 +287,5 @@ rebuild/
 
 ## Licence
 
-MIT, for everything in this repository, the Currents name, mark and branding
-included. See `LICENSE`. There is no fee, paid tier or licence key of any kind.
+Trellis code, the Currents name, mark and branding use the [MIT licence](LICENSE).
+See the [third-party notices](NOTICE.md) for bundled software.

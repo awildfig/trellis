@@ -1,6 +1,6 @@
 # Trellis
 
-Trellis is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer or your own server, with no licence key, account, subscription or fee of any kind, and every feature is available to everyone. Everything in this repository, code and branding alike, is MIT licensed; see [LICENSE](LICENSE), [rebuild/LICENSE](rebuild/LICENSE) and [rebuild/NOTICE.md](rebuild/NOTICE.md).
+Trellis is a free, open source desk for running trading bots on perpetual futures. It runs on your own computer or your own server, with no licence key, account, subscription or fee of any kind, and every feature is available to everyone. Trellis code and branding use the [MIT licence](LICENSE). The [third-party notices](rebuild/NOTICE.md) cover bundled software.
 
 The product name and visual identity follow the Currents Trading Desk Brand and Design Guide v1.0 dated 11 December 2026.
 
@@ -148,7 +148,7 @@ Set it up under Create a bot, "Manual bot". It starts at a 2% take profit and a 
 
 Any averaging bot can wait for a signal before each trade instead of opening straight away:
 
-- **Strategy bot**: build indicator rules in the Strategy builder (95 indicators, 1-minute to 1-day candles), plus five liquidation readings from the live feed, check them on the pair right now, and test the candle rules on past prices. The bot opens a trade when one of its rules is met on a finished candle.
+- **Strategy bot**: build rules from Trellis indicators, TA-Lib and Smart Money Concepts on 1-minute to 1-day candles, plus five liquidation readings from the live feed. Check your rules on the pair now, replay candle rules on past prices, then use a saved strategy in Build your own. [Indicator coverage and settings](rebuild/server/vendor/ta-lib/README.md)
 - **TradingView signal bot**: the bot's page gives a webhook address and an alert message with the bot's own secret. An "open" alert opens a trade (once, within two minutes, only while the bot is on and free); a "close" alert closes it. A TradingView strategy's own buy and sell alerts work too.
 
 TradingView can only reach a desk that has a web address, so run Trellis on a server (above) for alerts, or put a secure tunnel in front of a desk on your computer. "Send a test alert" on the bot's page works either way.

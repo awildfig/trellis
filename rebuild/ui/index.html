@@ -161,9 +161,11 @@ svg{display:block}
 .cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0;border-top:1px solid var(--line-row)}
 .cond:first-child{border-top:0}
 .cond select,.cond input{min-height:var(--btn-h);border:1px solid var(--line-input);background:var(--white);padding:4px 8px;font:inherit;font-size:14px;color:var(--ink)}
+.cond select{max-width:100%;min-width:0;text-overflow:ellipsis}
+.cond .indicator-select{width:min(100%,24rem)}
 .cond input[type=number]{width:96px;font-variant-numeric:tabular-nums}
-.cond .params{display:flex;flex-wrap:wrap;gap:6px}
-.cond .param{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink-soft)}
+.cond .params{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.cond .param{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;font-size:13px;color:var(--ink-soft)}
 .cond .param input{width:72px}
 .cond .what{flex-basis:100%;margin:0}
 details.quietbox{border-top:1px solid var(--line-row);padding-top:4px}
@@ -2879,7 +2881,7 @@ screen({
     const kinds = [
       { id: "manual", label: "Manual bot", note: manualSummary(man?.support) },
       { id: "averaging", label: "Averaging bot", note: "Adds as price moves against the trade. Starts again after taking profit." },
-      { id: "rules", label: "Strategy bot", note: "Trades when your strategy rules match." },
+      { id: "rules", label: "Strategy bot", note: "Opens a trade when your saved entry rules match." },
       { id: "alert", label: "TradingView signal bot", note: "Opens or closes trades on TradingView alerts." },
       { id: "liq-scalper", label: "Liquidation scalper", note: "Trades after a burst of liquidations." },
       { id: "bands", label: "Liquidation bands", note: "Trades after liquidations beyond a price band." },
@@ -2888,6 +2890,7 @@ screen({
     function drawBuilder(kind, start) {
       for (const b of kindBar.children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
       kindNote.textContent = kinds.find((k) => k.id === kind).note;
+      if (kind === "rules") kindNote.append(" ", h("a", { href: "#/strategies", text: "Build entry rules" }));
       if (kind === "manual") {
         if (!man) holder.replaceChildren(card({ title: "The Manual bot did not load", focal: true }, refusal(manual, "Manual bot")));
         else if (man.bot) {
@@ -5217,7 +5220,7 @@ const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, st
 
 const SVG = "http://www.w3.org/2000/svg";
 const OP_WORDS = { lt: "is below", gt: "is above", cross_up: "crosses above", cross_down: "crosses below" };
-const CAT_WORDS = { momentum: "Momentum", trend: "Trend", volatility: "Volatility", volume: "Volume", pattern: "Candle patterns" };
+const CAT_WORDS = { momentum: "Momentum", trend: "Trend", volatility: "Volatility", volume: "Volume", pattern: "Candle patterns", liquidation: "Liquidations" };
 
 /** Closing prices with a dot wherever the rules were met: sky line, gold dots. */
 function firedChart(points) {
@@ -5247,8 +5250,9 @@ function firedChart(points) {
   return node;
 }
 
-function blankCondition(ind) {
-  return { ind: ind.id, tf: "15m", op: "lt", value: ind.defThreshold ?? 0, params: {} };
+function blankCondition(ind, side = "long") {
+  const op = ind.event === "pattern" || ind.event === "colour" || (ind.event === "directional" && side === "long") ? "gt" : "lt";
+  return { ind: ind.id, tf: "15m", op, value: ind.defThreshold ?? 0, params: {} };
 }
 
 screen({
@@ -5263,6 +5267,12 @@ screen({
     const doc = res.data;
     const inds = doc.indicators;
     const byId = new Map(inds.map((i) => [i.id, i]));
+    const indicatorGroups = new Map();
+    for (const item of inds) {
+      const label = item.groupLabel || CAT_WORDS[item.cat] || fmt.title(item.cat);
+      if (!indicatorGroups.has(label)) indicatorGroups.set(label, []);
+      indicatorGroups.get(label).push(item);
+    }
     const chosenId = parts && parts[1] ? parts[1] : null;
     const chosen = doc.strategies.find((s) => s.id === chosenId) || null;
     let draft = chosen ? structuredClone(chosen.def) : { long: [{ conditions: [blankCondition(byId.get("rsi") || inds[0])] }], short: [] };
@@ -5296,11 +5306,15 @@ screen({
     const rulesHolder = h("div.rules");
 
     const indSelect = (value, onChange) => {
-      const sel = h("select", { "aria-label": "Indicator" },
-        Object.entries(CAT_WORDS).map(([cat, label]) => h("optgroup", { label },
-          inds.filter((i) => i.cat === cat).map((i) => h("option", { value: i.id, text: i.name })))));
+      const sel = h("select.indicator-select", { "aria-label": "Indicator" },
+        [...indicatorGroups].map(([label, items]) => h("optgroup", { label },
+          items.map((i) => h("option", { value: i.id, text: i.name })))));
       sel.value = value;
-      sel.addEventListener("change", () => onChange(sel.value));
+      sel.addEventListener("change", () => {
+        const index = [...rulesHolder.querySelectorAll(".indicator-select")].indexOf(sel);
+        onChange(sel.value);
+        rulesHolder.querySelectorAll(".indicator-select")[index]?.focus();
+      });
       return sel;
     };
 
@@ -5315,13 +5329,16 @@ screen({
       const value = h("input", { type: "number", step: "any", inputmode: "decimal", value: c.value, "aria-label": "Value" });
       value.addEventListener("input", () => { c.value = value.value === "" ? "" : Number(value.value); });
       const params = ind.params.map((p) => {
-        const input = h("input", { type: "number", step: p.int ? "1" : "any", min: p.min, max: p.max, value: c.params[p.key] ?? p.def, "aria-label": p.label, title: p.label });
+        const input = p.choices
+          ? h("select", { "aria-label": p.label }, p.choices.map(([id, label]) => h("option", { value: id, text: label })))
+          : h("input", { type: "number", step: p.int ? "1" : "any", min: p.min, max: p.max, "aria-label": p.label, title: p.label });
+        input.value = c.params[p.key] ?? p.def;
         input.addEventListener("input", () => { c.params[p.key] = Number(input.value); });
         return h("label.param", null, h("span", { text: p.label }), input);
       });
       const remove = button("Remove", () => { group.conditions.splice(k, 1); drawRules(); }, { kind: "quiet", sm: true });
       return h("div.cond", null,
-        indSelect(c.ind, (id) => { group.conditions[k] = blankCondition(byId.get(id)); group.conditions[k].tf = c.tf; drawRules(); }),
+        indSelect(c.ind, (id) => { group.conditions[k] = blankCondition(byId.get(id), side); group.conditions[k].tf = c.tf; drawRules(); }),
         // Liquidation rules read the last few minutes of forced closes, not candles.
         ind.liq ? h("span.k", { text: "over the window" }) : h("span.k", { text: "on" }), ind.liq ? null : tf, op, value,
         params.length ? h("div.params", null, params) : null,
@@ -5369,7 +5386,7 @@ screen({
       if (result.ok) setTimeout(() => { location.hash = "#/strategies"; }, 400);
     }, { kind: "danger", sm: true }) : null;
 
-    const editor = card({ title: chosen ? `Edit "${chosen.name}"` : "New strategy", focal: true, sub: "All conditions in a rule must match. Only closed candles count." },
+    const editor = card({ title: chosen ? `Edit "${chosen.name}"` : "New strategy", focal: true, sub: "Combine Trellis, TA-Lib and Smart Money Concepts rules. All conditions must match on closed candles." },
       h("div.formgrid", null,
         h("div.field", null, h("label", { for: "strategyName", text: "Name" }), nameInput),
         h("div.field", null, h("span.lbl", { text: "Editing" }), sideBar)),
@@ -5453,7 +5470,8 @@ screen({
       const shown = items.filter((item) => !term
         || String(item.name).toLowerCase().includes(term)
         || String(item.id).toLowerCase().includes(term)
-        || String(item.cat).toLowerCase().includes(term));
+        || String(item.groupLabel || item.cat).toLowerCase().includes(term)
+        || String(item.edu?.what || "").toLowerCase().includes(term));
       count.textContent = `${shown.length} of ${items.length} indicators.`;
       list.replaceChildren();
       if (!shown.length) {
@@ -5462,14 +5480,16 @@ screen({
       }
       for (const category of [...new Set(shown.map((item) => item.cat))]) {
         const group = shown.filter((item) => item.cat === category);
-        list.append(card({ title: fmt.title(category), focal: !list.childElementCount, aside: badge(`${group.length}`, "mute") },
+        list.append(card({ title: group[0].groupLabel || fmt.title(category), focal: !list.childElementCount, aside: badge(`${group.length}`, "mute") },
           table({
             cols: [
               { k: "name", label: "Indicator", get: (item) => h("span.botname", null, h("strong", { text: item.name }), item.edu && item.edu.what ? h("small", { text: item.edu.what }) : null) },
               { k: "unit", label: "Measured in", get: (item) => item.unit || "No unit" },
               { k: "level", label: "Usual level", num: true, get: (item) => (item.defThreshold === undefined ? "None" : String(item.defThreshold)) },
               { k: "params", label: "Settings, default (range)", wrap: true, get: (item) => (Array.isArray(item.params) && item.params.length
-                  ? item.params.map((p) => `${p.label} ${p.def} (${p.min} to ${p.max})`).join(", ")
+                  ? item.params.map((p) => p.choices
+                    ? `${p.label} (default ${p.choices.find(([id]) => id === p.def)?.[1] ?? p.def})`
+                    : `${p.label} ${p.def} (${p.min} to ${p.max})`).join(", ")
                   : "None") },
               { k: "liq", label: "Liquidations", get: (item) => (item.liq ? badge("Uses them", "mute") : "") },
             ],

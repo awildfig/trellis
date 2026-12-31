@@ -14,6 +14,8 @@
  */
 
 import { indicators } from "./indicators.ts";
+import { isSmcIndicator, smcLookback, smcSeries } from "./smc.ts";
+import { isTaIndicator, taLookback, taSeries } from "./ta-lib.ts";
 
 export interface Bar {
   readonly t: number;
@@ -502,32 +504,38 @@ const byId = new Map(indicators.map((item) => [item.id as string, item as any]))
 
 /** True when the indicator reads candles, so it can be checked live and on past prices. */
 export function computable(id: string): boolean {
-  return id in CALC;
+  return Object.hasOwn(CALC, id) || isSmcIndicator(id) || isTaIndicator(id);
 }
 
 /** Each parameter at the value given, or the catalogue's default, kept inside its range. */
 export function paramsFor(id: string, given: Record<string, unknown> = {}): Params {
   const out: Params = {};
-  for (const param of (byId.get(id)?.params ?? []) as { key: string; def: number; min?: number; max?: number; int?: boolean }[]) {
+  for (const param of (byId.get(id)?.params ?? []) as { key: string; def: number; min?: number; max?: number; int?: boolean; choices?: [number, string][] }[]) {
     let value = Number(given[param.key]);
     if (!Number.isFinite(value)) value = param.def;
     if (param.min !== undefined) value = Math.max(param.min, value);
     if (param.max !== undefined) value = Math.min(param.max, value);
+    if (param.choices && !param.choices.some(([choice]) => choice === value)) value = param.def;
     out[param.key] = param.int ? Math.round(value) : value;
   }
   return out;
 }
 
 /** The indicator's value on every candle; NaN where it is not ready. */
-export function series(id: string, bars: readonly Bar[], given?: Record<string, unknown>): number[] {
+export function series(id: string, bars: readonly Bar[], given?: Record<string, unknown>, stepMs = 0): number[] {
+  const params = paramsFor(id, given);
+  if (isSmcIndicator(id)) return smcSeries(id, bars, params, stepMs);
+  if (isTaIndicator(id)) return taSeries(id, bars, params, stepMs);
   const calc = CALC[id];
-  if (!calc) return nan(bars.length);
-  return calc(bars, paramsFor(id, given));
+  return Object.hasOwn(CALC, id) ? calc(bars, params) : nan(bars.length);
 }
 
 /** Candles needed before the indicator settles, a generous estimate used for how much history to read. */
 export function warmup(id: string, given?: Record<string, unknown>): number {
-  const values = Object.values(paramsFor(id, given)).filter((x) => x >= 1);
+  const params = paramsFor(id, given);
+  if (isSmcIndicator(id)) return smcLookback(id, params);
+  if (isTaIndicator(id)) return Math.max(60, taLookback(id, params) * 4 + 20);
+  const values = Object.values(params).filter((x) => x >= 1);
   const longest = values.length ? Math.max(...values) : 1;
   return Math.ceil(Math.max(60, longest * 4 + 10));
 }

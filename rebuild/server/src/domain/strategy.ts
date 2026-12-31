@@ -15,6 +15,7 @@
 import { indicators, timeframes } from "./indicators.ts";
 import { computable, paramsFor, series, warmup, type Bar } from "./indicator-math.ts";
 import { isLiqIndicator, liqReading, type LiqPrint } from "./liq-rules.ts";
+import { isTaIndicator, taLookback } from "./ta-lib.ts";
 
 export type Timeframe = (typeof timeframes)[number];
 export type Operator = "lt" | "gt" | "cross_up" | "cross_down";
@@ -139,11 +140,18 @@ function validateCondition(raw: unknown, where: string, errors: string[]): Condi
     if (!spec) { errors.push(`${where}: ${meta.name} has no setting "${key}".`); continue; }
     const n = Number(v);
     if (!Number.isFinite(n)) { errors.push(`${where}: ${spec.label} must be a number.`); continue; }
+    if (spec.choices && !spec.choices.some(([choice]: [number, string]) => choice === n)) {
+      errors.push(`${where}: choose a supported ${spec.label.toLowerCase()}.`);
+      continue;
+    }
     if ((spec.min !== undefined && n < spec.min) || (spec.max !== undefined && n > spec.max)) {
       errors.push(`${where}: ${spec.label} must be between ${spec.min} and ${spec.max}.`);
       continue;
     }
     params[key] = spec.int ? Math.round(n) : n;
+  }
+  if (isTaIndicator(ind) && taLookback(ind, paramsFor(ind, params)) < 0) {
+    errors.push(`${where}: ${meta.name} does not support that combination of settings.`);
   }
   return { ind, tf, op, value: Math.min(1e9, Math.max(-1e9, value)), params };
 }
@@ -203,7 +211,9 @@ export function prepare(
   liq: { readonly prints: readonly LiqPrint[]; readonly symbol: string } | null = null,
 ): Prepared {
   const values = new Map<Condition, number[]>();
-  for (const group of groups) for (const c of group.conditions) if (!isLiqIndicator(c.ind)) values.set(c, series(c.ind, frames[c.tf] ?? [], c.params));
+  for (const group of groups) for (const c of group.conditions) {
+    if (!isLiqIndicator(c.ind)) values.set(c, series(c.ind, frames[c.tf] ?? [], c.params, TF_MINUTES[c.tf] * 60_000));
+  }
   return { frames, values, liq };
 }
 
@@ -223,8 +233,7 @@ export interface ConditionReading {
   readonly met: boolean;
 }
 
-/** One condition at a moment: its value on the last finished candle, and whether it holds. */
-export function readCondition(c: Condition, prepared: Prepared, time: number): ConditionReading {
+function conditionState(c: Condition, prepared: Prepared, time: number): { value: number; match: boolean | null } {
   let now = NaN, before = NaN;
   if (isLiqIndicator(c.ind)) {
     // Read on the forced closes heard up to `time`; "before" is one minute earlier, for crossings.
@@ -236,22 +245,48 @@ export function readCondition(c: Condition, prepared: Prepared, time: number): C
   } else {
     const bars = prepared.frames[c.tf] ?? [];
     const values = prepared.values.get(c) ?? [];
-    const i = closedBy(bars, TF_MINUTES[c.tf], time);
+    const minutes = TF_MINUTES[c.tf];
+    const i = closedBy(bars, minutes, time);
     now = i >= 0 ? values[i] : NaN;
-    before = i >= 1 ? values[i - 1] : NaN;
+    before = i >= 1 && bars[i].t - bars[i - 1].t === minutes * 60_000 ? values[i - 1] : NaN;
   }
-  let met = false;
+  let match: boolean | null = null;
   if (Number.isFinite(now)) {
-    if (c.op === "lt") met = now < c.value;
-    else if (c.op === "gt") met = now > c.value;
-    else if (Number.isFinite(before)) met = c.op === "cross_up" ? before <= c.value && now > c.value : before >= c.value && now < c.value;
+    if (c.op === "lt") match = now < c.value;
+    else if (c.op === "gt") match = now > c.value;
+    else if (Number.isFinite(before)) match = c.op === "cross_up" ? before <= c.value && now > c.value : before >= c.value && now < c.value;
   }
-  return { text: describeCondition(c), value: Number.isFinite(now) ? Number(now.toPrecision(6)) : null, met };
+  return { value: now, match };
+}
+
+/** One condition at a moment: its value on the last finished candle, and whether it holds. */
+export function readCondition(c: Condition, prepared: Prepared, time: number): ConditionReading {
+  const { value, match } = conditionState(c, prepared, time);
+  return { text: describeCondition(c), value: Number.isFinite(value) ? Number(value.toPrecision(6)) : null, met: match === true };
+}
+
+/** A side is undecided if a rule still could match once its readings arrive. */
+export function sideMatch(groups: readonly Group[], prepared: Prepared, time: number): boolean | null {
+  let waiting = false;
+  for (const group of groups) {
+    if (!group.conditions.length) continue;
+    let undecided = false;
+    let rejected = false;
+    for (const condition of group.conditions) {
+      const { match } = conditionState(condition, prepared, time);
+      if (match === false) { rejected = true; break; }
+      undecided ||= match === null;
+    }
+    if (rejected) continue;
+    if (!undecided) return true;
+    waiting = true;
+  }
+  return waiting ? null : false;
 }
 
 /** True when any group of the side has every condition met at `time`. */
 export function sideMet(groups: readonly Group[], prepared: Prepared, time: number): boolean {
-  return groups.some((g) => g.conditions.length > 0 && g.conditions.every((c) => readCondition(c, prepared, time).met));
+  return sideMatch(groups, prepared, time) === true;
 }
 
 /**
