@@ -302,13 +302,11 @@ export class Transport {
     body?: string;
     headers?: Record<string, string>;
     beforeSend?: () => void;
-    redirect?: "manual";
   }): Promise<WireAnswer> {
     const url = this.buildUrl(request.path, request.query);
     request.beforeSend?.();
     const method = request.method.toUpperCase();
     const mutation = method === "POST" || method === "DELETE";
-    const refuseRedirect = mutation || request.redirect === "manual";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     if (typeof timer === "object" && "unref" in timer) timer.unref();
@@ -321,12 +319,12 @@ export class Transport {
     try {
       response = await this.fetchFn(url, {
         method,
-        ...(refuseRedirect ? { redirect: "manual" as const } : {}),
+        redirect: "manual",
         headers,
         body: request.body ? request.body : undefined,
         signal: controller.signal,
       });
-      redirected = refuseRedirect && response.status >= 300 && response.status < 400;
+      redirected = response.status >= 300 && response.status < 400;
       text = redirected ? "" : await response.text();
     } catch (error) {
       if (controller.signal.aborted) {

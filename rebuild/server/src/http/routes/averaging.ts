@@ -112,7 +112,7 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
       ? { id: "bands", ok: true, title: "Liquidation bands on",
           detail: `Works out ${settings.symbol}'s band from ${settings.bandLookbackDays} ${settings.bandLookbackDays === 1 ? "day" : "days"} of ${settings.bandTimeframe} candles on Bybit, and trades only when the forced closes happen ${settings.side === "short" ? "above" : "below"} it. The band is ready a minute or two after the bot is switched on.` }
       : { id: "bands", ok: false, title: "Liquidation bands on",
-          detail: "Bands are switched off on this install, so this bot would never open a trade. Start Trellis without TRELLIS_OFFLINE or TRELLIS_BANDS=0." });
+          detail: "Bands are switched off on this install, so this bot would never open a trade. Set TRELLIS_BANDS=1 and leave TRELLIS_OFFLINE unset." });
   }
   if (settings.startWhen === "liquidation" || settings.startWhen === "bands") {
     const feed = liqFeedFacts();
@@ -121,7 +121,7 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
       ? { id: "start", ok: true, title: "Liquidation feed on",
           detail: `Opens a trade after at least ${Math.round(settings.liqMinUsd).toLocaleString("en-US")} USD of ${settings.side} positions on ${settings.symbol} are forcibly closed within ${settings.liqWindowSec} seconds.${health && health !== "live" ? " The feed is connecting; the bot waits until it is live." : ""}` }
       : { id: "start", ok: false, title: "Liquidation feed on",
-          detail: "The liquidation feed is switched off on this install, so this bot would never open a trade. Start Trellis without TRELLIS_OFFLINE or TRELLIS_LIQ_FEED=0." });
+          detail: "The liquidation feed is switched off on this install, so this bot would never open a trade. Set TRELLIS_LIQ_FEED=1 and leave TRELLIS_OFFLINE unset." });
   }
   if (settings.startWhen === "rules") {
     const strategy = strategyById(deps.settings, settings.strategyId);
@@ -202,7 +202,7 @@ function dealView(deps: Deps, id: string, settings: AveragingSettings) {
 
 /** `GET /api/bots/averaging?ctx=`: the form, the starters with real results, and this market's averaging bots. */
 function read(rc: RequestContext, deps: Deps): Response {
-  const wantResults = rc.url.searchParams.get("results") !== "0";
+  const wantResults = rc.url.searchParams.get("results") === "1";
   const starters = STARTERS.map((starter) => ({
     id: starter.id, name: starter.name, note: starter.note, settings: starter.settings,
     summary: summariseAveraging(starter.settings),

@@ -134,10 +134,11 @@ test("switched off, a band bot says so and never trades", async () => {
     liquidations: () => ({ live: () => true, recent: () => [close(AT - 10, 1e9, 1)] }), bands: () => off });
   assert.equal(await gate.allows({ id: "b", settings: settings() }, AT), false);
   assert.equal(gate.liquidationReading("b").band.state, "off");
-  assert.match(gate.liquidationReading("b").band.note, /switched off/);
+  assert.match(gate.liquidationReading("b").band.note, /Bands are off.*TRELLIS_BANDS=1/);
   assert.equal(botBandsOn({ TRELLIS_OFFLINE: "1" }), false);
   assert.equal(botBandsOn({ TRELLIS_BANDS: "0" }), false);
-  assert.equal(botBandsOn({}), true);
+  assert.equal(botBandsOn({}), false);
+  assert.equal(botBandsOn({ TRELLIS_BANDS: "1" }), true);
 });
 
 test("a changed pair starts a new band; an idle one is let go", async () => {

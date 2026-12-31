@@ -15,7 +15,7 @@
     "demoKeyUrl": "https://www.bybit.com/app/user/api-management",
     "demoTradingUrl": "https://www.bybit.com/en/help-center/article/Demo-Trading",
     "realKeyUrl": "https://www.bybit.com/app/user/api-management",
-    "signupUrl": "https://partner.bybit.com/b/JOINCURRENTS"
+    "signupUrl": "https://www.bybit.com/"
    },
    "exchanges": [
     {
@@ -461,7 +461,7 @@
      "question": "What is cross margin?"
     },
     {
-     "answer": "Paste a Discord webhook URL in Settings under Alerts. Trellis posts when a bot opens or closes a trade.",
+     "answer": "Open Activity to see bot entries, exits and trade results. Activity is stored on this desk.",
      "question": "How do I get an alert when a bot trades?"
     },
     {
@@ -26984,11 +26984,7 @@
    "ok": true,
    "starters": [
     {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
+     "backfill": null,
      "id": "btc-trend",
      "name": "BTC trend follower",
      "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
@@ -27054,11 +27050,7 @@
      }
     },
     {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
+     "backfill": null,
      "id": "eth-trend",
      "name": "ETH trend follower",
      "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
@@ -27124,11 +27116,7 @@
      }
     },
     {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
+     "backfill": null,
      "id": "sol-trend",
      "name": "SOL trend follower",
      "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
@@ -27194,11 +27182,7 @@
      }
     },
     {
-     "backfill": {
-      "at": "<volatile>",
-      "ok": false,
-      "pending": true
-     },
+     "backfill": null,
      "id": "xrp-trend",
      "name": "XRP trend follower",
      "note": "Follows the trend. Uses half the balance at 1x, with a 4% stop. Trails from 6% profit.",
@@ -27872,21 +27856,18 @@
   }
  },
  "PATCH /api/notify/routing": {
-  "status": 200,
+  "status": 410,
   "type": "application/json",
   "body": {
-   "configured": false,
-   "lastError": null,
-   "lastSentAt": "<volatile>",
-   "ok": true,
-   "savedAt": "<volatile>"
+   "error": "Activity stays on this desk.",
+   "ok": false
   }
  },
  "POST /api/notify/test": {
-  "status": 409,
+  "status": 410,
   "type": "application/json",
   "body": {
-   "error": "No Discord webhook is saved yet.",
+   "error": "Activity stays on this desk.",
    "ok": false
   }
  },

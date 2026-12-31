@@ -17,7 +17,7 @@ Read with [docs/LIFECYCLES.md](../LIFECYCLES.md). Re-checked against main `04517
  |  runtime/  deal-manager, bot-runner, grid-runner,         |
  |            hedge-runner, bot-safety (stop all, reconcile),|
  |            start-gate (now | rules | alert | liquidation),|
- |            notifier (Discord), activity, backfill         |
+ |            local activity, backfill         |
  |  feed/     liquidation streams, pair list, market data    |
  |  state/    JSON stores in data/                           |
  |  execution/ exchange adapters (signed REST)               |
@@ -44,7 +44,7 @@ bot settings (bot builder, defaults 5% stop, 3x, 20 USDT, created off)
         each step only on the exchange's answer; stop and target placed on the exchange
         Bybit: stop/target set on the position (setTradingStop)
         six others: stop/target orders remembered in data/protection.json (ProtectionBook)
-   -> deal-events -> activity log, Discord alert, Dashboard/Deals/My bots
+   -> deal-events -> local activity log, Dashboard/Deals/My bots
    -> bot-safety every 30 s: compare deal book with exchange; positions no bot owns are listed
 ```
 

@@ -1,9 +1,7 @@
 /**
  * Alerts, the activity list and problem notes.
  *
- *   GET   /api/notify/routing   whether a Discord webhook is saved
- *   PATCH /api/notify/routing   { webhookUrl }  save it, or clear it with ""
- *   POST  /api/notify/test      send a test alert now
+ *   /api/notify/*              retired external alert routes
  *   GET   /api/logs             what the desk did, newest first
  *   POST  /api/feedback         { text }  keep a problem note on this computer
  */
@@ -13,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { json, type RequestContext, type Response } from "../pipeline.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
-import { notifierFor } from "../../runtime/notifier.ts";
+import { localAlertNotice, localAlertStatus } from "../../runtime/notifier.ts";
 import { activityFor } from "../../runtime/activity.ts";
 
 function bodyOf(rc: RequestContext): Record<string, any> | null {
@@ -28,27 +26,12 @@ function bodyOf(rc: RequestContext): Record<string, any> | null {
 }
 const badBody = () => json(400, { ok: false, error: "The request could not be read." });
 
-function routingRead(_rc: RequestContext, deps: FamilyDeps): Response {
-  const status = notifierFor(deps.config.dataFile).status();
-  return json(200, { ok: true, ...status, webhookUrl: status.configured ? "saved" : null });
+function routingRead(): Response {
+  return json(200, { ok: true, ...localAlertStatus, webhookUrl: null });
 }
 
-function routingWrite(rc: RequestContext, deps: FamilyDeps): Response {
-  const body = bodyOf(rc);
-  if (!body) return badBody();
-  const url = typeof body.webhookUrl === "string" ? body.webhookUrl : "";
-  try {
-    notifierFor(deps.config.dataFile).save(url);
-  } catch (error) {
-    return json(400, { ok: false, error: (error as Error).message });
-  }
-  activityFor(deps.config.dataFile).record("info", url.trim() ? "Discord alerts were set up." : "Discord alerts were switched off.");
-  return json(200, { ok: true, ...notifierFor(deps.config.dataFile).status() });
-}
-
-async function test(_rc: RequestContext, deps: FamilyDeps): Promise<Response> {
-  const sent = await notifierFor(deps.config.dataFile).send("Test alert from Trellis. Alerts are working.");
-  return sent.ok ? json(200, { ok: true }) : json(409, { ok: false, error: sent.error });
+function localOnly(): Response {
+  return json(410, { ok: false, error: localAlertNotice });
 }
 
 function logs(rc: RequestContext, deps: FamilyDeps): Response {
@@ -72,8 +55,8 @@ function feedback(rc: RequestContext, deps: FamilyDeps): Response {
 
 export const routes: FamilyRoute[] = [
   { method: "GET", path: "/api/notify/routing", handle: routingRead },
-  { method: "PATCH", path: "/api/notify/routing", handle: routingWrite },
-  { method: "POST", path: "/api/notify/test", handle: test },
+  { method: "PATCH", path: "/api/notify/routing", handle: localOnly },
+  { method: "POST", path: "/api/notify/test", handle: localOnly },
   { method: "GET", path: "/api/logs", handle: logs },
   { method: "POST", path: "/api/feedback", handle: feedback },
 ];

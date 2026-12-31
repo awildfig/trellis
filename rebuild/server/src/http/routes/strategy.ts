@@ -224,13 +224,15 @@ function findBot(deps: Deps, ctx: string, id: string) {
 
 /** Where TradingView should send alerts, and whether it can get there. */
 function address(deps: Deps, id: string) {
-  const origin = deps.config.publicOrigin?.origin ?? null;
+  const publicOrigin = deps.config.publicOrigin;
+  const origin = publicOrigin?.origin ?? null;
+  const reachable = publicOrigin?.protocol === "https:" && !publicOrigin.port;
   return {
     url: `${origin ?? `http://${deps.config.host.includes(":") ? `[${deps.config.host}]` : deps.config.host}:${deps.config.port}`}/api/tv/${encodeURIComponent(id)}`,
-    reachable: Boolean(origin),
-    reach: origin
-      ? "TradingView sends alerts to this desk's web address."
-      : "This desk only answers on this computer, so TradingView can't reach it. Run Trellis on a server with a web address, or put a secure tunnel in front of it, then use that address.",
+    reachable,
+    reach: reachable
+      ? "Use this address from TradingView if your HTTPS server is publicly reachable."
+      : "TradingView setup needs a public HTTPS address on port 443. Use server mode to keep the desk password-protected.",
   };
 }
 
@@ -287,7 +289,7 @@ function alertBot(deps: Deps, id: string) {
   };
 }
 
-/** `POST /api/bots/averaging/alerts/test`: the same path a TradingView alert takes, sent from the page. */
+/** `POST /api/bots/averaging/alerts/test`: check alert parsing and local history without queuing a trade. */
 function alertsTest(rc: RequestContext, deps: Deps): Response {
   const body = parse(rc);
   if (!body) return badBody();
@@ -297,8 +299,9 @@ function alertsTest(rc: RequestContext, deps: Deps): Response {
   const action = body.action === "close" ? "close" : "open";
   const bot = alertBot(deps, id);
   const now = Date.now();
-  const command = bot?.settings.side === "both" ? { symbol: bot.settings.symbol, alertId: `test:${now}`, direction: body.direction } : {};
-  const answer = receiveAlert(store, bot, id, { secret: store.secret(id), action, ...command }, now);
+  const direction = body.direction === "short" ? "short" : "long";
+  const command = bot?.settings.side === "both" ? { symbol: bot.settings.symbol, alertId: `test:${now}`, direction } : {};
+  const answer = receiveAlert(store, bot, id, { secret: store.secret(id), action, ...command }, now, true);
   return json(answer.status, answer.body);
 }
 

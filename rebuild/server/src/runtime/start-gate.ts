@@ -250,7 +250,7 @@ export type Received = { status: number; body: Record<string, unknown> };
  * about the bot. Everything else is stored, so the bot page shows why an alert
  * was or was not used.
  */
-export function receiveAlert(store: SignalStore, bot: AlertBot | null, botId: string, body: Record<string, unknown>, now: number): Received {
+export function receiveAlert(store: SignalStore, bot: AlertBot | null, botId: string, body: Record<string, unknown>, now: number, testOnly = false): Received {
   if (typeof body.secret !== "string" || !store.check(botId, body.secret) || !bot) return { status: 401, body: { ok: false, error: "unauthorized" } };
   const parsed = parseAlert(body, bot.settings.side, bot.settings.symbol);
   const command = parsed.ok ? parsed.command : undefined;
@@ -260,7 +260,10 @@ export function receiveAlert(store: SignalStore, bot: AlertBot | null, botId: st
   if (recent >= 20) return { status: 429, body: { ok: false, error: "Too many alerts in the last minute." } };
   const alert: AlertRecord = { id: `${now.toString(36)}-${randomBytes(6).toString("hex")}`, at: now, action: null, state: "received", note: "", history: [{ state: "received", at: now }] };
   if (!parsed.ok) moveAlert(alert, "ignore", now, parsed.reason);
-  else {
+  else if (testOnly) {
+    alert.action = parsed.action;
+    moveAlert(alert, "ignore", now, "Test alert recorded on this desk.");
+  } else {
     alert.action = parsed.action;
     const { deal } = bot;
     const action = parsed.action;

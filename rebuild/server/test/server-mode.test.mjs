@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -53,8 +53,9 @@ function call(port, method, path, { host = "desk.test", headers = {}, body } = {
   });
 }
 
-async function boot(env) {
+async function boot(env, seed) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "trellis-server-mode-")));
+  if (seed) writeFileSync(join(dir, "trellis.json"), JSON.stringify(seed));
   const port = await freePort();
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/server.ts"], {
     cwd: serverDir,
@@ -218,4 +219,40 @@ test("the sign-in attempt state machine", async () => {
   assert.equal(nextAttempt(s, { type: "succeed" }), s, "a success cannot unlock it early");
   assert.deepEqual(nextAttempt(s, { type: "check", now: 19 * M }), { kind: "open", failures: [] });
   assert.deepEqual(nextAttempt({ kind: "open", failures: [1, 2] }, { type: "succeed" }), { kind: "open", failures: [] });
+});
+
+test("TradingView reaches the password-protected desk through the bot's secret", async (t) => {
+  const password = "test-desk-password-only";
+  const origin = "https://desk.test";
+  const ctx = "env:futures";
+  const id = "avg-webhook-test";
+  const seed = JSON.parse(readFileSync(join(serverDir, "src/state/seed-state.json"), "utf8"));
+  seed.contexts = { [ctx]: {} };
+  const market = seed.contexts[ctx];
+  market.averagingBots = {
+    [id]: { name: "Webhook test", state: "off", enabled: false, settings: {
+      symbol: "BTCUSDT", category: "linear", side: "short", startWhen: "alert",
+    } },
+  };
+  const desk = await boot({ TRELLIS_PUBLIC_ORIGIN: origin, TRELLIS_ALLOW_INSECURE_HTTP: "",
+    TRELLIS_LOGIN_PASSWORD: password, TRELLIS_OFFLINE: "1", TRELLIS_BOTS: "0" }, seed);
+  t.after(desk.stop);
+  const { port } = desk;
+  const addresses = `/api/bots/averaging/alerts?ctx=${encodeURIComponent(ctx)}&id=${id}`;
+  const hook = `/api/tv/${id}`;
+  assert.equal((await call(port, "GET", addresses)).status, 401);
+  assert.equal((await call(port, "POST", hook, { body: { secret: "incorrect", action: "open" } })).status, 401);
+
+  const login = await call(port, "POST", "/api/auth/login", { headers: { origin }, body: { password } });
+  assert.equal(login.status, 200);
+  const cookie = String(login.headers["set-cookie"]).split(";")[0];
+  const info = await call(port, "GET", addresses, { headers: { cookie } });
+  assert.equal(info.status, 200);
+  assert.equal(info.json.url, origin + hook);
+  const alert = await call(port, "POST", hook, { body: JSON.parse(info.json.messages.open) });
+  assert.equal(alert.status, 200);
+  assert.equal(alert.json.state, "ignored", "An external alert reached the desk without starting an off bot");
+  const received = await call(port, "GET", addresses, { headers: { cookie } });
+  assert.match(received.json.alerts[0].note, /switched off or paused/);
+  assert.equal("secret" in received.json.alerts[0], false);
 });

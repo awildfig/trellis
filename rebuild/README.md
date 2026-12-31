@@ -86,14 +86,10 @@ This matters more than the list above, so it is not buried:
   dollar total, a percentile threshold or both. Thresholds require at least 30
   measured prints on the chosen feed, pair and side. The sample warms up again
   after a restart. QFL and Resistance Fade check closed candles in the Screener.
-- **Live market data is on by default.** The Screener's liquidation feed
-  (Bybit, Binance and OKX public streams) and the pair list start with the
-  server. `TRELLIS_LIQ_FEED=0` or `TRELLIS_UNIVERSE=0` switches one off, and
-  `TRELLIS_OFFLINE=1` switches both off (the tests run that way).
-- **Liquidation bands read Bybit's public candles.** A bot set to start "past
-  the liquidation band" works out its pair's band from Bybit's public price
-  history, whichever exchange it trades on, and only while it is switched on.
-  `TRELLIS_BANDS=0` switches bands off.
+- **Background market data is opt-in.** Set `TRELLIS_LIQ_FEED=1` for public
+  liquidation feeds, `TRELLIS_UNIVERSE=1` for automatic public pair refreshes,
+  or `TRELLIS_BANDS=1` for Bybit liquidation-band candles.
+  `TRELLIS_OFFLINE=1` takes precedence over these background settings.
 - **Bybit comes first; six more exchanges are in preview.** Everything on Bybit
   is checked against a practice copy of it, and the check on Bybit's own Demo
   Trading comes before the first release. Binance,
@@ -197,8 +193,8 @@ combination stops the process with a sentence rather than half working.
 | `TRELLIS_TLS_CERT`, `TRELLIS_TLS_KEY` | unset | serve HTTPS directly with this certificate; must be set together |
 | `TRELLIS_VERSION` | the one in `server/package.json` | the version the desk shows and the health route reports; the installer sets it |
 | `TRELLIS_BOTS` | on | `0` stops the server looking after bots, grids and hedges |
-| `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE`, `TRELLIS_BANDS` | on | `0` switches off the liquidation feed, the pair list or the liquidation bands |
-| `TRELLIS_OFFLINE` | unset | `1` switches those three off together |
+| `TRELLIS_LIQ_FEED`, `TRELLIS_UNIVERSE`, `TRELLIS_BANDS` | off | `1` enables the selected public-data worker |
+| `TRELLIS_OFFLINE` | unset | `1` disables those three background workers even if enabled individually |
 | `TRELLIS_PREVIEW_EXCHANGES` | on | `0` hides the six preview exchanges |
 | `TRELLIS_SECRET` | `install.secret` beside the data file | the secret that seals exchange keys |
 | `TRELLIS_ACCOUNTS` | `accounts.json` beside the data file | where the sealed exchange keys are kept |

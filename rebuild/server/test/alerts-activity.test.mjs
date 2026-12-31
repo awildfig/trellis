@@ -1,11 +1,10 @@
-// Discord alerts, the activity list, problem notes and the trade events that feed them.
+// Local activity, problem notes and the retired outbound alert routes.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { notifierFor, webhookProblem } from "../src/runtime/notifier.ts";
 import { activityFor } from "../src/runtime/activity.ts";
 import { dealEvents, sentenceFor, watchedDealStore } from "../src/runtime/deal-events.ts";
 import { memoryDealStore } from "../src/runtime/deal-manager.ts";
@@ -18,32 +17,25 @@ function folder(t) {
   return join(root, "trellis.json");
 }
 
-test("only official Discord webhook addresses are accepted", () => {
-  assert.equal(webhookProblem(HOOK), null);
-  for (const bad of ["", "not a url", "http://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz", "https://evil.example/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz", "https://discord.com/api/webhooks/1/short", "https://user:pw@discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz"]) {
-    assert.equal(typeof webhookProblem(bad), "string", bad);
-  }
-});
-
-test("the webhook is kept sealed, alerts are sent to it, and failures are told plainly", async (t) => {
+test("legacy alert routes cannot read, save or send an outbound webhook", async (t) => {
   const dataFile = folder(t);
-  const calls = [];
-  let answer = { ok: true, status: 204 };
-  const notifier = notifierFor(dataFile, { secret: () => "s3cret", fetch: async (url, init) => { calls.push([url, JSON.parse(init.body)]); return answer; } });
-  assert.equal(notifier.status().configured, false);
-  assert.equal((await notifier.send("hello")).ok, false);
-  assert.throws(() => notifier.save("https://example.com/hook"), /Discord/);
-  notifier.save(HOOK);
-  assert.equal(notifier.status().configured, true);
-  assert.ok(!readFileSync(join(dataFile, "..", "alerts.json"), "utf8").includes("abcdefghij"), "the address is not stored in the clear");
-  assert.deepEqual(await notifier.send("SOL ladder opened a SOLUSDT long."), { ok: true });
-  assert.equal(calls[0][0], HOOK);
-  assert.equal(calls[0][1].content, "SOL ladder opened a SOLUSDT long.");
-  assert.deepEqual(calls[0][1].allowed_mentions, { parse: [] });
-  answer = { ok: false, status: 404 };
-  assert.match((await notifier.send("x")).error, /no longer exists/);
-  notifier.save("");
-  assert.equal(notifier.status().configured, false);
+  const legacy = join(dataFile, "..", "alerts.json");
+  const before = '{"salt":"old","webhook":{"data":"opaque"},"savedAt":1}';
+  writeFileSync(legacy, before);
+  const originalFetch = globalThis.fetch;
+  let attempted = false;
+  globalThis.fetch = () => { attempted = true; throw new Error("Unexpected outbound fetch"); };
+  try {
+    const call = (method, path) => routes.find((r) => r.method === method && r.path === path)
+      .handle({ body: JSON.stringify({ webhookUrl: HOOK }), url: new URL(`http://x${path}`) }, { config: { dataFile }, settings: {} });
+    assert.equal(JSON.parse((await call("GET", "/api/notify/routing")).body).configured, false);
+    assert.equal((await call("PATCH", "/api/notify/routing")).status, 410);
+    assert.equal((await call("POST", "/api/notify/test")).status, 410);
+    assert.equal(readFileSync(legacy, "utf8"), before);
+    assert.equal(attempted, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("a bot trade opening, closing and getting its result each make one event", () => {
@@ -105,6 +97,6 @@ test("activity is kept newest first and survives a restart; notes are saved to a
   assert.equal(saved.status, 200);
   assert.match(readFileSync(join(dataFile, "..", "feedback.jsonl"), "utf8"), /The chart was blank/);
   assert.equal(JSON.parse((await call("GET", "/api/notify/routing")).body).configured, false);
-  assert.equal((await call("PATCH", "/api/notify/routing", { webhookUrl: "https://example.com/x" })).status, 400);
-  assert.equal((await call("POST", "/api/notify/test", {})).status, 409);
+  assert.equal((await call("PATCH", "/api/notify/routing", { webhookUrl: "https://example.com/x" })).status, 410);
+  assert.equal((await call("POST", "/api/notify/test", {})).status, 410);
 });

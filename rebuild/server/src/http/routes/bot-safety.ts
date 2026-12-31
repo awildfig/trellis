@@ -16,7 +16,6 @@ import { closeHedgeSteps, hedgeStoreFor } from "../../runtime/hedge-runner.ts";
 import { closeDeal, dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 import { activityFor } from "../../runtime/activity.ts";
-import { notifierFor } from "../../runtime/notifier.ts";
 
 type Body = Record<string, any>;
 type Deps = FamilyDeps & { readonly onSettingsPublished?: ContextSettingsPublished };
@@ -105,7 +104,6 @@ async function stopAll(rc: RequestContext, deps: Deps): Promise<Response> {
   const notClosed = body.close === true ? state.openTrades.filter((row) => !row.closable).length : 0;
   const said = body.close === true ? `Stop all bots was pressed. ${closing} trade${closing === 1 ? "" : "s"} closing.` : "Stop all bots was pressed. Open trades were left as they are.";
   activityFor(deps.config.dataFile).record("warn", said, now);
-  void notifierFor(deps.config.dataFile).send(said).catch(() => {});
   return json(200, { ok: true, closing, notClosed, ...state });
 }
 
