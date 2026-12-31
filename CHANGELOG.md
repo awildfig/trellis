@@ -7,6 +7,12 @@ Everything a user would notice, newest first. Versions follow
 
 Nothing yet.
 
+## 1.5.0 - 31 December 2026
+
+- Build custom bot rules with 277 TA-Lib outputs, including all 61 candlestick detectors, and 10 Smart Money Concepts signals such as breaks of structure, liquidity sweeps and fair value gaps.
+- Open the Strategy builder from Build your own, check rules on closed candles, test them on past prices, and carry the saved strategy into a bot.
+- Two-way strategy bots wait for enough data to rule out the opposite direction before entering.
+
 ## 1.4.0 - 30 December 2026
 
 - The app has tighter account, bot and trade screens, with clearer actions and consistent desktop and phone layouts. The README gallery shows the updated app.

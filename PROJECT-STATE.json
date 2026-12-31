@@ -1,92 +1,15 @@
 {
   "schema": "trellis-project-state/1",
-  "updated": "2026-12-30T19:12:04Z",
   "project": "Trellis (by Currents)",
   "repository": "https://github.com/awildfig/trellis",
-  "visibility": "public",
-  "branch": "main",
-  "checkpoint": {
-    "commit": "Resolve the immutable checkpoint with the command in docs/handovers/LATEST.md.",
-    "base": "f4993ca5a490c968214fbded9125a95ad28440f4",
-    "tag": "v1.3.1"
-  },
-  "projectMachineState": "IMPLEMENTING",
-  "northStar": "A stranger can download Trellis for free, connect their exchange account and run every bot safely on every supported exchange, with the owner's broker ID on every order where supported.",
-  "verification": {
-    "gate": "bash scripts/verify-local.sh",
-    "lastResult": "PASS",
-    "at": "30 December 2026, trading controls and integrated app design",
-    "serverTests": "75 passed, 0 failed, 0 need unpublished files",
-    "screens": "ok 20 screens, 0 warnings",
-    "releaseArchivesLocal": "PASS for v1.3.0 and v1.3.1: original public files and build receipts verified byte for byte after retagging.",
-    "liveChecks": "NOT_RUN"
-  },
-  "infrastructure": {
-    "githubBilledUsage": "exhausted-permanent",
-    "remoteCI": "extra evidence only; never wait on it",
-    "liveChecksRunOn": "owner's own computer (Bybit and Binance block some cloud regions)"
-  },
-  "inFlight": [
-    "Native Mac and Windows installers and isolated exchange Demo verification are pending.",
-    "Manual adopted-position averaging and TradingView add-size need a position-bound submission and durable ownership evidence."
-  ],
-  "next": [
-    "Version the next build from the cleaned history and verify native Mac and Windows packages.",
-    "Run the isolated Bybit Demo matrix, including Hedge partial resizing, Manual split take profit and a ready-made short, then Binance, Bitget and BloFin Demo.",
-    "Verify the Manual bot on BloFin Demo in standard hedge mode, including preservation of user orders and a same-side reopen.",
-    "Build venue-specific Manual adapters only after verifying user protection and position identity for each exchange.",
-    "Record results, rerun failed rows after fixes, and get the owner’s go for the remaining release steps."
-  ],
-  "ownerDecisions": [
-    "O-1 broker IDs Bitget/BloFin/Binance (default: none yet)",
-    "O-2 real-money check or Preview for Bitunix/Aster/WEEX (default: Preview)",
-    "O-3 About text + private vulnerability reporting",
-    "O-4 stage 2 live sitting (~2 h)",
-    "O-5 history rewrite approved and applied; stable publication and indexing still need approval",
-    "O-6 to O-9 settled 22 Dec on their defaults (D-38)"
-  ],
   "version": {
-    "current": "1.4.0",
-    "published": "1.3.1",
+    "current": "1.5.0",
+    "published": "1.4.0",
     "channel": "prerelease",
     "rule": "docs/operations/VERSIONING.md"
   },
-  "release": {
-    "v1.0.0": "Superseded unpublished draft, 13 assets dated 18 December. Leave in place.",
-    "candidate": "Published prerelease v1.3.1 at clean tag 79af6a2abd07bbc8e0d98f508141c5a2bdf1d1bb. The public assets retain the original build receipt and hashes. Native installers and live Demo pending."
-  },
-  "brokerIds": {
-    "bybit": "Jf000991 (mandatory)",
-    "bitget": "empty slot",
-    "blofin": "empty slot",
-    "binance": "not wired",
-    "bitunix": "no per-order field",
-    "aster": "no per-order field",
-    "weex": "no per-order field"
-  },
-  "done": [
-    "PR 35 bands bot",
-    "PR 36 Terminal chart/book per exchange",
-    "PR 37 defaults 5%/3x, README",
-    "PR 40 legacy scalper loop and botTradingReady retired",
-    "PRs 38-39 continuity framework",
-    "PR 41 plan to completion + scripts/release-draft.sh (G-23)",
-    "PRs 43-50 Stage 1",
-    "PR 52 hardening read-through (history windows, stop on first order, crash-safe record books)",
-    "30 Dec audit follow-up: current position and candle checks, isolated Demo automation and version-matched release packaging",
-    "30 Dec design pass: persistent tab header, responsive and keyboard checks, clearer first-run and Help pages",
-    "30 Dec copy passes: shorter setup, trading and Help text. Optional guidance moved to Help and expandable sections. Practice checks cover permissions, order previews and stop and disconnect confirmations.",
-    "30 Dec 1.3.0: sticky desktop quick links for the current page and an All pages menu. Narrow screens show the current page in the grouped dropdown.",
-    "30 Dec code audit follow-up: data-folder lock, Unix log rotation, retired deal archive, Hedge resize and backoff, filters, order caps, bounded fill rounding, Manual settings transfer and explicit pending Demo evidence.",
-    "30 Dec 1.3.1: GitHub-only archive prerelease published and verified after authorised GitHub CLI device sign-in.",
-    "30 Dec: removed the retired name from all writable GitHub history and verified both prereleases after retagging.",
-    "Verified the replacement public repository and both prereleases. The original and historical pull requests are private.",
-    "Updated the application and practice screenshot gallery. Added BloFin Demo Manual exits, Bybit trailing and automated split exits, advanced averaging, grid controls, hedge ownership checks, scanners and scoped TradingView commands."
-  ],
-  "stages": {
-    "1": "agent implementation and release preparation (DONE)",
-    "2": "native installer and Demo verification (owner's computers and Demo access required)",
-    "3": "fixes from live checks",
-    "4": "owner go: scrub, publish, index"
+  "verification": {
+    "gate": "bash scripts/verify-local.sh",
+    "guide": "docs/verification/VERIFICATION.md"
   }
 }
