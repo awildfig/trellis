@@ -5,6 +5,10 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.5.1 - 31 December 2026
+
 - A fresh desk starts with background market feeds off. Trade activity stays local and problem reports contain only basic diagnostics.
 - Test ready-made bots on historical prices with an explicit click.
 - TradingView signal bots show separate open-long and open-short messages where applicable. Setup instructions explain the public HTTPS requirement, and desk test buttons record alerts without queuing orders.
