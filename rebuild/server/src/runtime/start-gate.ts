@@ -26,7 +26,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readRecordBook, writeFileAtomic } from "../state/files.ts";
 import { dirname, join } from "node:path";
 import { ALERT_FRESH_MS, moveAlert, parseAlert, type AlertRecord } from "../domain/signal.ts";
-import { prepare, readCondition, sideMet, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
+import { prepare, readCondition, sideMatch, strategyById, TF_MINUTES, timeframesOf, barsNeeded, usesLiquidations, type Timeframe } from "../domain/strategy.ts";
 import type { Bar } from "../domain/indicator-math.ts";
 import { forcedCloseDistancePct, type AveragingSettings, type TradeSide } from "../domain/averaging-bot.ts";
 import type { BarSource } from "./candles.ts";
@@ -499,14 +499,17 @@ export function createStartGate(options: GateOptions): StartGate {
           : !feed ? "The liquidation feed is switched off on this install, so liquidation rules are never met."
           : feed.live() ? null : "The liquidation feed is reconnecting. Liquidation rules read what it heard before.";
         const prepared = prepare(groups, frames, feed ? { prints: feed.recent(), symbol: bot.settings.symbol } : null);
-        const ways = sides.filter((side) => sideMet(strategy.def[side] ?? [], prepared, now));
+        const outcomes = sides.map((side) => ({ side, match: sideMatch(strategy.def[side] ?? [], prepared, now) }));
+        const ways = outcomes.filter(({ match }) => match === true);
+        const waiting = outcomes.some(({ match }) => match === null);
         // A two-way bot also needs enough data to rule out the other direction.
-        const met = ways.length === 1 && (!both || !missing);
+        const met = ways.length === 1 && (!both || (!missing && !waiting));
         readings.set(bot.id, {
-          at: now, met, error: !met && missing ? `Waiting for the latest closed ${missing} candle.` : liqError,
+          at: now, met, error: !met && missing ? `Waiting for the latest closed ${missing} candle.`
+            : liqError ?? (!met && waiting ? "Waiting for enough data to check the strategy." : null),
           conditions: sides.flatMap((side) => (strategy.def[side] ?? []).flatMap((g, i) => g.conditions.map((c) => ({ group: i + 1, side, ...readCondition(c, prepared, now) })))),
         });
-        return met ? (both ? ways[0] : true) : false;
+        return met ? (both ? ways[0].side : true) : false;
       } catch (error) {
         readings.set(bot.id, { at: now, met: false, conditions: [], error: `Prices could not be read: ${(error as Error).message}` });
         return false;

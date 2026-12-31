@@ -97,7 +97,8 @@ function pair(raw: unknown): { symbol: string; category: "linear" | "inverse" } 
 export function ruleIndicators() {
   return indicators.filter((item) => computable(item.id) || isLiqIndicator(item.id)).map((item: any) => ({
     id: item.id, name: item.name, cat: item.cat, unit: item.unit, defThreshold: item.defThreshold,
-    params: item.params, what: item.edu?.what ?? "", ...(isLiqIndicator(item.id) ? { liq: true } : {}),
+    groupLabel: item.groupLabel, event: item.event, params: item.params, what: item.edu?.what ?? "",
+    ...(isLiqIndicator(item.id) ? { liq: true } : {}),
   }));
 }
 

@@ -4,7 +4,7 @@
  * moving settings between desks. No network: candles come from a fake source.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -472,6 +472,71 @@ test("strategies save, check, test and delete; a strategy in use can't be delete
   assert.match(refused.body.error, /Dip bot uses this strategy/);
   deps.settings.contexts[CTX].averagingBots = {};
   assert.equal((await call("POST", "/api/strategy/delete", { id: "rsi-dip" })).status, 200);
+});
+
+test("a saved TA-Lib and SMC rule agrees in Check now, backtest and the bot start gate", async (t) => {
+  const { deps, call } = harness(t);
+  const now = Date.UTC(2026, 11, 17, 12);
+  t.mock.method(Date, "now", () => now);
+  const pattern = [
+    [100, 100.2, 99.8, 100],
+    [100, 101.7, 99.95, 101.5],
+    [102, 102.6, 102, 102.3],
+    [102, 102.2, 98, 100.4],
+    [100.4, 100.5, 99.8, 100],
+    [100, 100.2, 99.7, 100],
+  ];
+  const length = 60 * 24 * 25 + 3;
+  const candles = Array.from({ length }, (_, i) => {
+    const [o, h, l, c] = pattern[i % pattern.length];
+    return { t: now - (length - i) * MIN, o, h, l, c, v: 100 };
+  });
+  deps.bars = source(candles);
+  const def = { long: [{ conditions: [
+    { ind: "ta_sma", tf: "1m", op: "gt", value: 100.5, params: { optInTimePeriod: 3 } },
+    { ind: "smc_fvg", tf: "1m", op: "gt", value: 0, params: {} },
+  ] }], short: [] };
+  const list = await call("GET", "/api/strategy");
+  assert.ok(list.body.indicators.some((item) => item.id === "ta_sma" && item.groupLabel.startsWith("TA-Lib")));
+  assert.ok(list.body.indicators.some((item) => item.id === "smc_fvg" && item.event === "directional"));
+  const saved = await call("POST", "/api/strategy/save", { name: "SMA and gap", def });
+  assert.equal(saved.status, 200, saved.body.error);
+  const { id } = saved.body.strategy;
+  const disk = JSON.parse(readFileSync(deps.config.dataFile, "utf8"));
+  assert.deepEqual(disk.strategies[id].def, def);
+
+  const settings = { ...AVERAGING_DEFAULT, symbol: "BTCUSDT", startWhen: "rules", strategyId: id, side: "long" };
+  const bot = { id: "b-ta-smc", settings };
+  const gate = createStartGate({ settings: () => disk, signals: memorySignalStore(), bars: deps.bars });
+  const body = { def: disk.strategies[id].def, side: "long", symbol: "BTCUSDT" };
+  const checked = await call("POST", "/api/strategy/check", body);
+  assert.equal(checked.status, 200, checked.body.error);
+  assert.equal(checked.body.met, true);
+  assert.equal(await gate.allows(bot, now - 1), false, "still-open gap candle cannot trigger an entry");
+  assert.equal(await gate.allows(bot, now), true);
+  assert.deepEqual(gate.reading(bot.id).conditions.map(({ side, ...condition }) => condition), checked.body.conditions);
+
+  const backtest = await call("POST", "/api/strategy/backtest", { ...body, settings: { leverage: 3, stopPct: 5 } });
+  assert.equal(backtest.status, 200, backtest.body.error);
+  assert.ok(backtest.body.signals > 0);
+
+  const sparse = createStartGate({
+    settings: () => disk, signals: memorySignalStore(), bars: async () => candles.slice(-2),
+  });
+  assert.equal(await sparse.allows(bot, now), false, "both lookbacks need the full consecutive candle window");
+  assert.ok(sparse.reading(bot.id).conditions.every(({ value, met }) => value === null && !met));
+
+  disk.strategies[id].def.short = [{ conditions: [
+    { ind: "ta_sma", tf: "1m", op: "lt", value: 5, params: { optInTimePeriod: 8 } },
+  ] }];
+  const both = { ...bot, settings: { ...settings, side: "both" } };
+  const noShortReading = createStartGate({
+    settings: () => disk, signals: memorySignalStore(), bars: async () => candles.slice(-3),
+  });
+  assert.equal(await noShortReading.allows(both, now), false, "a long match does not overrule a warming-up short");
+  assert.equal(noShortReading.reading(both.id).conditions[0].met, true);
+  assert.equal(noShortReading.reading(both.id).conditions[2].value, null);
+  assert.equal(await gate.allows(both, now), "long");
 });
 
 test("the webhook and the page's test alert take the same path", async (t) => {

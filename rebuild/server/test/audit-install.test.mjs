@@ -56,7 +56,7 @@ for (const name of ["systemctl", "loginctl", "launchctl"]) {
 function release(name, version = "1.0.0") {
   const dir = join(scratch, name);
   mkdirSync(dir);
-  for (const part of ["src", "package.json"]) cpSync(join(serverDir, part), join(dir, "server", part), { recursive: true });
+  for (const part of ["src", "vendor", "package.json"]) cpSync(join(serverDir, part), join(dir, "server", part), { recursive: true });
   mkdirSync(join(dir, "ui"));
   cpSync(join(rebuildDir, "ui", "index.html"), join(dir, "ui", "index.html"));
   for (const file of ["install.sh", "trellis"]) { cpSync(join(rebuildDir, file), join(dir, file)); chmodSync(join(dir, file), 0o755); }
@@ -144,6 +144,8 @@ test("the one-line install checks its download before anything runs", { skip: no
   assert.equal(ok.code, 0, ok.out);
   assert.match(ok.out, /checksum verified/);
   assert.equal(readFileSync(join(home, ".local/share/trellis/app/VERSION"), "utf8"), "1.0.0\n");
+  const installedTaLib = join(home, ".local/share/trellis/app/server/vendor/ta-lib/ta-lib.wasm");
+  assert.deepEqual(readFileSync(installedTaLib), readFileSync(join(serverDir, "vendor/ta-lib/ta-lib.wasm")));
 });
 
 test("installing again keeps the data, and uninstalling keeps it too", { skip: noBash }, async () => {
