@@ -23,6 +23,7 @@ Changing the number publishes nothing. A release becomes public only when the ow
 
 | Version | Built from | Date | Status |
 |---|---|---|---|
+| 1.5.1 | The commit that sets `rebuild/server/package.json` to 1.5.1 | 31 Dec 2026 | Local-first runtime and TradingView alert setup candidate. |
 | 1.5.0 | The commit that sets `rebuild/server/package.json` to 1.5.0 | 31 Dec 2026 | TA-Lib and Smart Money Concepts release candidate. |
 | 1.4.0 | `d44dadb585f968135c784733674c9497e8e9d6ee` | 30 Dec 2026 | [GitHub archive prerelease](https://github.com/awildfig/trellis/releases/tag/v1.4.0). Native installer and live Demo checks pending. |
 | 1.3.1 | `652e7749811e8368aab261fbcbfa40d5909f5ccb` | 30 Dec 2026 | [GitHub prerelease](https://github.com/awildfig/trellis/releases/tag/v1.3.1) with five verified archives and two Debian packages. Native installers and live Demo verification pending |

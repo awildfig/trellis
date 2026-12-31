@@ -1,6 +1,6 @@
 {
   "name": "trellis-server",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "type": "module",
   "description": "The Trellis server: HTTP API, state, exchange adapters and bot runtime. No dependencies.",
