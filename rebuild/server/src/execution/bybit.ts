@@ -226,6 +226,7 @@ export interface BybitOrderRequest {
   readonly orderLinkId: string;
   readonly reduceOnly?: boolean;
   readonly postOnly?: boolean;
+  readonly immediateOrCancel?: boolean;
   readonly takeProfit?: string;
   readonly stopLoss?: string;
   /**
@@ -643,7 +644,7 @@ export class BybitVenue implements VenueAdapter {
       orderType: request.type === "market" ? "Market" : "Limit",
       qty: request.qty,
       ...(request.type === "limit" ? { price: request.price } : {}),
-      timeInForce: request.type === "market" ? "IOC" : request.postOnly ? "PostOnly" : "GTC",
+      timeInForce: request.type === "market" || request.immediateOrCancel ? "IOC" : request.postOnly ? "PostOnly" : "GTC",
       positionIdx: request.positionIdx,
       orderLinkId: request.orderLinkId,
       ...(request.reduceOnly ? { reduceOnly: true } : {}),

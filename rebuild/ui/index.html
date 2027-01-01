@@ -2845,16 +2845,20 @@ screen({
         if (res.ok) setTimeout(() => { location.hash = `#/bots/${res.data.id}`; W.refresh(); }, 500);
       }, { kind: "primary", sm: true });
       const tune = button("Edit settings", () => drawBuilder("averaging", starter.settings), { kind: "quiet", sm: true });
+      if (starter.allPerps && (!starter.available || starter.alreadyCreated)) use.disabled = true;
       use.setAttribute("aria-label", "Use this bot, " + starter.name);
       tune.setAttribute("aria-label", "Edit settings for " + starter.name);
       use.classList.add("ghost");
-      return { id: starter.id, paint, node: h("section.card.starter", null,
-        h("div.cardlink", null, h("h2", { text: starter.name }), badge(starter.summary.hasStop ? "Has a stop" : "No stop", starter.summary.hasStop ? "mute" : "warn")),
+      return { id: starter.id, paint: starter.allPerps ? () => {} : paint, node: h("section.card.starter", null,
+        h("div.cardlink", null, h("h2", { text: starter.name }), starter.allPerps ? badge("All perps", "mute")
+          : badge(starter.summary.hasStop ? "Has a stop" : "No stop", starter.summary.hasStop ? "mute" : "warn")),
         h("p.sub", { text: starter.note }),
-        body,
-        h("div.actions", null, use, tune)) };
+        starter.allPerps && !starter.available ? h("p.hint", { text: "Choose a Bybit Futures account." }) : null,
+        starter.allPerps && starter.alreadyCreated ? h("p.hint", { text: "Already on this account." }) : null,
+        starter.allPerps ? null : body,
+        h("div.actions", null, use, starter.allPerps ? null : tune)) };
     };
-    const starters = avg.starters.map(starterCard);
+    const starters = [...avg.starters.filter((starter) => starter.allPerps), ...avg.starters.filter((starter) => !starter.allPerps)].map(starterCard);
     let polls = 0;
     const replay = button("Test on Bybit price history", () => {
       polls = 0;
@@ -3351,6 +3355,80 @@ async function startCard(ctx, me) {
     }));
 }
 
+/** The portfolio preset uses the same saved-bot controls and the account's actual fills. */
+function renderCruiser(root, ctx, me, back) {
+  const W = globalThis.DESK;
+  const id = me.id;
+  const outcome = log(`bot:${id}`);
+  const content = h("div");
+  const show = async (path, body, action, message) => {
+    const response = await api(`/api/bots/averaging/${path}`, { method: "POST", body: { ctx, id, ...body } });
+    outcome.show(response, action, message);
+    if (!response.ok) return;
+    if (path === "delete") { location.hash = "#/bots"; W.refresh(); }
+    else await refresh();
+  };
+  function paint(bot) {
+    const data = bot.cruiser;
+    const feed = data.feed;
+    const phase = { scanning: "Scanning closed candles", waiting: "Waiting for Bybit", starting: "Preparing market history", off: "Scan paused" };
+    const scanning = bot.enabled ? phase[feed?.phase] || phase.starting : "Switched off";
+    const control = button(bot.enabled ? "Pause" : "Switch on", () => show("update", { enabled: !bot.enabled },
+      bot.enabled ? "Pause" : "Switch on", bot.enabled ? "no new trades." : "Cruiser is on."), { kind: "primary", sm: true });
+    const remove = bot.actions.includes("delete") && !data.markets.length
+      ? W.twice("Delete bot", "Press again to delete", () => show("delete", {}, "Delete", "Cruiser was deleted."), { kind: "danger", sm: true }) : null;
+    content.replaceChildren(
+      card({ title: "Market scan", focal: true, aside: badge(scanning, bot.enabled ? "good" : "mute") },
+        kv([["Scope", data.label], ["Leverage", `${data.leverage}× cross`], ["Margin per trade", `${data.marginPct}% of account equity`],
+          ["Closed candles ready", bot.enabled && feed?.markets ? `${fmt.int(feed.ready)} of ${fmt.int(feed.markets)} markets` : "Starts when switched on"]]),
+        h("p.hint", { text: "Short reversals with four take-profit levels and a dynamic stop. Pausing still looks after open trades." }),
+        bot.enabled && feed?.error ? h("p.hint", { role: "status", text: W.plain(feed.error) }) : null,
+        W.botNextStep(bot.checks, bot.enabled), h("div.actions", null, control, remove)),
+      card({ title: "Open Cruiser trades" }, table({
+        cols: [
+          { k: "symbol", label: "Pair" },
+          { k: "words", label: "State" },
+          { k: "entry", label: "Entry", num: true, get: (row) => row.entry == null ? "Waiting" : fmt.price(row.entry) },
+          { k: "stop", label: "Stop", num: true, get: (row) => row.stop == null ? "Waiting" : fmt.price(row.stop) },
+          { k: "note", label: "Details" },
+          { k: "actions", label: "", get: (row) => row.state === "closing" ? null : W.twice("Close", "Press again to close",
+            () => show("close", { symbol: row.symbol }, "Close", `${row.symbol} is closing.`), { kind: "danger", sm: true }) },
+        ],
+        rows: data.markets,
+        empty: { title: "No open trades." },
+      })),
+      card({ title: "Closed Cruiser trades" }, table({
+        cols: [
+          { k: "symbol", label: "Pair" },
+          { k: "closedAt", label: "Closed", get: (row) => fmt.short(row.closedAt) },
+          { k: "pnl", label: "Exchange result", num: true, get: (row) => row.pnl == null ? "Waiting" : fmt.signed(row.pnl) },
+        ],
+        rows: data.trades,
+        empty: { title: "No closed trades yet." },
+      })));
+  }
+  let pending = false;
+  async function refresh() {
+    if (!content.isConnected || pending) return;
+    pending = true;
+    try {
+      const result = await api(`/api/bots/averaging?ctx=${encodeURIComponent(ctx)}&results=0`);
+      const latest = result.ok && result.data?.bots.find((bot) => bot.id === id);
+      if (latest?.cruiser && content.isConnected) paint(latest);
+    } finally { pending = false; }
+  }
+  root.replaceChildren(h("div.hero", null, h("div", null, h("h1", { text: me.name }), h("p", { text: "All-market short preset" })),
+    h("div.spacer"), back), outcome.node, content);
+  paint(me);
+  async function poll() {
+    if (!content.isConnected) return;
+    // Keep focus and two-press confirmations stable while the bot page updates.
+    if (!content.contains(document.activeElement)) await refresh();
+    setTimeout(poll, 5000);
+  }
+  setTimeout(poll, 5000);
+}
+
 /** An averaging bot's page: controls, its result on real prices, the builder in edit mode, trades. */
 async function renderAveraging(root, g, id) {
   const W = globalThis.DESK;
@@ -3365,6 +3443,7 @@ async function renderAveraging(root, g, id) {
         : card({ title: "This bot did not load", focal: true }, refusal(result, "Averaging bots")));
     return;
   }
+  if (me.cruiser) { renderCruiser(root, ctx, me, back); return; }
   const actionLog = log(`bot:${id}`);
   const controlsFor = (me) => {
   const toggle = async () => {
@@ -3836,7 +3915,7 @@ screen({
     });
     // Closing asks twice: the first press arms the button, the second sends a market order.
     const closeButton = (row) => globalThis.DESK.twice("Close trade", "Press again to close at market", async () => {
-      const result = await api("/api/bots/averaging/close", { method: "POST", body: { ctx: d.ctx, id: row.botId } });
+      const result = await api("/api/bots/averaging/close", { method: "POST", body: { ctx: d.ctx, id: row.botId, symbol: row.symbol } });
       actionLog.show(result, "Close", `${row.pair} is closing at the market price.`);
       if (result.ok) setTimeout(() => globalThis.DESK.refresh(), 600);
     }, { kind: "danger", sm: true });

@@ -65,6 +65,14 @@ This matters more than the list above, so it is not buried:
   loop is retired: the server never starts it, and an old one can only be
   switched off and deleted. For a saved deal, use Positions and P&L to close
   the position and cancel its waiting orders. Then verify and archive it in Deals.
+- **Cruiser scans Bybit USDT perpetuals for short reversals.** Add it under
+  Create a bot → Ready-made bots. It starts off. Switch it on with a Bybit
+  Futures account in regular cross margin. It uses 10× leverage and posts 2%
+  of current account equity as margin per entry, rounded to the exchange step.
+  It scans closed one-minute candles and only enters markets that allow 10×.
+  Each short has four take-profit levels and a stop. Pausing stops new entries
+  while the desk continues to manage open trades. Open Cruiser under My bots
+  to see scan progress, positions and exchange-reported results.
 - **The Manual bot looks after your trades.** On Bybit it listens to the private
   feed, with polling as a fallback, and can split targets and trail a stop.
   It polls BloFin Demo in standard hedge mode for one stop and one target. The

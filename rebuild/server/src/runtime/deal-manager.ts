@@ -20,6 +20,7 @@
  * The deal moves only along the DEAL machine in `domain/lifecycle.ts`.
  */
 
+import type { CruiserSignal } from "../domain/cruiser.ts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { readRecordBook, writeFileAtomic } from "../state/files.ts";
@@ -93,7 +94,10 @@ export interface DealVenue {
    * position in the same step as the fill. An exchange that cannot do that
    * ignores it; the stop is then placed on the next round as before.
    */
-  place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean; stopLoss?: number }): Promise<{ orderId: string }>;
+  place(order: { symbol: string; leg: "long" | "short"; side: "buy" | "sell"; type: "market" | "limit"; qty: number; price?: number; clientId: string; reduceOnly?: boolean; stopLoss?: number; immediateOrCancel?: boolean }, beforeSend?: () => void): Promise<{ orderId: string }>;
+  /** Bybit regular cross margin and account-wide equity, specifically for Cruiser. */
+  cruiserCross?(): Promise<boolean>;
+  cruiserBalance?(): Promise<{ equity: number; available: number }>;
   lookup(symbol: string, clientId: string, sentAfter?: number): Promise<DealLookup | null>;
   cancel(symbol: string, orderId: string): Promise<void>;
   /** Set the stop and target on the position. null removes one; undefined leaves it. */
@@ -175,6 +179,8 @@ export interface DealRecord {
   hedgeClosing?: boolean;
   /** The account's margin mode read when the deal last opened; the bot trades with it. */
   marginMode?: "isolated" | "cross";
+  /** The last Cruiser setup this child actually sent, frozen in the local deal book. */
+  cruiserEntry?: { at: number; stop: number };
   /** Leverage set on the exchange when the deal opened; its orders are sized with it. */
   leverage?: number;
   /** Averaging orders cancelled unfilled, per level: a retry gets a fresh id. */
@@ -250,9 +256,11 @@ export function orderId(botId: string, seq: number, tag: string): string {
   return `tr-${bot}-${seq}-${tag}`;
 }
 
-function onStep(value: number, stepSize: number, mode: "down" | "nearest" = "down"): number {
+function onStep(value: number, stepSize: number, mode: "down" | "up" | "nearest" = "down"): number {
   if (!(stepSize > 0)) return value;
-  const units = mode === "down" ? Math.floor(value / stepSize + 1e-9) : Math.round(value / stepSize);
+  const units = mode === "down" ? Math.floor(value / stepSize + 1e-9)
+    : mode === "up" ? Math.ceil(value / stepSize - 1e-9)
+    : Math.round(value / stepSize);
   const decimals = stepDecimals(stepSize);
   return Number((units * stepSize).toFixed(Math.min(12, decimals)));
 }
@@ -365,6 +373,8 @@ export interface AveragingBotRun {
    * deleted while this round was waiting on the exchange.
    */
   readonly stillOpens?: () => boolean;
+  readonly cruiser?: CruiserSignal;
+  readonly cruiserParent?: string;
   /** True when another kind of bot (a grid, a hedge bot) owns this pair on this account. */
   readonly pairTaken?: (symbol: string) => boolean;
   readonly hedgeOwnsTarget?: (record: DealRecord, position: DealPosition) => string | null;
@@ -505,7 +515,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
   }
 
   if (rec.state === "flat") {
-    if (!bot.opensTrades) return done(null);
+    if (!bot.opensTrades || (bot.cruiserParent && (!bot.cruiser || !bot.stillOpens?.()))) return done(null);
     if (s.side === "both") return done("This bot trades both ways and waits for its strategy or alert to give a direction.");
     const splitIssue = averagingSplitProblems(s)[0];
     if (splitIssue) return done(splitIssue.message);
@@ -529,13 +539,38 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     if (needsAtr && !(atr !== null && atr > 0 && Number.isFinite(atr))) return done("Waiting for a complete set of closed hourly candles to measure ATR.");
     const targetAtEntry = averagingTargetPct(s, atr);
     if (targetAtEntry === null) return done("The ATR take profit must land above the earlier take profit levels and below a 100% move.");
-    const balance = await venue.balance();
+    const signal = bot.cruiser;
     const price = await venue.price(sym);
+    const limit = signal ? onStep(signal.limit, rules.priceStep, "up") : null;
+    const cruiserStop = signal ? onStep(signal.stop, rules.priceStep, "nearest") : null;
+    if (signal) {
+      if (!Number.isFinite(price) || price <= 0 || (rec.cruiserEntry && rec.cruiserEntry.at >= signal.at)) {
+        return done("Cruiser is waiting for a fresh setup and price.");
+      }
+      if (limit === null || cruiserStop === null || limit <= 0 || cruiserStop <= Math.max(price, limit)) return done("Price has already reached the Cruiser stop.");
+      if (price < limit) return done("Waiting for price to reach the Cruiser entry.");
+      if (!venue.cruiserCross || !venue.cruiserBalance || !await venue.cruiserCross()) {
+        return done("Cruiser requires regular cross margin on your Bybit account.");
+      }
+      // Bybit sets both leverages on a symbol. Leave a trader's existing
+      // long leg and unrelated orders alone, even on a hedge-mode account.
+      if ((await venue.position(sym, "long"))?.size || (await venue.openOrders(sym)).length) {
+        return done(`A position or order already uses ${sym}, so Cruiser waits.`);
+      }
+    }
+    const balance = signal ? await venue.cruiserBalance!() : await venue.balance();
+    if (signal && (!(Number.isFinite(balance.equity) && balance.equity > 0) || !Number.isFinite(balance.available))) {
+      return done("Waiting for Bybit to report account equity and available margin.");
+    }
     rec.cycleBalance = balance.equity;
     const qty = qtyFor(shares[0], price, s.leverage);
     if (!bigEnough(qty, price)) return done(`The first order would be ${qty} ${sym}, below what the exchange accepts. Raise the first order or the balance.`);
+    if (signal && !bigEnough(onStep(qty / 4, rules.qtyStep), price * (1 - targetAtEntry / 100))) {
+      return done("The order would be too small for Cruiser's four take-profit targets.");
+    }
     if ((rec.cycleBalance * shares[0]) / 100 > balance.available) return done("Not enough free balance for the first order.");
-    if (venue.marginMode) {
+    if (signal) rec.marginMode = "cross";
+    else if (venue.marginMode) {
       const mode = await venue.marginMode();
       if (mode === null) return done("The account's margin mode could not be read, so the bot waits.");
       // Bybit sets margin for the whole account, not per bot, so the bot trades
@@ -580,15 +615,24 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     delete rec.positionOpenedAt;
     rec.firstPrice = 0;
     rec.startedAt = now;
+    if (signal && cruiserStop !== null) rec.cruiserEntry = { at: signal.at, stop: cruiserStop };
     move("enter");
     save(); // written before sending: a crash leaves "entering", never a lost order
     // The first order carries the stop, measured from the price read just now,
     // so the trade is never on the exchange without one, even if Trellis stops
     // between the fill and the next round. Once the fill is known the stop is
     // moved to the exact distance from the real entry price.
-    const firstStop = s.stopPct > 0 && s.stopPct < 100 ? onStep(toward(price, s.stopPct), rules.priceStep, "nearest") : 0;
+    const firstStop = cruiserStop ?? (s.stopPct > 0 && s.stopPct < 100 ? onStep(toward(price, s.stopPct), rules.priceStep, "nearest") : 0);
+    const firstId = orderId(bot.id, rec.seq, "e");
     try {
-      await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: orderId(bot.id, rec.seq, "e"), ...(firstStop > 0 ? { stopLoss: firstStop } : {}) });
+      if (signal && limit !== null) {
+        await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "limit", price: limit, immediateOrCancel: true,
+          qty, clientId: firstId, stopLoss: firstStop }, () => {
+          if (!bot.stillOpens?.()) throw new Error("The Cruiser bot was paused or the setup expired.");
+        });
+      } else {
+        await venue.place({ symbol: sym, leg: rec.side, side: buy, type: "market", qty, clientId: firstId, ...(firstStop > 0 ? { stopLoss: firstStop } : {}) });
+      }
       actions.push(`entry ${buy} ${qty}`);
     } catch (error) {
       if (!isAmbiguous(error)) {
@@ -612,6 +656,11 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
         rec.positionOpenedAt = pos.openedAt;
       }
     } else if (pos && pos.size > 0) {
+      if (rec.cruiserEntry) {
+        if (now - rec.startedAt < 30_000) return done("Waiting for Bybit to confirm the Cruiser fill.");
+        move("rejected");
+        return done("Bybit did not identify this position as Cruiser's. Review it on the exchange.");
+      }
       rec.firstPrice = pos.avgPrice;
     } else if (!entry || entry.status === "gone") {
       if (now - rec.startedAt < 30_000) return done(); // give a lost answer time to show up
@@ -625,7 +674,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     rec.lastAdditionAt = now;
     move("filled");
     actions.push(`entry filled at ${rec.firstPrice}`);
-    if (rec.closeWanted) {
+    if (rec.closeWanted || (rec.cruiserEntry && store.get(bot.id)?.closeWanted)) {
       rec.closeWanted = false;
       move("close");
       actions.push("closing, as asked while the entry was in flight");
@@ -740,7 +789,7 @@ export async function tickAveraging(bot: AveragingBotRun, venue: DealVenue, stor
     }
 
     // Stop and target on the position, from the exchange's own average.
-    const normalStop = s.stopPct > 0 ? onStep(toward(pos.avgPrice, s.stopPct), rules.priceStep, "nearest") : null;
+    const normalStop = rec.cruiserEntry?.stop ?? (s.stopPct > 0 ? onStep(toward(pos.avgPrice, s.stopPct), rules.priceStep, "nearest") : null);
     const splitExit = rec.splitExits;
     const breakEven = splitExit?.evenOffsetPct !== undefined && splitExit.levels.some((level) => level.state === "filled");
     const evenStop = breakEven ? onStep(away(pos.avgPrice, splitExit.evenOffsetPct!), rules.priceStep, "nearest") : null;

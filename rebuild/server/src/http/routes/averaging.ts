@@ -8,6 +8,8 @@
  * `domain/lifecycle.ts` like every other bot.
  */
 
+import { CRUISER } from "../../domain/cruiser.ts";
+import { cruiserContext, cruiserDealId, cruiserDeals, cruiserOwnsDeal, cruiserSettings } from "../../runtime/cruiser-preset.ts";
 import { liqFeedFacts } from "../../feed/liq.ts";
 import { botBands } from "../../runtime/bot-bands.ts";
 import { randomBytes } from "node:crypto";
@@ -160,16 +162,46 @@ export function averagingChecks(deps: Deps, ctx: string, settings: AveragingSett
   return list;
 }
 
+function cruiserChecks(deps: Deps, ctx: string): Check[] {
+  const supported = cruiserContext(deps.settings, ctx);
+  const keys = deps.execution?.hasStoredAccountKeysForContext(ctx) === true;
+  const online = (process.env.TRELLIS_OFFLINE ?? "").trim() !== "1";
+  const venue = supported && keys ? deps.trading?.botVenue(ctx) : null;
+  return [
+    { id: "account", ok: supported && keys, title: "Bybit Futures account", detail: "Connect a Bybit USDT perpetuals account.", fix: { label: "Accounts", href: "#/accounts" } },
+    { id: "orders", ok: online && runnerActive && !!deps.cruiserFeed && !!venue?.cruiserCross && venue.splitTakeProfit === true,
+      title: "Cruiser runner ready", detail: online ? "The runner checks cross margin before opening a trade." : "Online market data is off on this desk." },
+    { id: "halt", ok: !botsHalted(deps.settings), title: "Bots can trade", detail: botsHalted(deps.settings) ? "Resume bots on My bots first." : "The desk is ready for bots." },
+  ];
+}
+
+function cruiserView(deps: Deps, ctx: string, id: string) {
+  const deals = cruiserDeals(dealStoreFor(deps.config.dataFile), id, ctx);
+  return {
+    label: "All Bybit USDT perpetuals",
+    leverage: CRUISER.leverage,
+    marginPct: CRUISER.marginPct,
+    feed: deps.cruiserFeed?.status() ?? null,
+    markets: deals.filter(dealIsOpen).map((row) => ({
+      symbol: row.symbol, state: row.state, words: DEAL.words[row.state], note: row.note,
+      entry: row.firstPrice || null, stop: row.splitExits?.evenStop ?? row.cruiserEntry?.stop ?? null,
+    })),
+    trades: deals.flatMap(({ trades }) => trades ?? []).sort((a, b) => b.closedAt - a.closedAt).slice(0, 50),
+  };
+}
+
 function view(deps: Deps, ctx: string, id: string, bot: Body) {
-  const settings = applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
+  const cruiser = bot.starter === CRUISER.id;
+  const settings = cruiser ? cruiserSettings() : applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
   const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
   return {
     id, ctx, type: "averaging", name: bot.name, starter: bot.starter ?? null,
     state, stateWords: BOT.words[state], actions: allowed(BOT, state), enabled: state === "running",
-    settings, summary: summariseAveraging(settings), problems: validateAveraging(settings),
-    checks: averagingChecks(deps, ctx, settings),
-    start: startView(deps, id, settings),
-    deal: dealView(deps, id, settings),
+    settings, summary: summariseAveraging(settings), problems: cruiser ? [] : validateAveraging(settings),
+    checks: cruiser ? cruiserChecks(deps, ctx) : averagingChecks(deps, ctx, settings),
+    start: cruiser ? { mode: "cruiser", words: "When a closed one-minute candle confirms a short setup" } : startView(deps, id, settings),
+    deal: cruiser ? null : dealView(deps, id, settings),
+    ...(cruiser ? { cruiser: cruiserView(deps, ctx, id) } : {}),
   };
 }
 
@@ -210,12 +242,17 @@ function read(rc: RequestContext, deps: Deps): Response {
   }));
   const ctx = rc.url.searchParams.get("ctx") ?? "";
   const context = deps.settings.contexts?.[ctx];
+  const available = cruiserContext(deps.settings, ctx);
+  const hasCruiser = Object.values(botsIn(context)).some((bot) => bot?.starter === CRUISER.id);
+  const allPerps = { id: CRUISER.id, name: CRUISER.name, allPerps: true, available, alreadyCreated: hasCruiser,
+    note: "Scans Bybit USDT perpetuals for reversals. 10× cross, 2% of equity as margin per trade.",
+    settings: cruiserSettings(), summary: summariseAveraging(cruiserSettings()), backfill: null };
   const bots = context ? Object.entries(botsIn(context)).map(([id, bot]) => view(deps, ctx, id, bot)) : [];
   return json(200, {
     ok: true, ctx: context ? ctx : null,
     groups: AVERAGING_GROUPS, fields: fieldsFor(deps), defaults: AVERAGING_DEFAULT,
     history: { days: BACKFILL_DAYS, candleMinutes: CANDLE_MINUTES, source: "Bybit" },
-    starters, bots,
+    starters: [...starters, allPerps], bots,
   });
 }
 
@@ -280,19 +317,25 @@ function create(rc: RequestContext, deps: Deps): Response {
   }
   const ctx = scope(deps, body.ctx);
   if (typeof ctx !== "string") return ctx;
+  const cruiser = body.starter === CRUISER.id;
   const starter = body.starter ? STARTERS.find((item) => item.id === body.starter) : null;
-  if (body.starter && !starter) return json(400, { ok: false, error: "That starter bot is not on this desk." });
-  const settings = applyAveragingDraft(starter ? starter.settings : AVERAGING_DEFAULT, body.settings);
-  const refused = problems(settings, deps);
+  if (body.starter && !starter && !cruiser) return json(400, { ok: false, error: "That starter bot is not on this desk." });
+  if (cruiser && !cruiserContext(deps.settings, ctx)) return json(400, { ok: false, error: "Choose a Bybit Futures account for Cruiser." });
+  if (cruiser && body.settings !== undefined) return json(400, { ok: false, error: "Cruiser's preset settings are fixed." });
+  const settings = cruiser ? cruiserSettings() : applyAveragingDraft(starter ? starter.settings : AVERAGING_DEFAULT, body.settings);
+  const refused = cruiser ? null : problems(settings, deps);
   if (refused) return refused;
   const next = structuredClone(deps.settings);
   const context = next.contexts[ctx];
   const bots = { ...botsIn(context) };
+  if (cruiser && Object.values(bots).some((bot) => bot?.starter === CRUISER.id)) {
+    return json(409, { ok: false, error: "This account already has a Cruiser bot." });
+  }
   if (Object.keys(bots).length >= MAX_BOTS) return json(409, { ok: false, error: `A market can hold ${MAX_BOTS} averaging bots.` });
   const id = `avg-${randomBytes(4).toString("hex")}`;
-  const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_CAP) || starter?.name || `${settings.symbol} averager`;
+  const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_CAP) || (cruiser ? CRUISER.name : starter?.name) || `${settings.symbol} averager`;
   const state = step(BOT, "none", "create");
-  bots[id] = { name, state, enabled: false, starter: starter?.id ?? null, settings, createdAt: Date.now() };
+  bots[id] = { name, state, enabled: false, starter: cruiser ? CRUISER.id : starter?.id ?? null, settings, createdAt: Date.now() };
   context.averagingBots = bots;
   const failed = publish(deps, next);
   if (failed) return failed;
@@ -300,7 +343,7 @@ function create(rc: RequestContext, deps: Deps): Response {
 }
 
 /** `POST /api/bots/averaging/update`: `{ ctx, id, name?, settings?, enabled? }`. */
-function update(rc: RequestContext, deps: Deps): Response {
+async function update(rc: RequestContext, deps: Deps): Promise<Response> {
   const body = parse(rc);
   if (!body) return badBody();
   const ctx = scope(deps, body.ctx);
@@ -310,9 +353,21 @@ function update(rc: RequestContext, deps: Deps): Response {
   if (!current) return json(404, { ok: false, error: "There is no averaging bot with that id on this market." });
   if (body.enabled !== undefined && typeof body.enabled !== "boolean") return json(400, { ok: false, error: "enabled must be true or false" });
 
+  const cruiser = current.starter === CRUISER.id;
+  if (cruiser && body.settings !== undefined) return json(400, { ok: false, error: "Cruiser's preset settings are fixed." });
+  if (cruiser && body.enabled && !current.enabled) {
+    const checks = cruiserChecks(deps, ctx);
+    if (!checks.every((item) => item.ok)) return json(409, { ok: false, error: "Cruiser is not ready to switch on.", checks });
+    const venue = deps.trading?.botVenue(ctx);
+    const cross = await venue?.cruiserCross?.().catch(() => false);
+    if (!cross) return json(409, { ok: false, error: "Set your Bybit account to regular cross margin before switching Cruiser on." });
+    if (current !== botsIn(deps.settings.contexts?.[ctx])[id] || !cruiserChecks(deps, ctx).every((item) => item.ok)) {
+      return json(409, { ok: false, error: "The account or bot changed while checking margin. Reload and try again." });
+    }
+  }
   const next = structuredClone(deps.settings);
   const bot = next.contexts[ctx].averagingBots[id];
-  let settings = applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
+  let settings = cruiser ? cruiserSettings() : applyAveragingDraft(AVERAGING_DEFAULT, bot.settings);
   if (body.settings !== undefined) {
     settings = applyAveragingDraft(settings, body.settings);
     const refused = problems(settings, deps);
@@ -338,7 +393,7 @@ function update(rc: RequestContext, deps: Deps): Response {
         throw error;
       }
       if (to === "running") {
-        const list = averagingChecks(deps, ctx, settings);
+        const list = cruiser ? cruiserChecks(deps, ctx) : averagingChecks(deps, ctx, settings);
         const failing = list.filter((c) => !c.ok);
         if (failing.length) {
           return json(409, {
@@ -349,6 +404,7 @@ function update(rc: RequestContext, deps: Deps): Response {
       }
       bot.state = to;
       bot.enabled = to === "running";
+      if (cruiser && bot.enabled) bot.cruiserEnabledAt = Date.now();
     }
   }
   const failed = publish(deps, next);
@@ -370,12 +426,17 @@ async function closeTrade(rc: RequestContext, deps: Deps): Promise<Response> {
   const bot = botsIn(deps.settings.contexts[ctx])[id];
   if (!bot) return json(404, { ok: false, error: "There is no averaging bot with that id on this market." });
   const store = dealStoreFor(deps.config.dataFile);
-  const record = store.get(id);
+  const symbol = typeof body.symbol === "string" ? body.symbol : "";
+  const dealId = bot.starter === CRUISER.id ? cruiserDealId(id, symbol) : id;
+  const record = store.get(dealId);
+  if (bot.starter === CRUISER.id && (!record || !cruiserOwnsDeal(id, ctx, record))) {
+    return json(404, { ok: false, error: "Choose one of this Cruiser bot's open trades." });
+  }
   if (!record || !dealIsOpen(record)) return json(409, { ok: false, error: "This bot has no trade open right now." });
   if (record.state === "closing") return json(200, { ok: true, id, state: "closing", note: "The trade is already closing." });
-  const asked = await closeDeal(id, store, Date.now());
+  const asked = await closeDeal(dealId, store, Date.now());
   if (!asked) return json(409, { ok: false, error: `The trade is ${DEAL.words[record.state]}, so it cannot be closed right now.` });
-  return json(200, { ok: true, id, state: store.get(id)?.state ?? "closing" });
+  return json(200, { ok: true, id, state: store.get(dealId)?.state ?? "closing" });
 }
 
 /** `POST /api/bots/averaging/delete`: `{ ctx, id }`. Off or paused, with no open trades. */
@@ -393,7 +454,8 @@ function remove(rc: RequestContext, deps: Deps): Response {
   } catch {
     return json(409, { ok: false, error: state === "running" ? "Switch the bot off before deleting it." : `This bot is ${BOT.words[state]}, so it cannot be deleted right now.` });
   }
-  if (dealIsOpen(dealStoreFor(deps.config.dataFile).get(id))) {
+  const store = dealStoreFor(deps.config.dataFile);
+  if (dealIsOpen(store.get(id)) || (bot.starter === CRUISER.id && cruiserDeals(store, id, ctx).some(dealIsOpen))) {
     return json(409, { ok: false, error: "This bot still has a trade open on the exchange. Wait for it to close, then delete it." });
   }
   const open = openDeals(deps.config.dataFile, ctx).filter((row) => row.botId === id);

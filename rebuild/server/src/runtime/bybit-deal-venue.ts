@@ -22,7 +22,7 @@ export interface BybitLike {
   openPositions(symbol?: string): Promise<{ symbol: string; side: "long" | "short"; positionIdx: 0 | 1 | 2; size: number; avgPrice: number; markPrice: number | null; stopLoss: number | null; takeProfit: number | null; openTime?: number | null; sequence?: string }[]>;
   confirmsPositionEntry?(symbol: string, side: "long" | "short", clientId: string, orderId: string, sequence: string): Promise<boolean>;
   openOrders(symbol?: string): Promise<{ orderId: string; orderLinkId: string; side: "buy" | "sell"; price: number | null; qty: number; reduceOnly: boolean; stopOrderType: string }[]>;
-  createOrder(request: { symbol: string; side: "buy" | "sell"; type: "market" | "limit"; qty: string; price?: string; positionIdx: 0 | 1 | 2; orderLinkId: string; reduceOnly?: boolean; stopLoss?: string }): Promise<{ orderId: string }>;
+  createOrder(request: { symbol: string; side: "buy" | "sell"; type: "market" | "limit"; qty: string; price?: string; positionIdx: 0 | 1 | 2; orderLinkId: string; reduceOnly?: boolean; stopLoss?: string; immediateOrCancel?: boolean }, beforeSend?: () => void): Promise<{ orderId: string }>;
   getOrderByClientId(symbol: string, clientId: string): Promise<{ orderId: string; state: { status: string; filledBase: number; avgPrice: number } } | null>;
   getSplitOrder(symbol: string, clientId: string, positionIdx: 0 | 1 | 2, side: "buy" | "sell"): Promise<{ orderId: string; state: { status: DealLookup["status"]; filledBase: number; avgPrice: number; orderQty?: number; orderPrice?: number } } | null>;
   settledFunding(symbol: string, side: "long" | "short", openedAt: number, now: number): Promise<number | null>;
@@ -81,6 +81,11 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
       }
       return { equity, available: w.available ?? 0 };
     },
+    cruiserCross: async () => (await venue.marginMode()) === "REGULAR_MARGIN",
+    async cruiserBalance() {
+      const w = await venue.wallet();
+      return { equity: w.equity ?? 0, available: w.available ?? 0 };
+    },
     setLeverage: (symbol, leverage) => venue.setLeverage(symbol, leverage),
     async position(symbol, leg): Promise<DealPosition | null> {
       const idx = await indexFor(symbol, leg);
@@ -96,7 +101,7 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         .filter((o) => !o.stopOrderType) // the position's own stop and target are not orders the bot manages
         .map((o) => ({ orderId: o.orderId, clientId: o.orderLinkId, side: o.side, price: o.price, qty: o.qty, reduceOnly: o.reduceOnly }));
     },
-    async place(order) {
+    async place(order, beforeSend) {
       const positionIdx = await indexFor(order.symbol, order.leg);
       const r = await rules(order.symbol);
       if (!r) throw Object.assign(new Error(`${order.symbol} is not a Bybit USDT perpetual`), { outcome: "rejected" });
@@ -109,9 +114,10 @@ export function bybitDealVenue(venue: BybitLike, markPrice: (symbol: string) => 
         positionIdx,
         orderLinkId: order.clientId,
         ...(order.reduceOnly ? { reduceOnly: true } : {}),
+        ...(order.immediateOrCancel ? { immediateOrCancel: true } : {}),
         // Bybit sets the stop on the position as the order fills.
         ...(!order.reduceOnly && order.stopLoss && order.stopLoss > 0 ? { stopLoss: text(order.stopLoss, r.priceStep) } : {}),
-      });
+      }, beforeSend);
     },
     async lookup(symbol, clientId): Promise<DealLookup | null> {
       const found = await venue.getOrderByClientId(symbol, clientId);
