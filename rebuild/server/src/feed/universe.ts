@@ -32,6 +32,7 @@ export interface RawInstrument {
   readonly contractType?: unknown;
   readonly baseCoin?: unknown;
   readonly quoteCoin?: unknown;
+  readonly settleCoin?: unknown;
   readonly symbolType?: unknown;
   readonly launchTime?: unknown;
   readonly deliveryTime?: unknown;

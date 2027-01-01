@@ -8,7 +8,9 @@
  * the exchange holds, whichever bot opened them.
  */
 
-import { dealIsOpen, dealStoreFor, type DealRecord } from "../runtime/deal-manager.ts";
+import { CRUISER } from "../domain/cruiser.ts";
+import { cruiserDeals } from "../runtime/cruiser-preset.ts";
+import { dealIsOpen, dealStoreFor } from "../runtime/deal-manager.ts";
 import { gridStoreFor, heldBySide, type GridRecord } from "../runtime/grid-runner.ts";
 import { hedgeStoreFor } from "../runtime/hedge-runner.ts";
 import { liveLegs, type HedgeRecord } from "../domain/hedge-engine.ts";
@@ -49,7 +51,8 @@ export function ownerOf(dataFile: string, settings: Row | null | undefined, ctx:
   try {
     for (const deal of dealStoreFor(dataFile).all()) {
       if ((deal.account ?? "") === ctx && deal.symbol === symbol && deal.side === side && dealIsOpen(deal)) {
-        return settings?.contexts?.[ctx]?.averagingBots?.[deal.botId]?.name || "Averaging bot";
+        const bots = settings?.contexts?.[ctx]?.averagingBots;
+        return bots?.[deal.botId]?.name || (deal.cruiserEntry ? bots?.[deal.botId.split(":", 1)[0]]?.name || CRUISER.name : "Averaging bot");
       }
     }
     for (const grid of gridStoreFor(dataFile).all()) {
@@ -78,30 +81,33 @@ function averagingRows(dataFile: string, settings: Row, ctx: string, account: Bo
       id, ctx, name, type: "averaging", created: true, enabled: state === "running", running: state === "running",
       state, stateWords: BOT.words[state], side: { label: side }, symbol: bot.settings?.symbol ?? null, href: `#/bots/${id}`,
     });
-    const record: DealRecord | null = deals.get(id);
-    if (!record || (record.account && record.account !== ctx)) continue;
-    if (dealIsOpen(record)) {
-      const live = account?.positions.find((p) => p.symbol === record.symbol && p.side === record.side && p.size > 0) ?? null;
-      const row: Row = {
-        dealId: `${id}:${record.seq}`, botId: id, botName: name, kind: "averaging", ctx,
-        pair: record.symbol, symbol: record.symbol, side: record.side,
-        size: live?.size ?? null, entry: live?.avgPrice ?? (record.firstPrice || null), avgEntry: live?.avgPrice ?? (record.firstPrice || null),
-        mark: live?.markPrice ?? null, pnl: live?.unrealisedPnl ?? null,
-        stop: live?.stopLoss ?? null, target: live?.takeProfit ?? null,
-        ordersFilled: record.filled, ordersTotal: Number(bot.settings?.orders) || null,
-        state: record.state, stateWords: DEAL.words[record.state], note: record.note,
-        openedAt: record.openedAt ?? record.startedAt, href: `#/bots/${id}`,
-      };
-      // Until the entry has filled there is no position, only an order on its way.
-      if (record.state === "entering" || (!live && record.filled === 0)) book.waiting.push(row);
-      else book.open.push(row);
-    }
-    for (const trade of record.trades ?? []) {
-      book.closed.push({
-        botId: id, botName: name, kind: "averaging", ctx, pair: trade.symbol, symbol: trade.symbol, side: trade.side,
-        closedPnl: trade.pnl, pnl: trade.pnl, closedAt: trade.closedAt, ts: trade.closedAt, openedAt: trade.openedAt,
-        durationMs: trade.closedAt - trade.openedAt, orders: trade.orders, entry: trade.entry, seq: trade.seq,
-      });
+    const cruiser = bot.starter === CRUISER.id;
+    const records = cruiser ? cruiserDeals(deals, id, ctx) : [deals.get(id)];
+    for (const record of records) {
+      if (!record || (record.account && record.account !== ctx)) continue;
+      if (dealIsOpen(record)) {
+        const live = account?.positions.find((p) => p.symbol === record.symbol && p.side === record.side && p.size > 0) ?? null;
+        const row: Row = {
+          dealId: `${record.botId}:${record.seq}`, botId: id, botName: name, kind: "averaging", ctx,
+          pair: record.symbol, symbol: record.symbol, side: record.side,
+          size: live?.size ?? null, entry: live?.avgPrice ?? (record.firstPrice || null), avgEntry: live?.avgPrice ?? (record.firstPrice || null),
+          mark: live?.markPrice ?? null, pnl: live?.unrealisedPnl ?? null,
+          stop: live?.stopLoss ?? null, target: live?.takeProfit ?? null,
+          ordersFilled: record.filled, ordersTotal: Number(bot.settings?.orders) || null,
+          state: record.state, stateWords: DEAL.words[record.state], note: record.note,
+          openedAt: record.openedAt ?? record.startedAt, href: `#/bots/${id}`,
+        };
+        // Until the entry has filled there is no position, only an order on its way.
+        if (record.state === "entering" || (!live && record.filled === 0)) book.waiting.push(row);
+        else book.open.push(row);
+      }
+      for (const trade of record.trades ?? []) {
+        book.closed.push({
+          botId: id, botName: name, kind: "averaging", ctx, pair: trade.symbol, symbol: trade.symbol, side: trade.side,
+          closedPnl: trade.pnl, pnl: trade.pnl, closedAt: trade.closedAt, ts: trade.closedAt, openedAt: trade.openedAt,
+          durationMs: trade.closedAt - trade.openedAt, orders: trade.orders, entry: trade.entry, seq: trade.seq,
+        });
+      }
     }
   }
 }

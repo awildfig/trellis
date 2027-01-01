@@ -13,6 +13,7 @@ import { AVERAGERS } from "./averagers.mjs";
 import { closeDeal, dealStoreFor, fileDealStore, memoryDealStore, orderId, tickAveraging } from "../src/runtime/deal-manager.ts";
 import { averagingRuns } from "../src/runtime/bot-runner.ts";
 import { BybitVenue } from "../src/execution/bybit.ts";
+import { cruiserSettings } from "../src/runtime/cruiser-preset.ts";
 
 class FakeExchange {
   constructor({ equity = 1000, mark = 100 } = {}) {
@@ -1109,5 +1110,74 @@ test("a two-way bot opens nothing until its strategy gives a direction", async (
   const r = await tickAveraging(bot({ side: "both" }), ex, memoryDealStore(), 0);
   assert.equal(r.state, "flat");
   assert.match(r.note, /waits for its strategy/);
+  assert.equal(ex.sent.length, 0);
+});
+
+function cruiserRun(stillOpens = () => true) {
+  return { id: "preset:SOLUSDT", cruiserParent: "preset", settings: cruiserSettings("SOLUSDT"),
+    account: "env:futures", cruiser: { at: 30_000, limit: 100, stop: 102, replaces: false },
+    opensTrades: true, stillOpens };
+}
+
+function cruiserExchange() {
+  const ex = splitVenue();
+  ex.cruiserCross = async () => true;
+  ex.cruiserBalance = () => ex.balance();
+  const place = ex.place.bind(ex);
+  ex.place = async (order, beforeSend) => {
+    beforeSend?.();
+    const accepted = await place(order);
+    if (order.immediateOrCancel) {
+      const stored = ex.orders.get(order.clientId);
+      ex.fill(stored, ex.mark);
+      ex.pos.stopLoss = order.stopLoss;
+    }
+    return accepted;
+  };
+  return ex;
+}
+
+test("Cruiser opens and protects one IOC short with 10× cross and 2% equity margin", async () => {
+  const ex = cruiserExchange();
+  const store = memoryDealStore();
+  const run = cruiserRun();
+  const result = await tickAveraging(run, ex, store, 30_001);
+  assert.equal(result.state, "open", result.note);
+  assert.equal(ex.leverage, 10);
+  assert.equal(store.get(run.id).marginMode, "cross");
+  assert.equal(ex.pos.size, 2); // 1000 current equity × .02 × 10 ÷ 100
+  assert.deepEqual(ex.sent.map(({ side, qty, price, immediateOrCancel, stopLoss }) =>
+    [side, qty, price, immediateOrCancel, stopLoss]),
+    [["sell", 2, 100, true, 102], ["buy", .5, 99.5, undefined, undefined],
+      ["buy", .5, 99, undefined, undefined], ["buy", .5, 98, undefined, undefined]]);
+  assert.equal(ex.pos.takeProfit, 95);
+  ex.setMark(99.5);
+  await tickAveraging({ ...run, cruiser: undefined, opensTrades: false }, ex, store, 37_001);
+  await tickAveraging({ ...run, cruiser: undefined, opensTrades: false }, ex, store, 44_001);
+  assert.equal(ex.pos.stopLoss, 100, "a paused Cruiser still moves the stop after TP1");
+  assert.equal(ex.sent.filter((order) => order.immediateOrCancel).length, 1);
+});
+
+test("Cruiser refuses an ineligible or paused entry and never replays an attempted candle", async () => {
+  const ex = cruiserExchange();
+  const store = memoryDealStore();
+  let active = true;
+  const run = cruiserRun(() => active);
+  ex.cruiserCross = async () => false;
+  assert.match((await tickAveraging(run, ex, store, 30_001)).note, /regular cross/);
+  ex.cruiserCross = async () => true;
+  ex.cruiserBalance = async () => ({ equity: 1000, available: 19 });
+  assert.match((await tickAveraging(run, ex, store, 31_001)).note, /free balance/);
+  ex.cruiserBalance = () => ex.balance();
+  ex.pos = { side: "long", size: .2, avgPrice: 100 };
+  assert.match((await tickAveraging(run, ex, store, 32_001)).note, /position/);
+  ex.pos = null;
+  const place = ex.place.bind(ex);
+  ex.place = async (order, guard) => { active = false; return place(order, guard); };
+  assert.match((await tickAveraging(run, ex, store, 33_001)).note, /paused or the setup expired/);
+  assert.equal(ex.sent.length, 0);
+  active = true;
+  ex.place = place;
+  assert.match((await tickAveraging(run, ex, store, 34_001)).note, /fresh setup/);
   assert.equal(ex.sent.length, 0);
 });

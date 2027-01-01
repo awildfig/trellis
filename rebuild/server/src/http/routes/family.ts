@@ -16,6 +16,7 @@ import type { AccountStore } from "../../state/account-store.ts";
 import type { ExecutionService } from "../../execution/service.ts";
 import type { TradingDesk } from "../../trading/desk.ts";
 import type { RequestContext, Response } from "../pipeline.ts";
+import type { CruiserFeed } from "../../runtime/cruiser-feed.ts";
 import type { BarSource } from "../../runtime/candles.ts";
 import type { FundingSource } from "../../runtime/funding.ts";
 import type { LiquidationSource, StartGate } from "../../runtime/start-gate.ts";
@@ -43,6 +44,7 @@ export interface FamilyDeps {
   readonly liquidations?: () => LiquidationSource | null;
   /** The bot runner's start gate, for a bot page's latest rules check. */
   readonly startGate?: StartGate;
+  readonly cruiserFeed?: CruiserFeed;
 }
 
 export interface FamilyRoute {

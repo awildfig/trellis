@@ -23,6 +23,8 @@ import { applyManualDraft, MANUAL_DEFAULT, validateManual } from "../../domain/m
 import { manualCapabilityProblems } from "../../runtime/manual-runner.ts";
 import { validatePairFilters } from "../../domain/pair-filters.ts";
 import { readyStrategy, strategiesOf, strategyId, validateStrategy, MAX_STRATEGIES } from "../../domain/strategy.ts";
+import { CRUISER } from "../../domain/cruiser.ts";
+import { cruiserContext, cruiserDeals, cruiserSettings } from "../../runtime/cruiser-preset.ts";
 import { dealIsOpen, dealStoreFor } from "../../runtime/deal-manager.ts";
 import type { FamilyDeps, FamilyRoute } from "./family.ts";
 
@@ -97,8 +99,8 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
   const contexts = Object.keys(settings.contexts ?? {});
   if (replace) {
     const store = dealStoreFor(deps.config.dataFile);
-    const busy = contexts.flatMap((ctx) => Object.entries((settings.contexts[ctx]?.averagingBots ?? {}) as Record<string, Body>))
-      .filter(([id]) => dealIsOpen(store.get(id)));
+    const busy = contexts.flatMap((ctx) => Object.entries((settings.contexts[ctx]?.averagingBots ?? {}) as Record<string, Body>)
+      .filter(([id, bot]) => dealIsOpen(store.get(id)) || (bot.starter === CRUISER.id && cruiserDeals(store, id, ctx).some(dealIsOpen))));
     if (busy.length) return json(409, { ok: false, error: `${busy.map(([, b]) => b.name).join(", ")} still ${busy.length === 1 ? "has a trade" : "have trades"} open. Wait for ${busy.length === 1 ? "it" : "them"} to close before replacing everything.` });
   }
 
@@ -144,6 +146,19 @@ function importBundle(rc: RequestContext, deps: Deps): Response {
     const ctx = places.find((c) => c.endsWith(`:${market}`)) ?? places.find((c) => c.endsWith(":futures"));
     const name = String(raw?.name ?? "").trim().slice(0, 48) || "Imported bot";
     if (!ctx) { problems.push(`"${name}" was skipped: this desk has no ${market} market yet. Connect an account first.`); continue; }
+    if (raw?.starter === CRUISER.id) {
+      const target = places.find((place) => cruiserContext(next, place));
+      if (!target) { problems.push(`"${name}" was skipped: Cruiser needs a Bybit Futures account.`); continue; }
+      const book = next.contexts[target].averagingBots ?? {};
+      if (Object.values(book).some((bot: any) => bot?.starter === CRUISER.id)) {
+        problems.push(`"${name}" was skipped: this account already has a Cruiser bot.`); continue;
+      }
+      book[`avg-${randomBytes(4).toString("hex")}`] = { name, state: "off", enabled: false,
+        starter: CRUISER.id, settings: cruiserSettings(), createdAt: Date.now() };
+      next.contexts[target].averagingBots = book;
+      bots++;
+      continue;
+    }
     const fromFile = raw?.settings ?? {};
     // A strategy follows its bot by its key in the file (two strategies may share a
     // name); files without keys fall back to the name: the one imported with it,

@@ -25,6 +25,7 @@ import { AccountStore, loadAccountStore } from "./state/account-store.ts";
 import { ExecutionService } from "./execution/service.ts";
 import { TradingDesk } from "./trading/desk.ts";
 import { OTHER_VENUES, previewExchangesOn } from "./trading/other-venues.ts";
+import { CruiserFeed } from "./runtime/cruiser-feed.ts";
 import { startBotRunner } from "./runtime/bot-runner.ts";
 import { manualHolds, manualStoreFor, startManualRunner, tradingBotsOwn } from "./runtime/manual-runner.ts";
 import { dealStoreFor, type DealRecord, type DealPosition } from "./runtime/deal-manager.ts";
@@ -139,6 +140,7 @@ const trading = new TradingDesk({
  * TradingView alert opens a trade only when the gate says so.
  */
 const bars = bybitBars();
+const cruiserFeed = new CruiserFeed();
 /** Set once the band source for band bots is built (null while switched off). */
 let botBandSource: BotBandSource | null = null;
 /** Set once the liquidation feed is up (or known to be off). */
@@ -169,7 +171,7 @@ const startGate = createStartGate({
 });
 
 const deps: Deps = {
-  config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate, liquidations,
+  config, ...loaded, accountStore: accounts, execution, engine, trading, bars, startGate, liquidations, cruiserFeed,
 };
 
 /**
@@ -237,7 +239,7 @@ if (!loaded.settingsAvailableAtBoot && existsSync(config.dataFile)) {
 }
 function botNameOf(botId: string): string {
   for (const context of Object.values((deps.settings.contexts ?? {}) as Record<string, any>)) {
-    const bot = context?.averagingBots?.[botId];
+    const bot = context?.averagingBots?.[botId] ?? context?.averagingBots?.[botId.split(":", 1)[0]];
     if (bot) return String(bot.name || "A bot");
   }
   return "A bot";
@@ -265,6 +267,8 @@ function startRunners(): void {
     venueFor: (ctx) => inFlight.watch(trading.botVenue(ctx)),
     store: watchedDealStore(dealStoreFor(config.dataFile), tellDealEvent),
     gate: startGate,
+    cruiserFeed,
+    cruiserMayScan: (ctx) => (process.env.TRELLIS_OFFLINE ?? "").trim() !== "1" && execution.hasStoredAccountKeysForContext(ctx),
     pairTaken: averagingPairTaken(config.dataFile),
     hedgeOwnsTarget: (deal, position) => {
       const hedge = hedgeForTrade(deal, position);

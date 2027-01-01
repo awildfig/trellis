@@ -10,6 +10,9 @@
  * market's `DealVenue`, or null when the market has no usable key.
  */
 
+import { CRUISER } from "../domain/cruiser.ts";
+import { cruiserContext, cruiserDealId, cruiserOwnsDeal, cruiserSettings } from "./cruiser-preset.ts";
+import type { CruiserFeed } from "./cruiser-feed.ts";
 import { accounts } from "../state/store.ts";
 import { applyAveragingDraft, AVERAGING_DEFAULT } from "../domain/averaging-bot.ts";
 import { botStateOf, opensTrades } from "../domain/lifecycle.ts";
@@ -43,12 +46,15 @@ export interface RunnerOptions {
    * TradingView alert). Without one, a running bot opens straight away.
    */
   readonly gate?: StartGate;
+  readonly cruiserFeed?: CruiserFeed;
+  readonly cruiserMayScan?: (ctx: string) => boolean;
 }
 
 /** The bots to tick this round, per market. */
 export function averagingRuns(
   settings: Record<string, any>, store: DealStore, current: () => Record<string, any> = () => settings,
   pairTaken?: (ctx: string, symbol: string) => boolean,
+  cruiser?: Pick<RunnerOptions, "cruiserFeed" | "cruiserMayScan"> & { now: () => number },
 ): Map<string, AveragingBotRun[]> {
   const opensNow = (ctx: string, id: string) => {
     const live = current();
@@ -57,11 +63,42 @@ export function averagingRuns(
   };
   const halted = botsHalted(settings);
   const out = new Map<string, AveragingBotRun[]>();
+  const candidates = cruiser?.cruiserFeed?.candidates(cruiser.now()) ?? [];
+  let records: ReturnType<DealStore["all"]> | undefined;
   for (const [ctx, context] of Object.entries((settings.contexts ?? {}) as Record<string, any>)) {
     for (const [id, bot] of Object.entries((context?.averagingBots ?? {}) as Record<string, any>)) {
       // A damaged row is passed over, so it cannot stop the other bots' rounds.
       if (!bot || typeof bot !== "object") continue;
       const state = botStateOf({ created: true, enabled: bot.enabled, state: bot.state });
+      if (bot.starter === CRUISER.id) {
+        const time = cruiser?.now ?? Date.now;
+        const at = time();
+        const cutoff = Math.max(Number(bot.cruiserEnabledAt ?? 0), Number(settings.cruiserResumedAt ?? 0));
+        const opens = !halted && opensTrades(state) && cruiserContext(settings, ctx) && !!cruiser?.cruiserMayScan?.(ctx);
+        const bySymbol = new Map(opens ? candidates.filter(({ signal }) => signal.at > cutoff).map(({ symbol, signal }) => [symbol, signal]) : []);
+        records ??= store.all();
+        const children = records.filter((row) => cruiserOwnsDeal(id, ctx, row) && (dealIsOpen(row)
+          || row.trades?.some((trade) => trade.pnl === null && at - trade.closedAt < 60 * CRUISER.minuteMs && trade.seq === row.seq)));
+        const symbols = new Set([...children.map((row) => row.symbol), ...bySymbol.keys()]);
+        if (!symbols.size) continue;
+        const list = out.get(ctx) ?? [];
+        for (const symbol of symbols) {
+          const signal = bySymbol.get(symbol);
+          list.push({ id: cruiserDealId(id, symbol), settings: cruiserSettings(symbol), account: ctx, cruiserParent: id,
+            cruiser: signal, opensTrades: !!signal, pairTaken: (pair) => pairTaken?.(ctx, pair) ?? false,
+            stillOpens: () => {
+              const live = current();
+              const parent = live.contexts?.[ctx]?.averagingBots?.[id];
+              return !!signal && !!parent && parent.starter === CRUISER.id
+                && opensNow(ctx, id) && cruiserContext(live, ctx) && !!cruiser?.cruiserMayScan?.(ctx)
+                && signal.at > Math.max(Number(parent.cruiserEnabledAt ?? 0), Number(live.cruiserResumedAt ?? 0))
+                && !!cruiser?.cruiserFeed?.isCurrent(symbol, signal, time());
+            },
+          });
+        }
+        out.set(ctx, list);
+        continue;
+      }
       const record = store.get(id);
       // A deal is only ever managed on the account it opened on.
       if (record?.account && record.account !== ctx && dealIsOpen(record)) continue;
@@ -85,7 +122,7 @@ export function averagingRuns(
 export async function runOnce(options: RunnerOptions, busy: Set<string> = new Set()): Promise<Map<string, TickReport | { error: string }>> {
   const now = options.now ?? Date.now;
   const results = new Map<string, TickReport | { error: string }>();
-  const runs = averagingRuns(options.settings(), options.store, options.settings, options.pairTaken);
+  const runs = averagingRuns(options.settings(), options.store, options.settings, options.pairTaken, { cruiserFeed: options.cruiserFeed, cruiserMayScan: options.cruiserMayScan, now });
   await Promise.all([...runs].filter(([ctx]) => !busy.has(ctx)).map(async ([ctx, bots]) => {
     busy.add(ctx);
     try { await runMarket(ctx, bots); } finally { busy.delete(ctx); }
@@ -111,7 +148,11 @@ export async function runOnce(options: RunnerOptions, busy: Set<string> = new Se
         const before = options.store.get(bot.id);
         // The store may hand back the live record, which the tick changes: keep the number.
         seqBefore = before?.seq ?? 0;
-        if (options.gate) {
+        if (bot.cruiserParent && bot.cruiser?.replaces && before?.cruiserEntry
+          && bot.cruiser.at > before.cruiserEntry.at && dealIsOpen(before) && bot.stillOpens?.()) {
+          await closeDeal(bot.id, options.store, now());
+        }
+        if (options.gate && !bot.cruiserParent) {
           const at = now();
           const signalBot = { id: bot.id, account: ctx, mayOpen: bot.opensTrades && (bot.stillOpens?.() ?? true), settings: bot.settings };
           const signalMode = bot.settings.startWhen === "alert" && options.gate.signalEntry && options.gate.takeSignalEntry;
@@ -155,7 +196,7 @@ export async function runOnce(options: RunnerOptions, busy: Set<string> = new Se
       } finally {
         // An entry was started (even if the exchange then failed): the alert that opened it is used.
         const after = told || seqBefore === null ? null : options.store.get(bot.id);
-        if (options.gate && after && seqBefore !== null && after.seq > seqBefore) options.gate.opened(bot.id, now());
+        if (options.gate && !bot.cruiserParent && after && seqBefore !== null && after.seq > seqBefore) options.gate.opened(bot.id, now());
       }
     }
   }
@@ -175,6 +216,17 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
   const round = async () => {
     if (stopped) return;
     try {
+      if (options.cruiserFeed) {
+        const settings = options.settings();
+        const scan = !botsHalted(settings) && Object.entries(settings.contexts ?? {}).some(([ctx, value]) => {
+          if (!cruiserContext(settings, ctx) || !options.cruiserMayScan?.(ctx)) return false;
+          const parent = Object.values((value as { averagingBots?: Record<string, any> } | null)?.averagingBots ?? {})
+            .find((bot) => bot?.starter === CRUISER.id);
+          return !!parent && opensTrades(botStateOf({ created: true, enabled: parent.enabled, state: parent.state }));
+        });
+        options.cruiserFeed.setActive(scan);
+        if (scan) void options.cruiserFeed.poll().catch((error) => options.log?.(`Cruiser: ${(error as Error).message}`));
+      }
       // An account that is slow to answer is left to finish on its own; the
       // others get their next round on time.
       let patience: ReturnType<typeof setTimeout> | undefined;
@@ -205,5 +257,5 @@ export function startBotRunner(options: RunnerOptions & { intervalMs?: number })
   // The runner never keeps the process alive on its own: the HTTP server does.
   const schedule = (ms: number) => { timer = setTimeout(round, ms); timer.unref?.(); };
   schedule(0);
-  return () => { stopped = true; runnerActive = false; if (timer) clearTimeout(timer); };
+  return () => { stopped = true; runnerActive = false; options.cruiserFeed?.setActive(false); if (timer) clearTimeout(timer); };
 }

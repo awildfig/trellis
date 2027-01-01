@@ -19,6 +19,7 @@
  * the path it took, and only the listed moves are allowed.
  */
 
+import { dealIsOpen, dealStoreFor } from "../runtime/deal-manager.ts";
 import { publicMarket, type PublicMarket } from "../execution/public-market.ts";
 import { adapterDealVenue, type ProtectionBook } from "../runtime/adapter-deal-venue.ts";
 import { adapterLegVenue, hedgesOn } from "../runtime/adapter-leg-venue.ts";
@@ -629,6 +630,9 @@ export class TradingDesk {
     const row = this.accounts.find(accountId, file);
     const listed = Array.isArray(this.settings.accounts) && this.settings.accounts.some((item: any) => item?.id === accountId);
     if (!row && !listed) throw new TradeRefusal(404, "no-account", "That account is not connected.");
+    if (dealStoreFor(this.dataFile).all().some((deal) => deal.account === `${accountId}:futures` && deal.cruiserEntry && dealIsOpen(deal))) {
+      throw new TradeRefusal(409, "cruiser-trade-open", "Close this account's open Cruiser trades before disconnecting it.");
+    }
     if (row) move(CONNECTION, connectionOf(row), "disconnected", this.now());
     const remaining = file.accounts.filter((item) => item.id !== accountId);
     this.accounts.write({

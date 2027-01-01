@@ -197,6 +197,30 @@ async function checkPageMenu(page, base) {
   assert.equal(new URL(page.url()).hash, "#/support", "skipping the navigation keeps the route");
 }
 
+async function checkCruiser(page, base) {
+  await page.goto(`${base}/#/accounts`, { waitUntil: "networkidle" });
+  await page.locator("#acctKey").fill("FAKEKEY0000000001");
+  await page.locator("#acctSecret").fill("FAKESECRET00000000000000000000001");
+  const [connected] = await Promise.all([
+    page.waitForResponse((response) => response.url() === `${base}/api/accounts` && response.request().method() === "POST"),
+    page.locator("section").filter({ has: page.locator("#acctKey") }).getByRole("button", { name: "Check and connect", exact: true }).click(),
+  ]);
+  assert.ok(connected.ok());
+  await page.waitForFunction(() => localStorage.getItem("desk.ctx")?.endsWith(":futures"));
+  await page.goto(`${base}/#/create`);
+  const cruiser = page.locator(".starter").filter({ has: page.getByRole("heading", { name: "Cruiser", exact: true }) });
+  await cruiser.getByRole("button", { name: "Use this bot, Cruiser" }).click();
+  await page.getByRole("heading", { name: "Cruiser", exact: true }).waitFor();
+  await page.getByText("Switched off", { exact: true }).waitFor();
+  assert.equal(await page.getByText("10× cross", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("2% of account equity", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("No open trades.", { exact: true }).count(), 1);
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, "Cruiser fits the viewport");
+  }
+}
+
 async function checkQuickNavigation(page, base) {
   await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelector("#view h1")?.textContent === "Dashboard");
@@ -314,6 +338,9 @@ async function checkQuickNavigation(page, base) {
     await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
     await toggle.focus();
     assert.equal(await toggle.evaluate((el) => getComputedStyle(el).outlineWidth), "2px", "the dropdown retains its focus ring in forced colours");
+    screen = "Cruiser preset";
+    await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
+    await checkCruiser(page, base);
   } catch (error) {
     failures.push(`crawl stopped: ${error.message}`);
   } finally {

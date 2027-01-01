@@ -7,6 +7,10 @@ Everything a user would notice, newest first. Versions follow
 
 Nothing yet.
 
+## 1.6.0 - 1 January 2027
+
+- Cruiser is a ready-made Bybit short-reversal bot. It scans the full USDT perpetuals market, enters at 10× cross with 2% of account equity as margin, and manages four take-profit levels per trade. It starts off. See its positions and exchange-reported results under My bots.
+
 ## 1.5.1 - 31 December 2026
 
 - A fresh desk starts with background market feeds off. Trade activity stays local and problem reports contain only basic diagnostics.

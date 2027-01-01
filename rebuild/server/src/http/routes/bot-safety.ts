@@ -33,7 +33,10 @@ function parse(rc: RequestContext): Body {
 function setHalted(deps: Deps, halted: boolean, now: number): Response | null {
   const next = structuredClone(deps.settings);
   if (halted) { next.botsHalted = true; next.botsHaltedAt = now; }
-  else { delete next.botsHalted; delete next.botsHaltedAt; }
+  else {
+    if (next.botsHalted) next.cruiserResumedAt = now;
+    delete next.botsHalted; delete next.botsHaltedAt;
+  }
   try {
     saveSettings(deps.config.dataFile, next);
   } catch (error) {

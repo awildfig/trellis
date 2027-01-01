@@ -27246,6 +27246,78 @@
        "Stops out at 4% from the average."
       ]
      }
+    },
+    {
+     "allPerps": true,
+     "alreadyCreated": false,
+     "available": false,
+     "backfill": null,
+     "id": "cruiser",
+     "name": "Cruiser",
+     "note": "Scans Bybit USDT perpetuals for reversals. 10× cross, 2% of equity as margin per trade.",
+     "settings": {
+      "activeOrders": 1,
+      "amountScale": 1.1,
+      "atrLength": 14,
+      "atrStepMult": 1,
+      "atrTargetMult": 2,
+      "averagingMode": "scaled",
+      "bandLookbackDays": 7,
+      "bandRisk": 2,
+      "bandTimeframe": "5m",
+      "category": "linear",
+      "cooldownSec": 0,
+      "customStepPcts": "",
+      "firstOrderPct": 2,
+      "fundingOffset": "off",
+      "leverage": 10,
+      "liqMinUsd": 25000,
+      "liqPercentile": 90,
+      "liqSizeMode": "usd",
+      "liqWindowSec": 30,
+      "marginMode": "cross",
+      "maxTrades": 0,
+      "orders": 1,
+      "priceStepPct": 1.13,
+      "priceStepScale": 1.18,
+      "scannerTimeframe": "15m",
+      "side": "short",
+      "splitBreakEven": "first",
+      "splitBreakEvenOffsetPct": 0,
+      "startWhen": "now",
+      "stepEverySec": 3600,
+      "stopLimitPct": 0,
+      "stopPct": 0,
+      "stopType": "market",
+      "strategyId": "<volatile>",
+      "symbol": "",
+      "targetMode": "percent",
+      "targets": "4",
+      "tp1Pct": 0.5,
+      "tp1Share": 25,
+      "tp2Pct": 1,
+      "tp2Share": 25,
+      "tp3Pct": 2,
+      "tp3Share": 25,
+      "tpPct": 5,
+      "trailingEntryPct": 0,
+      "trailingTpPct": 0
+     },
+     "summary": {
+      "deepestPct": 0,
+      "hasStop": false,
+      "marginAllPct": 2,
+      "ordersAffordable": 1,
+      "sentences": [
+       "Sells  straight away.",
+       "One order per trade, using 2% of your balance.",
+       "At 0.5% from the average, takes profit on 25% of the trade.",
+       "At 1% from the average, takes profit on 25% of the trade.",
+       "At 2% from the average, takes profit on 25% of the trade.",
+       "Takes profit at 5% from the average, and starts again.",
+       "No stop loss set. Losses can grow until you close the trade or the exchange liquidates it."
+      ]
+     }
     }
    ]
   }
