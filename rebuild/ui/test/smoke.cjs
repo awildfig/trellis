@@ -214,6 +214,19 @@ async function checkTopTen(page, base) {
   });
   await page.getByRole("heading", { name: "Historical paper results" }).waitFor();
   assert.ok(await page.getByText("-3.14%", { exact: true }).isVisible());
+  await input.setInputFiles({
+    name: "run-off.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      kind: "top-ten-paper", start: "2026-10-01T00:00:00Z", endExclusive: "2027-01-02T00:00:00Z",
+      seedEndExclusive: "2027-01-01T00:00:00Z", universe: "fixed-panel", runs: [
+        { maxEntries: 250, path: "high-first", netPct: -3.14, maxDrawdownPct: 5.2, closes: 15,
+          peakEntries: 250, openBaskets: 1, runOff: { closedReturnPct: .27 } },
+      ],
+    })),
+  });
+  await page.getByText("+0.27%", { exact: true }).waitFor();
+  assert.equal(await page.getByText("-3.14%", { exact: true }).count(), 0);
+  assert.ok(await page.locator('[data-label="Closed return"]').getByText("+0.27%").isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
   await input.setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}") });
   await page.getByText("Choose the JSON results file from a Top Ten historical replay.").waitFor();
