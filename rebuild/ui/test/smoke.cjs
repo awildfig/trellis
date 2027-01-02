@@ -16,7 +16,7 @@ const { chromium } = require("playwright");
 const { pathToFileURL } = require("node:url");
 
 const SCREENS = [
-  "dashboard", "bots", "bots/bot1", "bots/manual", "create", "create/kind/manual", "accounts", "deals", "positions", "terminal",
+  "dashboard", "bots", "bots/bot1", "bots/manual", "create", "create/kind/manual", "create/kind/top-ten", "accounts", "deals", "positions", "terminal",
   "liquidity", "bands", "hedge", "grids", "strategies", "indicators", "settings", "diagnostics",
   "support", "login",
 ];
@@ -197,6 +197,29 @@ async function checkPageMenu(page, base) {
   assert.equal(new URL(page.url()).hash, "#/support", "skipping the navigation keeps the route");
 }
 
+async function checkTopTen(page, base) {
+  await page.goto(`${base}/#/create`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Top Ten paper replay" }).click();
+  const heading = page.getByRole("heading", { name: "Top Ten paper replay" });
+  await heading.waitFor();
+  const input = page.getByLabel("Replay results file");
+  await input.setInputFiles({
+    name: "paper.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      kind: "top-ten-paper", start: "2026-10-01T00:00:00Z", endExclusive: "2027-01-01T00:00:00Z",
+      universe: "fixed-panel", runs: [
+        { maxEntries: 250, path: "high-first", netPct: -3.14, maxDrawdownPct: 5.2, closes: 14, peakEntries: 250, openBaskets: 1 },
+      ],
+    })),
+  });
+  await page.getByRole("heading", { name: "Historical paper results" }).waitFor();
+  assert.ok(await page.getByText("-3.14%", { exact: true }).isVisible());
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+  await input.setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await page.getByText("Choose the JSON results file from a Top Ten historical replay.").waitFor();
+  assert.equal(await page.getByRole("heading", { name: "Historical paper results" }).count(), 0);
+}
+
 async function checkCruiser(page, base) {
   await page.goto(`${base}/#/accounts`, { waitUntil: "networkidle" });
   await page.locator("#acctKey").fill("FAKEKEY0000000001");
@@ -340,6 +363,7 @@ async function checkQuickNavigation(page, base) {
     assert.equal(await toggle.evaluate((el) => getComputedStyle(el).outlineWidth), "2px", "the dropdown retains its focus ring in forced colours");
     screen = "Cruiser preset";
     await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
+    await checkTopTen(page, base);
     await checkCruiser(page, base);
   } catch (error) {
     failures.push(`crawl stopped: ${error.message}`);
