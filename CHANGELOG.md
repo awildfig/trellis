@@ -5,7 +5,7 @@ Everything a user would notice, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+- Top Ten has a local paper replay, quote-tape comparison and results screen under Create a bot.
 
 ## 1.6.0 - 1 January 2027
 

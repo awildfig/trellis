@@ -65,6 +65,9 @@ This matters more than the list above, so it is not buried:
   loop is retired: the server never starts it, and an old one can only be
   switched off and deleted. For a saved deal, use Positions and P&L to close
   the position and cancel its waiting orders. Then verify and archive it in Deals.
+- **Top Ten paper replay.** Replay timestamped paper quotes or test Bybit
+  minute histories locally. Under Create a bot, open Top Ten paper replay
+  to inspect a historical results file. [Run a replay](../docs/verification/TOP-TEN-PAPER.md).
 - **Cruiser scans Bybit USDT perpetuals for short reversals.** Add it under
   Create a bot → Ready-made bots. It starts off. Switch it on with a Bybit
   Futures account in regular cross margin. It uses 10× leverage and posts 2%

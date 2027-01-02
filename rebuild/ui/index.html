@@ -2469,7 +2469,7 @@ screen({
 </script>
 
 <script type="module" data-screen="create">
-const { h, api, card, badge, refusal, empty, button, log, fmt, screen, needContext, strip } = globalThis.DESK;
+const { h, api, card, table, badge, refusal, empty, button, log, fmt, screen, needContext, strip } = globalThis.DESK;
 
 /**
  * The bot builder, shared by "Create a bot" and a bot's own page.
@@ -2809,10 +2809,76 @@ function botNextStep(checks, enabled) {
 globalThis.DESK.botJourney = botJourney;
 globalThis.DESK.botNextStep = botNextStep;
 
+function topTenReplayLink() {
+  return h("a.btn.quiet.sm", { href: "#/create/kind/top-ten", text: "Top Ten paper replay" });
+}
+
+function renderTopTenReplay(root) {
+  const file = h("input", { id: "topTenReport", type: "file", accept: "application/json,.json" });
+  const feedback = h("p.hint", { role: "status" });
+  const results = h("div");
+  const dates = (value) => /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
+  const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
+  const percent = (value) => `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+  let revision = 0;
+  file.addEventListener("change", async () => {
+    const seq = ++revision, picked = file.files[0];
+    results.replaceChildren();
+    feedback.textContent = "";
+    if (!picked) return;
+    try {
+      if (picked.size > 2_000_000) throw new Error();
+      const report = JSON.parse(await picked.text());
+      if (seq !== revision) return;
+      const from = dates(report.start), to = dates(report.endExclusive);
+      if (report.kind !== "top-ten-paper" || !Number.isFinite(from) || !Number.isFinite(to) || to <= from
+        || !["fixed-panel", "recorded-market-cap"].includes(report.universe) || !Array.isArray(report.runs)
+        || !report.runs.length || report.runs.length > 500 || report.runs.some((r) =>
+          !r || !["high-first", "low-first"].includes(r.path) || !Number.isInteger(r.maxEntries)
+          || r.maxEntries < 1 || r.maxEntries > 250
+          || ![r.netPct, r.maxDrawdownPct, r.closes, r.peakEntries, r.openBaskets].every(Number.isFinite))) throw new Error();
+      feedback.textContent = "Paper results loaded.";
+      results.replaceChildren(card({
+        title: "Historical paper results",
+        sub: `${utcDay(from)} to ${utcDay(to - 1)} UTC · ${report.universe === "fixed-panel" ? "Fixed markets" : "Recorded market-cap rankings"}`,
+      }, table({ rows: report.runs, cols: [
+        { k: "maxEntries", label: "Entry cap" },
+        { label: "Price path", get: (r) => r.path === "high-first" ? "High first" : "Low first" },
+        { label: "Net return", num: true, get: (r) => percent(r.netPct) },
+        { label: "Drawdown", num: true, get: (r) => `${r.maxDrawdownPct.toFixed(2)}%` },
+        { k: "closes", label: "Closed", num: true, fmt: fmt.int },
+        { k: "peakEntries", label: "Deepest basket", num: true, fmt: fmt.int },
+        { k: "openBaskets", label: "Still open", num: true, fmt: fmt.int },
+      ] }), Array.isArray(report.assumptions) ? h("details", null,
+        h("summary", { text: "How the replay was modelled" }),
+        h("ul", null, report.assumptions.filter((item) => typeof item === "string").slice(0, 10)
+          .map((item) => h("li", { text: item.slice(0, 400) })))) : null));
+    } catch {
+      if (seq === revision) feedback.textContent = "Choose the JSON results file from a Top Ten historical replay.";
+    }
+  });
+  root.replaceChildren(
+    h("div.hero.compact", null, h("div", null, h("h1", { text: "Top Ten paper replay" })),
+      h("div.spacer"), h("a.btn.quiet.sm", { href: "#/create", text: "Back to Create a bot" })),
+    card({ title: "Open a replay", focal: true },
+      h("div.field", null, h("label", { for: "topTenReport", text: "Replay results file" }), file),
+      h("div.actions", null, h("a", { href: "https://github.com/awildfig/trellis/blob/main/docs/verification/TOP-TEN-PAPER.md", text: "How to run a replay" })),
+      feedback),
+    results,
+  );
+}
+
 screen({
   id: "create", title: "Create a bot", group: "Trading",
   async render(root, g) {
-    if (!needContext(root)) return;
+    if (location.hash === "#/create/kind/top-ten") {
+      renderTopTenReplay(root);
+      return;
+    }
+    if (!needContext(root)) {
+      root.append(h("div.actions", null, topTenReplayLink()));
+      return;
+    }
     const W = globalThis.DESK;
     const [averaging, manual] = await Promise.all([
       api(`/api/bots/averaging?ctx=${encodeURIComponent(g.ctx)}`),
@@ -2869,6 +2935,7 @@ screen({
     const gallery = h("section", null,
       h("div.sectionhead", null, h("h2", { text: "Ready-made bots" }), replay),
       h("div.startergrid", null, starters.map((s) => s.node)),
+      h("div.actions", null, topTenReplayLink()),
       outcome.node);
     async function pollResults() {
       if (!document.body.contains(gallery)) return;

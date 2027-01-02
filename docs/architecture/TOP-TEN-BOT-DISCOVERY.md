@@ -1,6 +1,8 @@
 # Top Ten bot discovery
 
-**2 January 2027 · Proposal for Bybit USDT perpetuals · No execution enabled**
+**2 January 2027 · Bybit USDT perpetuals · Paper replay**
+
+The [paper replay](../verification/TOP-TEN-PAPER.md) implements the quote-driven basket rules and reports simulated results. The exchange execution integration remains a proposal.
 
 Trellis could reproduce the Top Ten paper bot's decisions on identical inputs. Build a dedicated basket strategy using the existing deal manager. Keep paper, simulated execution and exchange results separate. Matching decisions cannot guarantee matching fills, latency, fees or returns.
 
@@ -43,4 +45,4 @@ The [Bybit practice findings](../handovers/2026-12-30-1909/HANDOVER.md) show tha
 | Read-only shadow | Feed both implementations the same ranked universe and quote sequence. Log the first difference per basket. Require zero unexplained decision differences, including after restart, with order submission disabled. |
 | Isolated Bybit Demo | With separate authorisation, test partial fills, duplicate and delayed events, stale data, lost acknowledgements, target amendments, restart and closure during an add. Require confirmed protection, zero duplicate orders and zero reopened positions. Report execution slippage separately. |
 
-A funded rollout requires a separate decision on collateral, liquidation exposure, loss limits and the unresolved order race. This discovery changes no bot settings or deployment.
+A funded rollout requires a separate decision on collateral, liquidation exposure, loss limits and the unresolved order race.
