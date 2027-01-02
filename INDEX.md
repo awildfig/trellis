@@ -30,6 +30,7 @@ Everything an agent or contributor needs, by purpose. Updated 18 Dec 2026.
 | File | Purpose |
 |---|---|
 | [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | Components, data, state machines |
+| [Top Ten bot discovery](docs/architecture/TOP-TEN-BOT-DISCOVERY.md) | Proposed basket rules, Bybit execution risks and parity tests |
 | [docs/architecture/PROJECT-STATE-MACHINE.md](docs/architecture/PROJECT-STATE-MACHINE.md) | The project's own completion machine |
 | [docs/LIFECYCLES.md](docs/LIFECYCLES.md) | Lifecycle detail |
 | [docs/requirements/REQUIREMENTS.md](docs/requirements/REQUIREMENTS.md) | Requirements R01-R44 with status |
