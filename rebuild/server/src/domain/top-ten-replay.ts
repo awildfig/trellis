@@ -18,6 +18,8 @@ export interface TopTenHistory extends TopTenMarket {
 export interface TopTenReplayInput {
   start: number;
   end: number;
+  /** Stop preparing or filling seeds here and keep managing held baskets through end. */
+  seedEnd?: number;
   startingEquity: number;
   feeBps: number;
   markets: readonly TopTenHistory[];
@@ -101,6 +103,10 @@ function validate(input: TopTenReplayInput): void {
     || !Number.isFinite(input.feeBps) || input.feeBps < 0 || !Array.isArray(input.markets) || !input.markets.length) {
     throw new Error("Invalid Top Ten replay dates, fees, equity or markets.");
   }
+  if (input.seedEnd !== undefined && (!Number.isSafeInteger(input.seedEnd) || input.seedEnd % minute
+    || input.seedEnd <= input.start || input.seedEnd > input.end)) {
+    throw new Error("The Top Ten seed cutoff must be a minute inside the scored window.");
+  }
   const symbols = new Set<string>();
   const warm = input.start - profilePeriod * TOP_TEN.profileBars;
   const size = (input.end - warm) / minute;
@@ -153,6 +159,14 @@ export interface TopTenMarketResult {
   refusedSeeds: number;
 }
 
+interface RunOff {
+  cutoff: { openBaskets: number; closedBaskets: number; closedNet: number };
+  closedNet: number;
+  closedReturnPct: number;
+  closedDuringRunOff: number;
+  flatAt: string | null;
+}
+
 interface TopTenRun {
   path: TopTenPricePath;
   maxEntries: number;
@@ -167,12 +181,14 @@ interface TopTenRun {
   peakEntries: number;
   openBaskets: number;
   markets: TopTenMarketResult[];
+  runOff?: RunOff;
 }
 
 export interface TopTenReplayReport {
   kind: "top-ten-paper";
   start: string;
   endExclusive: string;
+  seedEndExclusive?: string;
   universe: "fixed-panel" | "recorded-market-cap";
   startingEquityPerMarket: number;
   feeBpsPerFill: number;
@@ -193,6 +209,9 @@ function run(input: TopTenReplayInput, path: TopTenPricePath, maxEntries: number
   let staleRankMinutes = 0, unsupportedRankEvents = 0, uncoveredRankEvents = 0;
   const startCash = input.startingEquity * accounts.length;
   let equity = startCash, highWater = startCash, maxDrawdownPct = 0;
+  const seedEnd = input.seedEnd ?? input.end;
+  let openCount = 0, closedCount = 0, closedNet = 0, flatAt: number | null = null;
+  let cutoff: RunOff["cutoff"] | undefined;
 
   function refreshRanking(at: number): void {
     while (rankings && rankIndex < rankings.length && rankings[rankIndex].at <= at) {
@@ -222,7 +241,15 @@ function run(input: TopTenReplayInput, path: TopTenPricePath, maxEntries: number
   const offsets = [0, 15_000, 35_000, 59_999];
   for (let index = 0; index < accounts[0].market.bars.length; index++) {
     const minuteAt = accounts[0].market.bars[index][0];
-    if (minuteAt >= input.start) {
+    if (minuteAt === seedEnd) {
+      cutoff = { openBaskets: openCount, closedBaskets: closedCount, closedNet };
+      for (const { paper } of accounts) paper.cancelPreparation(seedEnd);
+      if (openCount === 0) {
+        flatAt = seedEnd;
+        break;
+      }
+    }
+    if (minuteAt >= input.start && minuteAt < seedEnd) {
       refreshRanking(minuteAt);
       if (!rankAllows(minuteAt)) staleRankMinutes++;
     }
@@ -235,27 +262,45 @@ function run(input: TopTenReplayInput, path: TopTenPricePath, maxEntries: number
     }
     for (let part = 0; part < offsets.length; part++) {
       const at = minuteAt + offsets[part];
-      const scoring = at >= input.start;
-      if (scoring) refreshRanking(at);
+      const scoring = at >= input.start, seeding = at < seedEnd;
+      if (scoring && seeding) refreshRanking(at);
       for (const { market, profile, paper } of accounts) {
         const [, open, high, low, close, volume] = market.bars[index];
         const price = part === 0 ? open : part === 3 ? close : (part === 1) === (path === "high-first") ? high : low;
-        profile.observe(at, price, part === 3 ? volume : 0);
+        if (seeding) profile.observe(at, price, part === 3 ? volume : 0);
         if (!scoring) continue;
-        const maySeed = rankAllows(at, market.symbol);
+        const maySeed = seeding && rankAllows(at, market.symbol);
         const preparation = maySeed && paper.canPrepare && topTenSeedWindow(at) ? profile.preparation(price) : undefined;
         const preparedAt = paper.seedPreparedAt;
         const cancelSeed = preparedAt !== null && Math.floor(at / profilePeriod) !== Math.floor(preparedAt / profilePeriod);
-        paper.observe({ at, price, preparation, cancelSeed }, maySeed);
+        const decision = paper.observe({ at, price, preparation, cancelSeed }, maySeed);
+        if (decision.kind === "seed") openCount++;
+        else if (decision.kind === "exit") {
+          openCount--;
+          closedCount++;
+          closedNet += decision.net;
+          if (!seeding && openCount === 0) flatAt = at;
+        }
       }
+      if (flatAt !== null) break;
     }
     if (minuteAt >= input.start) {
       equity = accounts.reduce((sum, account) => sum + account.paper.equity, 0);
       highWater = Math.max(highWater, equity);
       maxDrawdownPct = Math.max(maxDrawdownPct, 100 * (highWater - equity) / highWater);
     }
+    if (flatAt !== null) break;
   }
 
+  // If the input ends exactly at the cutoff, there is no following candle.
+  cutoff ??= { openBaskets: openCount, closedBaskets: closedCount, closedNet };
+  const runOff = input.seedEnd === undefined ? undefined : {
+    cutoff,
+    closedNet,
+    closedReturnPct: 100 * closedNet / startCash,
+    closedDuringRunOff: closedCount - cutoff.closedBaskets,
+    flatAt: flatAt !== null ? new Date(flatAt).toISOString() : openCount === 0 ? new Date(seedEnd).toISOString() : null,
+  };
   const markets = accounts.map(({ market, paper }) => {
     const s = paper.checkpoint(), endingEquity = paper.equity;
     return {
@@ -270,7 +315,7 @@ function run(input: TopTenReplayInput, path: TopTenPricePath, maxEntries: number
     closes: markets.reduce((sum, market) => sum + market.closed, 0),
     fills: markets.reduce((sum, market) => sum + market.fills, 0),
     peakEntries: Math.max(...markets.map((market) => market.peakEntries)),
-    openBaskets: markets.filter((market) => market.openEntries).length, markets,
+    openBaskets: markets.filter((market) => market.openEntries).length, markets, ...(runOff ? { runOff } : {}),
   };
 }
 
@@ -281,9 +326,10 @@ export function backtestTopTen(input: TopTenReplayInput, caps: readonly number[]
   return {
     kind: "top-ten-paper",
     start: new Date(input.start).toISOString(), endExclusive: new Date(input.end).toISOString(),
+    ...(input.seedEnd === undefined ? {} : { seedEndExclusive: new Date(input.seedEnd).toISOString() }),
     universe: input.rankings ? "recorded-market-cap" : "fixed-panel",
     startingEquityPerMarket: input.startingEquity, feeBpsPerFill: input.feeBps,
-    scoredMinuteBars: (input.end - input.start) / minute * input.markets.length,
+    scoredMinuteBars: ((input.seedEnd ?? input.end) - input.start) / minute * input.markets.length,
     assumptions: [
       "Value-area re-entry seed approximation. A developing 96-bar profile uses 48 typical-price volume bins and expires pending seeds at the next 15-minute boundary.",
       "Two synthetic OHLC paths. Recoveries fill on the next observed quote. Profit exits book at their rounded target.",
@@ -291,6 +337,10 @@ export function backtestTopTen(input: TopTenReplayInput, caps: readonly number[]
       "The replay does not model venue minimum notional, bid/ask spread, collateral, liquidation, order queue or fill latency.",
       input.rankings ? "Recorded ranking snapshots expire after one hour. Unsupported ranked assets are not backfilled."
         : "Fixed cohort with no historical market-cap rotation. The contract tick and quantity steps come from the input.",
+      ...(input.seedEnd === undefined ? [] : [
+        "After the seed cutoff, pending seeds are cancelled and held baskets can still add, pay or receive funding, and exit normally. The run stops at flat or the final available quote.",
+        "Closed-basket return includes only baskets that exited. Marked equity also includes any open baskets.",
+      ]),
     ],
     runs: caps.flatMap((cap) => [run(input, "high-first", cap), run(input, "low-first", cap)]),
   };

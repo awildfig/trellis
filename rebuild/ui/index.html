@@ -2831,20 +2831,25 @@ function renderTopTenReplay(root) {
       const report = JSON.parse(await picked.text());
       if (seq !== revision) return;
       const from = dates(report.start), to = dates(report.endExclusive);
-      if (report.kind !== "top-ten-paper" || !Number.isFinite(from) || !Number.isFinite(to) || to <= from
+      const runOff = report.seedEndExclusive !== undefined;
+      const cutoff = runOff ? dates(report.seedEndExclusive) : null;
+      if ((runOff && (!Number.isFinite(cutoff) || cutoff <= from || cutoff > to))
+        || report.kind !== "top-ten-paper" || !Number.isFinite(from) || !Number.isFinite(to) || to <= from
         || !["fixed-panel", "recorded-market-cap"].includes(report.universe) || !Array.isArray(report.runs)
         || !report.runs.length || report.runs.length > 500 || report.runs.some((r) =>
           !r || !["high-first", "low-first"].includes(r.path) || !Number.isInteger(r.maxEntries)
           || r.maxEntries < 1 || r.maxEntries > 250
-          || ![r.netPct, r.maxDrawdownPct, r.closes, r.peakEntries, r.openBaskets].every(Number.isFinite))) throw new Error();
+          || ![r.netPct, r.maxDrawdownPct, r.closes, r.peakEntries, r.openBaskets].every(Number.isFinite)
+          || (runOff && !Number.isFinite(r.runOff?.closedReturnPct)))) throw new Error();
       feedback.textContent = "Paper results loaded.";
       results.replaceChildren(card({
         title: "Historical paper results",
         sub: `${utcDay(from)} to ${utcDay(to - 1)} UTC · ${report.universe === "fixed-panel" ? "Fixed markets" : "Recorded market-cap rankings"}`,
+        aside: runOff ? badge(`Seeds through ${utcDay(cutoff - 1)}`, "mute") : null,
       }, table({ rows: report.runs, cols: [
         { k: "maxEntries", label: "Entry cap" },
         { label: "Price path", get: (r) => r.path === "high-first" ? "High first" : "Low first" },
-        { label: "Net return", num: true, get: (r) => percent(r.netPct) },
+        { label: runOff ? "Closed return" : "Net return", num: true, get: (r) => percent(runOff ? r.runOff.closedReturnPct : r.netPct) },
         { label: "Drawdown", num: true, get: (r) => `${r.maxDrawdownPct.toFixed(2)}%` },
         { k: "closes", label: "Closed", num: true, fmt: fmt.int },
         { k: "peakEntries", label: "Deepest basket", num: true, fmt: fmt.int },

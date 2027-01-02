@@ -131,3 +131,78 @@ test("a rank change retires an unfilled seed even if rank returns before the nex
   assert.deepEqual(tape.decisions.map(({ kind }) => kind), ["prepared", "cancelled"]);
   assert.equal(tape.markets[0].fills, 0);
 });
+
+function drainStudy(exit) {
+  const start = Date.UTC(2026, 10, 1), minute = 60_000;
+  const warm = start - 1440 * minute, seedEnd = base + minute, end = seedEnd + 3 * minute;
+  const bars = Array.from({ length: (end - warm) / minute }, (_, index) => {
+    const at = warm + index * minute;
+    if (at === base) return [at, 100, 102, 100, 100, 8];
+    if (at === seedEnd && exit) return [at, 100, 103, 98, 100, 8];
+    return [at, 100, 100, 100, 100, 8];
+  });
+  return {
+    ...config, start, seedEnd, end,
+    markets: [{ ...market, bars, funding: [[start, 0], [seedEnd, .001]] }],
+  };
+}
+
+test("historical run-off collects funding and stops once the last basket closes", () => {
+  const study = drainStudy(true);
+  const result = backtestTopTen(study, [250]);
+  for (const run of result.runs) {
+    assert.equal(run.runOff.cutoff.openBaskets, 1);
+    assert.equal(run.runOff.cutoff.closedBaskets, 0);
+    assert.equal(run.runOff.closedDuringRunOff, 1);
+    assert.equal(run.closes, 1);
+    assert.equal(run.openBaskets, 0);
+    assert.equal(run.fills, 1);
+    assert.ok(run.markets[0].funding > 0);
+    assert.equal(Date.parse(run.runOff.flatAt) >= study.seedEnd && Date.parse(run.runOff.flatAt) < study.end, true);
+    assert.ok(Math.abs(run.runOff.closedReturnPct - run.netPct) < 1e-9);
+  }
+});
+
+test("run-off leaves unrealised P&L outside closed return when the quote history ends first", () => {
+  const study = drainStudy(false);
+  for (const run of backtestTopTen(study, [250]).runs) {
+    assert.equal(run.runOff.cutoff.openBaskets, 1);
+    assert.equal(run.openBaskets, 1);
+    assert.equal(run.runOff.closedReturnPct, 0);
+    assert.equal(run.runOff.flatAt, null);
+    assert.equal(run.runOff.closedDuringRunOff, 0);
+    assert.notEqual(run.netPct, run.runOff.closedReturnPct);
+  }
+  assert.throws(() => backtestTopTen({ ...study, seedEnd: study.end + 60_000 }), /seed cutoff/);
+});
+
+test("new signals cannot seed another market while an earlier basket is running off", () => {
+  const study = drainStudy(false);
+  const first = study.markets[0];
+  const second = {
+    ...first, symbol: "ETHUSDT",
+    bars: first.bars.map(([at, open, high, low, close, volume]) =>
+      [at, 100, at === study.seedEnd ? 102 : 100, 100, 100, volume]),
+  };
+  for (const run of backtestTopTen({ ...study, markets: [first, second] }, [250]).runs) {
+    assert.equal(run.fills, 1);
+    assert.equal(run.markets[1].fills, 0);
+    assert.equal(run.openBaskets, 1);
+  }
+});
+
+test("an already-open basket can recover during run-off before closing at its revised target", () => {
+  const study = drainStudy(false);
+  study.markets[0].bars = study.markets[0].bars.map((bar) => {
+    if (bar[0] === study.seedEnd) return [bar[0], 100, 103, 100, 100, 8];
+    if (bar[0] === study.seedEnd + 60_000) return [bar[0], 100, 100, 98, 98, 8];
+    return bar;
+  });
+  for (const run of backtestTopTen(study, [250]).runs) {
+    assert.equal(run.peakEntries, 2);
+    assert.equal(run.fills, 2);
+    assert.equal(run.openBaskets, 0);
+    assert.equal(run.runOff.closedDuringRunOff, 1);
+    assert.ok(Date.parse(run.runOff.flatAt) >= study.seedEnd + 60_000);
+  }
+});
